@@ -2,6 +2,7 @@
 # 幽灵模式核心路由（环境交互、NPC对话、系统助手）
 
 import json
+import logging
 import sys
 import re
 import asyncio
@@ -10,6 +11,9 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator, model_validator
+from backend.utils.logging_config import safe_error_detail
+
+logger = logging.getLogger(__name__)
 from backend.services.npc_identity_service import canonical_npc_id, canonical_npc_name, load_npc_document, resolve_npc
 from backend.services.history_context_service import select_history
 from backend.services.npc_attribution_service import format_current_npc_snapshot, interaction_targets, npc_label, validate_scene_npcs
@@ -238,8 +242,9 @@ async def _stream_endpoint(request, handler):
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            logger.warning("流式回合异常: %s", type(exc).__name__, exc_info=True)
             if not client_disconnected.is_set():
-                await queue.put(("error", {"message": str(exc)}))
+                await queue.put(("error", {"message": safe_error_detail(exc)}))
         finally:
             reset_stream_context(token)
             if not client_disconnected.is_set():
@@ -325,57 +330,6 @@ def energy_from_fatigue(fatigue) -> str:
     if fatigue >= 20:
         return "略有疲惫"
     return "精力充沛"
-
-
-def apply_player_state_effects(character: Dict, result: Dict, action_text: str = "") -> Dict[str, Any]:
-    player_state = character.setdefault("player_state", {})
-    for key, default in {"灵力": 50, "结界共鸣": 35, "弹幕熟练度": 10, "疲劳": 0, "受伤": 0, "异变污染": 5}.items():
-        player_state.setdefault(key, default)
-
-    delta = {}
-
-    def add(key, amount, floor=0, ceiling=999999):
-        old = parse_number(player_state.get(key), 0)
-        new = max(floor, min(ceiling, old + amount))
-        if new != old:
-            player_state[key] = new
-            delta[key] = new - old
-
-    time_cost = parse_number(result.get("time_cost"), 0)
-    if time_cost > 0:
-        add("疲劳", max(1, round(time_cost * 3)), 0, 100)
-
-    lowered = action_text.lower()
-    if any(word in action_text for word in ("休息", "睡", "喝茶", "用餐", "治疗", "疗伤", "沐浴")):
-        add("疲劳", -18, 0, 100)
-        add("受伤", -10, 0, 100)
-        add("灵力", 8, 0, 999999)
-    if any(word in action_text for word in ("赶路", "奔跑", "搜索", "调查", "潜入", "飞行")):
-        add("疲劳", 4, 0, 100)
-    if any(word in action_text for word in ("战斗", "符卡", "弹幕", "决斗", "挑战", "退治")) or "spell" in lowered:
-        add("疲劳", 8, 0, 100)
-        add("灵力", -6, 0, 999999)
-
-    battle = result.get("spellcard_result")
-    if isinstance(battle, dict):
-        outcome = str(battle.get("outcome") or "")
-        if any(word in outcome for word in ("胜", "赢", "成功", "压制", "击败")):
-            add("弹幕熟练度", 3, 0, 999999)
-            add("灵力", 2, 0, 999999)
-        elif any(word in outcome for word in ("败", "输", "受伤", "失败")):
-            add("受伤", 8, 0, 100)
-            add("弹幕熟练度", 1, 0, 999999)
-        else:
-            add("弹幕熟练度", 1, 0, 999999)
-
-    if result.get("is_dead") is True:
-        add("受伤", 100, 0, 100)
-
-    time_info = character.setdefault("time", {})
-    time_info["energy_state"] = energy_from_fatigue(player_state.get("疲劳", 0))
-    result["new_energy_state"] = time_info["energy_state"]
-    result["player_state_delta"] = delta
-    return delta
 
 
 def update_anomaly_state_from_tasks(
@@ -514,7 +468,7 @@ def check_and_enable_gm_mode(
             character["gm_mode"] = False
             if character_id and persist:
                 save_character(character_id, character)
-            print(f"🎮 角色 {character_id or 'unknown'} 已退出高权限模式")
+            logger.info("角色 %s 已退出高权限模式", character_id or "unknown")
         return ""
     
     # 如果已经是 GM 模式（已有 GM 存档直接延续权限，不消费令牌）
@@ -527,7 +481,7 @@ def check_and_enable_gm_mode(
             character["gm_mode"] = True
             if character_id and persist:
                 save_character(character_id, character)
-            print(f"🎮 角色 {character_id or 'unknown'} 已进入高权限模式")
+            logger.info("角色 %s 已进入高权限模式", character_id or "unknown")
             return GM_MODE_PROMPT
     
     return ""
@@ -540,7 +494,7 @@ def check_and_enable_gm_mode(
 async def environment_interact(request: EnvironmentInteractRequest):
     """环境交互 - 核心 API"""
     try:
-        print(f"🎭 环境交互: 角色={request.character_id}, 场景={request.scene}")
+        logger.info("环境交互: 角色=%s, 场景=%s", request.character_id, request.scene)
 
         # 构建用户输入文本（提前到死亡检查之前，用于GM模式检测）
         user_input_text = ""
@@ -716,11 +670,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
             prompt = gm_prefix + prompt
         
         if PRIVATE_DEBUG:
-            print("\n" + "="*80)
-            print("📤 [环境交互] 发送给AI的Prompt:")
-            print("="*80)
-            print(prompt)
-            print("="*80)
+            logger.debug("[环境交互] Prompt (%d chars):\n%s", len(prompt), prompt)
 
         turn_runner.mark(turn_context, "generating")
         response, result = await execute_turn_generation(
@@ -732,11 +682,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
         remember_debug_prompt(character, prompt, response, "environment")
         
         if PRIVATE_DEBUG:
-            print("\n" + "="*80)
-            print("📥 [环境交互] AI原始响应:")
-            print("="*80)
-            print(response)
-            print("="*80)
+            logger.debug("[环境交互] AI原始响应 (%d chars):\n%s", len(response or ""), response)
 
         return await turn_runner.finalize(
             turn_context,
@@ -750,9 +696,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
-        print(f"❌ 环境交互请求处理失败: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.exception("环境交互请求处理失败: %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="环境交互处理失败，请稍后重试或查看本地日志")
 
 
@@ -760,8 +704,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
 @turn_runner.endpoint("npc_dialogue")
 async def npc_dialogue(request: NPCDialogueRequest):
     """NPC 对话 - 模拟 NPC 回应"""
-    import re
-    print(f"💬 NPC 对话: {request.npc_name}, 玩家={request.player_name}")
+    logger.info("NPC 对话: %s, 玩家=%s", request.npc_name, request.player_name)
 
     turn = TurnInput(
         kind="npc_dialogue",
@@ -971,11 +914,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
         prompt = gm_prefix + prompt
     
     if PRIVATE_DEBUG:
-        print("\n" + "="*80)
-        print("📤 [NPC对话] 发送给AI的Prompt:")
-        print("="*80)
-        print(prompt)
-        print("="*80)
+        logger.debug("[NPC对话] Prompt (%d chars):\n%s", len(prompt), prompt)
 
     turn_runner.mark(turn_context, "generating")
     response, result = await execute_turn_generation(
@@ -987,11 +926,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
     remember_debug_prompt(character, prompt, response, "npc_dialogue")
 
     if PRIVATE_DEBUG:
-        print("\n" + "="*80)
-        print("📥 [NPC对话] AI原始响应:")
-        print("="*80)
-        print(response)
-        print("="*80)
+        logger.debug("[NPC对话] AI原始响应 (%d chars):\n%s", len(response or ""), response)
     return await turn_runner.finalize(
         turn_context,
         result,
@@ -1056,451 +991,38 @@ async def cancel_turn(request: TurnControlRequest):
     }
 
 
-def _extract_helper_keywords(*texts: str) -> list[str]:
-    joined = " ".join(str(t or "") for t in texts)
-    raw_tokens = re.findall(r"[\u4e00-\u9fff]{2,}|[a-zA-Z0-9_]{2,}", joined)
-    tokens: list[str] = []
-    seen = set()
-    for tok in raw_tokens:
-        low = tok.lower()
-        if low not in seen:
-            seen.add(low)
-            tokens.append(tok)
-        # Also include 2-char CJK bi-grams for natural Chinese query matching
-        if all("\u4e00" <= ch <= "\u9fff" for ch in tok) and len(tok) > 2:
-            for idx in range(len(tok) - 1):
-                bg = tok[idx : idx + 2]
-                if bg not in seen:
-                    seen.add(bg)
-                    tokens.append(bg)
-    return tokens
 
-
-def _select_compact_helper_context(
-    query: str,
-    current_scene: str,
-    locations_data,
-    npcs_data,
-    active_tasks: list,
-    current_relationships: str,
-) -> tuple[list[dict], list[dict]]:
-    """Deterministically retrieve top-5 locations & top-8 compact NPC cards for system_helper."""
-    task_text = " ".join(
-        f"{t.get('name', '')} {t.get('description', '')}"
-        for t in (active_tasks or [])
-        if isinstance(t, dict)
-    )
-    query_tokens = _extract_helper_keywords(query)
-    context_tokens = _extract_helper_keywords(query, current_scene, task_text, current_relationships)
-    query_lower = str(query or "").lower()
-    scene_str = str(current_scene or "").strip()
-
-    # Select top 5 locations
-    loc_list = locations_data if isinstance(locations_data, list) else []
-    scored_locs = []
-    current_connected = set()
-    for loc in loc_list:
-        if not isinstance(loc, dict):
-            continue
-        name = str(loc.get("name") or "")
-        if scene_str and (name == scene_str or scene_str in name):
-            for adj in loc.get("connected_locations") or []:
-                current_connected.add(str(adj))
-    for idx, loc in enumerate(loc_list):
-        if not isinstance(loc, dict):
-            continue
-        name = str(loc.get("name") or "")
-        loc_id = str(loc.get("id") or "")
-        region = str(loc.get("region") or "")
-        desc = str(loc.get("description") or "")
-        haystack = f"{name} {loc_id} {region} {desc}".lower()
-        score = 0
-        if scene_str and (name == scene_str or scene_str in name):
-            score += 100
-        if name in current_connected or loc_id in current_connected:
-            score += 20
-        if name and name.lower() in query_lower:
-            score += 80
-        for tok in query_tokens:
-            if tok.lower() in haystack:
-                score += 12 if tok.lower() in name.lower() else 4
-        for tok in context_tokens:
-            if tok.lower() in name.lower():
-                score += 3
-        scored_locs.append((score, -idx, {
-            "id": loc_id,
-            "name": name,
-            "region": region,
-            "description": desc[:100],
-            "connected_locations": list(loc.get("connected_locations") or [])[:6],
-        }))
-    scored_locs.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    compact_locations = [item[2] for item in scored_locs[:5]]
-
-    # Select top 8 compact NPC cards
-    npc_list = npcs_data if isinstance(npcs_data, list) else []
-    scored_npcs = []
-    for idx, npc in enumerate(npc_list):
-        if not isinstance(npc, dict):
-            continue
-        name = str(npc.get("name") or "")
-        npc_id = str(npc.get("id") or "")
-        location = str(npc.get("location") or "")
-        species = str(npc.get("species") or "")
-        ability = str(npc.get("ability") or "")
-        faction = str(npc.get("faction") or "")
-        desc = str(npc.get("description") or npc.get("personality") or "")
-        haystack = f"{name} {npc_id} {location} {species} {ability} {faction} {desc}".lower()
-        score = 0
-        if name and name.lower() in query_lower:
-            score += 120
-        if scene_str and location and (location == scene_str or scene_str in location):
-            score += 45
-        if name and name in str(current_relationships or ""):
-            score += 25
-        if name and name in task_text:
-            score += 35
-        for tok in query_tokens:
-            tl = tok.lower()
-            if tl in name.lower():
-                score += 30
-            elif tl in haystack:
-                score += 6
-        for tok in context_tokens:
-            if tok.lower() in name.lower():
-                score += 5
-        card = {
-            "id": npc_id,
-            "name": name,
-            "location": location,
-            "species": species,
-            "ability": ability[:60],
-            "faction": faction,
-        }
-        if not ability and desc:
-            card["summary"] = desc[:60]
-        scored_npcs.append((score, -idx, card))
-    scored_npcs.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    compact_npcs = [item[2] for item in scored_npcs[:8]]
-    return compact_locations, compact_npcs
+from backend.routes.ghost_helpers import (  # noqa: E402
+    format_locations_for_api,
+    format_system_helper_history,
+    run_observe_npc,
+    run_system_helper,
+    run_test_ai,
+    run_test_ai_stream,
+    select_compact_helper_context as _select_compact_helper_context,
+)
 
 
 @router.post("/system_helper")
 @serialize_character_access
 async def system_helper(request: SystemHelperRequest):
     """系统助手 - 帮助菜单（支持独立历史，基于检索的紧凑上下文）"""
-    try:
-        print(f"🤖 系统助手查询: {request.query}")
-        
-        character = load_character(request.character_id) if request.character_id else None
-        character_id = request.character_id
-        
-        # 加载任务数据
-        tasks_data = {}
-        active_tasks = []
-        if character_id:
-            tasks_data = load_tasks(character_id)
-            active_tasks = tasks_data.get("active_tasks", [])
-        
-        worldview = request.extra_context.get("worldview") if request.extra_context else None
-        if not worldview:
-            worldview = get_world_worldview()
-        if isinstance(worldview, str) and len(worldview) > 1600:
-            worldview = worldview[:1600] + "\n...（世界观节选）"
-        
-        locations_data = request.extra_context.get("locations") if request.extra_context else None
-        if not locations_data:
-            lm = get_location_manager(get_locations_dir())
-            all_locations = lm.get_all_locations()
-            locations_data = format_locations_for_api(all_locations)
-        
-        npcs_data = request.extra_context.get("npcs") if request.extra_context else None
-        if not npcs_data:
-            from backend.world_manager import get_npcs_dir
-            npc_index_path = get_npcs_dir() / "npc_index.json"
-            if npc_index_path.exists():
-                npc_index = load_npc_document(npc_index_path)
-                npcs_data = npc_index.get("npcs", [])
-        
-        system_history = []
-        if character_id and character:
-            system_history = character.get("system_helper_history", [])
-        
-        recent_history = system_history[-10:] if system_history else []
-        history_text = format_system_helper_history(recent_history)
-        current_relationships = get_current_relationships(character) if character else ""
-        
-        # 格式化任务信息供 AI 使用（包含 task_id）
-        active_tasks_text = ""
-        if active_tasks:
-            task_list = []
-            for task in active_tasks:
-                task_list.append(f"- ID: {task.get('id')} | 名称: [{task.get('name')}] | 描述: {task.get('description')} | 优先级: {task.get('priority', 100)}")
-            active_tasks_text = "\n".join(task_list)
-        else:
-            active_tasks_text = "（无活跃任务）"
-
-        compact_locations, compact_npcs = _select_compact_helper_context(
-            request.query,
-            request.current_scene,
-            locations_data,
-            npcs_data,
-            active_tasks,
-            current_relationships,
-        )
-        sanitized_extra = {
-            k: v
-            for k, v in (request.extra_context or {}).items()
-            if k not in ("worldview", "locations", "npcs")
-        }
-        
-        all_info = {
-            "name": request.player_name,
-            "identity": request.player_identity,
-            "current_scene": request.current_scene,
-            "resources": request.resources,
-            "reputation": request.reputation,
-            "unlocked_locations": (request.unlocked_locations or [])[:20],
-            "current_goals": request.current_goals,
-            "active_tasks": active_tasks_text,
-            "relationships": current_relationships,
-            "extra": sanitized_extra,
-        }
-        all_info_str = json.dumps(all_info, ensure_ascii=False)
-        locations_str = json.dumps(compact_locations, ensure_ascii=False)
-        npcs_str = json.dumps(compact_npcs, ensure_ascii=False)
-        
-        prompt_template = load_prompt("system_helper.txt")
-        if not prompt_template:
-            prompt_template = """你是系统助手。{query}"""
-        
-        from backend.services.turn_prompt_service import substitute_placeholders
-        prompt = substitute_placeholders(prompt_template, {
-            "world_setting": worldview or "",
-            "all_info": all_info_str,
-            "locations_info": locations_str,
-            "npcs_info": npcs_str,
-            "history_text": history_text,
-            "query": request.query,
-        })
-        
-        # 高权限模式检测与注入
-        gm_prefix = check_and_enable_gm_mode(
-            character,
-            request.query,
-            request.character_id,
-            gm_grant=request.gm_grant,
-        )
-        if gm_prefix:
-            prompt = gm_prefix + prompt
-        
-        response = await call_ai_async(prompt, temperature=0.7)
-        
-        if not response or not response.strip():
-            return {
-                "description": "系统助手暂时无法处理你的请求，请稍后重试。",
-                "task_generated": False,
-                "task": None,
-                "task_data": None
-            }
-        
-        cleaned = clean_json_response(response)
-        
-        task_generated = False
-        new_task = None
-        
-        try:
-            result = json.loads(cleaned)
-            description = result.get("description", "系统助手成功处理了你的请求")
-            task_generated = result.get("task_generated", False)
-            new_task = result.get("task")
-            
-        except json.JSONDecodeError:
-            description = "系统助手暂时无法处理你的请求，请稍后重试。"
-            task_generated = False
-            new_task = None
-        
-        if character_id and character:
-            if character:
-                system_history = character.get("system_helper_history", [])
-                system_history.append({
-                    "role": "user",
-                    "content": request.query,
-                    "timestamp": datetime.now().isoformat()
-                })
-                system_history.append({
-                    "role": "assistant",
-                    "content": description,
-                    "timestamp": datetime.now().isoformat()
-                })
-                if len(system_history) > 20:
-                    system_history = system_history[-20:]
-                character["system_helper_history"] = system_history
-                save_character(character_id, character)
-        
-        return {
-            "description": description,
-            "task_generated": task_generated,
-            "task": new_task,
-            "task_data": new_task,
-            "gm_mode": bool(character.get("gm_mode", False)) if character else False,
-        }
-    except Exception as e:
-        print(f"系统助手异常: {e}")
-        import traceback
-        traceback.print_exc()
-        return {
-            "description": f"系统助手遇到错误: {str(e)[:100]}",
-            "task_generated": False,
-            "task": None,
-            "task_data": None
-        }
-
-# ========== 辅助函数 ==========
-def format_locations_for_api(all_locations: Dict):
-    """将 Location 对象格式化为 API 可返回的字典"""
-    regions = []
-    scenes = []
-    
-    for loc_id, loc in all_locations.items():
-        if hasattr(loc, 'type'):
-            loc_type = loc.type
-            name = loc.name
-            parent = loc.parent
-            icon = loc.icon
-            description = loc.description
-        else:
-            loc_type = loc.get('type')
-            name = loc.get('name')
-            parent = loc.get('parent')
-            icon = loc.get('icon', '📍')
-            description = loc.get('description', '')
-        
-        if loc_type == 'region':
-            regions.append({
-                "id": loc_id,
-                "name": name,
-                "icon": icon,
-                "description": description
-            })
-        else:
-            scenes.append({
-                "id": loc_id,
-                "name": name,
-                "parent": parent,
-                "icon": icon,
-                "description": description
-            })
-    
-    return {"regions": regions, "locations": scenes}
-
-
-def format_system_helper_history(history: List[Dict], max_count: int = 5) -> str:
-    """格式化系统助手历史供 AI 使用"""
-    if not history:
-        return "（无历史记录）"
-    
-    lines = []
-    for h in history[-max_count*2:]:
-        role = "用户" if h.get("role") == "user" else "助手"
-        content = h.get("content", "")
-        lines.append(f"{role}：{content}")
-    
-    return "\n".join(lines)
+    return await run_system_helper(request, deps=sys.modules[__name__])
 
 
 @router.get("/test_ai")
 async def test_ai():
     """测试 AI API 是否配置正确"""
-    try:
-        response = await call_ai_async("请回复：OK", temperature=0.5)
-        if response and response.startswith("【AI调用失败】"):
-            return {
-                "success": False,
-                "message": response
-            }
-        if response and len(response) > 0:
-            return {
-                "success": True,
-                "message": "AI API 正常工作",
-                "response_preview": response[:100]
-            }
-        else:
-            return {
-                "success": False,
-                "message": "AI API 返回空响应"
-            }
-    except Exception as e:
-        return {
-            "success": False,
-            "message": f"AI API 调用失败: {str(e)}"
-        }
+    return await run_test_ai(call_fn=call_ai_async)
 
 
 @router.get("/test_ai_stream")
 async def test_ai_stream(prompt: str = "请用一句话问候玩家。"):
-    def event_stream():
-        for chunk in stream_ai(prompt, temperature=0.5):
-            safe = str(chunk).replace("\r", "").replace("\n", "\\n")
-            yield f"data: {safe}\n\n"
-        yield "event: done\ndata: [DONE]\n\n"
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
-    
+    """受异步并发限流保护的 SSE 流式探针"""
+    return await run_test_ai_stream(prompt=prompt, call_fn=call_ai_async)
+
+
 @router.post("/observe_npc")
 async def observe_npc(request: dict):
     """静默观察NPC - 不触发NPC反应"""
-    import json
-    
-    character_id = request.get("character_id")
-    npc_name = canonical_npc_name(request.get("npc_name"))
-    scene = request.get("scene")
-    
-    if not character_id or not npc_name:
-        raise HTTPException(status_code=400, detail="缺少必要参数")
-    
-    # 获取角色信息（用于获取关系）
-    character = load_character(character_id)
-    current_relationships = get_current_relationships(character) if character else ""
-    
-    # 获取世界观
-    worldview = get_world_worldview()
-    
-    # 获取NPC信息
-    from backend.world_manager import get_npcs_dir
-    npc_index_path = get_npcs_dir() / "npc_index.json"
-    npc_info = ""
-    if npc_index_path.exists():
-        npc_index = load_npc_document(npc_index_path)
-        for npc in npc_index.get("npcs", []):
-            if npc.get("name") == npc_name or npc.get("id") == npc_name:
-                profile = npc.get("profile", {})
-                npc_info = f"- 名称：{npc.get('name')}\n"
-                npc_info += f"- 身份：{profile.get('identity', '未知')}\n"
-                npc_info += f"- 描述：{profile.get('description', '暂无详细描述')}"
-                break
-    
-    # 加载 prompt 模板
-    prompt_template = load_prompt("observe_npc.txt")
-    if not prompt_template:
-        prompt_template = """请用 JSON 输出对 {npc_name} 的观察：{"description": "你静静地观察着{npc_name}，但没有发现什么特别之处。"}"""
-    
-    from backend.services.turn_prompt_service import substitute_placeholders
-    prompt = substitute_placeholders(prompt_template, {
-        "world_setting": worldview or "",
-        "scene": scene or "",
-        "npc_info": npc_info if npc_info else "（没有其他人在场）",
-        "current_relationships": current_relationships if current_relationships else "（无特殊关系）",
-        "npc_name": npc_name,
-    })
-    
-    # 调用AI
-    response = await call_ai_async(prompt, temperature=0.5)
-    cleaned = clean_json_response(response)
-    
-    try:
-        result = json.loads(cleaned)
-        description = result.get("description", f"你静静地观察着{npc_name}，但没有发现什么特别之处。")
-    except json.JSONDecodeError:
-        description = f"你静静地观察着{npc_name}，但没有发现什么特别之处。"
-    
-    return {"description": description}
+    return await run_observe_npc(request, deps=sys.modules[__name__])

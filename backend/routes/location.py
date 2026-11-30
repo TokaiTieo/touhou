@@ -32,7 +32,7 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
     unlocked_locations = character.get("unlocked_locations", {}) if character else {}
     
     unlocked_names = list(unlocked_locations.keys())
-    print(f"已到访地点名称: {unlocked_names}")
+    logger.info(f"已到访地点名称: {unlocked_names}")
     
     lm = get_location_manager(get_locations_dir())
     all_locations = lm.get_all_locations()
@@ -102,7 +102,7 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
         if region_tree["locations"]:
             tree.append(region_tree)
     
-    print(f"📍 返回地点树: {len(tree)} 个区域")
+    logger.info(f"📍 返回地点树: {len(tree)} 个区域")
     return {"tree": tree}
 
 
@@ -154,7 +154,7 @@ async def get_all_locations_endpoint():
 @router.get("/locations/by_name/{location_name}")  # 移除 /ghost 前缀
 async def get_location_by_name(location_name: str):
     """根据名称获取地点信息"""
-    print(f"🔍 获取地点信息: {location_name}")
+    logger.info(f"🔍 获取地点信息: {location_name}")
     
     lm = get_location_manager(get_locations_dir())
     location = lm.get_location_by_name(location_name)

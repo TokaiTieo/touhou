@@ -391,9 +391,9 @@ class AIService:
         """动态切换模型"""
         if model_name in self.available_models:
             self._model = model_name
-            print(f"🔄 AI 模型已切换为: {model_name}")
+            logger.info(f"🔄 AI 模型已切换为: {model_name}")
             return True
-        print(f"⚠️ 不支持的模型: {model_name}，可用模型: {self.available_models}")
+        logger.warning(f"⚠️ 不支持的模型: {model_name}，可用模型: {self.available_models}")
         return False
     
     def set_api_key(self, api_key: str) -> bool:
@@ -402,7 +402,7 @@ class AIService:
             self._api_key = api_key
             self._has_key = True
             self._swap_client(self._make_client())
-            print("🔄 API Key 已更新")
+            logger.info("🔄 API Key 已更新")
             return True
         return False
     
@@ -519,7 +519,7 @@ class AIService:
             "fallback_used": any(item["model"] != requested_model for item in attempts),
             "error_code": final_error["code"],
         })
-        print(f"AI调用失败: {final_error['code']} ({len(attempts)} attempts)")
+        logger.warning(f"AI调用失败: {final_error['code']} ({len(attempts)} attempts)")
         return f"【AI调用失败】{final_error['message']}"
     
     def call_json(self, prompt: str, temperature: float = DEFAULT_TEMPERATURE, default=None):

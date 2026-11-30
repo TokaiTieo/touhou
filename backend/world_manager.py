@@ -341,7 +341,7 @@ def ensure_worlds_available(force: bool = False):
                 elif not dst.exists():
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src, dst)
-            print(f"📦 已初始化世界数据: {WORLDS_DIR}")
+            logger.info(f"📦 已初始化世界数据: {WORLDS_DIR}")
 
         # Content packs are merged by stable identity. Existing entries and mod fields
         # win; only missing official entries and whitelisted missing metadata fields are backfilled.
@@ -460,7 +460,7 @@ def is_world_initialized(world_id: str = None) -> bool:
     timeline = world_path / "timeline.json"
     
     # 三个文件都必须存在才算初始化
-    print(f"🔍 检查世界初始化: {world_path}")
+    logger.info(f"🔍 检查世界初始化: {world_path}")
     return locations_base.exists() and npc_index.exists() and timeline.exists()
 
 
@@ -667,7 +667,7 @@ def get_default_timeline() -> Dict:
 
 def migrate_v3_data():
     """将 V3 数据迁移到 default 世界"""
-    print("📦 开始迁移 V3 数据...")
+    logger.info("📦 开始迁移 V3 数据...")
     
     default_path = get_world_path(DEFAULT_WORLD_ID)
     
@@ -676,7 +676,7 @@ def migrate_v3_data():
     if old_worldview.exists():
         new_worldview = default_path / "worldview.txt"
         shutil.copy(old_worldview, new_worldview)
-        print(f"  ✅ 迁移 worldview.txt")
+        logger.info(f"  ✅ 迁移 worldview.txt")
     
     # 迁移 chapters
     old_chapters = DATA_DIR / "chapters"
@@ -685,7 +685,7 @@ def migrate_v3_data():
         if new_chapters.exists():
             shutil.rmtree(new_chapters)
         shutil.copytree(old_chapters, new_chapters)
-        print(f"  ✅ 迁移 chapters/")
+        logger.info(f"  ✅ 迁移 chapters/")
     
     # 迁移 locations
     old_locations = DATA_DIR / "locations"
@@ -697,7 +697,7 @@ def migrate_v3_data():
             old_file = old_locations / file
             if old_file.exists():
                 shutil.copy(old_file, new_locations / file)
-                print(f"  ✅ 迁移 locations/{file}")
+                logger.info(f"  ✅ 迁移 locations/{file}")
     
     # 迁移 npcs
     old_npcs = DATA_DIR / "npcs"
@@ -708,7 +708,7 @@ def migrate_v3_data():
         old_npc_index = old_npcs / "npc_index.json"
         if old_npc_index.exists():
             shutil.copy(old_npc_index, new_npcs / "npc_index.json")
-            print(f"  ✅ 迁移 npcs/npc_index.json")
+            logger.info(f"  ✅ 迁移 npcs/npc_index.json")
     
     # 迁移角色存档
     old_characters = DATA_DIR / "sessions" / "ghost" / "characters"
@@ -719,11 +719,11 @@ def migrate_v3_data():
         for file in old_characters.iterdir():
             if file.suffix == '.json':
                 shutil.copy(file, new_characters / file.name)
-        print(f"  ✅ 迁移 sessions/characters/")
+        logger.info(f"  ✅ 迁移 sessions/characters/")
     
     register_world(DEFAULT_WORLD_ID, "默认世界", "V3 迁移的默认世界")
     
-    print("📦 V3 数据迁移完成！")
+    logger.info("📦 V3 数据迁移完成！")
 
 # ========== 角色管理函数（从 api.py 迁移） ==========
 
@@ -751,261 +751,9 @@ def parse_number_local(value, default=0):
 
 
 def ensure_character_fields(character: Dict) -> Dict:
-    """确保角色 JSON 包含所有必要字段（向前兼容）"""
-    
-    migrated = migrate_save_schema(character)
-    from backend.services.relationship_policy_service import profile_age
-    profile = character.setdefault("profile", {})
-    if "adult_verified" not in profile:
-        age = profile_age(profile)
-        profile["adult_verified"] = bool(age is not None and age >= 18)
-        migrated = True
-
-    if not character.get("world_id"):
-        character["world_id"] = DEFAULT_WORLD_ID
-        migrated = True
-
-    if character.get("save_version", 0) < CURRENT_SAVE_VERSION:
-        character["save_version"] = CURRENT_SAVE_VERSION
-        migrated = True
-
-    if "status" not in character:
-        character["status"] = {
-            "is_dead": False,
-            "death_cause": None,
-            "health": 100,
-            "current_scene": "unknown"
-        }
-        migrated = True
-    else:
-        if "is_dead" not in character["status"]:
-            character["status"]["is_dead"] = False
-        if "death_cause" not in character["status"]:
-            character["status"]["death_cause"] = None
-        if "health" not in character["status"]:
-            character["status"]["health"] = 100
-        if "current_scene" not in character["status"]:
-            character["status"]["current_scene"] = "unknown"
-    
-    if "unlocked_locations" not in character:
-        character["unlocked_locations"] = {}
-    
-    if "relationships" not in character:
-        character["relationships"] = {}
-
-    if "npc_memories" not in character:
-        character["npc_memories"] = {}
-    if "npc_memory_summaries" not in character:
-        character["npc_memory_summaries"] = {}
-        migrated = True
-    for npc_name, items in list(character.get("npc_memories", {}).items()):
-        if not isinstance(items, list):
-            character["npc_memories"][npc_name] = []
-            migrated = True
-            continue
-        for idx, item in enumerate(items):
-            if not isinstance(item, dict):
-                items[idx] = {
-                    "id": f"mem_migrated_{idx}",
-                    "summary": str(item),
-                    "tags": [],
-                    "source": "migrated",
-                    "importance": 5,
-                    "emotion": "中性",
-                    "created_at": datetime.now().isoformat(),
-                    "last_used_at": None,
-                    "used_count": 0
-                }
-                migrated = True
-                continue
-            if "id" not in item:
-                item["id"] = f"mem_migrated_{idx}_{len(str(item))}"
-                migrated = True
-            if "importance" not in item:
-                item["importance"] = 5
-                migrated = True
-            if "emotion" not in item:
-                item["emotion"] = "中性"
-                migrated = True
-            if "last_used_at" not in item:
-                item["last_used_at"] = None
-                migrated = True
-            if "used_count" not in item:
-                item["used_count"] = 0
-                migrated = True
-    from backend.services.npc_memory_service import upgrade_npc_memory_metadata
-    if upgrade_npc_memory_metadata(character):
-        migrated = True
-
-    if "open_events" not in character:
-        character["open_events"] = []
-        migrated = True
-
-    if "spellcard_history" not in character:
-        character["spellcard_history"] = []
-        migrated = True
-    
-    if "inventory" not in character:
-        character["inventory"] = []
-    
-    if "conversation_history" not in character:
-        character["conversation_history"] = []
-        migrated = True
-
-    for msg in character.get("conversation_history", []):
-        if isinstance(msg, dict):
-            if "message_id" not in msg:
-                msg["message_id"] = f"msg_{datetime.now().timestamp()}_{len(str(msg))}"
-                migrated = True
-            if "rating" not in msg:
-                msg["rating"] = None
-                migrated = True
-            if "reroll_of" not in msg:
-                msg["reroll_of"] = None
-                migrated = True
-            if not isinstance(msg.get("rewrite_candidates"), list):
-                msg["rewrite_candidates"] = []
-                migrated = True
-
-    if not isinstance(character.get("model_runtime"), dict):
-        character["model_runtime"] = {}
-        migrated = True
-    
-    # 时间系统字段
-    if "time" not in character:
-        character["time"] = {
-            "current_day": 1,
-            "current_hour": 8,
-            "energy_state": "精力充沛",
-            "chapter_time_remaining": 72,
-            "chapter_node_name": "下个关键节点",
-            "last_rest_day": 1,
-            "last_rest_hour": 20,
-            "chapter_status": "active",
-            "anomaly_state": "active"
-        }
-        migrated = True
-    else:
-        if "current_day" not in character["time"]:
-            character["time"]["current_day"] = 1
-        if "current_hour" not in character["time"]:
-            character["time"]["current_hour"] = 8
-        if "energy_state" not in character["time"]:
-            character["time"]["energy_state"] = "精力充沛"
-        if "chapter_time_remaining" not in character["time"]:
-            character["time"]["chapter_time_remaining"] = 72
-            migrated = True
-        if "chapter_node_name" not in character["time"]:
-            character["time"]["chapter_node_name"] = "结界裂隙扩散"
-            migrated = True
-        if "chapter_status" not in character["time"]:
-            character["time"]["chapter_status"] = "active"
-            migrated = True
-        if "anomaly_state" not in character["time"]:
-            character["time"]["anomaly_state"] = "active"
-            migrated = True
-    
-    # T3 预留字段
-    if "system_helper_history" not in character:
-        character["system_helper_history"] = []
-    
-    if "resources" not in character:
-        character["resources"] = {
-            "灵石": 0,
-            "药材": [],
-            "道具": []
-        }
-
-    if "player_state" not in character:
-        character["player_state"] = {
-            "灵力": 50,
-            "结界共鸣": 35,
-            "弹幕熟练度": 10,
-            "调查熟练度": 0,
-            "交涉熟练度": 0,
-            "生存熟练度": 0,
-            "疲劳": 0,
-            "受伤": 0,
-            "异变污染": 5
-        }
-        migrated = True
-    else:
-        if "弹幕熟练度" not in character["player_state"] and "符卡熟练度" in character["player_state"]:
-            character["player_state"]["弹幕熟练度"] = character["player_state"]["符卡熟练度"]
-            migrated = True
-        defaults = {"灵力": 50, "结界共鸣": 35, "弹幕熟练度": 10, "调查熟练度": 0, "交涉熟练度": 0, "生存熟练度": 0, "疲劳": 0, "受伤": 0, "异变污染": 5}
-        for key, value in defaults.items():
-            if key not in character["player_state"]:
-                character["player_state"][key] = value
-                migrated = True
-        if character.get("gm_mode"):
-            for key in ("调查熟练度", "交涉熟练度", "生存熟练度"):
-                if character["player_state"].get(key) != 999999:
-                    character["player_state"][key] = 999999
-                    migrated = True
-
-    if "active_duel" not in character:
-        character["active_duel"] = None
-    if "duel_preparation" not in character:
-        character["duel_preparation"] = None
-    if not isinstance(character.get("aya_news"), list):
-        character["aya_news"] = []
-
-    character["time"]["energy_state"] = _energy_from_fatigue(character.get("player_state", {}).get("疲劳", 0))
-
-    if not isinstance(character.get("skill_experience"), dict):
-        character["skill_experience"] = {}
-        migrated = True
-    for skill_name in ("弹幕熟练度", "调查熟练度", "交涉熟练度", "生存熟练度"):
-        if skill_name not in character["skill_experience"]:
-            character["skill_experience"][skill_name] = 0
-            migrated = True
-    
-    if "reputation" not in character:
-        character["reputation"] = {}
-    
-    if "current_goals" not in character:
-        character["current_goals"] = []
-    
-    if "active_tasks" not in character:
-        character["active_tasks"] = []
-    
-    if "completed_tasks" not in character:
-        character["completed_tasks"] = []
-    
-    # 关系历史字段
-    if "relationships_history" not in character:
-        character["relationships_history"] = []
-        migrated = True
-    
-    if "relationships_map" not in character:
-        if character.get("relationships_history"):
-            from backend.services.relationship_service import get_current_relationships
-            get_current_relationships(character)
-        else:
-            character["relationships_map"] = {}
-            migrated = True
-    
-    # 高权限模式
-    if "gm_mode" not in character:
-        character["gm_mode"] = False
-        migrated = True
-
-    if "world_info_hits" not in character:
-        character["world_info_hits"] = {}
-        migrated = True
-
-    incident_before = json.dumps(character.get("incident_state"), ensure_ascii=False, sort_keys=True, default=str)
-    from backend.services.incident_service import ensure_incident_state
-    ensure_incident_state(character)
-    incident_after = json.dumps(character.get("incident_state"), ensure_ascii=False, sort_keys=True, default=str)
-    if incident_before != incident_after:
-        migrated = True
-
-    character["_migrated"] = migrated
-    
-    return character
-
+    """确保角色 JSON 包含所有必要字段（向前兼容 V8-V14）"""
+    from backend.services.character_fields_service import ensure_character_fields as _ensure_fields
+    return _ensure_fields(character)
 
 def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
     """加载角色数据（自动补全缺失字段）"""
@@ -1030,9 +778,9 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 if isinstance(pending.get("tasks"), dict):
                     _atomic_json_write(get_tasks_path(character_id, world_id), pending["tasks"])
                 transaction_path.unlink(missing_ok=True)
-                print(f"✅ 已恢复未完成存档事务: {character_id}")
+                logger.info(f"✅ 已恢复未完成存档事务: {character_id}")
             except (OSError, json.JSONDecodeError) as exc:
-                print(f"⚠️ 存档事务恢复失败: {exc}")
+                logger.warning(f"⚠️ 存档事务恢复失败: {exc}")
     
         if char_path.exists():
             raw_text = None
@@ -1086,7 +834,7 @@ def save_character(character_id: str, data: Dict, world_id: str = None):
     
     # 验证必要字段
     if not data.get("character_id") or not data.get("profile"):
-        print(f"警告：尝试保存无效的角色数据 {character_id}")
+        logger.warning(f"警告：尝试保存无效的角色数据 {character_id}")
         return
     
     require_supported_save(data)
@@ -1118,12 +866,12 @@ def get_all_characters(world_id: str = None) -> List[Dict]:
     if world_id:
         # 获取指定世界的角色
         characters_dir = get_characters_dir(world_id)
-        print(f"🔍 加载get_all_characters - 指定世界: {world_id}, 目录: {characters_dir}")
+        logger.info(f"🔍 加载get_all_characters - 指定世界: {world_id}, 目录: {characters_dir}")
         if characters_dir.exists():
             characters = _load_characters_from_dir(characters_dir)
     else:
         # 获取所有世界的角色
-        print("🔍 加载get_all_characters - 遍历所有世界")
+        logger.info("🔍 加载get_all_characters - 遍历所有世界")
         worlds_dir = get_worlds_dir()
         seen_ids = set()
         seen_dirs = set()
@@ -1145,7 +893,7 @@ def get_all_characters(world_id: str = None) -> List[Dict]:
                                     seen_ids.add(cid)
                                     characters.append(item)
                     except Exception as e:
-                        print(f"❌ 读取世界 {folder_world_id} 角色失败: {e}")
+                        logger.warning(f"❌ 读取世界 {folder_world_id} 角色失败: {e}")
     
     return characters
 
@@ -1177,7 +925,7 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                         "gm_mode": bool(data.get("gm_mode", False)),
                     })
             except Exception as e:
-                print(f"❌ 读取文件失败 {filename}: {e}")
+                logger.warning(f"❌ 读取文件失败 {filename}: {e}")
     return chars
 
 # ========== 任务数据管理 ==========

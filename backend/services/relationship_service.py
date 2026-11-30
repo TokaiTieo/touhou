@@ -1,9 +1,12 @@
+import logging
 """Incremental NPC relationships with V6 numeric stages and legacy strings."""
 
 from datetime import datetime
 from typing import Dict
 from backend.services.relationship_policy_service import relationship_update_policy
 from backend.services.npc_identity_service import canonical_npc_name
+
+logger = logging.getLogger(__name__)
 
 
 ATTITUDE_SCORES = (
@@ -158,7 +161,7 @@ def update_relationships(
     for name, attitude in parse_relationship_changes(new_content).items():
         old_attitude = rel_map.get(name, "")
         if _has_reason_paren(old_attitude) and not _has_reason_paren(attitude):
-            print(f"⛔ 关系更新被拒绝（旧有原因未提供新依据）：{name}: {old_attitude} → {attitude}")
+            logger.warning(f"⛔ 关系更新被拒绝（旧有原因未提供新依据）：{name}: {old_attitude} → {attitude}")
             continue
         requested_score, requested_stage = _progress_for_attitude(attitude)
         old_progress = progress.get(name, {})
@@ -286,4 +289,4 @@ def rollback_relationships_to_hour(character: Dict, target_hour: int, target_day
         character["relationships_map"] = {}
     character["relationship_progress"] = {}
     ensure_relationship_progress(character)
-    print(f"🔄 关系已回滚到游戏时间 {cutoff}，保留 {len(character.get('relationships_history', []))} 条记录，字典含 {len(character.get('relationships_map', {}))} 个NPC")
+    logger.info(f"🔄 关系已回滚到游戏时间 {cutoff}，保留 {len(character.get('relationships_history', []))} 条记录，字典含 {len(character.get('relationships_map', {}))} 个NPC")

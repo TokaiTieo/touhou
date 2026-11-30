@@ -1,3 +1,4 @@
+import logging
 # backend/location_manager.py
 
 import json
@@ -9,6 +10,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict, field
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -102,7 +105,7 @@ class LocationManager:
                         )
                         locations[loc.id] = loc
             except Exception as e:
-                print(f"加载地点文件失败 {file_path}: {e}")
+                logger.warning(f"加载地点文件失败 {file_path}: {e}")
         return locations
     
     def _build_region_index(self):
@@ -249,7 +252,7 @@ class LocationManager:
         """添加动态发现的地点"""
         existing = self.get_location_by_name(name)
         if existing:
-            print(f"  地点已存在: {name}")
+            logger.info(f"  地点已存在: {name}")
             return existing
         
         location_id = f"dynamic_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -271,7 +274,7 @@ class LocationManager:
         self._dynamic_locations[location_id] = new_location
         self._save_dynamic_file()
         
-        print(f"  ✓ 动态地点已添加: {name} (ID: {location_id})")
+        logger.info(f"  ✓ 动态地点已添加: {name} (ID: {location_id})")
         return new_location
     
     def add_location(self, location_data: Dict) -> Optional[Location]:

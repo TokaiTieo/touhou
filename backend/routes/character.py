@@ -1,3 +1,4 @@
+import logging
 # backend/routes/character.py
 # 角色管理相关路由
 
@@ -40,6 +41,7 @@ from backend.security import (
     matches_gm_keyword,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -53,7 +55,7 @@ def _resolve_location_name(location_ref: str) -> str:
         if location:
             return location.name
     except Exception as e:
-        print(f"解析起始地点失败: {e}")
+        logger.warning(f"解析起始地点失败: {e}")
     return location_ref
 
 
@@ -263,7 +265,7 @@ async def validate_character(request: dict):
                 if len(worldview_content) > 6000:
                     worldview_content = worldview_content[:6000] + "\n...（世界观设定较长，已截断）"
         except Exception as e:
-            print(f"读取世界观文件失败: {e}")
+            logger.warning(f"读取世界观文件失败: {e}")
 
     try:
         worldview_section = f"""
@@ -367,7 +369,7 @@ async def validate_character(request: dict):
         }
         
     except Exception as e:
-        print(f"AI生成角色失败: {e}")
+        logger.warning(f"AI生成角色失败: {e}")
         fallback_profile = {
             "name": "无名来访者",
             "age": 20,
@@ -544,7 +546,7 @@ async def create_character_endpoint(request: CreateCharacterRequest):
     save_tasks(character_id, _build_touhou_initial_tasks())
     
     if gm_mode:
-        print(f"🎮 角色 {character_id} 已创建并启用高权限模式")
+        logger.info(f"🎮 角色 {character_id} 已创建并启用高权限模式")
     
     return {
         "status": "ok",

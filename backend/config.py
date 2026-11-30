@@ -1,3 +1,4 @@
+import logging
 # backend/config.py
 
 import os
@@ -6,6 +7,8 @@ import shutil
 from pathlib import Path
 from dotenv import dotenv_values, load_dotenv
 from backend.utils.secret_store import load_secret, save_secret
+
+logger = logging.getLogger(__name__)
 
 # ========== 路径配置 ==========
 # 注意：PyInstaller单文件模式会提取datas到sys._MEIPASS
@@ -56,8 +59,8 @@ def migrate_legacy_runtime_data(legacy_dir: Path, data_dir: Path, bundled_worlds
 if IS_FROZEN and not PORTABLE_MODE:
     migrate_legacy_runtime_data(EXECUTABLE_DIR, DATA_DIR, BASE_DIR / "worlds")
 
-print(f"BASE_DIR: {BASE_DIR}")
-print(f"DATA_DIR: {DATA_DIR}")
+logger.info("BASE_DIR: %s", BASE_DIR)
+logger.info("DATA_DIR: %s", DATA_DIR)
 
 WORLDS_DIR = DATA_DIR / "worlds"
 PROMPTS_DIR = BASE_DIR / "prompts"
@@ -103,9 +106,9 @@ if IS_FROZEN and DEEPSEEK_API_KEY_SOURCE == "env_file" and not SECRET_PATH.exist
             safe_lines.insert(0, "DEEPSEEK_API_KEY=")
             ENV_PATH.write_text("\n".join(safe_lines) + "\n", encoding="utf-8")
     except OSError as exc:
-        print(f"⚠️ API Key 安全迁移失败，将继续使用当前配置: {exc}")
+        logger.warning("API Key 安全迁移失败，将继续使用当前配置: %s", exc)
 if not DEEPSEEK_API_KEY:
-    print("⚠️ 警告: 未发现 DEEPSEEK_API_KEY，AI 功能将不可用，请在前端设置 API Key")
+    logger.warning("未发现 DEEPSEEK_API_KEY，AI 功能将不可用，请在前端设置 API Key")
 
 DEEPSEEK_BASE_URL = _get_setting("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = _get_setting("DEEPSEEK_MODEL", "deepseek-v4-flash")

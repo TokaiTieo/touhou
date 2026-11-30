@@ -87,7 +87,7 @@ async function apiCall(endpoint, options = {}) {
     const defaultOptions = {
         headers: {
             'Content-Type': 'application/json',
-        },
+        }
     };
     
     const { timeoutMs = DEFAULT_API_TIMEOUT_MS, ...fetchOptions } = options;
@@ -99,7 +99,7 @@ async function apiCall(endpoint, options = {}) {
         headers: {
             ...defaultOptions.headers,
             ...fetchOptions.headers,
-        },
+        }
     };
     
     if (mergedOptions.body && typeof mergedOptions.body !== 'string') {
@@ -282,42 +282,7 @@ async function streamApiCall(endpoint, body, {
     return finalResult;
 }
 
-// ========== 主线相关 API ==========
-async function fetchChapters() {
-    return await apiCall('/chapters');
-}
-
-async function fetchChapter(index) {
-    return await apiCall(`/chapter/${index}`);
-}
-
-async function fetchChapterBridge(chapterIndex) {
-    return await apiCall(`/chapter/${chapterIndex}/bridge`);
-}
-
-async function saveProgress(progressData) {
-    return await apiCall('/save', {
-        method: 'POST',
-        body: progressData
-    });
-}
-
-async function loadProgress(sessionId) {
-    return await apiCall(`/load/${sessionId}`);
-}
-
 // ========== 幽灵模式相关 API ==========
-
-// 初始化 NPC 池（基于章节内容）
-async function initNPCPool(chapterIndex, locations) {
-    return await apiCall('/ghost/init_npc_pool', {
-        method: 'POST',
-        body: {
-            chapter_index: chapterIndex,
-            locations: locations
-        }
-    });
-}
 
 const PRODUCER_TRIGGER_KEYWORD = String.fromCodePoint(
     0x3010, 0x6211, 0x662f, 0x6e38, 0x620f, 0x5236, 0x4f5c, 0x4eba, 0x3011
@@ -483,11 +448,6 @@ async function getNPCsByScene(sceneName, characterId = null) {
     return await apiCall(`/ghost/npcs/by_scene/${encodeURIComponent(sceneName)}${query}`);
 }
 
-// 兼容旧名称
-async function getNPCsByLocation(locationName) {
-    return getNPCsByScene(locationName);
-}
-
 // 更新角色当前场景
 async function updateCharacterScene(characterId, scene, chapterIndex) {
     return await apiCall('/ghost/update_scene', {
@@ -538,39 +498,9 @@ async function deleteHistory(characterId, fromIndex, messageId = null) {
     });
 }
 
-// 获取地点树（已解锁地点）
-async function getLocationsTree(characterId) {
-    if (!characterId || characterId === 'null' || characterId === 'undefined') {
-        return { tree: [] };
-    }
-    return await apiCall(`/ghost/locations/tree?character_id=${encodeURIComponent(characterId)}`);
-}
-
-// 解锁新地点
-async function unlockLocation(locationName, status = 'entered') {
-    return await apiCall('/locations/discover', {
-        method: 'POST',
-        body: {
-            location_name: locationName,
-            status: status
-        }
-    });
-}
-
 // 根据名称获取地点信息
 async function getLocationByName(locationName) {
     return await apiCall(`/ghost/locations/by_name/${encodeURIComponent(locationName)}`);
-}
-
-// 更新地点状态
-async function updateLocationStatus(locationId, status) {
-    return await apiCall('/ghost/locations/update', {
-        method: 'POST',
-        body: {
-            location_id: locationId,
-            status: status
-        }
-    });
 }
 
 // 结束幽灵会话
@@ -606,32 +536,6 @@ async function restoreSnapshot(characterId, snapshotId, branch = false, branchNa
             snapshot_id: snapshotId,
             branch,
             branch_name: branchName
-        }
-    });
-}
-
-// 复活角色
-async function resurrectCharacter(characterId, newScene = null) {
-    return await apiCall('/ghost/resurrect_character', {
-        method: 'POST',
-        body: {
-            character_id: characterId,
-            new_scene: newScene
-        }
-    });
-}
-
-// 获取角色存档大小
-async function getCharacterStorageInfo() {
-    return await apiCall('/ghost/storage_info');
-}
-
-// 归档旧角色
-async function archiveCharacter(characterId) {
-    return await apiCall('/ghost/archive_character', {
-        method: 'POST',
-        body: {
-            character_id: characterId
         }
     });
 }
@@ -751,27 +655,9 @@ async function addNPC(npcData) {
     });
 }
 
-// 测试AI连接
-async function testAI() {
-    return await apiCall('/ghost/test_ai');
-}
-
-// 获取当前AI模型
-async function getModel() {
-    return await apiCall('/ghost/get_model');
-}
-
 // 获取本地 .env 中的 API Key
 async function getApiKey() {
     return await apiCall('/ghost/get_api_key');
-}
-
-// 设置当前AI模型
-async function setModel(modelName) {
-    return await apiCall('/ghost/set_model', {
-        method: 'POST',
-        body: { model: modelName }
-    });
 }
 
 // ========== 辅助函数 ==========
@@ -781,12 +667,6 @@ function showLoading(message = '加载中...') {
 
 function hideLoading() {
     window.dispatchEvent(new CustomEvent('touhou:loading-end'));
-}
-
-function showTempMessage(message, duration = 3000) {
-    window.dispatchEvent(new CustomEvent('touhou:toast', {
-        detail: { message, duration, type: 'info' }
-    }));
 }
 
 function escapeHtml(text) {
@@ -983,11 +863,6 @@ async function producerCompressNPCMemory(characterId, npcName) {
     });
 }
 
-async function refreshTasks(characterId) {
-    // 刷新任务面板的便捷函数
-    return await loadTasks(characterId);
-}
-
 async function travelToLocation(characterId, targetScene) {
     return apiCall('/ghost/travel', {
         method: 'POST',
@@ -1056,7 +931,6 @@ async function getOriginPresets() {
 export {
     apiCall,
     downloadAuthenticatedFile,
-    safeRandomUUID,
     travelToLocation,
     getWorldServices,
     performWorldServiceAction,
@@ -1064,12 +938,6 @@ export {
     recoverFromDefeat,
     markAyaNewsRead,
     getOriginPresets,
-    fetchChapters,
-    fetchChapter,
-    fetchChapterBridge,
-    saveProgress,
-    loadProgress,
-    initNPCPool,
     requestGmGrant,
     validateCharacter,
     createCharacter,
@@ -1081,22 +949,15 @@ export {
     waitForTurnResult,
     cancelTurn,
     getNPCsByScene,
-    getNPCsByLocation,
     updateCharacterScene,
     appendToConversationHistory,
     rewriteMessage,
-    getLocationsTree,
-    unlockLocation,
     getLocationByName,
-    updateLocationStatus,
     endGhostSession,
     deleteCharacter,
     listSnapshots,
     restoreSnapshot,
-    resurrectCharacter,
     deleteHistory,
-    getCharacterStorageInfo,
-    archiveCharacter,
     exportCharacter,
     importCharacter,
     npcDialogue,
@@ -1106,13 +967,9 @@ export {
     getAllLocations,
     getAllNPCs,
     addNPC,
-    testAI,
-    getModel,
-    setModel,
     getApiKey,
     showLoading,
     hideLoading,
-    showTempMessage,
     escapeHtml,
     loadTasks,
     loadRelationships,
@@ -1138,6 +995,5 @@ export {
     producerCreateEvent,
     producerUpsertNPCMemory,
     producerDeleteNPCMemory,
-    producerCompressNPCMemory,
-    refreshTasks
+    producerCompressNPCMemory
 };

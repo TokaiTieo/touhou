@@ -2,11 +2,14 @@
 # JSON 处理工具函数
 
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
 
 from backend.utils.ai_json import clean_json_response, safe_json_loads  # noqa: F401
+
+logger = logging.getLogger(__name__)
 
 
 def _fallback(default):
@@ -25,7 +28,7 @@ def load_json_file(file_path, default=None):
         with open(path, 'r', encoding='utf-8-sig') as f:
             return json.load(f)
     except Exception as e:
-        print(f"加载 JSON 文件失败 {file_path}: {e}")
+        logger.warning("加载 JSON 文件失败 %s: %s", file_path, e)
         return _fallback(default)
 
 
@@ -48,5 +51,5 @@ def save_json_file(file_path, data):
                 os.unlink(tmp_name)
             except OSError:
                 pass
-        print(f"保存 JSON 文件失败 {file_path}: {e}")
+        logger.warning("保存 JSON 文件失败 %s: %s", file_path, e)
         return False
