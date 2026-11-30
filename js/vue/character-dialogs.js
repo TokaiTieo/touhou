@@ -9,6 +9,59 @@ import { state } from '../ghost/core/state.js';
 import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { appUi, closeAppModal } from './app-store.js';
 
+const ORIGIN_PRESETS = [
+    {
+        id: 'outsider_shrine',
+        name: '外界迷途者',
+        location: '博丽神社',
+        badge: '调查+10 · 铜钱20',
+        identity: '误入幻想乡的外界旅人',
+        personality: '冷静敏锐、乐于观察、对未知充满好奇',
+        background: '在薄雾散尽后于博丽神社境内的石阶醒来，随身带着外界笔记本、暖茶与护身符札。',
+        description: '我是误入幻想乡的外界迷途者，在博丽神社鸟居下醒来，带着外界直觉、红茶与护身符札，渴望查清异变并结识幻想乡众人。'
+    },
+    {
+        id: 'village_scholar',
+        name: '人里私塾学徒',
+        location: '人间之里',
+        badge: '交涉+12 · 慧音友善',
+        identity: '寺子屋出身的人里书生',
+        personality: '温和有礼、善于倾听、条理分明',
+        background: '曾在人间之里的寺子屋协助上白泽慧音整理幻想乡地方志，熟悉各路商贩与妖怪传闻。',
+        description: '我是人间之里寺子屋出身的学徒，曾协助上白泽慧音整理地方志，熟悉人里风土与传闻，擅长交涉与收集线索。'
+    },
+    {
+        id: 'forest_magician',
+        name: '见习魔法使',
+        location: '魔法之森',
+        badge: '灵力68 · 魔理沙友善',
+        identity: '独居魔法之森边缘的见习魔法使',
+        personality: '直率好胜、痴迷魔法与绚丽弹幕',
+        background: '常在魔法之森采摘光蘑菇、借阅魔导书，偶尔会去雾雨魔法店或人偶馆串门切磋弹幕。',
+        description: '我是隐居在魔法之森边缘的见习魔法使，带着魔导书与灵力药，常与雾雨魔理沙切磋弹幕与魔法研究。'
+    },
+    {
+        id: 'moriya_acolyte',
+        name: '守矢见习祝官',
+        location: '守矢神社',
+        badge: '结界共鸣58 · 早苗友善',
+        identity: '守矢神社见习祝官',
+        personality: '认真负责、充满干劲、敬畏神明与风土',
+        background: '在妖怪之山山顶的守矢神社修行祈祷与结界术，奉命下山体察幻想乡异变。',
+        description: '我是妖怪之山守矢神社的见习祝官，与东风谷早苗一同修行风祝祈祷与结界术，奉命下山调查异变。'
+    },
+    {
+        id: 'tainted_hanyou',
+        name: '异变染身的半妖',
+        location: '雾之湖',
+        badge: '弹幕22 · 高张力开局',
+        identity: '被结界余波侵染的雾之湖半妖',
+        personality: '外冷内热、警觉敏感、渴望掌控自身力量',
+        background: '常年栖身于雾之湖畔，体内流动着微弱却躁动的妖力，异变爆发时比常人更早感受到灵气失衡。',
+        description: '我是栖身雾之湖畔、被异变余波侵染的半妖，身手敏捷、弹幕犀利，但时刻需要化解体内躁动的异变污染。'
+    }
+];
+
 const BASE_TEMPLATES = [
     {
         id: 'outsider',
@@ -59,7 +112,8 @@ function emptyProfile() {
         identity: '',
         appearance: '',
         personality: '',
-        background: ''
+        background: '',
+        origin_preset: ''
     };
 }
 
@@ -76,6 +130,7 @@ export const CharacterCreationDialog = defineComponent({
     setup() {
         const phase = ref('describe');
         const description = ref('');
+        const selectedPresetId = ref('');
         const profile = reactive(emptyProfile());
         const busy = ref(false);
         const message = ref('');
@@ -85,13 +140,28 @@ export const CharacterCreationDialog = defineComponent({
                 : BASE_TEMPLATES
         ));
 
+        function choosePreset(preset) {
+            selectedPresetId.value = preset.id;
+            description.value = preset.description;
+            profile.origin_preset = preset.id;
+            profile.identity = preset.identity;
+            profile.personality = preset.personality;
+            profile.background = preset.background;
+        }
+
         function chooseTemplate(template) {
+            selectedPresetId.value = '';
+            profile.origin_preset = '';
             description.value = template.description;
         }
 
         function editProfile(source = {}) {
+            const preservedPreset = selectedPresetId.value || profile.origin_preset || '';
             for (const key of Object.keys(profile)) delete profile[key];
             Object.assign(profile, emptyProfile(), source || {});
+            if (!profile.origin_preset && preservedPreset) {
+                profile.origin_preset = preservedPreset;
+            }
         }
 
         async function organize() {
@@ -116,7 +186,13 @@ export const CharacterCreationDialog = defineComponent({
         }
 
         function manual() {
-            editProfile();
+            const preset = ORIGIN_PRESETS.find(item => item.id === selectedPresetId.value);
+            editProfile(preset ? {
+                identity: preset.identity,
+                personality: preset.personality,
+                background: preset.background,
+                origin_preset: preset.id
+            } : {});
             phase.value = 'manual';
         }
 
@@ -145,15 +221,18 @@ export const CharacterCreationDialog = defineComponent({
 
         return {
             busy,
+            choosePreset,
             chooseTemplate,
             closeAppModal,
             create,
             description,
             manual,
             message,
+            originPresets: ORIGIN_PRESETS,
             organize,
             phase,
             profile,
+            selectedPresetId,
             templates
         };
     },
@@ -166,6 +245,16 @@ export const CharacterCreationDialog = defineComponent({
                 </header>
                 <div class="record-dialog__body">
                     <template v-if="phase === 'describe'">
+                        <div class="origin-preset-section">
+                            <span class="origin-preset-title">幻想乡出身开局预设（可选，附带初始地点、物品与渊源）</span>
+                            <div class="origin-preset-grid">
+                                <button v-for="preset in originPresets" :key="preset.id" type="button" class="origin-preset-card"
+                                    :class="{ active: selectedPresetId === preset.id }" @click="choosePreset(preset)">
+                                    <strong>{{ preset.name }}</strong>
+                                    <small>{{ preset.location }} · {{ preset.badge }}</small>
+                                </button>
+                            </div>
+                        </div>
                         <div class="template-grid">
                             <button v-for="template in templates" :key="template.id" type="button" :class="{ active: description === template.description }" @click="chooseTemplate(template)">
                                 {{ template.name }}

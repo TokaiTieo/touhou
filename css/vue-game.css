@@ -1062,3 +1062,314 @@ label.file-drop:focus-within {
 .touhou-high-contrast .th-scene-heading { background: var(--washi); }
 .touhou-high-contrast .th-scene-heading::after { display: none; }
 body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
+
+/* Phase 2: Pure-CSS Day/Night/Full-Moon Ambiance, Duel HUD, Stage Portraits, Cards, News, Economy & Presets */
+.th-game[data-period="morning"] .th-scene-heading {
+    filter: saturate(1.06) brightness(1.03);
+}
+.th-game[data-period="evening"] .th-scene-heading {
+    filter: sepia(0.22) saturate(1.18) brightness(0.95);
+}
+.th-game[data-period="night"] .th-scene-heading {
+    filter: brightness(0.76) contrast(1.08) hue-rotate(-10deg);
+}
+.th-game[data-moon="full"][data-period="night"] .th-scene-heading {
+    box-shadow: inset 0 0 42px rgba(206, 224, 255, 0.28);
+}
+
+.th-currency-pill,
+.th-festival-pill,
+.th-moon-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--washi-soft, rgba(255, 255, 255, 0.08));
+}
+.th-festival-pill {
+    color: #c73a4d;
+    border-color: rgba(199, 58, 77, 0.4);
+}
+.th-moon-pill {
+    color: #5a7bb5;
+    border-color: rgba(90, 123, 181, 0.45);
+}
+
+.th-news-btn {
+    position: relative;
+}
+.th-news-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: #c73a4d;
+    color: #fff;
+    font-size: 0.65rem;
+    line-height: 15px;
+    text-align: center;
+}
+
+.th-stage-portrait {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid var(--line);
+    background: var(--washi-soft, rgba(0, 0, 0, 0.08));
+    flex-shrink: 0;
+}
+.th-stage-portrait img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.th-stage-portrait.is-bond-deep { border-color: #d1496f; box-shadow: 0 0 0 2px rgba(209, 73, 111, 0.25); }
+.th-stage-portrait.is-bond-warm { border-color: #4f8b6c; }
+.th-stage-portrait.is-bond-tense { border-color: #b45309; }
+
+.th-duel-hud {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    margin: 0 12px 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 58, 77, 0.48);
+    background: linear-gradient(90deg, rgba(199, 58, 77, 0.14), rgba(117, 86, 155, 0.12));
+}
+.th-duel-seal {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #c73a4d;
+    color: #fff;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.th-duel-info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+.th-duel-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.th-duel-tags span {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--line);
+}
+.th-duel-tags span.is-ready {
+    background: rgba(79, 139, 108, 0.22);
+    border-color: rgba(79, 139, 108, 0.6);
+}
+
+.th-loadout-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.th-loadout-label {
+    font-size: 0.74rem;
+    opacity: 0.75;
+}
+.th-loadout-pill {
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    border: 1px solid rgba(199, 58, 77, 0.35);
+    background: rgba(199, 58, 77, 0.08);
+    cursor: pointer;
+}
+.th-loadout-pill:hover {
+    background: rgba(199, 58, 77, 0.18);
+}
+
+.th-spellcard-banner,
+.th-incident-scroll {
+    margin: 6px 0 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+}
+.th-spellcard-banner {
+    border-left: 4px solid #c73a4d;
+    background: linear-gradient(135deg, rgba(199, 58, 77, 0.12), rgba(62, 117, 159, 0.08));
+}
+.th-incident-scroll {
+    border-left: 4px solid #bd7936;
+    background: linear-gradient(135deg, rgba(189, 121, 54, 0.14), rgba(79, 139, 108, 0.08));
+}
+.th-spellcard-banner__head,
+.th-incident-scroll__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.th-spellcard-seal,
+.th-incident-seal {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.th-spellcard-seal { background: #c73a4d; }
+.th-incident-seal { background: #bd7936; }
+.th-spellcard-phase {
+    margin-left: auto;
+    font-size: 0.74rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+}
+.th-spellcard-banner__metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 0.76rem;
+    opacity: 0.88;
+}
+
+.th-incident-aftermath-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+}
+.th-incident-aftermath-actions button {
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.th-aya-news-modal {
+    max-width: 640px;
+    width: min(92vw, 640px);
+}
+.th-aya-news-body {
+    display: grid;
+    gap: 14px;
+    max-height: 70vh;
+    overflow-y: auto;
+}
+.th-aya-issue {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--washi-soft, rgba(255, 255, 255, 0.04));
+}
+.th-aya-issue-no {
+    font-size: 0.74rem;
+    opacity: 0.75;
+}
+.th-aya-issue h4 {
+    margin: 4px 0 8px;
+    font-size: 1rem;
+}
+.th-aya-lead {
+    margin: 0 0 8px;
+    line-height: 1.65;
+}
+.th-aya-briefs {
+    margin: 0 0 8px;
+    padding-left: 18px;
+    display: grid;
+    gap: 4px;
+    font-size: 0.86rem;
+}
+
+.th-world-services {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--line);
+}
+.th-currency-inline {
+    margin-left: 8px;
+    font-weight: 600;
+    opacity: 0.85;
+}
+.th-festival-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(199, 58, 77, 0.4);
+    background: rgba(199, 58, 77, 0.08);
+}
+.th-service-quick {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.th-service-quick button {
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.origin-preset-section {
+    margin-bottom: 12px;
+}
+.origin-preset-title {
+    display: block;
+    font-size: 0.82rem;
+    opacity: 0.8;
+    margin-bottom: 6px;
+}
+.origin-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+}
+.origin-preset-card {
+    display: grid;
+    gap: 3px;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: transparent;
+    cursor: pointer;
+}
+.origin-preset-card.active {
+    border-color: #c73a4d;
+    background: rgba(199, 58, 77, 0.12);
+}
+.origin-preset-card small {
+    font-size: 0.72rem;
+    opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .th-game[data-period] .th-scene-heading {
+        transition: none !important;
+    }
+}
+

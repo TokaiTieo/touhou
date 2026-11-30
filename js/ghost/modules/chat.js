@@ -224,6 +224,29 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             state.currentSession.incidentState = response.incident_state;
             updateTimeDisplay();
         }
+        if ('active_duel' in response) {
+            state.currentSession.activeDuel = response.active_duel || null;
+        }
+        if (response.new_aya_news) {
+            const currentNews = Array.isArray(state.currentSession.ayaNews) ? state.currentSession.ayaNews : [];
+            if (!currentNews.some(item => item.issue_no === response.new_aya_news.issue_no)) {
+                state.currentSession.ayaNews = [...currentNews, response.new_aya_news].slice(-20);
+            }
+            showToast(`《文文。新闻》第 ${response.new_aya_news.issue_no} 期出刊！`, 2600);
+        }
+        if (response.spellcard_result) {
+            assistantMsg.spellcardCard = response.spellcard_result;
+        }
+        if (response.incident_resolution) {
+            assistantMsg.incidentCard = response.incident_resolution;
+        }
+        import('../ui/audio.js').then(({ playSfx, syncSceneBgm }) => {
+            if (response.spellcard_result) playSfx('spellcard');
+            else if (response.incident_resolution || response.banquet_event) playSfx('bell');
+            else if (response.relationship_update) playSfx('chime');
+            else playSfx('page');
+            syncSceneBgm(state.currentSession.currentScene, Boolean(state.currentSession.activeDuel));
+        }).catch(() => {});
         if (response.onboarding) {
             state.currentSession.onboarding = response.onboarding;
         }

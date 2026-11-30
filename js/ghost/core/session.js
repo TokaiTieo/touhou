@@ -39,6 +39,10 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             gmMode: result.gm_mode || false,
             relationshipsMap: relationshipsResult.relationships || {},
             playerState: result.player_state || {},
+            inventoryState: result.inventory_state || { items: [], currency: 0, equipped: [] },
+            spellcardLoadout: Array.isArray(result.spellcard_loadout) ? result.spellcard_loadout : [],
+            activeDuel: result.active_duel || null,
+            ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
             incidentState: result.incident_state || {},
             campaignState: result.campaign_state || {},
             onboarding: result.onboarding || {},
@@ -171,6 +175,10 @@ export async function refreshCharacterTime() {
             state.currentSession.time = result.time;
             state.currentSession.playerState = result.player_state || state.currentSession.playerState || {};
             state.currentSession.incidentState = result.incident_state || state.currentSession.incidentState || {};
+            if (result.inventory_state) state.currentSession.inventoryState = result.inventory_state;
+            if (Array.isArray(result.spellcard_loadout)) state.currentSession.spellcardLoadout = result.spellcard_loadout;
+            if ('active_duel' in result) state.currentSession.activeDuel = result.active_duel;
+            if (Array.isArray(result.aya_news)) state.currentSession.ayaNews = result.aya_news;
             events.emit(Events.TIME_UPDATED);
         }
     } catch (err) {

@@ -14,6 +14,7 @@ import TurnRecovery from './turn-recovery.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
+import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, speakText } from './accessibility.js';
 import {
     fillComposer,
@@ -21,7 +22,7 @@ import {
     refreshGameUi,
     scrollGameChatToBottom
 } from './game-ui.js';
-import { refreshTasksPanel } from './game-controller.js';
+import { refreshNPCList, refreshTasksPanel, updateTimeDisplay } from './game-controller.js';
 import {
     openLocationDetail,
     openNPCCreationDialog,
@@ -45,6 +46,29 @@ function dangerTone(danger = '') {
     return 'unknown';
 }
 
+function relationshipRingTone(speaker) {
+    const rel = String(state.currentSession.relationshipsMap?.[speaker] || '');
+    if (rel.includes('恋人') || rel.includes('伴侣') || rel.includes('亲密') || rel.includes('倾心')) return 'is-bond-deep';
+    if (rel.includes('友善') || rel.includes('友好') || rel.includes('信赖')) return 'is-bond-warm';
+    if (rel.includes('警惕') || rel.includes('戒备') || rel.includes('敌对')) return 'is-bond-tense';
+    return 'is-bond-neutral';
+}
+
+function resolveSpeakerAvatar(speaker) {
+    if (!speaker || ['旁白', '系统', '本回合变化', '行旅记', state.currentSession.profile?.name].includes(speaker)) {
+        return null;
+    }
+    const candidates = [
+        ...(state.currentSceneNPCs || []),
+        ...(state.currentDialogueNPC ? [state.currentDialogueNPC] : [])
+    ];
+    const matched = candidates.find(npc => npc && (npc.name === speaker || speaker.includes(npc.name)));
+    if (matched) {
+        return matched.avatar_url || `/avatars/${encodeURIComponent(matched.id)}.png`;
+    }
+    return null;
+}
+
 function currentLocation() {
     const scene = state.currentSession.currentScene;
     for (const region of state.locationTree || []) {
@@ -61,25 +85,99 @@ function buildSuggestions() {
     const location = currentLocation();
     const danger = location?.dangerLevel || location?.danger_level || '';
     const relationship = npc?.name ? state.currentSession.relationshipsMap?.[npc.name] : '';
-    const items = [{
-        label: '调查异变',
-        mark: '探',
-        action: `观察${scene}附近的结界波纹、妖气流向和异常气息`,
-        speech: ''
-    }];
+    const incident = state.currentSession.incidentState || {};
+    const incidentTitle = incident.title || '当前异变';
+    const resolved = incident.status === 'resolved';
+    const duel = state.currentSession.activeDuel;
+    const ps = state.currentSession.playerState || {};
+    const fatigue = Number(ps['疲劳'] || 0);
+    const injury = Number(ps['受伤'] || 0);
+
+    // 符卡对决进行中：切换为 4 个弹幕战术按钮
+    if (duel && duel.status === 'active') {
+        const opponent = duel.opponent || npc?.name || '对手';
+        return [
+            {
+                label: '擦弹逼近',
+                mark: '擦',
+                action: `对${opponent}的弹幕施展擦弹逼近，贴着弹幕边缘吸取灵力并拉近攻势`,
+                speech: ''
+            },
+            {
+                label: '识破弹道',
+                mark: '破',
+                action: `沉着识破${opponent}的弹幕轨道与间隙，记住下一阶段破绽`,
+                speech: ''
+            },
+            {
+                label: '切卡变阵',
+                mark: '换',
+                action: `果断切卡变阵，更换符卡打乱${opponent}的适应节奏`,
+                speech: '试试这招不同的弹幕节奏吧！'
+            },
+            {
+                label: duel.phase >= 2 ? '宣言终符' : '边打边谈',
+                mark: duel.phase >= 2 ? '终' : '谈',
+                action: duel.phase >= 2
+                    ? `释放终符决胜一击，将全部灵力收束倾泻向${opponent}`
+                    : `放缓弹幕密度与${opponent}边打边谈，按符卡规则寻求体面和解`,
+                speech: duel.phase >= 2 ? '这一击就是终符——接招吧！' : '差不多点到为止，不如坐下来谈谈？'
+            }
+        ];
+    }
+
+    const items = [];
+
+    // 异变已平息：引导博丽神社庆功宴与下一章新异变
+    if (resolved) {
+        if (incident.banquet?.available && !incident.banquet?.held) {
+            items.push({
+                label: '参加庆功宴',
+                mark: '宴',
+                action: `前往博丽神社参加「${incidentTitle}」的庆功宴，与大家举杯同欢`,
+                speech: '这次异变辛苦各位了，一起来开宴会吧！'
+            });
+        }
+        if (incident.has_next_incident) {
+            items.push({
+                label: '打听新异变',
+                mark: '闻',
+                action: `在${scene}打听关于下一场新异变的传闻与风声`,
+                speech: '最近幻想乡有没有什么新的异变传闻？'
+            });
+        }
+    } else {
+        items.push({
+            label: `调查${incidentTitle.slice(0, 6)}`,
+            mark: '探',
+            action: `观察${scene}附近与「${incidentTitle}」相关的异常气息与线索`,
+            speech: ''
+        });
+    }
+
+    if (fatigue >= 65 || injury >= 30) {
+        items.push({
+            label: '休整疗伤',
+            mark: '休',
+            action: `在${scene}寻一处安静角落喝茶休息、平复伤势与疲惫`,
+            speech: ''
+        });
+    }
 
     if (npc?.name) {
         items.push({
             label: `询问${npc.name}`,
             mark: '问',
             action: `走向${npc.name}，留意对方的表情、距离和态度变化`,
-            speech: `${npc.name}，你知道这次结界裂隙异变的线索吗？`
+            speech: resolved
+                ? `${npc.name}，最近幻想乡有什么新的传闻或日常趣事吗？`
+                : `${npc.name}，你知道这次「${incidentTitle}」的线索吗？`
         });
         if (relationship) {
             items.push({
                 label: '推进关系',
                 mark: '缘',
-                action: `根据${npc.name}当前对你的态度「${relationship}」，尝试拉近距离或制造暧昧氛围`,
+                action: `根据${npc.name}当前对你的态度「${relationship}」，尝试拉近距离或分享心意`,
                 speech: `${npc.name}，我想更了解你真正的想法。`
             });
         }
@@ -88,15 +186,15 @@ function buildSuggestions() {
     }
 
     items.push({
-        label: '宣言符卡',
+        label: '展开符卡对决',
         mark: '符',
-        action: `按照符卡规则后退一步，宣言一张试探性的符卡，观察${npc?.name || '对手'}的弹幕规律`,
+        action: `按照符卡规则后退一步，起手宣言展开对决，试探${npc?.name || '对手'}的弹幕`,
         speech: '如果要用弹幕解决，那就按幻想乡的规矩来吧。'
     });
     if (danger.includes('危')) {
         items.push({ label: '谨慎探索', mark: '慎', action: `先确认${scene}的危险来源和退路，再继续深入`, speech: '' });
     }
-    if (task) {
+    if (task && !resolved) {
         items.push({ label: '推进目标', mark: '录', action: `围绕任务「${task.name}」寻找下一条线索`, speech: '' });
     }
     const activity = gameUi.lifeData?.activities?.find(item => item.scene === scene && item.available);
@@ -107,25 +205,58 @@ function buildSuggestions() {
 const GameToolbar = defineComponent({
     name: 'GameToolbar',
     setup() {
+        const newsOpen = ref(false);
         const snapshot = computed(() => {
             const session = state.currentSession;
             const time = session.time || {};
             const hourRaw = Number(time.current_hour ?? 8);
             const hour = Math.floor(hourRaw);
             const minute = Math.round((hourRaw - hour) * 60).toString().padStart(2, '0');
-            const resolved = time.anomaly_state === 'waiting' || time.chapter_status === 'resolved';
+            const day = Number(time.current_day || 1);
+            const resolved = session.incidentState?.status === 'resolved' || time.anomaly_state === 'waiting' || time.chapter_status === 'resolved';
+            const currency = Number(session.inventoryState?.currency ?? gameUi.lifeData?.currency ?? 0);
+            const news = Array.isArray(session.ayaNews) ? session.ayaNews : [];
+            const unreadNews = news.filter(item => item && !item.read).length;
+            const fullMoon = (((Math.max(1, day) - 1) % 28) + 1) === 15;
+            const festival = gameUi.lifeData?.active_festival || null;
             return {
                 name: session.profile?.name || '未知',
                 identity: session.profile?.identity || '旅行者',
                 scene: session.currentScene || '未知地点',
                 dead: session.isDead === true,
                 gm: session.gmMode === true,
-                time: `第${time.current_day || 1}天 ${hour}:${minute}`,
+                time: `第${day}天 ${hour}:${minute}`,
                 energy: time.energy_state || '精力充沛',
+                currency: Number.isInteger(currency) ? currency : currency.toFixed(0),
+                unreadNews,
+                newsList: [...news].reverse(),
+                fullMoon,
+                festival,
                 node: resolved ? (time.chapter_node_name || '静候新的异变') : `距${time.chapter_node_name || '关键节点'} ${Math.round(time.chapter_time_remaining ?? 72)}小时`
             };
         });
 
+        async function openNews() {
+            newsOpen.value = true;
+            playSfx('page');
+            const id = state.currentSession.characterId;
+            if (id && snapshot.value.unreadNews > 0) {
+                try {
+                    const { markAyaNewsRead } = await import('../api.js');
+                    const res = await markAyaNewsRead(id);
+                    if (Array.isArray(res?.aya_news)) {
+                        state.currentSession.ayaNews = res.aya_news;
+                    }
+                } catch (_) {
+                    // Non-fatal
+                }
+            }
+        }
+        function closeNews() { newsOpen.value = false; }
+        function onToggleMute() {
+            const muted = toggleMute();
+            showToast(muted ? '已静音幻想乡音效' : '已开启幻想乡和风音效', 1500);
+        }
         async function exitGame() {
             const { exitGhostMode } = await import('../ghost/core/session.js');
             await exitGhostMode();
@@ -141,7 +272,7 @@ const GameToolbar = defineComponent({
                 const { downloadAuthenticatedFile } = await import('../api.js');
                 await downloadAuthenticatedFile(
                     `/ghost/export_feedback?character_id=${encodeURIComponent(id)}`,
-                    `touhou-feedback-${id.slice(0, 8)}.json`
+                    `touhou-feedback-${id.slice(0, 8)}.zip`
                 );
                 showToast('测试反馈已导出', 2000, 'success');
             } catch (error) {
@@ -153,7 +284,7 @@ const GameToolbar = defineComponent({
             await testAIConnection();
         }
 
-        return { exportFeedback, gameUi, openConsole, snapshot, testAi, exitGame };
+        return { audioState, closeNews, exportFeedback, gameUi, newsOpen, onToggleMute, openConsole, openNews, snapshot, testAi, exitGame };
     },
     template: `
         <div v-if="gameUi.active" class="th-toolbar">
@@ -163,16 +294,45 @@ const GameToolbar = defineComponent({
                 <span class="th-toolbar-divider"></span>
                 <span class="th-scene-name">{{ snapshot.scene }}</span>
                 <span class="th-life-state" :class="snapshot.dead ? 'is-dead' : 'is-alive'">{{ snapshot.dead ? '退场' : '在场' }}</span>
+                <span class="th-currency-pill" title="当前铜钱/塞钱">钱 {{ snapshot.currency }}</span>
+                <span v-if="snapshot.festival" class="th-festival-pill">祭·{{ snapshot.festival.title }}</span>
+                <span v-else-if="snapshot.fullMoon" class="th-moon-pill">满月</span>
                 <span v-if="snapshot.gm" class="th-gm-badge">制作人</span>
             </div>
             <div class="th-time-summary">
                 <strong>{{ snapshot.time }}</strong><span>{{ snapshot.energy }}</span><small>{{ snapshot.node }}</small>
             </div>
             <div class="th-toolbar-actions">
+                <button type="button" class="th-news-btn" title="阅读《文文。新闻》" @click="openNews">
+                    报<span v-if="snapshot.unreadNews" class="th-news-badge">{{ snapshot.unreadNews }}</span>
+                </button>
+                <button type="button" :title="audioState.muted ? '开启和风音效' : '静音'" @click="onToggleMute">{{ audioState.muted ? '静' : '音' }}</button>
                 <button v-if="snapshot.gm" type="button" title="高级控制台" @click="openConsole">控</button>
                 <button type="button" title="导出测试反馈" @click="exportFeedback">出</button>
                 <button type="button" title="测试 AI 连接" @click="testAi">试</button>
                 <button type="button" title="返回异变记录" @click="exitGame">返</button>
+            </div>
+            <div v-if="newsOpen" class="vue-modal-backdrop th-news-backdrop" @click.self="closeNews">
+                <section class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="文文新闻">
+                    <header class="record-dialog__header">
+                        <div><small>幻想乡第一速报 · 射命丸文主编</small><strong>《文文。新闻》</strong></div>
+                        <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="closeNews">×</button>
+                    </header>
+                    <div class="record-dialog__body th-aya-news-body">
+                        <p v-if="!snapshot.newsList.length" class="th-empty">天狗记者正在取材中，随着时日推进将会出刊号外。</p>
+                        <article v-for="issue in snapshot.newsList" :key="issue.issue_no" class="th-aya-issue">
+                            <header>
+                                <span class="th-aya-issue-no">第 {{ issue.issue_no }} 期 · 第 {{ issue.day }} 天</span>
+                                <h4>{{ issue.headline }}</h4>
+                            </header>
+                            <p class="th-aya-lead">{{ issue.lead }}</p>
+                            <ul v-if="issue.briefs?.length" class="th-aya-briefs">
+                                <li v-for="(brief, idx) in issue.briefs" :key="idx">{{ brief }}</li>
+                            </ul>
+                            <footer><span>取材：{{ issue.author || '射命丸文' }}</span></footer>
+                        </article>
+                    </div>
+                </section>
             </div>
         </div>
     `
@@ -183,7 +343,13 @@ const ChatMessage = defineComponent({
     props: { message: { type: Object, required: true }, index: { type: Number, required: true } },
     emits: ['delete', 'reroll'],
     setup(props, { emit }) {
+        const avatarFailed = ref(false);
         const kind = computed(() => props.message.isDead ? '終' : (props.message.role === 'user' ? '行' : (props.message.isDialogue ? '話' : (props.message.role === 'system' ? '告' : '述'))));
+        const avatarSrc = computed(() => {
+            if (avatarFailed.value) return null;
+            return props.message.avatarUrl || resolveSpeakerAvatar(props.message.speaker);
+        });
+        const ringTone = computed(() => relationshipRingTone(props.message.speaker));
         const messageClass = computed(() => ({
             'is-player': props.message.role === 'user',
             'is-system': props.message.role === 'system',
@@ -219,13 +385,45 @@ const ChatMessage = defineComponent({
             props.message.rating = value;
             refreshGameUi();
         }
-        return { state, accessibilityState, copy, emit, html, kind, messageClass, rate, selectRewrite, speak };
+        return { state, accessibilityState, avatarFailed, avatarSrc, copy, emit, html, kind, messageClass, rate, ringTone, selectRewrite, speak };
     },
     template: `
         <article class="th-message" :class="messageClass">
-            <div class="th-message-rail"><span>{{ kind }}</span></div>
+            <div class="th-message-rail">
+                <div v-if="avatarSrc" class="th-stage-portrait" :class="ringTone">
+                    <img :src="avatarSrc" :alt="message.speaker" @error="avatarFailed = true">
+                </div>
+                <span v-else>{{ kind }}</span>
+            </div>
             <div class="th-message-body">
                 <header><strong>{{ message.speaker }}</strong><span v-if="message.canonicalDecision">本人回应</span><span v-if="message.isStreaming" class="th-streaming">{{ state.turnPhase || '书写中' }}</span></header>
+                <div v-if="message.spellcardCard" class="th-spellcard-banner">
+                    <div class="th-spellcard-banner__head">
+                        <span class="th-spellcard-seal">符</span>
+                        <div>
+                            <strong>{{ message.spellcardCard.spellcard_name || '无名幻想符' }}</strong>
+                            <small>对手：{{ message.spellcardCard.opponent || '未知' }} · 裁定：{{ message.spellcardCard.outcome }}</small>
+                        </div>
+                        <span v-if="message.spellcardCard.phase" class="th-spellcard-phase">第{{ message.spellcardCard.phase }}幕</span>
+                    </div>
+                    <div v-if="message.spellcardCard.metrics" class="th-spellcard-banner__metrics">
+                        <span>命中 {{ message.spellcardCard.metrics.accuracy }}%</span>
+                        <span>擦弹 {{ message.spellcardCard.metrics.graze_count }}</span>
+                        <span v-if="message.spellcardCard.metrics.observed_pattern">已识破弹道</span>
+                        <span v-if="message.spellcardCard.active_traits?.length">{{ message.spellcardCard.active_traits.join(' / ') }}</span>
+                    </div>
+                </div>
+                <div v-if="message.incidentCard" class="th-incident-scroll">
+                    <div class="th-incident-scroll__head">
+                        <span class="th-incident-seal">异</span>
+                        <div>
+                            <strong>异变平息 · {{ message.incidentCard.title || '幻想乡异变' }}</strong>
+                            <small v-if="message.incidentCard.path_title">解决方式：{{ message.incidentCard.path_title }}</small>
+                        </div>
+                    </div>
+                    <p v-if="message.incidentCard.summary">{{ message.incidentCard.summary }}</p>
+                    <small v-if="message.incidentCard.aftermath">{{ message.incidentCard.aftermath }}</small>
+                </div>
                 <div class="th-message-content" v-html="html"></div>
                 <div v-if="message.rewriteCandidates?.length" class="th-rewrite-variants" aria-label="叙事版本">
                     <button type="button" :class="{ active: (message.activeRewrite ?? -1) === -1 }" @click="selectRewrite(-1)">原文</button>
@@ -253,7 +451,7 @@ const ChatMessage = defineComponent({
 
 const MapPanel = defineComponent({
     name: 'MapPanel',
-    props: { regions: Array, scene: String },
+    props: { regions: Array, scene: String, isNight: Boolean },
     emits: ['travel', 'detail'],
     setup() { return { dangerTone }; },
     template: `
@@ -264,7 +462,10 @@ const MapPanel = defineComponent({
                 <button v-for="location in region.locations" :key="location.name" type="button" class="th-location"
                     :class="{ current: location.name === scene }" @click="$emit('travel', location)">
                     <span class="th-location-mark">{{ location.icon || '・' }}</span>
-                    <span class="th-location-copy"><strong>{{ location.name }}</strong><small>{{ location.dangerNote || location.danger_note || '可自由探索' }}</small></span>
+                    <span class="th-location-copy">
+                        <strong>{{ location.name }}</strong>
+                        <small>{{ location.dangerNote || location.danger_note || '可自由探索' }}<template v-if="isNight && (location.dangerLevel || location.danger_level || '').includes('危')"> · 夜行注意</template></small>
+                    </span>
                     <span class="th-danger" :class="dangerTone(location.dangerLevel || location.danger_level)">{{ location.dangerLevel || location.danger_level || '未知' }}</span>
                     <span v-if="location.name === scene" class="th-current">此处</span>
                     <span class="th-detail-link" title="查看地点详情" @click.stop="$emit('detail', location.name)">详</span>
@@ -304,11 +505,21 @@ const NpcPanel = defineComponent({
 const TaskPanel = defineComponent({
     name: 'TaskPanel',
     props: { active: Array, completed: Array, incident: Object },
-    emits: ['delete'],
+    emits: ['delete', 'banquet', 'next-incident'],
     setup() { return { gameUi, softenPublicText }; },
     template: `
         <div class="th-tasks">
-            <div class="th-chapter-note"><span>异</span><div><strong>{{ incident?.title || '幻想乡异变' }}</strong><small>开放线索，探索路线不受限制</small></div></div>
+            <div class="th-chapter-note">
+                <span>异</span>
+                <div>
+                    <strong>{{ incident?.title || '幻想乡异变' }}</strong>
+                    <small>{{ incident?.status === 'resolved' ? '本章已平息，可举办庆功宴或开启新章' : '开放线索，探索路线不受限制' }}</small>
+                </div>
+            </div>
+            <div v-if="incident?.status === 'resolved'" class="th-incident-aftermath-actions">
+                <button v-if="incident?.banquet?.available && !incident?.banquet?.held" type="button" class="primary" @click="$emit('banquet')">举办博丽神社庆功宴</button>
+                <button v-if="incident?.has_next_incident" type="button" @click="$emit('next-incident')">开启下一章：{{ incident?.next_incident_title || '新异变' }}</button>
+            </div>
             <div v-if="!active?.length" class="th-empty">暂无线索。你仍然可以自由前往任何地点。</div>
             <article v-for="task in active" :key="task.id" class="th-task" :class="{ urgent: (task.priority ?? 100) <= 30 }">
                 <span class="th-task-pin">{{ (task.priority ?? 100) <= 30 ? '急' : '记' }}</span>
@@ -333,6 +544,7 @@ export const GameScreen = defineComponent({
         const actionRef = ref(null);
         const speechRef = ref(null);
         const sendRef = ref(null);
+        const incidentBusy = ref(false);
         const session = computed(() => {
             return {
                 ...state.currentSession,
@@ -368,16 +580,36 @@ export const GameScreen = defineComponent({
         const completedTasks = computed(() => state.tasks?.completed || []);
         const suggestions = computed(buildSuggestions);
         const playerState = computed(() => Object.entries(state.currentSession.playerState || {}));
+        const activeDuel = computed(() => {
+            const d = state.currentSession.activeDuel;
+            return d && d.status === 'active' ? d : null;
+        });
+        const spellcardLoadout = computed(() => Array.isArray(state.currentSession.spellcardLoadout) ? state.currentSession.spellcardLoadout : []);
+        const ambiance = computed(() => {
+            const time = state.currentSession.time || {};
+            const hour = Number(time.current_hour ?? 8) % 24;
+            const day = Number(time.current_day || 1);
+            let period = 'night';
+            if (hour >= 5 && hour < 9) period = 'morning';
+            else if (hour >= 9 && hour < 17) period = 'day';
+            else if (hour >= 17 && hour < 20) period = 'evening';
+            const fullMoon = (((Math.max(1, day) - 1) % 28) + 1) === 15;
+            return { period, isNight: period === 'night', fullMoon };
+        });
         const anomaly = computed(() => {
             const time = state.currentSession.time || {};
             const incident = state.currentSession.incidentState || {};
             const resolved = incident.status === 'resolved' || time.anomaly_state === 'waiting' || time.chapter_status === 'resolved';
-            const remaining = Math.max(0, Number(time.chapter_time_remaining ?? 72));
+            const baseHours = Math.max(24, Number(incident.base_hours || 72));
+            const remaining = Math.max(0, Number(time.chapter_time_remaining ?? baseHours));
             const progress = resolved ? 100 : Math.max(0, Math.min(100, Math.round(Number(incident.investigation_progress ?? 0))));
-            const threat = resolved ? 100 : Math.max(0, Math.min(100, Math.round(Number(incident.threat_progress ?? ((72 - remaining) / 72 * 100)))));
+            const threat = resolved ? 100 : Math.max(0, Math.min(100, Math.round(Number(incident.threat_progress ?? ((baseHours - remaining) / baseHours * 100)))));
             const stageNames = { discovery: '初现', investigation: '调查中', confrontation: '对决', aftermath: '已平息' };
             const stage = resolved ? '已平息' : (stageNames[incident.stage] || '初现');
-            return { progress, threat, stage, note: resolved ? '等待新的传闻或后续异变' : `调查不限制路线 · 距关键节点 ${Math.round(remaining)} 小时` };
+            const note = resolved
+                ? (incident.has_next_incident ? `可举办神社庆功宴或开启「${incident.next_incident_title}」` : '幻想乡暂时归于安宁')
+                : (incident.escalation_note || `调查不限制路线 · 距关键节点 ${Math.round(remaining)} 小时`);
+            return { progress, threat, stage, resolved, note, incident };
         });
 
         const onboarding = computed(() => state.currentSession.onboarding || {});
@@ -420,7 +652,7 @@ export const GameScreen = defineComponent({
             if (shouldSend) { event.preventDefault(); send(); }
         }
         async function travel(location) {
-            if (location.name === session.value.currentScene || !window.confirm(`确定要前往「${location.name}」吗？`)) return;
+            if (location.name === session.value.currentScene || state.isWaitingForAI) return;
             const { switchScene } = await import('../ghost/modules/location.js');
             await switchScene(location.name);
         }
@@ -439,6 +671,48 @@ export const GameScreen = defineComponent({
         function addNpc() { openNPCCreationDialog(); }
         async function journal() { await openPlayerJournal(); }
         async function relationships() { await openRelationshipsPanel(); }
+        async function triggerIncidentAction(action) {
+            if (incidentBusy.value || !state.currentSession.characterId) return;
+            incidentBusy.value = true;
+            try {
+                const { performIncidentCommand } = await import('../api.js');
+                const res = await performIncidentCommand(state.currentSession.characterId, action);
+                if (res?.character) {
+                    if (res.character.incident_state) state.currentSession.incidentState = res.character.incident_state;
+                    if (res.character.player_state) state.currentSession.playerState = res.character.player_state;
+                    if (res.character.time) state.currentSession.time = res.character.time;
+                    if (res.character.inventory_state) state.currentSession.inventoryState = res.character.inventory_state;
+                    if (Array.isArray(res.character.aya_news)) state.currentSession.ayaNews = res.character.aya_news;
+                }
+                playSfx('bell');
+                if (action === 'banquet' && res?.banquet?.summary) {
+                    state.addChatMessage({ role: 'system', speaker: '博丽神社庆功宴', content: res.banquet.summary, timestamp: Date.now(), isDead: false });
+                    showToast('庆功宴圆满落幕！', 2400, 'success');
+                } else if (action === 'start_next' && res?.new_incident) {
+                    state.addChatMessage({
+                        role: 'system',
+                        speaker: '新异变传闻',
+                        content: `〔新章启幕〕${res.new_incident.title}：${res.new_incident.rumor || '幻想乡某处泛起了新的异变波纹。'}`,
+                        timestamp: Date.now(),
+                        isDead: false
+                    });
+                    showToast(`新异变开启：${res.new_incident.title}`, 2600, 'success');
+                }
+                updateTimeDisplay();
+                await refreshTasksPanel();
+                await refreshNPCList();
+            } catch (error) {
+                showToast(error?.message || '异变操作失败', 2600, 'error');
+            } finally {
+                incidentBusy.value = false;
+            }
+        }
+        function quickCastSpellcard(card) {
+            const opponent = activeDuel.value?.opponent || state.currentDialogueNPC?.name || state.currentSceneNPCs?.[0]?.name || '对手';
+            const verb = activeDuel.value ? '切卡变阵，展开' : '按符卡规则展开';
+            fillComposer(`${verb}符卡「${card}」迎战${opponent}`, `符卡宣言——「${card}」！`);
+            playSfx('spellcard');
+        }
         async function deleteTask(task) {
             if (!window.confirm(`确定从线索板移除「${task.name}」吗？\n\n这不会限制你的探索。`)) return;
             const response = await fetch('/api/ghost/delete_task', {
@@ -512,21 +786,21 @@ export const GameScreen = defineComponent({
         function selectSuggestion(item) { fillComposer(item.action, item.speech); }
 
         return {
-            actionRef, activeTasks, addNpc, anomaly, chatRef, completedTasks, continueDialogue, earlier, earlierLoading, hasEarlier, onChatScroll,
-            deleteMessage, deleteTask, endDialogue, gameUi, helper, journal, keydown, locationDetail,
+            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, completedTasks, continueDialogue, earlier, earlierLoading, hasEarlier, onChatScroll,
+            deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
-            playerState, relationships, reroll, selectSuggestion, send, sendRef, session,
-            speechRecognitionSupported, speechRef, suggestions, testAi,
-            travel, turnAnnouncement, voice
+            playerState, quickCastSpellcard, relationships, reroll, selectSuggestion, send, sendRef, session,
+            speechRecognitionSupported, speechRef, spellcardLoadout, suggestions, testAi,
+            travel, triggerIncidentAction, turnAnnouncement, voice
         };
     },
     template: `
-        <div class="th-game">
+        <div class="th-game" :data-period="ambiance.period" :data-moon="ambiance.fullMoon ? 'full' : 'normal'">
             <section class="th-story-stage">
                 <div ref="chatRef" class="th-chat-scroll" aria-label="剧情记录" @scroll.passive="onChatScroll">
                     <header class="th-scene-heading">
                         <span class="th-scene-seal" aria-hidden="true">境</span>
-                        <div><p>幻想乡 · 异变纪行</p><h1>{{ session.currentScene }}</h1></div>
+                        <div><p>幻想乡 · {{ anomaly.incident?.title || '异变纪行' }}</p><h1>{{ session.currentScene }}</h1></div>
                     </header>
                     <HistorySearch />
                     <button v-if="hasEarlier" type="button" class="th-history-more" :disabled="earlierLoading" @click="earlier">{{ earlierLoading ? '正在翻阅' : '翻阅更早记录' }}</button>
@@ -546,7 +820,23 @@ export const GameScreen = defineComponent({
                     <button type="button" class="primary" @click="onboardingPrimary">{{ onboarding.step.id === 'first_action' ? '填入行动' : onboarding.step.id === 'first_dialogue' ? '查看人物' : '打开档案' }}</button>
                     <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
                 </aside>
+                <div v-if="activeDuel" class="th-duel-hud" role="region" aria-label="符卡对决态势">
+                    <span class="th-duel-seal">決</span>
+                    <div class="th-duel-info">
+                        <strong>符卡对决 · 第 {{ activeDuel.phase }}/{{ activeDuel.max_phases || 3 }} 幕</strong>
+                        <small>对手：{{ activeDuel.opponent }} · 当前符卡：{{ activeDuel.spellcard_name }}</small>
+                    </div>
+                    <div class="th-duel-tags">
+                        <span v-if="activeDuel.observed_pattern" class="is-ready">已识破弹道</span>
+                        <span v-if="activeDuel.graze_stacks">擦弹 ×{{ activeDuel.graze_stacks }}</span>
+                        <span v-if="activeDuel.adaptation_reset">已破对手适应</span>
+                    </div>
+                </div>
                 <div class="th-composer">
+                    <div v-if="spellcardLoadout.length" class="th-loadout-bar" aria-label="已装备符卡">
+                        <span class="th-loadout-label">符卡槽</span>
+                        <button v-for="card in spellcardLoadout" :key="card" type="button" class="th-loadout-pill" @click="quickCastSpellcard(card)">「{{ card }}」</button>
+                    </div>
                     <div class="th-suggestions">
                         <button v-for="item in suggestions" :key="item.label" type="button" @click="selectSuggestion(item)"><span>{{ item.mark }}</span>{{ item.label }}</button>
                     </div>
@@ -567,14 +857,18 @@ export const GameScreen = defineComponent({
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
-                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>所见之地皆可前往</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" @travel="travel" @detail="locationDetail" /></section>
-                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" @delete="deleteTask" /></section>
+                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
+                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>
                         <div class="th-anomaly">
                             <div><strong>调查进展</strong><span>{{ anomaly.progress }}%</span></div><i><b :style="{ width: anomaly.progress + '%' }"></b></i>
                             <div><strong>异变威胁</strong><span>{{ anomaly.threat }}%</span></div><i class="is-threat"><b :style="{ width: anomaly.threat + '%' }"></b></i>
                             <small>{{ anomaly.note }}</small>
+                            <div v-if="anomaly.resolved" class="th-incident-aftermath-actions">
+                                <button v-if="anomaly.incident?.banquet?.available && !anomaly.incident?.banquet?.held" type="button" class="primary" :disabled="incidentBusy" @click="triggerIncidentAction('banquet')">参加神社庆功宴</button>
+                                <button v-if="anomaly.incident?.has_next_incident" type="button" :disabled="incidentBusy" @click="triggerIncidentAction('start_next')">开启下一章异变</button>
+                            </div>
                         </div>
                         <div class="th-state-list"><div v-if="!playerState.length" class="th-empty">状态尚未记录</div><div v-for="entry in playerState" :key="entry[0]"><span>{{ entry[0] }}</span><strong>{{ entry[1] }}</strong></div></div>
                         <div class="th-record-actions"><button type="button" @click="journal">完整档案</button><button type="button" @click="relationships">缘分录</button></div>

@@ -938,9 +938,68 @@ async function refreshTasks(characterId) {
     return await loadTasks(characterId);
 }
 
+async function travelToLocation(characterId, targetScene) {
+    return apiCall('/ghost/travel', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            target_scene: targetScene,
+            operation_id: safeRandomUUID()
+        }
+    });
+}
+
+async function getWorldServices(characterId) {
+    return apiCall(`/ghost/world_services?character_id=${encodeURIComponent(characterId)}`);
+}
+
+async function performWorldServiceAction(characterId, payload) {
+    return apiCall('/ghost/world_service_action', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            operation_id: safeRandomUUID(),
+            ...payload
+        }
+    });
+}
+
+async function performIncidentCommand(characterId, action) {
+    return apiCall('/ghost/incident_command', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            action,
+            operation_id: safeRandomUUID()
+        }
+    });
+}
+
+async function markAyaNewsRead(characterId) {
+    return apiCall('/ghost/aya_news/read', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            operation_id: safeRandomUUID()
+        }
+    });
+}
+
+async function getOriginPresets() {
+    return apiCall('/ghost/origin_presets');
+}
+
 // ========== ES6 模块导出 ==========
 export {
     apiCall,
+    downloadAuthenticatedFile,
+    safeRandomUUID,
+    travelToLocation,
+    getWorldServices,
+    performWorldServiceAction,
+    performIncidentCommand,
+    markAyaNewsRead,
+    getOriginPresets,
     fetchChapters,
     fetchChapter,
     fetchChapterBridge,
@@ -1015,7 +1074,5 @@ export {
     producerUpsertNPCMemory,
     producerDeleteNPCMemory,
     producerCompressNPCMemory,
-    refreshTasks,
-    downloadAuthenticatedFile,
-    safeRandomUUID
+    refreshTasks
 };

@@ -1,14 +1,16 @@
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from '../vendor/vue.esm-browser.prod.js';
-import { apiCall, getLifeState, performLifeCommand } from '../api.js';
+import { apiCall, getLifeState, getWorldServices, performLifeCommand, performWorldServiceAction } from '../api.js';
 import { state } from '../ghost/core/state.js';
 import { gameUi } from './game-ui.js';
-import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
+import { refreshNPCList, refreshTasksPanel, updateTimeDisplay } from './game-controller.js';
 import { softenPublicText } from '../ghost/ui/text.js';
+import { playSfx } from '../ghost/ui/audio.js';
 
 export default defineComponent({
     name: 'LifePanel',
     setup() {
         const data = ref(null);
+        const services = ref(null);
         const agent = ref(null);
         const busy = ref(false);
         const error = ref('');
@@ -29,12 +31,22 @@ export default defineComponent({
             if (!id) { data.value = null; return; }
             const request = ++sequence;
             try {
-                const result = await getLifeState(id);
-                const agentResult = await apiCall(`/ghost/agent_mode?character_id=${encodeURIComponent(id)}`);
+                const [result, agentResult, servicesResult] = await Promise.all([
+                    getLifeState(id),
+                    apiCall(`/ghost/agent_mode?character_id=${encodeURIComponent(id)}`),
+                    getWorldServices(id).catch(() => null)
+                ]);
                 if (disposed || request !== sequence || id !== state.currentSession.characterId) return;
                 data.value = result;
                 agent.value = agentResult;
+                services.value = servicesResult;
                 gameUi.lifeData = result;
+                if (servicesResult && typeof servicesResult.currency === 'number') {
+                    state.currentSession.inventoryState = {
+                        ...(state.currentSession.inventoryState || {}),
+                        currency: servicesResult.currency
+                    };
+                }
                 day.value = Math.max(Number(day.value), result.day + 1);
                 scene.value ||= result.scene;
                 target.value ||= npcs.value[0]?.name || '';
@@ -80,16 +92,65 @@ export default defineComponent({
             } catch (reason) { error.value = reason.message; }
             finally { busy.value = false; }
         }
+        async function worldAction(payload) {
+            if (disabled.value) return;
+            busy.value = true;
+            error.value = '';
+            const id = state.currentSession.characterId;
+            try {
+                const res = await performWorldServiceAction(id, payload);
+                if (id !== state.currentSession.characterId || disposed) return;
+                services.value = res.services || services.value;
+                message.value = res.result?.summary || '已完成幻想乡交易';
+                const character = res.character || {};
+                if (character.player_state) state.currentSession.playerState = character.player_state;
+                if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
+                if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+                playSfx('bell');
+                updateTimeDisplay();
+                await refresh();
+            } catch (reason) {
+                if (!disposed && id === state.currentSession.characterId) error.value = reason.message || '当前交易未能完成';
+            } finally { busy.value = false; }
+        }
         function appoint() { return command({ command: 'appointment', target: target.value, day: Number(day.value), hour: Number(hour.value), scene: scene.value }); }
         function reschedule(item) { return command({ command: 'appointment_update', target: item.id, choice: 'reschedule', day: Number(day.value), hour: Number(hour.value) }); }
         function when(value) { return `第${Math.floor(value / 24) + 1}天 ${Math.floor(value % 24)}:${String(Math.round(value % 1 * 60)).padStart(2, '0')}`; }
-        return { data, agent, respondAgent, disabled, error, message, labels, command, appoint, reschedule, refresh, npcs, locations, target, day, hour, scene, when, softenPublicText };
+        return { data, services, agent, respondAgent, worldAction, disabled, error, message, labels, command, appoint, reschedule, refresh, npcs, locations, target, day, hour, scene, when, softenPublicText };
     },
     template: `
         <div class="th-life-panel">
             <p v-if="error" role="alert">{{ error }} <button type="button" @click="refresh">重试</button></p>
             <p v-if="message" class="th-life-notice" role="status">{{ message }}</p>
             <template v-if="data">
+                <div v-if="services" class="th-world-services">
+                    <h3>地摊与祈愿 <small class="th-currency-inline">铜钱 {{ services.currency }}</small></h3>
+                    <div v-if="services.active_festival && services.active_festival.scene === services.scene" class="th-festival-card">
+                        <strong>今日节庆 · {{ services.active_festival.title }}</strong>
+                        <button type="button" :disabled="disabled" @click="worldAction({ action: 'festival_activity' })">参加庆典</button>
+                    </div>
+                    <div class="th-service-quick">
+                        <button v-if="services.shrine_available" type="button" :disabled="disabled" @click="worldAction({ action: 'shrine_donate', amount: 10 })">投 10 铜钱参拜祈愿 · 抽签净化</button>
+                        <button v-if="services.eientei_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_purify' })">永远亭配药与净化（药材×1 或 12铜钱）</button>
+                    </div>
+                    <ul v-if="services.shop_items?.length" class="th-life-list">
+                        <li v-for="item in services.shop_items" :key="item.id">
+                            <strong>{{ item.name }}</strong>
+                            <small>{{ item.desc }} · {{ item.price }} 铜钱</small>
+                            <button type="button" :disabled="disabled" @click="worldAction({ action: 'buy_item', item_id: item.id })">购买</button>
+                        </li>
+                    </ul>
+                    <template v-if="services.npc_barters?.length">
+                        <h4>邻里互惠</h4>
+                        <ul class="th-life-list">
+                            <li v-for="barter in services.npc_barters" :key="barter.npc_name + ':' + barter.resource">
+                                <strong>{{ barter.npc_name }} · {{ barter.item_name }}</strong>
+                                <small>库存 {{ barter.available }} · 答谢 {{ barter.price }} 铜钱</small>
+                                <button type="button" :disabled="disabled" @click="worldAction({ action: 'npc_barter', npc_name: barter.npc_name, item_id: barter.resource })">交换</button>
+                            </li>
+                        </ul>
+                    </template>
+                </div>
                 <h3>今日闲事</h3>
                 <ul class="th-life-list"><li v-for="activity in data.activities" :key="activity.id">
                     <strong>{{ activity.title }}</strong><small>{{ activity.scene }} · {{ activity.hours }}小时 · {{ activity.input ? '消耗' + activity.input : '获得' + activity.output }}</small>

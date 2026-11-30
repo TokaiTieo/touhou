@@ -4,9 +4,10 @@ import { CURRENT_CHAPTER_INDEX } from '../core/constants.js';
 import { events, Events } from '../core/events.js';
 import { showLoading, hideLoading, showToast } from '../ui/components.js';
 import { renderCharacterInfo, renderSidebarLocations, refreshNPCList, updateTimeDisplay } from '../../vue/game-controller.js';
-import { updateCharacterScene, getLocationByName } from '../../api.js';
+import { updateCharacterScene, getLocationByName, travelToLocation } from '../../api.js';
 import { refreshCharacterTime } from '../core/session.js';
 import { callAIAndRespond } from './chat.js';
+import { playSfx, syncSceneBgm } from '../ui/audio.js';
 
 // 构建地点树
 export async function buildLocationTree() {
@@ -127,18 +128,27 @@ function buildTreeFromLocations(locationsData) {
     return Array.from(regionMap.values()).filter(region => region.locations.length > 0);
 }
 
-// 切换场景
+// 切换场景（无阻塞快速移动，带轻耗时、昼夜与满月风物提示）
 export async function switchScene(newScene) {
     showLoading(`正在前往 ${newScene}...`);
     
     try {
-        await updateCharacterScene(state.currentSession.characterId, newScene, CURRENT_CHAPTER_INDEX);
+        const travelResp = await travelToLocation(state.currentSession.characterId, newScene);
+        const travel = travelResp?.travel || {};
+        const character = travelResp?.character || {};
         state.currentSession.currentScene = newScene;
-        
+        if (character.time) state.currentSession.time = character.time;
+        if (character.player_state) state.currentSession.playerState = character.player_state;
+        if (Array.isArray(character.aya_news)) state.currentSession.ayaNews = character.aya_news;
+
+        const travelLines = [travel.travel_note || `〔足迹〕行至：${newScene}`];
+        if (travel.danger_note) travelLines.push(travel.danger_note);
+        const content = travelLines.join('\n');
+
         const systemMsg = {
             role: 'system',
-            speaker: '系统',
-            content: `📍 场景已切换至：${newScene}`,
+            speaker: '行旅记',
+            content,
             timestamp: Date.now(),
             isDead: false
         };
@@ -148,17 +158,20 @@ export async function switchScene(newScene) {
         await appendToConversationHistory(
             state.currentSession.characterId,
             '系统',
-            `📍 场景已切换至：${newScene}`,
+            content,
             newScene,
             false
         );
         
+        playSfx('clack');
+        syncSceneBgm(newScene, Boolean(state.currentSession.activeDuel));
         renderCharacterInfo();
+        updateTimeDisplay();
         await renderSidebarLocations();
         await refreshNPCList();
         
         hideLoading();
-        showToast(`已前往 ${newScene}`, 1500);
+        showToast(travel.danger_note ? `已抵达 ${newScene} · ${travel.danger_note}` : `已抵达 ${newScene}`, 2000);
         
         // 自动触发场景描述
         await callAIAndRespond({ action: '', speech: '' });

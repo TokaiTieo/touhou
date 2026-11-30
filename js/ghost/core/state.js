@@ -21,7 +21,11 @@ export const GhostState = reactive({
         activeTasks: [],
         relationshipsMap: {},
         lastTurnSummary: null,
-        playerState: {}
+        playerState: {},
+        inventoryState: { items: [], currency: 0, equipped: [] },
+        spellcardLoadout: [],
+        activeDuel: null,
+        ayaNews: []
     },
     
     // 聊天历史
@@ -67,7 +71,11 @@ export const GhostState = reactive({
             activeTasks: [],
             relationshipsMap: {},
             lastTurnSummary: null,
-            playerState: {}
+            playerState: {},
+            inventoryState: { items: [], currency: 0, equipped: [] },
+            spellcardLoadout: [],
+            activeDuel: null,
+            ayaNews: []
         };
         this.chatHistory = [];
         this.historyStart = 0;

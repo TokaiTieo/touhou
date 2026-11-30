@@ -319,6 +319,26 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         
         assistantMsg.content = npcResponse;
         assistantMsg.isStreaming = false;
+        if (data && typeof data === 'object') {
+            if ('active_duel' in data) state.currentSession.activeDuel = data.active_duel || null;
+            if (data.incident_state) state.currentSession.incidentState = data.incident_state;
+            if (data.spellcard_result) assistantMsg.spellcardCard = data.spellcard_result;
+            if (data.incident_resolution) assistantMsg.incidentCard = data.incident_resolution;
+            if (data.new_aya_news) {
+                const currentNews = Array.isArray(state.currentSession.ayaNews) ? state.currentSession.ayaNews : [];
+                if (!currentNews.some(item => item.issue_no === data.new_aya_news.issue_no)) {
+                    state.currentSession.ayaNews = [...currentNews, data.new_aya_news].slice(-20);
+                }
+                showToast(`《文文。新闻》第 ${data.new_aya_news.issue_no} 期出刊！`, 2600);
+            }
+            import('../ui/audio.js').then(({ playSfx, syncSceneBgm }) => {
+                if (data.spellcard_result) playSfx('spellcard');
+                else if (data.incident_resolution) playSfx('bell');
+                else if (data.relationship_update) playSfx('chime');
+                else playSfx('page');
+                syncSceneBgm(state.currentSession.currentScene, Boolean(state.currentSession.activeDuel));
+            }).catch(() => {});
+        }
         if (data.agent_turn?.mode === 'collaborative') assistantMsg.speaker = '旁白';
         appendAgentDecisions(data);
         renderChatHistory();
