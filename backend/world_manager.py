@@ -224,8 +224,23 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
 
 # ========== 世界数据结构 ==========
 
-def _merge_bundled_content(relative_path: Path, collection_key: str, item_key: str = "id") -> bool:
-    """Add official content missing from an existing install without replacing edits."""
+_WORLD_SYNCED_KEYS: set[tuple[str, str]] = set()
+_WORLD_SYNC_LOCK = threading.Lock()
+
+
+def invalidate_world_sync_cache() -> None:
+    """Clear the process-level world sync once-guard (called on producer content edits/restores)."""
+    with _WORLD_SYNC_LOCK:
+        _WORLD_SYNCED_KEYS.clear()
+
+
+def _merge_bundled_content(
+    relative_path: Path,
+    collection_key: str,
+    item_key: str = "id",
+    backfill_fields: tuple[str, ...] = (),
+) -> bool:
+    """Add official content missing from an existing install and backfill whitelisted metadata fields."""
     bundled_file = BASE_DIR / "worlds" / relative_path
     target_file = WORLDS_DIR / relative_path
     if not bundled_file.exists() or bundled_file.resolve() == target_file.resolve():
@@ -251,16 +266,29 @@ def _merge_bundled_content(relative_path: Path, collection_key: str, item_key: s
         if not isinstance(target_collection, list):
             target_collection = []
             target[collection_key] = target_collection
-        known = {
-            str(item.get(item_key)) for item in target_collection
+        known_by_id = {
+            str(item.get(item_key)): item
+            for item in target_collection
             if isinstance(item, dict) and item.get(item_key) is not None
         }
         for item in source_collection:
             identity = str(item.get(item_key)) if isinstance(item, dict) else ""
-            if identity and identity not in known:
+            if not identity:
+                continue
+            if identity not in known_by_id:
                 target_collection.append(item)
-                known.add(identity)
+                known_by_id[identity] = item
                 changed = True
+            elif backfill_fields:
+                existing_item = known_by_id[identity]
+                for field in backfill_fields:
+                    src_val = item.get(field)
+                    if not src_val:
+                        continue
+                    dst_val = existing_item.get(field)
+                    if dst_val is None or (isinstance(dst_val, str) and not dst_val.strip()):
+                        existing_item[field] = src_val
+                        changed = True
     elif isinstance(source_collection, dict):
         if not isinstance(target_collection, dict):
             target_collection = {}
@@ -277,8 +305,8 @@ def _merge_bundled_content(relative_path: Path, collection_key: str, item_key: s
     return changed
 
 
-def ensure_worlds_available():
-    """Initialize bundled world data and add new content files to existing installs."""
+def ensure_worlds_available(force: bool = False):
+    """Initialize bundled world data and sync missing official content once per (bundled, data) pair."""
     bundled_worlds = BASE_DIR / "worlds"
     required_files = [
         WORLDS_DIR / "worlds_index.json",
@@ -287,25 +315,56 @@ def ensure_worlds_available():
         WORLDS_DIR / DEFAULT_WORLD_ID / "timeline.json",
         WORLDS_DIR / DEFAULT_WORLD_ID / "worldview.txt",
     ]
+    sync_key = (str(bundled_worlds.resolve()), str(WORLDS_DIR.resolve()))
     missing_required = any(not path.exists() for path in required_files)
 
-    if missing_required and bundled_worlds.exists() and bundled_worlds.resolve() != WORLDS_DIR.resolve():
+    if not force and not missing_required:
+        with _WORLD_SYNC_LOCK:
+            if sync_key in _WORLD_SYNCED_KEYS:
+                return
+
+    with _WORLD_SYNC_LOCK:
+        missing_required = any(not path.exists() for path in required_files)
+        if not force and not missing_required and sync_key in _WORLD_SYNCED_KEYS:
+            return
+
+        if missing_required and bundled_worlds.exists() and bundled_worlds.resolve() != WORLDS_DIR.resolve():
+            WORLDS_DIR.mkdir(parents=True, exist_ok=True)
+            for src in bundled_worlds.rglob("*"):
+                rel = src.relative_to(bundled_worlds)
+                dst = WORLDS_DIR / rel
+                if src.is_dir():
+                    dst.mkdir(parents=True, exist_ok=True)
+                elif not dst.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+            print(f"📦 已初始化世界数据: {WORLDS_DIR}")
+
+        # Content packs are merged by stable identity. Existing entries and mod fields
+        # win; only missing official entries and whitelisted missing metadata fields are backfilled.
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "world_info.json", "entries")
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "incidents.json", "incidents")
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "npc_schedules.json", "schedules", "name")
+        _merge_bundled_content(
+            Path(DEFAULT_WORLD_ID) / "events.json",
+            "personal_events",
+            backfill_fields=("activity_id",),
+        )
+        _merge_bundled_content(
+            Path(DEFAULT_WORLD_ID) / "events.json",
+            "ambient_events",
+            backfill_fields=("activity_id",),
+        )
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "npc_traits")
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "plans")
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "activities")
+        _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "festivals")
+
+        from backend.services.npc_content_service import upgrade_installed_npcs
+        upgrade_installed_npcs(bundled_worlds / DEFAULT_WORLD_ID, WORLDS_DIR / DEFAULT_WORLD_ID, _atomic_json_write)
+
         WORLDS_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(bundled_worlds, WORLDS_DIR, dirs_exist_ok=True)
-        print(f"📦 已初始化世界数据: {WORLDS_DIR}")
-
-    # Content packs are merged by stable identity. Existing entries and mod fields
-    # win; only missing official entries are appended during an upgrade.
-    _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "world_info.json", "entries")
-    _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "incidents.json", "incidents")
-    _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "npc_schedules.json", "schedules", "name")
-    _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "events.json", "personal_events")
-    _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "events.json", "ambient_events")
-
-    from backend.services.npc_content_service import upgrade_installed_npcs
-    upgrade_installed_npcs(bundled_worlds / DEFAULT_WORLD_ID, WORLDS_DIR / DEFAULT_WORLD_ID, _atomic_json_write)
-
-    WORLDS_DIR.mkdir(parents=True, exist_ok=True)
+        _WORLD_SYNCED_KEYS.add(sync_key)
 
 def get_worlds_dir() -> Path:
     """获取世界根目录"""

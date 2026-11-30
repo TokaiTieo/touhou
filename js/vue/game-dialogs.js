@@ -114,8 +114,8 @@ export const DetailDialog = defineComponent({
                                 <div><strong>{{ item.name }} × {{ item.quantity || 1 }}<span v-if="equippedItems.includes(item.name)"> · 随身</span></strong><small>{{ item.description || item.category || '幻想乡物品' }}</small><small v-if="item.effect_description">{{ item.effect_description }}</small></div>
                                 <div>
                                     <button type="button" :disabled="!!inventoryBusy" title="使用" @click="itemAction('use', item)">用</button>
-                                    <button v-if="!equippedItems.includes(item.name)" type="button" :disabled="!!inventoryBusy" title="设为随身装备" @click="itemAction('equip', item)">装</button>
-                                    <button v-else type="button" :disabled="!!inventoryBusy" title="卸下随身装备" @click="itemAction('unequip', item)">卸</button>
+                                    <button v-if="item.equippable && !equippedItems.includes(item.name)" type="button" :disabled="!!inventoryBusy" title="设为随身装备" @click="itemAction('equip', item)">装</button>
+                                    <button v-else-if="equippedItems.includes(item.name)" type="button" :disabled="!!inventoryBusy" title="卸下随身装备" @click="itemAction('unequip', item)">卸</button>
                                     <button v-if="detail.giftTargets?.length" type="button" :disabled="!!inventoryBusy || !giftTarget" title="赠送" @click="itemAction('gift', item)">赠</button>
                                     <button type="button" :disabled="!!inventoryBusy" title="丢弃" @click="itemAction('discard', item)">弃</button>
                                 </div>

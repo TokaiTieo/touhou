@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.config import BASE_DIR
+from backend.config import BASE_DIR, DATA_DIR
 from backend.version import APP_VERSION, DISPLAY_VERSION, VERSION_MANIFEST
 
 router = APIRouter()
@@ -18,6 +18,27 @@ router = APIRouter()
 js_dir = BASE_DIR / "js"
 css_dir = BASE_DIR / "css"
 avatars_dir = BASE_DIR / "avatars"
+_ALLOWED_BGM_EXTS = (".ogg", ".mp3", ".wav")
+
+
+def _bgm_search_dirs():
+    dirs = []
+    for candidate in (DATA_DIR / "bgm", BASE_DIR / "bgm"):
+        if candidate not in dirs:
+            dirs.append(candidate)
+    return dirs
+
+
+def _scan_bgm_manifest() -> dict[str, str]:
+    tracks: dict[str, str] = {}
+    # DATA_DIR/bgm overrides bundled BASE_DIR/bgm
+    for directory in reversed(_bgm_search_dirs()):
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.iterdir()):
+            if path.is_file() and path.suffix.lower() in _ALLOWED_BGM_EXTS:
+                tracks[path.stem] = f"/bgm/{path.name}"
+    return tracks
 
 # 注意：静态文件挂载需要在主应用中执行，这里只定义路由
 
@@ -58,13 +79,10 @@ async def shutdown_app(request: Request):
     return {"status": "ok"}
 
 
-@router.get("/")
-async def serve_index():
-    """服务首页"""
-    index_path = BASE_DIR / "index.html"
-    if index_path.exists():
-        return FileResponse(str(index_path))
-    return {"message": "TouHou API is running"}
+@router.get("/bgm/manifest")
+async def bgm_manifest():
+    """返回可用的本地 BGM 曲目清单（支持 DATA_DIR/bgm 与内置 bgm/）。"""
+    return {"tracks": _scan_bgm_manifest()}
 
 
 def mount_static_files(app):
@@ -87,3 +105,24 @@ def mount_static_files(app):
         # Cached clients used /static/static; neither mount may expose BASE_DIR.
         app.mount("/static/static", StaticFiles(directory=str(static_dir)), name="static_legacy")
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    async def serve_bgm(filename: str):
+        clean = str(filename or "").strip().lstrip("/")
+        if not clean or ".." in Path(clean).parts or "\\" in clean:
+            raise HTTPException(status_code=400, detail="无效的音频路径")
+        if Path(clean).suffix.lower() not in _ALLOWED_BGM_EXTS:
+            raise HTTPException(status_code=404, detail="不支持的音频格式")
+        for directory in _bgm_search_dirs():
+            if not directory.is_dir():
+                continue
+            resolved_dir = directory.resolve()
+            candidate = (resolved_dir / clean).resolve()
+            if resolved_dir not in candidate.parents or not candidate.is_file():
+                continue
+            return FileResponse(
+                str(candidate),
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+        raise HTTPException(status_code=404, detail="未找到音频文件")
+
+    app.add_api_route("/bgm/{filename:path}", serve_bgm, methods=["GET", "HEAD"], include_in_schema=False)

@@ -1367,6 +1367,79 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     opacity: 0.8;
 }
 
+.th-duel-intent {
+    display: block;
+    color: #c73a4d;
+    font-weight: 500;
+    margin-top: 2px;
+}
+.th-duel-tags .is-overdraft {
+    background: rgba(199, 58, 77, 0.2);
+    border: 1px solid #c73a4d;
+    color: #c73a4d;
+    font-weight: 600;
+}
+.th-duel-retreat {
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: transparent;
+    font-size: 0.76rem;
+    cursor: pointer;
+}
+.th-defeat-rescue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin: 6px 0;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 58, 77, 0.5);
+    background: rgba(199, 58, 77, 0.08);
+}
+.th-defeat-seal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #c73a4d;
+    color: #fff;
+    font-weight: 700;
+}
+.th-defeat-info {
+    flex: 1 1 220px;
+    display: grid;
+    gap: 2px;
+}
+.th-defeat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.th-chronicle-card {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(199, 58, 77, 0.35);
+    background: rgba(199, 58, 77, 0.06);
+    font-size: 0.82rem;
+}
+.th-discount-badge {
+    display: inline-block;
+    padding: 1px 5px;
+    margin-left: 4px;
+    border-radius: 4px;
+    background: rgba(199, 58, 77, 0.16);
+    color: #c73a4d;
+    font-size: 0.72rem;
+}
+.th-cap-hint {
+    font-size: 0.72rem;
+    opacity: 0.65;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .th-game[data-period] .th-scene-heading {
         transition: none !important;

@@ -39,6 +39,16 @@ def apply_time_progression(character: Dict, result: Dict) -> bool:
     return True
 
 
+def _safe_priority(value, default: int = 100) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = int(float(value))
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(1000, parsed))
+
+
 def apply_task_updates(
     tasks_data: Dict,
     updates: Iterable[Dict],
@@ -75,16 +85,16 @@ def apply_task_updates(
                 "id": new_id,
                 "name": update.get("name") or update.get("task_name") or "新线索",
                 "description": info,
-                "priority": max(1, min(1000, int(update.get("priority", 100)))),
+                "priority": _safe_priority(update.get("priority"), 100),
                 "created_at": datetime.now().isoformat(),
                 "source": update.get("source") or default_source
             })
             changed = True
         elif action == "update_priority" and task:
-            task["priority"] = max(1, min(1000, int(update.get("priority", 100))))
+            task["priority"] = _safe_priority(update.get("priority"), 100)
             changed = True
     if changed:
-        active.sort(key=lambda item: item.get("priority", 100))
+        active.sort(key=lambda item: _safe_priority(item.get("priority"), 100))
     if turn_id:
         tasks_data["applied_turn_ids"] = (applied_turns + [turn_id])[-100:]
     return changed

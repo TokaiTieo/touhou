@@ -262,14 +262,22 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         ];
 
         let data;
+        let shouldTriggerEnvFollowup = false;
         rememberTurn('npc_dialogue', { ...requestBody, record_history: true, turn_id: turnId });
         let hasStreamedText = false;
         try {
             data = await npcDialogueStream(...requestArgs, {
                 signal: controller.signal,
+                onStatus: payload => {
+                    if (!hasStreamedText && payload?.message) {
+                        assistantMsg.content = `（${payload.message}）`;
+                        renderChatHistory();
+                    }
+                },
                 onToken: text => {
                     if (!hasStreamedText) {
                         hasStreamedText = true;
+                        assistantMsg.content = '';
                         removeLoadingIndicator(loadingIndicator);
                     }
                     assistantMsg.content += text;
@@ -397,10 +405,10 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             
             state.currentDialogueNPC = null;
             state.isInDialogue = false;
+            shouldTriggerEnvFollowup = true;
             
             renderChatHistory();
             scrollChatToBottom();
-            await callAIAndRespond({ action: '', speech: '' });
         } else {
             renderChatHistory();
             scrollChatToBottom();
@@ -466,6 +474,10 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         
         // 刷新任务面板
         await refreshTasksPanel();
+    }
+    // 锁完全释放后再触发环境衔接回合，避免嵌套锁导致按钮永久锁死
+    if (shouldTriggerEnvFollowup && !state.currentSession.isDead) {
+        await callAIAndRespond({ action: '', speech: '' });
     }
 }
 

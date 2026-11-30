@@ -133,12 +133,20 @@ export async function switchScene(newScene) {
     showLoading(`正在前往 ${newScene}...`);
     
     try {
+        // 离开当前场景时干净退出旧 NPC 对话上下文，避免跨场景残留在旧对话中
+        if (state.isInDialogue) {
+            state.isInDialogue = false;
+            state.currentDialogueNPC = null;
+        }
         const travelResp = await travelToLocation(state.currentSession.characterId, newScene);
         const travel = travelResp?.travel || {};
         const character = travelResp?.character || {};
         state.currentSession.currentScene = newScene;
         if (character.time) state.currentSession.time = character.time;
         if (character.player_state) state.currentSession.playerState = character.player_state;
+        if (character.incident_state) state.currentSession.incidentState = character.incident_state;
+        if ('active_duel' in character) state.currentSession.activeDuel = character.active_duel || null;
+        else if (travel.duel_retreated) state.currentSession.activeDuel = null;
         if (Array.isArray(character.aya_news)) state.currentSession.ayaNews = character.aya_news;
 
         const travelLines = [travel.travel_note || `〔足迹〕行至：${newScene}`];

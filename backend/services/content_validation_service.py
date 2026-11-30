@@ -243,6 +243,11 @@ def save_editable_content(
         except OSError:
             pass
         raise
+    try:
+        from backend.world_manager import invalidate_world_sync_cache
+        invalidate_world_sync_cache()
+    except Exception:
+        pass
     return {
         "saved": True,
         "validation": validation,

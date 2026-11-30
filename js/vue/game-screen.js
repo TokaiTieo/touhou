@@ -54,17 +54,24 @@ function relationshipRingTone(speaker) {
     return 'is-bond-neutral';
 }
 
-function resolveSpeakerAvatar(speaker) {
-    if (!speaker || ['旁白', '系统', '本回合变化', '行旅记', state.currentSession.profile?.name].includes(speaker)) {
+function resolveSpeakerAvatar(speaker, npcId = null) {
+    if (!speaker || ['旁白', '系统', '本回合变化', '行旅记', '博丽神社庆功宴', '新异变传闻', '幻想乡救护', state.currentSession.profile?.name].includes(speaker)) {
         return null;
+    }
+    const avatarMap = state.npcAvatarMap || {};
+    if (npcId && avatarMap[npcId]) {
+        return avatarMap[npcId];
     }
     const candidates = [
         ...(state.currentSceneNPCs || []),
         ...(state.currentDialogueNPC ? [state.currentDialogueNPC] : [])
     ];
-    const matched = candidates.find(npc => npc && (npc.name === speaker || speaker.includes(npc.name)));
+    const matched = candidates.find(npc => npc && ((npcId && npc.id === npcId) || npc.name === speaker || speaker.includes(npc.name)));
     if (matched) {
         return matched.avatar_url || `/avatars/${encodeURIComponent(matched.id)}.png`;
+    }
+    if (avatarMap[speaker]) {
+        return avatarMap[speaker];
     }
     return null;
 }
@@ -347,7 +354,7 @@ const ChatMessage = defineComponent({
         const kind = computed(() => props.message.isDead ? '終' : (props.message.role === 'user' ? '行' : (props.message.isDialogue ? '話' : (props.message.role === 'system' ? '告' : '述'))));
         const avatarSrc = computed(() => {
             if (avatarFailed.value) return null;
-            return props.message.avatarUrl || resolveSpeakerAvatar(props.message.speaker);
+            return props.message.avatarUrl || resolveSpeakerAvatar(props.message.speaker, props.message.npcId);
         });
         const ringTone = computed(() => relationshipRingTone(props.message.speaker));
         const messageClass = computed(() => ({
@@ -504,8 +511,8 @@ const NpcPanel = defineComponent({
 
 const TaskPanel = defineComponent({
     name: 'TaskPanel',
-    props: { active: Array, completed: Array, incident: Object },
-    emits: ['delete', 'banquet', 'next-incident'],
+    props: { active: Array, completed: Array, incident: Object, currentScene: String },
+    emits: ['delete', 'banquet', 'next-incident', 'ng-plus', 'peace-mode'],
     setup() { return { gameUi, softenPublicText }; },
     template: `
         <div class="th-tasks">
@@ -513,12 +520,21 @@ const TaskPanel = defineComponent({
                 <span>异</span>
                 <div>
                     <strong>{{ incident?.title || '幻想乡异变' }}</strong>
-                    <small>{{ incident?.status === 'resolved' ? '本章已平息，可举办庆功宴或开启新章' : '开放线索，探索路线不受限制' }}</small>
+                    <small>{{ incident?.status === 'resolved' ? (incident?.final_chapter ? '全 12 章异变已平息，可开启二周目或留守和平日常' : '本章已平息，可举办庆功宴或开启新章') : '开放线索，探索路线不受限制' }}</small>
                 </div>
             </div>
             <div v-if="incident?.status === 'resolved'" class="th-incident-aftermath-actions">
-                <button v-if="incident?.banquet?.available && !incident?.banquet?.held" type="button" class="primary" @click="$emit('banquet')">举办博丽神社庆功宴</button>
+                <button v-if="incident?.banquet?.available && !incident?.banquet?.held" type="button" class="primary" @click="$emit('banquet')">{{ currentScene === '博丽神社' ? '举办博丽神社庆功宴' : '前往博丽神社并开宴' }}</button>
                 <button v-if="incident?.has_next_incident" type="button" @click="$emit('next-incident')">开启下一章：{{ incident?.next_incident_title || '新异变' }}</button>
+                <template v-if="incident?.final_chapter">
+                    <div v-if="incident?.chronicle?.summary" class="th-chronicle-card">
+                        <strong>终章编年史</strong>
+                        <p>{{ incident.chronicle.summary }}</p>
+                    </div>
+                    <button type="button" class="primary" @click="$emit('ng-plus', false)">开启二周目·异变再临（NG+）</button>
+                    <button type="button" @click="$emit('ng-plus', true)">高难二周目（-15%时限）</button>
+                    <button v-if="!incident?.peace_mode" type="button" @click="$emit('peace-mode')">留在和平日常模式</button>
+                </template>
             </div>
             <div v-if="!active?.length" class="th-empty">暂无线索。你仍然可以自由前往任何地点。</div>
             <article v-for="task in active" :key="task.id" class="th-task" :class="{ urgent: (task.priority ?? 100) <= 30 }">
@@ -671,32 +687,53 @@ export const GameScreen = defineComponent({
         function addNpc() { openNPCCreationDialog(); }
         async function journal() { await openPlayerJournal(); }
         async function relationships() { await openRelationshipsPanel(); }
-        async function triggerIncidentAction(action) {
+        const defeatBusy = ref(false);
+        const lowSpiritOverdraft = computed(() => {
+            if (state.currentSession.gmMode) return false;
+            const spirit = Number(state.currentSession.playerState?.['灵力'] ?? 50);
+            return Number.isFinite(spirit) && spirit < 10;
+        });
+
+        async function triggerIncidentAction(action, options = {}) {
             if (incidentBusy.value || !state.currentSession.characterId) return;
             incidentBusy.value = true;
             try {
                 const { performIncidentCommand } = await import('../api.js');
-                const res = await performIncidentCommand(state.currentSession.characterId, action);
+                const effectiveOptions = { ...options };
+                if (action === 'banquet' && state.currentSession.currentScene !== '博丽神社') {
+                    effectiveOptions.travel_to_shrine = true;
+                }
+                const res = await performIncidentCommand(state.currentSession.characterId, action, effectiveOptions);
                 if (res?.character) {
                     if (res.character.incident_state) state.currentSession.incidentState = res.character.incident_state;
+                    if (res.character.campaign_state) state.currentSession.campaignState = res.character.campaign_state;
                     if (res.character.player_state) state.currentSession.playerState = res.character.player_state;
                     if (res.character.time) state.currentSession.time = res.character.time;
                     if (res.character.inventory_state) state.currentSession.inventoryState = res.character.inventory_state;
                     if (Array.isArray(res.character.aya_news)) state.currentSession.ayaNews = res.character.aya_news;
                 }
+                if (res?.current_scene) {
+                    state.currentSession.currentScene = res.current_scene;
+                }
                 playSfx('bell');
                 if (action === 'banquet' && res?.banquet?.summary) {
                     state.addChatMessage({ role: 'system', speaker: '博丽神社庆功宴', content: res.banquet.summary, timestamp: Date.now(), isDead: false });
                     showToast('庆功宴圆满落幕！', 2400, 'success');
-                } else if (action === 'start_next' && res?.new_incident) {
+                } else if ((action === 'start_next' || action === 'start_ng_plus') && res?.new_incident) {
+                    const label = action === 'start_ng_plus'
+                        ? (res.new_incident.hard_mode ? `第 ${res.new_incident.cycle || 2} 周目（高难）启幕` : `第 ${res.new_incident.cycle || 2} 周目启幕`)
+                        : '新章启幕';
                     state.addChatMessage({
                         role: 'system',
                         speaker: '新异变传闻',
-                        content: `〔新章启幕〕${res.new_incident.title}：${res.new_incident.rumor || '幻想乡某处泛起了新的异变波纹。'}`,
+                        content: `〔${label}〕${res.new_incident.title}：${res.new_incident.rumor || '幻想乡某处泛起了新的异变波纹。'}`,
                         timestamp: Date.now(),
                         isDead: false
                     });
-                    showToast(`新异变开启：${res.new_incident.title}`, 2600, 'success');
+                    showToast(`${label}：${res.new_incident.title}`, 2600, 'success');
+                } else if (action === 'enter_peace_mode' && res?.peace_mode?.summary) {
+                    state.addChatMessage({ role: 'system', speaker: '和平日常', content: res.peace_mode.summary, timestamp: Date.now(), isDead: false });
+                    showToast('已进入和平日常模式', 2400, 'success');
                 }
                 updateTimeDisplay();
                 await refreshTasksPanel();
@@ -706,6 +743,47 @@ export const GameScreen = defineComponent({
             } finally {
                 incidentBusy.value = false;
             }
+        }
+
+        async function recoverDefeat(destination = '永远亭') {
+            if (defeatBusy.value || !state.currentSession.characterId) return;
+            defeatBusy.value = true;
+            try {
+                const { recoverFromDefeat } = await import('../api.js');
+                const res = await recoverFromDefeat(state.currentSession.characterId, destination);
+                const character = res?.character || {};
+                const recovery = res?.recovery || {};
+                state.currentSession.isDead = false;
+                if (recovery.destination) state.currentSession.currentScene = recovery.destination;
+                if (character.player_state) state.currentSession.playerState = character.player_state;
+                if (character.time) state.currentSession.time = character.time;
+                if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
+                state.currentSession.activeDuel = null;
+                gameUi.inputDisabled = false;
+                if (recovery.summary) {
+                    state.addChatMessage({
+                        role: 'system',
+                        speaker: '幻想乡救护',
+                        content: recovery.summary,
+                        timestamp: Date.now(),
+                        isDead: false
+                    });
+                }
+                playSfx('bell');
+                updateTimeDisplay();
+                await refreshNPCList();
+                showToast(`已由${destination}救护苏醒，可以继续行动`, 2600, 'success');
+            } catch (error) {
+                showToast(error?.message || '救护休养失败', 2600, 'error');
+            } finally {
+                defeatBusy.value = false;
+            }
+        }
+
+        function retreatFromDuel() {
+            const opponent = activeDuel.value?.opponent || '对手';
+            fillComposer(`向${opponent}示意停战撤离，按符卡规则体面脱离对决`, '今日先到此为止，改日再切磋吧。');
+            playSfx('clack');
         }
         function quickCastSpellcard(card) {
             const opponent = activeDuel.value?.opponent || state.currentDialogueNPC?.name || state.currentSceneNPCs?.[0]?.name || '对手';
@@ -786,10 +864,10 @@ export const GameScreen = defineComponent({
         function selectSuggestion(item) { fillComposer(item.action, item.speech); }
 
         return {
-            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, completedTasks, continueDialogue, earlier, earlierLoading, hasEarlier, onChatScroll,
+            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, completedTasks, continueDialogue, defeatBusy, earlier, earlierLoading, hasEarlier, lowSpiritOverdraft, onChatScroll,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
-            playerState, quickCastSpellcard, relationships, reroll, selectSuggestion, send, sendRef, session,
+            playerState, quickCastSpellcard, recoverDefeat, relationships, reroll, retreatFromDuel, selectSuggestion, send, sendRef, session,
             speechRecognitionSupported, speechRef, spellcardLoadout, suggestions, testAi,
             travel, triggerIncidentAction, turnAnnouncement, voice
         };
@@ -820,16 +898,30 @@ export const GameScreen = defineComponent({
                     <button type="button" class="primary" @click="onboardingPrimary">{{ onboarding.step.id === 'first_action' ? '填入行动' : onboarding.step.id === 'first_dialogue' ? '查看人物' : '打开档案' }}</button>
                     <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
                 </aside>
+                <div v-if="session.isDead" class="th-defeat-rescue" role="region" aria-label="幻想乡救护休养">
+                    <span class="th-defeat-seal">救</span>
+                    <div class="th-defeat-info">
+                        <strong>体力不支 · 幻想乡救护</strong>
+                        <small>在幻想乡的符卡规则下，战败或重伤将被救回休养（推进 6 小时并扣除 15% 铜钱诊费）。</small>
+                    </div>
+                    <div class="th-defeat-actions">
+                        <button type="button" class="primary" :disabled="defeatBusy" @click="recoverDefeat('永远亭')">被救回永远亭休养</button>
+                        <button type="button" :disabled="defeatBusy" @click="recoverDefeat('博丽神社')">被救回博丽神社休养</button>
+                    </div>
+                </div>
                 <div v-if="activeDuel" class="th-duel-hud" role="region" aria-label="符卡对决态势">
                     <span class="th-duel-seal">決</span>
                     <div class="th-duel-info">
                         <strong>符卡对决 · 第 {{ activeDuel.phase }}/{{ activeDuel.max_phases || 3 }} 幕</strong>
                         <small>对手：{{ activeDuel.opponent }} · 当前符卡：{{ activeDuel.spellcard_name }}</small>
+                        <small v-if="activeDuel.enemy_intent" class="th-duel-intent">敌方意图：{{ activeDuel.enemy_intent.label }} — {{ activeDuel.enemy_intent.hint }}</small>
                     </div>
                     <div class="th-duel-tags">
+                        <span v-if="lowSpiritOverdraft" class="is-overdraft">⚠️ 灵力透支警戒</span>
                         <span v-if="activeDuel.observed_pattern" class="is-ready">已识破弹道</span>
                         <span v-if="activeDuel.graze_stacks">擦弹 ×{{ activeDuel.graze_stacks }}</span>
                         <span v-if="activeDuel.adaptation_reset">已破对手适应</span>
+                        <button type="button" class="th-duel-retreat" @click="retreatFromDuel">停战撤离</button>
                     </div>
                 </div>
                 <div class="th-composer">
@@ -858,7 +950,7 @@ export const GameScreen = defineComponent({
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
-                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" /></section>
+                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>
                         <div class="th-anomaly">
@@ -866,11 +958,16 @@ export const GameScreen = defineComponent({
                             <div><strong>异变威胁</strong><span>{{ anomaly.threat }}%</span></div><i class="is-threat"><b :style="{ width: anomaly.threat + '%' }"></b></i>
                             <small>{{ anomaly.note }}</small>
                             <div v-if="anomaly.resolved" class="th-incident-aftermath-actions">
-                                <button v-if="anomaly.incident?.banquet?.available && !anomaly.incident?.banquet?.held" type="button" class="primary" :disabled="incidentBusy" @click="triggerIncidentAction('banquet')">参加神社庆功宴</button>
+                                <button v-if="anomaly.incident?.banquet?.available && !anomaly.incident?.banquet?.held" type="button" class="primary" :disabled="incidentBusy" @click="triggerIncidentAction('banquet')">{{ session.currentScene === '博丽神社' ? '参加神社庆功宴' : '前往博丽神社并开宴' }}</button>
                                 <button v-if="anomaly.incident?.has_next_incident" type="button" :disabled="incidentBusy" @click="triggerIncidentAction('start_next')">开启下一章异变</button>
+                                <template v-if="anomaly.incident?.final_chapter">
+                                    <button type="button" class="primary" :disabled="incidentBusy" @click="triggerIncidentAction('start_ng_plus', { hard_mode: false })">开启二周目（NG+）</button>
+                                    <button type="button" :disabled="incidentBusy" @click="triggerIncidentAction('start_ng_plus', { hard_mode: true })">高难二周目</button>
+                                    <button v-if="!anomaly.incident?.peace_mode" type="button" :disabled="incidentBusy" @click="triggerIncidentAction('enter_peace_mode')">留在和平日常</button>
+                                </template>
                             </div>
                         </div>
-                        <div class="th-state-list"><div v-if="!playerState.length" class="th-empty">状态尚未记录</div><div v-for="entry in playerState" :key="entry[0]"><span>{{ entry[0] }}</span><strong>{{ entry[1] }}</strong></div></div>
+                        <div class="th-state-list"><div v-if="!playerState.length" class="th-empty">状态尚未记录</div><div v-for="entry in playerState" :key="entry[0]"><span>{{ entry[0] }}<small v-if="!session.gmMode && (entry[0] === '灵力' || entry[0] === '结界共鸣')" class="th-cap-hint"> /160</small></span><strong>{{ entry[1] }}</strong></div></div>
                         <div class="th-record-actions"><button type="button" @click="journal">完整档案</button><button type="button" @click="relationships">缘分录</button></div>
                     </section>
                 </div>

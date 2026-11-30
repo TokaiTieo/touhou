@@ -1,7 +1,7 @@
 // js/ghost/core/session.js
 import { state } from './state.js';
 import { events, Events } from './events.js';
-import { apiCall, loadCharacter as apiLoadCharacter, loadTasks as apiLoadTasks, loadRelationships as apiLoadRelationships, endGhostSession as apiEndSession } from '../../api.js';
+import { apiCall, getAllNPCs as apiGetAllNPCs, loadCharacter as apiLoadCharacter, loadTasks as apiLoadTasks, loadRelationships as apiLoadRelationships, endGhostSession as apiEndSession } from '../../api.js';
 import { CURRENT_CHAPTER_INDEX } from './constants.js';
 
 // 加载角色进入幽灵模式
@@ -21,6 +21,21 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         state.updateTasks(tasksResult);
         const relationshipsResult = await apiLoadRelationships(characterId);
         state.updateRelationships(relationshipsResult.relationships || {});
+        try {
+            const allNpcsResp = await apiGetAllNPCs();
+            const npcList = Array.isArray(allNpcsResp) ? allNpcsResp : (allNpcsResp?.npcs || []);
+            const avatarMap = {};
+            for (const npc of npcList) {
+                if (!npc) continue;
+                const url = npc.avatar_url || (npc.id ? `/avatars/${encodeURIComponent(npc.id)}.png` : null);
+                if (!url) continue;
+                if (npc.id) avatarMap[npc.id] = url;
+                if (npc.name) avatarMap[npc.name] = url;
+            }
+            state.npcAvatarMap = avatarMap;
+        } catch (_) {
+            state.npcAvatarMap = state.npcAvatarMap || {};
+        }
         
         // 检查响应是否有效
         if (!result || !result.character_id) {
@@ -87,6 +102,9 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
                 timestamp: Date.now(), isDead: msg.is_dead || false, isDialogue,
                 conversationIndex: state.historyStart + i,
                 messageId: msg.message_id || null,
+                npcId: msg.npc_id || null,
+                spellcardCard: msg.cards?.spellcard || null,
+                incidentCard: msg.cards?.incident || null,
                 canonicalDecision: Boolean(msg.canonical_decision),
                 rating: msg.rating || null,
                 rewriteCandidates: Array.isArray(msg.rewrite_candidates) ? msg.rewrite_candidates : [],
@@ -126,6 +144,9 @@ export async function loadEarlierHistory() {
         if (owner !== state.currentSession.characterId) return;
         const items = page.messages.map((msg, index) => ({
             localId: msg.message_id, messageId: msg.message_id, conversationIndex: page.start + index,
+            npcId: msg.npc_id || null,
+            spellcardCard: msg.cards?.spellcard || null,
+            incidentCard: msg.cards?.incident || null,
             canonicalDecision: Boolean(msg.canonical_decision),
             role: msg.speaker === state.currentSession.profile?.name ? 'user' : msg.speaker === '系统' ? 'system' : 'assistant',
             isDialogue: ![state.currentSession.profile?.name, '系统', '旁白'].includes(msg.speaker),

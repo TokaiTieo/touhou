@@ -100,7 +100,27 @@ const SCENE_BGM_MAP = {
     '地灵殿': 'chireiden'
 };
 
-export function syncSceneBgm(scene = '', isDuel = false) {
+let bgmManifestPromise = null;
+let bgmManifestTracks = null;
+
+async function loadBgmManifest() {
+    if (bgmManifestTracks) return bgmManifestTracks;
+    if (!bgmManifestPromise) {
+        bgmManifestPromise = fetch('/api/bgm/manifest')
+            .then(res => (res.ok ? res.json() : { tracks: {} }))
+            .then(data => {
+                bgmManifestTracks = (data && typeof data.tracks === 'object' && data.tracks) ? data.tracks : {};
+                return bgmManifestTracks;
+            })
+            .catch(() => {
+                bgmManifestTracks = {};
+                return bgmManifestTracks;
+            });
+    }
+    return bgmManifestPromise;
+}
+
+export async function syncSceneBgm(scene = '', isDuel = false) {
     if (typeof Audio === 'undefined') return;
     if (audioState.muted) {
         if (bgmAudio) {
@@ -108,9 +128,10 @@ export function syncSceneBgm(scene = '', isDuel = false) {
         }
         return;
     }
+    const tracks = await loadBgmManifest();
     const slug = isDuel ? 'duel' : (SCENE_BGM_MAP[scene] || 'gensokyo');
-    const url = `/bgm/${slug}.ogg`;
-    if (missingBgmUrls.has(url) || audioState.currentTrack === url) return;
+    const url = tracks[slug] || tracks.gensokyo || '';
+    if (!url || missingBgmUrls.has(url) || audioState.currentTrack === url) return;
     try {
         if (bgmAudio) {
             bgmAudio.pause();
@@ -127,7 +148,7 @@ export function syncSceneBgm(scene = '', isDuel = false) {
         bgmAudio = player;
         audioState.currentTrack = url;
         player.play().catch(() => {
-            // Autoplay blocked or missing asset — fail silently
+            // Autoplay blocked — fail silently
         });
     } catch (_) {
         missingBgmUrls.add(url);

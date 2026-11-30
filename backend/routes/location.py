@@ -190,27 +190,33 @@ async def get_location_by_name(location_name: str):
     }
 
 
+from backend.models.requests import AddNpcRequest, TravelRequest
+
+
 @router.post("/travel")
-async def travel_to_location(request: dict):
-    """无阻塞地点移动：轻耗时与疲劳结算，并附带昼夜/满月/节庆风物提示"""
+async def travel_to_location(request: TravelRequest):
+    """无阻塞地点移动：轻耗时与疲劳结算、对决撤离处理及世界/异变状态同步"""
     from backend.services.character_commands import execute_character_command
     from backend.services.world_economy_service import perform_travel
 
-    character_id = str(request.get("character_id") or "").strip()
-    target_scene = str(request.get("target_scene") or request.get("scene") or "").strip()
-    if not character_id or not target_scene:
-        raise HTTPException(status_code=400, detail="缺少 character_id 或 target_scene")
+    character_id = request.character_id.strip()
+    target_scene = str(request.target_scene or "").strip()
 
     def change(character, tasks):
         try:
-            travel_result = perform_travel(character, target_scene)
+            travel_result = perform_travel(
+                character,
+                target_scene,
+                tasks_data=tasks,
+                retreat_duel=request.retreat_duel,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"status": "ok", "travel": travel_result}
 
     return await execute_character_command(
         character_id,
-        request.get("operation_id"),
+        request.operation_id,
         {"command": "travel", "character_id": character_id, "target_scene": target_scene},
         change,
     )
@@ -234,9 +240,9 @@ async def get_all_npcs():
 
 
 @router.post("/add_npc")
-async def add_npc_endpoint(request: dict):
+async def add_npc_endpoint(request: AddNpcRequest):
     """添加自定义 NPC 到当前世界名册（带路径与字段校验及原子写锁）"""
-    raw_npc = request.get("npc") if isinstance(request, dict) else None
+    raw_npc = request.npc
     if not isinstance(raw_npc, dict):
         raise HTTPException(status_code=400, detail="缺少有效的 npc 数据")
     name = str(raw_npc.get("name") or "").strip()

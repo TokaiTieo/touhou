@@ -72,12 +72,63 @@ def ensure_relationship_progress(character: Dict) -> Dict:
     return progress
 
 
+def _has_reason_paren(text: str) -> bool:
+    s = str(text or "")
+    return "(" in s or "（" in s
+
+
+def _extract_reason(attitude: str) -> str:
+    s = str(attitude or "")
+    if "(" in s:
+        return s.split("(", 1)[1].rstrip("）)")
+    if "（" in s:
+        return s.split("（", 1)[1].rstrip("）)")
+    return "本回合关系变化"
+
+
+def _absolute_hour(character: Dict, current_hour=None, day=None) -> float:
+    time_info = character.get("time") or {}
+    raw_day = day if day is not None else time_info.get("current_day", 1)
+    raw_hour = current_hour if current_hour is not None else time_info.get("current_hour", 0)
+    try:
+        day_num = max(1, int(float(raw_day or 1)))
+    except (TypeError, ValueError):
+        day_num = 1
+    try:
+        hour_num = float(raw_hour or 0)
+    except (TypeError, ValueError):
+        hour_num = 0.0
+    return round((day_num - 1) * 24.0 + hour_num, 4)
+
+
+def _history_sort_key(item: Dict):
+    if not isinstance(item, dict):
+        return (0.0, "")
+    abs_h = item.get("absolute_hour")
+    if abs_h is not None:
+        try:
+            key_hour = float(abs_h)
+        except (TypeError, ValueError):
+            key_hour = 0.0
+    elif item.get("day") is not None:
+        try:
+            key_hour = (max(1, int(float(item.get("day") or 1))) - 1) * 24.0 + float(item.get("hour", 0) or 0)
+        except (TypeError, ValueError):
+            key_hour = float(item.get("hour", 0) or 0)
+    else:
+        try:
+            key_hour = float(item.get("hour", 0) or 0)
+        except (TypeError, ValueError):
+            key_hour = 0.0
+    return (key_hour, str(item.get("timestamp") or ""))
+
+
 def get_current_relationships(character: Dict) -> str:
     rel_map = character.get("relationships_map")
     if rel_map is None:
         history = character.get("relationships_history", [])
         if history:
-            latest = sorted(history, key=lambda item: item.get("hour", 0), reverse=True)[0]
+            latest = sorted(history, key=_history_sort_key, reverse=True)[0]
             rel_map = parse_relationship_changes(latest.get("content", ""))
         else:
             rel_map = {}
@@ -106,7 +157,7 @@ def update_relationships(
     accepted = {}
     for name, attitude in parse_relationship_changes(new_content).items():
         old_attitude = rel_map.get(name, "")
-        if "(" in old_attitude and "(" not in attitude:
+        if _has_reason_paren(old_attitude) and not _has_reason_paren(attitude):
             print(f"⛔ 关系更新被拒绝（旧有原因未提供新依据）：{name}: {old_attitude} → {attitude}")
             continue
         requested_score, requested_stage = _progress_for_attitude(attitude)
@@ -129,7 +180,7 @@ def update_relationships(
         dimensions["familiarity"] = max(0, min(100, score))
         if dimensions["status"] in ("lover", "partner", "legacy_confirmed"):
             stage = (old_progress.get("stage") or "恋人") if dimensions["status"] == "legacy_confirmed" else ("伴侣" if dimensions["status"] == "partner" else "恋人")
-        reason = attitude.split("(", 1)[1].rstrip(")") if "(" in attitude else "本回合关系变化"
+        reason = _extract_reason(attitude)
         effective_attitude = attitude
         if policy["clamped"] or (requested_stage == "恋人" and dimensions["status"] == "unconfirmed"):
             effective_attitude = f"{stage}({reason}；关系按既有经历逐步发展)"
@@ -151,8 +202,16 @@ def update_relationships(
 
     full_content = build_relationship_string(rel_map)
     history = character.get("relationships_history", [])
-    history.append({"hour": current_hour, "content": full_content, "timestamp": datetime.now().isoformat()})
-    history.sort(key=lambda item: item.get("hour", 0), reverse=True)
+    day = max(1, int(float((character.get("time") or {}).get("current_day", 1) or 1)))
+    abs_hour = _absolute_hour(character, current_hour=current_hour, day=day)
+    history.append({
+        "day": day,
+        "hour": current_hour,
+        "absolute_hour": abs_hour,
+        "content": full_content,
+        "timestamp": datetime.now().isoformat(),
+    })
+    history.sort(key=_history_sort_key, reverse=True)
     character["relationships_history"] = history[:max_history]
     if turn_id:
         character["relationship_turn_receipts"] = (applied_turns + [turn_id])[-80:]
@@ -189,28 +248,37 @@ def apply_relationship_delta(
         "pacing_reason": "deterministic_local_action",
     }
     history = character.setdefault("relationships_history", [])
+    time_info = character.get("time") or {}
+    day = max(1, int(float(time_info.get("current_day", 1) or 1)))
+    hour = time_info.get("current_hour", 0)
     history.append({
-        "hour": character.get("time", {}).get("current_hour", 0),
+        "day": day,
+        "hour": hour,
+        "absolute_hour": _absolute_hour(character, current_hour=hour, day=day),
         "content": build_relationship_string(character["relationships_map"]),
         "timestamp": datetime.now().isoformat(),
     })
     character["relationships_history"] = sorted(
-        history, key=lambda item: item.get("hour", 0), reverse=True
+        history, key=_history_sort_key, reverse=True
     )[:20]
     return {"npc_name": npc_name, "delta": new_score - old_score, "score": new_score, "stage": stage}
 
 
-def rollback_relationships_to_hour(character: Dict, target_hour: int):
+def rollback_relationships_to_hour(character: Dict, target_hour: int, target_day: int = None):
     history = character.get("relationships_history", [])
     if not history:
         character["relationships_map"] = {}
         character["relationship_progress"] = {}
         return
-    sorted_history = sorted(history, key=lambda item: item.get("hour", 0), reverse=True)
-    target = next((item for item in sorted_history if item.get("hour", 0) <= target_hour), None)
+    if target_day is not None:
+        cutoff = (max(1, int(target_day)) - 1) * 24.0 + float(target_hour)
+    else:
+        cutoff = float(target_hour)
+    sorted_history = sorted(history, key=_history_sort_key, reverse=True)
+    target = next((item for item in sorted_history if _history_sort_key(item)[0] <= cutoff), None)
     if target:
         character["relationships_history"] = [
-            item for item in sorted_history if item.get("hour", 0) <= target_hour
+            item for item in sorted_history if _history_sort_key(item)[0] <= cutoff
         ]
         character["relationships_map"] = parse_relationship_changes(target.get("content", ""))
     else:
@@ -218,4 +286,4 @@ def rollback_relationships_to_hour(character: Dict, target_hour: int):
         character["relationships_map"] = {}
     character["relationship_progress"] = {}
     ensure_relationship_progress(character)
-    print(f"🔄 关系已回滚到游戏时间 {target_hour}，保留 {len(character.get('relationships_history', []))} 条记录，字典含 {len(character.get('relationships_map', {}))} 个NPC")
+    print(f"🔄 关系已回滚到游戏时间 {cutoff}，保留 {len(character.get('relationships_history', []))} 条记录，字典含 {len(character.get('relationships_map', {}))} 个NPC")

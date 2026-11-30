@@ -7,6 +7,35 @@ from backend.services.conversation_archive_service import history_count
 from backend.services.npc_attribution_service import interaction_targets, npc_identity
 
 
+def _compact_history_cards(result):
+    cards = {}
+    spell = result.get("spellcard_result")
+    if isinstance(spell, dict) and spell.get("spellcard_name"):
+        cards["spellcard"] = {
+            "opponent": spell.get("opponent"),
+            "spellcard_name": spell.get("spellcard_name"),
+            "outcome": spell.get("outcome"),
+            "phase": spell.get("phase"),
+            "max_phases": spell.get("max_phases"),
+            "tactic": spell.get("tactic"),
+            "active_traits": list(spell.get("active_traits") or []),
+            "overdraft": bool(spell.get("overdraft")),
+            "enemy_intent": spell.get("enemy_intent"),
+            "cost": spell.get("cost"),
+            "metrics": spell.get("metrics"),
+        }
+    inc = result.get("incident_resolution")
+    if isinstance(inc, dict) and inc.get("title"):
+        cards["incident"] = {
+            "status": inc.get("status", "resolved"),
+            "title": inc.get("title"),
+            "path_title": inc.get("path_title", ""),
+            "summary": inc.get("summary", ""),
+            "aftermath": inc.get("aftermath", ""),
+        }
+    return cards
+
+
 def append_turn_history(context, result):
     turn, character = context.turn, context.character
     if not turn.record_history:
@@ -14,6 +43,7 @@ def append_turn_history(context, result):
     history = character.setdefault("conversation_history", [])
     saved = {}
     participants = [npc_identity(name) for name in interaction_targets(turn.action_text, turn.npc_name, turn.scene_npcs)]
+    cards = _compact_history_cards(result)
     for role, speaker, content in (
         ("user", turn.player_name, turn.action_text),
         ("assistant", turn.npc_name if turn.kind == "npc_dialogue" else "旁白", result.get("description", "")),
@@ -29,6 +59,8 @@ def append_turn_history(context, result):
                    "is_dead": bool(result.get("is_dead")) if role == "assistant" else False,
                    "timestamp": datetime.now().isoformat(), "game_hour": character.get("time", {}).get("current_hour", 0),
                    "rating": None, "rewrite_candidates": []}
+        if role == "assistant" and cards:
+            message["cards"] = cards
         if (result.get("agent_turn") or {}).get("mode") == "collaborative":
             message["visibility"] = {"scope": "recipients", "audience": ["@player"]}
             message["participants"] = []

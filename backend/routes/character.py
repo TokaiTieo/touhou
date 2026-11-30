@@ -219,26 +219,37 @@ async def request_gm_grant_endpoint(request: GmGrantRequest):
     return {"granted": True, "gm_grant": issue_gm_grant()}
 
 
+def _validate_character_description_locally(user_input: str) -> tuple[bool, str]:
+    """Deterministic character description sanity check (replaces an extra LLM call)."""
+    text = str(user_input or "").strip()
+    if not text:
+        return False, "请输入角色描述"
+    meaningful = [ch for ch in text if ch.isalnum() or "\u4e00" <= ch <= "\u9fff"]
+    if len(meaningful) < 2:
+        return False, "角色描述过短，请至少写清角色身份、特点或背景（至少 2 个有效字符）"
+    if len(meaningful) >= 3 and len(set(ch.lower() for ch in meaningful)) == 1:
+        return False, "角色描述为无意义重复字符，请补充有效的角色身份或特点"
+    return True, "描述有效"
+
+
 @router.post("/validate_character")
 async def validate_character(request: dict):
-    """验证角色设定：验证宽松（不卡世界观），但生成严格（必须符合世界观）"""
-    user_input = request.get("user_input", "")
+    """验证角色设定：本地确定性预检 + 单次 LLM 世界观适配生成"""
+    user_input = str(request.get("user_input", "") or "").strip()
     chapter_index = request.get("chapter_index", 1)
-    
-    if not user_input:
+
+    is_valid, val_message = _validate_character_description_locally(user_input)
+    if not is_valid:
         return {
             "valid": False,
-            "message": "请输入角色描述",
+            "message": val_message,
             "suggested_profile": None
         }
-    
-    # === 第一步：宽松验证（不看世界观，只看用户是否有基本角色描述）===
-    # 只要用户写了有意义的描述，就返回 valid=True，不因为世界观限制用户创意
-    
+
     # 检测高权限模式
     is_gm_mode = matches_gm_keyword(user_input)
-    
-    # === 第二步：读取世界观，用于生成符合世界观的角色设定 ===
+
+    # 读取世界观，用于生成符合世界观的角色设定
     worldview_content = ""
     if not is_gm_mode:
         # GM 模式下不读取世界观
@@ -253,7 +264,7 @@ async def validate_character(request: dict):
                     worldview_content = worldview_content[:6000] + "\n...（世界观设定较长，已截断）"
         except Exception as e:
             print(f"读取世界观文件失败: {e}")
-    
+
     try:
         worldview_section = f"""
 ## 当前世界观设定
@@ -263,33 +274,6 @@ async def validate_character(request: dict):
 （未找到世界观文件，请根据用户描述自行判断合理性）
 """
 
-        # 验证阶段：只检查用户输入是否有意义，世界观不卡人
-        validation_prompt = f"""你是一个角色描述评估助手。请判断用户的角色描述是否有意义（是否包含至少一些角色相关的信息，如身份、外貌、性格、背景等）。
-
-## 用户角色描述
-{user_input}
-
-请输出JSON格式：
-- valid: true（只要描述有意义，不管内容是什么风格）或 false（完全无意义/空描述）
-- message: 简短说明，如"描述有效"或"请输入角色描述"
-"""
-        
-        val_response = await call_ai_async(validation_prompt, temperature=0.4)
-        try:
-            val_result = json.loads(clean_json_response(val_response))
-        except json.JSONDecodeError:
-            val_result = {"valid": True, "message": "描述有效"}
-        is_valid = val_result.get("valid", True)
-        val_message = val_result.get("message", "描述有效")
-        
-        # 如果验证不通过，直接返回
-        if not is_valid:
-            return {
-                "valid": False,
-                "message": val_message,
-                "suggested_profile": None
-            }
-        
         if is_gm_mode:
             # 高权限模式：不按世界观限制，完全按用户意愿生成
             generation_prompt = f"""【高权限模式已激活】

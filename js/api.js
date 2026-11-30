@@ -187,6 +187,8 @@ function formatApiError(errorData, fallback) {
 async function streamApiCall(endpoint, body, {
     signal,
     onToken,
+    onStatus,
+    onAgentEvent,
     connectTimeoutMs = DEFAULT_STREAM_CONNECT_TIMEOUT_MS,
     idleTimeoutMs = DEFAULT_STREAM_IDLE_TIMEOUT_MS
 } = {}) {
@@ -236,7 +238,14 @@ async function streamApiCall(endpoint, body, {
         if (!dataLines.length) return;
         const payload = JSON.parse(dataLines.join('\n'));
         if (eventName === 'token') onToken?.(payload.text || '');
-        if (eventName === 'status') window.dispatchEvent(new CustomEvent('touhou:turn-phase', { detail: payload }));
+        if (eventName === 'status') {
+            onStatus?.(payload);
+            window.dispatchEvent(new CustomEvent('touhou:turn-phase', { detail: payload }));
+        }
+        if (eventName === 'agent_event') {
+            onAgentEvent?.(payload);
+            window.dispatchEvent(new CustomEvent('touhou:agent-event', { detail: payload }));
+        }
         if (eventName === 'result') finalResult = payload;
         if (eventName === 'error') throw new Error(payload.message || '流式生成失败');
     };
@@ -1005,12 +1014,25 @@ async function performWorldServiceAction(characterId, payload) {
     });
 }
 
-async function performIncidentCommand(characterId, action) {
+async function performIncidentCommand(characterId, action, options = {}) {
     return apiCall('/ghost/incident_command', {
         method: 'POST',
         body: {
             character_id: characterId,
             action,
+            travel_to_shrine: Boolean(options?.travel_to_shrine),
+            hard_mode: Boolean(options?.hard_mode),
+            operation_id: safeRandomUUID()
+        }
+    });
+}
+
+async function recoverFromDefeat(characterId, destination = '永远亭') {
+    return apiCall('/ghost/recover_defeat', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            destination,
             operation_id: safeRandomUUID()
         }
     });
@@ -1039,6 +1061,7 @@ export {
     getWorldServices,
     performWorldServiceAction,
     performIncidentCommand,
+    recoverFromDefeat,
     markAyaNewsRead,
     getOriginPresets,
     fetchChapters,

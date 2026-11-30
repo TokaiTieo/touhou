@@ -250,10 +250,30 @@ async def delete_history(request: DeleteHistoryRequest):
             index = next((i for i, item in enumerate(history) if item.get("message_id") == request.message_id), -1)
         if index is None or index < 0 or index > len(history):
             raise HTTPException(status_code=400, detail="无效的索引")
-        deleted_count = len(history) - index
-        character["conversation_history"] = history[:index]
+        deleted_slice = history[index:]
+        deleted_count = len(deleted_slice)
+        remaining = history[:index]
+        character["conversation_history"] = remaining
+
+        status = character.setdefault("status", {})
+        player_state = character.setdefault("player_state", {})
+        still_dead_in_history = any(isinstance(msg, dict) and msg.get("is_dead") is True for msg in remaining)
+        removed_death = any(isinstance(msg, dict) and msg.get("is_dead") is True for msg in deleted_slice)
+        if status.get("is_dead") and (removed_death or not still_dead_in_history):
+            status["is_dead"] = False
+            status["death_cause"] = None
+            if float(status.get("health", 0) or 0) <= 0:
+                status["health"] = 35
+            if float(player_state.get("受伤", 0) or 0) >= 100:
+                player_state["受伤"] = 85
+
         rebuild_story_summary(character, tasks, force=True)
-        return {"status": "ok", "deleted_count": deleted_count}
+        return {
+            "status": "ok",
+            "deleted_count": deleted_count,
+            "is_dead": bool(status.get("is_dead", False)),
+            "player_state": dict(player_state),
+        }
     payload = request.model_dump(exclude={"operation_id"})
     return await execute_character_command(request.character_id, request.operation_id,
         {"command": "delete_history", **payload}, change)
@@ -721,6 +741,14 @@ async def export_feedback(character_id: str):
     )
 
 
+from backend.models.requests import (
+    AyaNewsReadRequest,
+    IncidentCommandRequest,
+    RecoverDefeatRequest,
+    WorldServiceActionRequest,
+)
+
+
 @router.get("/world_services")
 async def get_world_services(character_id: str):
     """获取当前地点的商店、神社赛钱祈愿、NPC以物易物、节庆与文文。新闻"""
@@ -730,25 +758,23 @@ async def get_world_services(character_id: str):
 
 
 @router.post("/world_service_action")
-async def world_service_action(request: dict):
-    """执行零AI消耗的地点交互：神社祈愿、商店购买、永远亭诊治、NPC交换、节庆活动"""
+async def world_service_action(request: WorldServiceActionRequest):
+    """执行零AI消耗的地点交互：神社祈愿、商店购买、永远亭诊治/炼药、NPC交换、节庆活动"""
     from backend.services.world_economy_service import (
         get_world_services_view,
         perform_world_service_action,
     )
-    character_id = str(request.get("character_id") or "").strip()
-    action = str(request.get("action") or "").strip()
-    if not character_id or not action:
-        raise HTTPException(status_code=400, detail="缺少 character_id 或 action")
+    character_id = request.character_id.strip()
+    action = request.action.strip()
 
     def change(character, tasks):
         try:
             outcome = perform_world_service_action(
                 character,
                 action=action,
-                item_id=str(request.get("item_id") or ""),
-                npc_name=str(request.get("npc_name") or ""),
-                amount=int(request.get("amount", 10) or 10),
+                item_id=request.item_id.strip(),
+                npc_name=request.npc_name.strip(),
+                amount=request.amount,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -760,40 +786,94 @@ async def world_service_action(request: dict):
 
     return await execute_character_command(
         character_id,
-        request.get("operation_id"),
+        request.operation_id,
         {
             "command": "world_service_action",
             "character_id": character_id,
             "action": action,
-            "item_id": request.get("item_id", ""),
-            "npc_name": request.get("npc_name", ""),
-            "amount": request.get("amount", 10),
+            "item_id": request.item_id,
+            "npc_name": request.npc_name,
+            "amount": request.amount,
         },
         change,
     )
 
 
+@router.post("/recover_defeat")
+async def recover_defeat(request: RecoverDefeatRequest):
+    """东方风昏迷救护：被救回永远亭或博丽神社休养并恢复行动能力"""
+    from backend.services.world_economy_service import recover_from_defeat
+
+    character_id = request.character_id.strip()
+
+    def change(character, tasks):
+        try:
+            recovery = recover_from_defeat(character, destination=request.destination)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "ok", "recovery": recovery}
+
+    return await execute_character_command(
+        character_id,
+        request.operation_id,
+        {"command": "recover_defeat", "character_id": character_id, "destination": request.destination},
+        change,
+    )
+
+
 @router.post("/incident_command")
-async def incident_command(request: dict):
-    """执行异变章节操作：举办博丽神社庆功宴或开启下一章异变"""
+async def incident_command(request: IncidentCommandRequest):
+    """执行异变章节操作：举办博丽神社庆功宴、开启下一章、开启二周目（NG+）或进入和平日常模式"""
+    from backend.services.campaign_service import _start_repeat_cycle, enter_peace_mode
     from backend.services.incident_service import hold_incident_banquet, start_next_incident
     from backend.services.world_economy_service import ensure_aya_news_edition
 
-    character_id = str(request.get("character_id") or "").strip()
-    action = str(request.get("action") or "").strip()
-    if not character_id or action not in ("banquet", "start_next"):
-        raise HTTPException(status_code=400, detail="缺少 character_id 或无效的 action")
+    character_id = request.character_id.strip()
+    action = request.action
 
     def change(character, tasks):
         if action == "banquet":
             try:
-                banquet_res = hold_incident_banquet(character, tasks)
+                banquet_res = hold_incident_banquet(
+                    character, tasks, travel_to_shrine=request.travel_to_shrine
+                )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-            return {"status": "ok", "banquet": banquet_res, "incident_state": character.get("incident_state")}
+            return {
+                "status": "ok",
+                "banquet": banquet_res,
+                "incident_state": character.get("incident_state"),
+                "current_scene": (character.get("status") or {}).get("current_scene"),
+            }
+        if action == "start_ng_plus":
+            next_def = _start_repeat_cycle(character, tasks, hard_mode=request.hard_mode)
+            ensure_aya_news_edition(character, force=True)
+            return {
+                "status": "ok",
+                "new_incident": {
+                    "id": next_def["id"],
+                    "title": next_def["title"],
+                    "rumor": next_def.get("rumor", ""),
+                    "cycle": (character.get("campaign_state") or {}).get("cycle", 2),
+                    "hard_mode": bool(request.hard_mode),
+                },
+                "incident_state": character.get("incident_state"),
+                "campaign_state": character.get("campaign_state"),
+            }
+        if action == "enter_peace_mode":
+            peace = enter_peace_mode(character)
+            return {
+                "status": "ok",
+                "peace_mode": peace,
+                "incident_state": character.get("incident_state"),
+                "campaign_state": character.get("campaign_state"),
+            }
         next_def = start_next_incident(character, tasks)
         if not next_def:
-            raise HTTPException(status_code=400, detail="当前已完成所有已收录的异变章节")
+            raise HTTPException(
+                status_code=400,
+                detail="已通关全部 12 章异变，可选择「开启二周目（NG+）」或「留在和平日常模式」",
+            )
         ensure_aya_news_edition(character, force=True)
         return {
             "status": "ok",
@@ -803,18 +883,22 @@ async def incident_command(request: dict):
 
     return await execute_character_command(
         character_id,
-        request.get("operation_id"),
-        {"command": "incident_command", "character_id": character_id, "action": action},
+        request.operation_id,
+        {
+            "command": "incident_command",
+            "character_id": character_id,
+            "action": action,
+            "travel_to_shrine": request.travel_to_shrine,
+            "hard_mode": request.hard_mode,
+        },
         change,
     )
 
 
 @router.post("/aya_news/read")
-async def mark_aya_news_read(request: dict):
+async def mark_aya_news_read(request: AyaNewsReadRequest):
     """将《文文。新闻》全部标为已读"""
-    character_id = str(request.get("character_id") or "").strip()
-    if not character_id:
-        raise HTTPException(status_code=400, detail="缺少 character_id")
+    character_id = request.character_id.strip()
 
     def change(character, tasks):
         for item in character.get("aya_news") or []:
@@ -824,7 +908,7 @@ async def mark_aya_news_read(request: dict):
 
     return await execute_character_command(
         character_id,
-        request.get("operation_id"),
+        request.operation_id,
         {"command": "aya_news_read", "character_id": character_id},
         change,
     )

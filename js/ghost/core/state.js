@@ -41,6 +41,7 @@ export const GhostState = reactive({
     
     // 场景数据
     currentSceneNPCs: [],
+    npcAvatarMap: {},
     locationTree: [],
     
     // 任务数据
@@ -84,6 +85,7 @@ export const GhostState = reactive({
         this.isInDialogue = false;
         this.currentDialogueNPC = null;
         this.currentSceneNPCs = [];
+        this.npcAvatarMap = {};
         this.locationTree = [];
         this.tempCharacterInput = "";
         this.tempCharacterProfile = null;

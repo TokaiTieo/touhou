@@ -176,9 +176,16 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         try {
             response = await environmentInteractStream(...requestArgs, {
                 signal: controller.signal,
+                onStatus: payload => {
+                    if (!hasStreamedText && payload?.message) {
+                        assistantMsg.content = `（${payload.message}）`;
+                        renderChatHistory();
+                    }
+                },
                 onToken: text => {
                     if (!hasStreamedText) {
                         hasStreamedText = true;
+                        assistantMsg.content = '';
                         removeLoadingIndicator(loadingIndicator);
                     }
                     assistantMsg.content += text;
@@ -527,10 +534,18 @@ export async function handleContinue() {
 export async function handleDeleteHistory(fromIndex) {
     const deletedCount = state.chatHistory.length - fromIndex;
     const persisted = state.chatHistory.slice(fromIndex).find(message => message.messageId);
+    const wasDead = Boolean(state.currentSession.isDead);
+    let delRes = null;
     
     try {
         const { deleteHistory } = await import('../../api.js');
-        if (persisted) await deleteHistory(state.currentSession.characterId, persisted.conversationIndex, persisted.messageId);
+        if (persisted) {
+            delRes = await deleteHistory(
+                state.currentSession.characterId,
+                persisted.conversationIndex,
+                persisted.messageId
+            );
+        }
         state.chatHistory = state.chatHistory.slice(0, fromIndex);
         showToast(`已删除 ${deletedCount} 条消息`, 2000);
     } catch (err) {
@@ -538,11 +553,20 @@ export async function handleDeleteHistory(fromIndex) {
         showToast('删除失败，剧情记录已保留', 3000);
         return;
     }
-    
-    if (state.currentSession.isDead) {
+
+    if (delRes && typeof delRes.is_dead === 'boolean') {
+        state.currentSession.isDead = delRes.is_dead;
+    } else if (wasDead) {
         state.currentSession.isDead = false;
+    }
+    if (delRes?.player_state && typeof delRes.player_state === 'object') {
+        state.currentSession.playerState = { ...delRes.player_state };
+    }
+    if (wasDead && !state.currentSession.isDead) {
         updateInputsDisabled(false);
-        showToast('已复活，可以继续游戏', 2000);
+        showToast('已撤回致命节点并恢复行动能力', 2200, 'success');
+    } else {
+        updateInputsDisabled(state.currentSession.isDead);
     }
     
     renderChatHistory();

@@ -130,18 +130,19 @@ export default defineComponent({
                         <button type="button" :disabled="disabled" @click="worldAction({ action: 'festival_activity' })">参加庆典</button>
                     </div>
                     <div class="th-service-quick">
-                        <button v-if="services.shrine_available" type="button" :disabled="disabled" @click="worldAction({ action: 'shrine_donate', amount: 10 })">投 10 铜钱参拜祈愿 · 抽签净化</button>
-                        <button v-if="services.eientei_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_purify' })">永远亭配药与净化（药材×1 或 12铜钱）</button>
+                        <button v-if="services.shrine_available" type="button" :disabled="disabled || services.shrine_donated_today" @click="worldAction({ action: 'shrine_donate', amount: 10 })">{{ services.shrine_donated_today ? '今日已参拜祈愿' : '投 10 铜钱参拜祈愿 · 抽签净化' }}</button>
+                        <button v-if="services.eientei_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_purify' })">永远亭诊治净化（药材×1+8铜钱 或 16铜钱）</button>
+                        <button v-if="services.eientei_brew_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_brew' })">永远亭炼药委托（药材×2 → 恢复药×1）</button>
                     </div>
                     <ul v-if="services.shop_items?.length" class="th-life-list">
                         <li v-for="item in services.shop_items" :key="item.id">
-                            <strong>{{ item.name }}</strong>
-                            <small>{{ item.desc }} · {{ item.price }} 铜钱</small>
+                            <strong>{{ item.name }} <span v-if="item.discounted" class="th-discount-badge">{{ item.discount_label || '节庆 8 折' }}</span></strong>
+                            <small>{{ item.desc }} · <s v-if="item.discounted">{{ item.original_price }}</s> {{ item.price }} 铜钱</small>
                             <button type="button" :disabled="disabled" @click="worldAction({ action: 'buy_item', item_id: item.id })">购买</button>
                         </li>
                     </ul>
                     <template v-if="services.npc_barters?.length">
-                        <h4>邻里互惠</h4>
+                        <h4>邻里互惠 <small>仅限当前在场人物</small></h4>
                         <ul class="th-life-list">
                             <li v-for="barter in services.npc_barters" :key="barter.npc_name + ':' + barter.resource">
                                 <strong>{{ barter.npc_name }} · {{ barter.item_name }}</strong>

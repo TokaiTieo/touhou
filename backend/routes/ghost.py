@@ -220,10 +220,14 @@ async def _stream_endpoint(request, handler):
         if text and not client_disconnected.is_set() and not turn_cancelled.is_set():
             loop.call_soon_threadsafe(queue.put_nowait, ("token", {"text": text}))
 
+    def emit_event(event: str, payload: dict):
+        if event and not client_disconnected.is_set() and not turn_cancelled.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, (str(event), dict(payload or {})))
+
     extractor = JsonDescriptionExtractor(emit_text)
 
     async def produce():
-        token = set_stream_context(extractor.feed, turn_cancelled)
+        token = set_stream_context(extractor.feed, turn_cancelled, on_event=emit_event)
         try:
             result = await handler(request)
             if not client_disconnected.is_set():
@@ -1052,10 +1056,139 @@ async def cancel_turn(request: TurnControlRequest):
     }
 
 
+def _extract_helper_keywords(*texts: str) -> list[str]:
+    joined = " ".join(str(t or "") for t in texts)
+    raw_tokens = re.findall(r"[\u4e00-\u9fff]{2,}|[a-zA-Z0-9_]{2,}", joined)
+    tokens: list[str] = []
+    seen = set()
+    for tok in raw_tokens:
+        low = tok.lower()
+        if low not in seen:
+            seen.add(low)
+            tokens.append(tok)
+        # Also include 2-char CJK bi-grams for natural Chinese query matching
+        if all("\u4e00" <= ch <= "\u9fff" for ch in tok) and len(tok) > 2:
+            for idx in range(len(tok) - 1):
+                bg = tok[idx : idx + 2]
+                if bg not in seen:
+                    seen.add(bg)
+                    tokens.append(bg)
+    return tokens
+
+
+def _select_compact_helper_context(
+    query: str,
+    current_scene: str,
+    locations_data,
+    npcs_data,
+    active_tasks: list,
+    current_relationships: str,
+) -> tuple[list[dict], list[dict]]:
+    """Deterministically retrieve top-5 locations & top-8 compact NPC cards for system_helper."""
+    task_text = " ".join(
+        f"{t.get('name', '')} {t.get('description', '')}"
+        for t in (active_tasks or [])
+        if isinstance(t, dict)
+    )
+    query_tokens = _extract_helper_keywords(query)
+    context_tokens = _extract_helper_keywords(query, current_scene, task_text, current_relationships)
+    query_lower = str(query or "").lower()
+    scene_str = str(current_scene or "").strip()
+
+    # Select top 5 locations
+    loc_list = locations_data if isinstance(locations_data, list) else []
+    scored_locs = []
+    current_connected = set()
+    for loc in loc_list:
+        if not isinstance(loc, dict):
+            continue
+        name = str(loc.get("name") or "")
+        if scene_str and (name == scene_str or scene_str in name):
+            for adj in loc.get("connected_locations") or []:
+                current_connected.add(str(adj))
+    for idx, loc in enumerate(loc_list):
+        if not isinstance(loc, dict):
+            continue
+        name = str(loc.get("name") or "")
+        loc_id = str(loc.get("id") or "")
+        region = str(loc.get("region") or "")
+        desc = str(loc.get("description") or "")
+        haystack = f"{name} {loc_id} {region} {desc}".lower()
+        score = 0
+        if scene_str and (name == scene_str or scene_str in name):
+            score += 100
+        if name in current_connected or loc_id in current_connected:
+            score += 20
+        if name and name.lower() in query_lower:
+            score += 80
+        for tok in query_tokens:
+            if tok.lower() in haystack:
+                score += 12 if tok.lower() in name.lower() else 4
+        for tok in context_tokens:
+            if tok.lower() in name.lower():
+                score += 3
+        scored_locs.append((score, -idx, {
+            "id": loc_id,
+            "name": name,
+            "region": region,
+            "description": desc[:100],
+            "connected_locations": list(loc.get("connected_locations") or [])[:6],
+        }))
+    scored_locs.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    compact_locations = [item[2] for item in scored_locs[:5]]
+
+    # Select top 8 compact NPC cards
+    npc_list = npcs_data if isinstance(npcs_data, list) else []
+    scored_npcs = []
+    for idx, npc in enumerate(npc_list):
+        if not isinstance(npc, dict):
+            continue
+        name = str(npc.get("name") or "")
+        npc_id = str(npc.get("id") or "")
+        location = str(npc.get("location") or "")
+        species = str(npc.get("species") or "")
+        ability = str(npc.get("ability") or "")
+        faction = str(npc.get("faction") or "")
+        desc = str(npc.get("description") or npc.get("personality") or "")
+        haystack = f"{name} {npc_id} {location} {species} {ability} {faction} {desc}".lower()
+        score = 0
+        if name and name.lower() in query_lower:
+            score += 120
+        if scene_str and location and (location == scene_str or scene_str in location):
+            score += 45
+        if name and name in str(current_relationships or ""):
+            score += 25
+        if name and name in task_text:
+            score += 35
+        for tok in query_tokens:
+            tl = tok.lower()
+            if tl in name.lower():
+                score += 30
+            elif tl in haystack:
+                score += 6
+        for tok in context_tokens:
+            if tok.lower() in name.lower():
+                score += 5
+        card = {
+            "id": npc_id,
+            "name": name,
+            "location": location,
+            "species": species,
+            "ability": ability[:60],
+            "faction": faction,
+        }
+        if not ability and desc:
+            card["summary"] = desc[:60]
+        scored_npcs.append((score, -idx, card))
+    scored_npcs.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    compact_npcs = [item[2] for item in scored_npcs[:8]]
+    return compact_locations, compact_npcs
+
+
 @router.post("/system_helper")
 @serialize_character_access
 async def system_helper(request: SystemHelperRequest):
-    """系统助手 - 帮助菜单（支持独立历史）"""
+    """系统助手 - 帮助菜单（支持独立历史，基于检索的紧凑上下文）"""
     try:
         print(f"🤖 系统助手查询: {request.query}")
         
@@ -1072,6 +1205,8 @@ async def system_helper(request: SystemHelperRequest):
         worldview = request.extra_context.get("worldview") if request.extra_context else None
         if not worldview:
             worldview = get_world_worldview()
+        if isinstance(worldview, str) and len(worldview) > 1600:
+            worldview = worldview[:1600] + "\n...（世界观节选）"
         
         locations_data = request.extra_context.get("locations") if request.extra_context else None
         if not locations_data:
@@ -1104,6 +1239,20 @@ async def system_helper(request: SystemHelperRequest):
             active_tasks_text = "\n".join(task_list)
         else:
             active_tasks_text = "（无活跃任务）"
+
+        compact_locations, compact_npcs = _select_compact_helper_context(
+            request.query,
+            request.current_scene,
+            locations_data,
+            npcs_data,
+            active_tasks,
+            current_relationships,
+        )
+        sanitized_extra = {
+            k: v
+            for k, v in (request.extra_context or {}).items()
+            if k not in ("worldview", "locations", "npcs")
+        }
         
         all_info = {
             "name": request.player_name,
@@ -1111,15 +1260,15 @@ async def system_helper(request: SystemHelperRequest):
             "current_scene": request.current_scene,
             "resources": request.resources,
             "reputation": request.reputation,
-            "unlocked_locations": request.unlocked_locations,
+            "unlocked_locations": (request.unlocked_locations or [])[:20],
             "current_goals": request.current_goals,
             "active_tasks": active_tasks_text,
             "relationships": current_relationships,
-            "extra": request.extra_context
+            "extra": sanitized_extra,
         }
-        all_info_str = json.dumps(all_info, ensure_ascii=False, indent=2)
-        locations_str = json.dumps(locations_data, ensure_ascii=False, indent=2)
-        npcs_str = json.dumps(npcs_data, ensure_ascii=False, indent=2)
+        all_info_str = json.dumps(all_info, ensure_ascii=False)
+        locations_str = json.dumps(compact_locations, ensure_ascii=False)
+        npcs_str = json.dumps(compact_npcs, ensure_ascii=False)
         
         prompt_template = load_prompt("system_helper.txt")
         if not prompt_template:

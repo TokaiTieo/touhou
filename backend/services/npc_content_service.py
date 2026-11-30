@@ -8,6 +8,14 @@ import threading
 
 
 _UPGRADE_LOCK = threading.RLock()
+BUNDLED_NPC_BACKFILL_FIELDS = (
+    "species",
+    "ability",
+    "faction",
+    "spellcard_style",
+    "speech_style",
+)
+BUNDLED_NPC_BACKFILL_VERSION = 2
 
 
 def _patch_fields(record, fields):
@@ -86,8 +94,80 @@ def upgrade_installed_npcs(bundled_world: Path, installed_world: Path, atomic_wr
         return _upgrade_installed_npcs(bundled_world, installed_world, atomic_write)
 
 
+def backfill_bundled_npc_fields(bundled_world: Path, installed_world: Path, atomic_write) -> bool:
+    """Non-destructively backfill missing/empty Phase 2 NPC metadata fields from bundled npc_index.json."""
+    with _UPGRADE_LOCK:
+        return _backfill_bundled_npc_fields(bundled_world, installed_world, atomic_write)
+
+
+def _apply_bundled_npc_backfill(installed: dict, bundled: dict) -> bool:
+    bundled_by_id = {}
+    bundled_by_name = {}
+    for item in bundled.get("npcs", []):
+        if not isinstance(item, dict):
+            continue
+        if item.get("id"):
+            bundled_by_id[str(item["id"])] = item
+        if item.get("name"):
+            bundled_by_name[str(item["name"])] = item
+
+    changed = False
+    for record in installed.get("npcs", []):
+        if not isinstance(record, dict):
+            continue
+        source = bundled_by_id.get(str(record.get("id") or "")) or bundled_by_name.get(str(record.get("name") or ""))
+        if not isinstance(source, dict):
+            continue
+        src_profile = source.get("profile") if isinstance(source.get("profile"), dict) else {}
+        dst_profile = record.get("profile")
+        if not isinstance(dst_profile, dict):
+            dst_profile = {}
+            record["profile"] = dst_profile
+        for field in BUNDLED_NPC_BACKFILL_FIELDS:
+            src_val = src_profile.get(field)
+            if not src_val:
+                continue
+            dst_val = dst_profile.get(field)
+            if dst_val is None or (isinstance(dst_val, str) and not dst_val.strip()):
+                dst_profile[field] = copy.deepcopy(src_val)
+                changed = True
+        if source.get("avatar_url") and not str(record.get("avatar_url") or "").strip():
+            record["avatar_url"] = source["avatar_url"]
+            changed = True
+    return changed
+
+
+def _backfill_bundled_npc_fields(bundled_world: Path, installed_world: Path, atomic_write) -> bool:
+    bundled_path = Path(bundled_world) / "npcs" / "npc_index.json"
+    installed_path = Path(installed_world) / "npcs" / "npc_index.json"
+    if (
+        not bundled_path.is_file()
+        or not installed_path.is_file()
+        or bundled_path.resolve() == installed_path.resolve()
+    ):
+        return False
+    try:
+        bundled = json.loads(bundled_path.read_text(encoding="utf-8-sig"))
+        original_bytes = installed_path.read_bytes()
+        installed = json.loads(original_bytes.decode("utf-8-sig"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return False
+
+    updated = copy.deepcopy(installed)
+    changed = _apply_bundled_npc_backfill(updated, bundled)
+    if not changed:
+        return False
+
+    updated["bundled_npc_backfill_version"] = BUNDLED_NPC_BACKFILL_VERSION
+    current_rev = str(updated.get("content_revision") or "base")
+    revision_tag = f"{current_rev}_p2_backfill_v{BUNDLED_NPC_BACKFILL_VERSION}"
+    _persist_upgrade(installed_path, original_bytes, updated, revision_tag, atomic_write)
+    return True
+
+
 def _upgrade_installed_npcs(bundled_world, installed_world, atomic_write):
     path = installed_world / "npcs" / "npc_index.json"
+    bundled_path = bundled_world / "npcs" / "npc_index.json"
     patch_path = bundled_world / "npcs" / "canon_corrections.json"
     if not path.is_file() or not patch_path.is_file() or bundled_world.resolve() == installed_world.resolve():
         return False
@@ -95,10 +175,27 @@ def _upgrade_installed_npcs(bundled_world, installed_world, atomic_write):
     location_changed = _upgrade_related_locations(installed_world, corrections, atomic_write)
     original_bytes = path.read_bytes()
     original = json.loads(original_bytes.decode("utf-8-sig"))
-    if original.get("content_revision") == corrections["revision"]:
+    bundled = (
+        json.loads(bundled_path.read_text(encoding="utf-8-sig"))
+        if bundled_path.is_file()
+        else None
+    )
+
+    needs_canon_upgrade = original.get("content_revision") != corrections["revision"]
+    updated = upgrade_npc_document(original, corrections) if needs_canon_upgrade else copy.deepcopy(original)
+    backfilled = _apply_bundled_npc_backfill(updated, bundled) if isinstance(bundled, dict) else False
+
+    if not needs_canon_upgrade and not backfilled:
         return location_changed
-    updated = upgrade_npc_document(original, corrections)
-    _persist_upgrade(path, original_bytes, updated, corrections["revision"], atomic_write)
+
+    if backfilled:
+        updated["bundled_npc_backfill_version"] = BUNDLED_NPC_BACKFILL_VERSION
+    revision_tag = (
+        corrections["revision"]
+        if needs_canon_upgrade
+        else f"{updated.get('content_revision') or 'base'}_p2_backfill_v{BUNDLED_NPC_BACKFILL_VERSION}"
+    )
+    _persist_upgrade(path, original_bytes, updated, revision_tag, atomic_write)
     return True
 
 
