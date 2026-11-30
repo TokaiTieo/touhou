@@ -250,6 +250,12 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         if (response.onboarding) {
             state.currentSession.onboarding = response.onboarding;
         }
+        if (typeof response.gm_mode === 'boolean' && response.gm_mode !== Boolean(state.currentSession.gmMode)) {
+            state.currentSession.gmMode = response.gm_mode;
+            window.dispatchEvent(new CustomEvent('touhou:developer-mode', {
+                detail: { enabled: response.gm_mode }
+            }));
+        }
         
         // 处理时间与状态变化（合并为单次刷新，避免同一回合重复拉取）
         const needsStateRefresh = (response.time_cost !== undefined && response.time_cost > 0) || Boolean(response.player_state_delta);

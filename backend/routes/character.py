@@ -33,7 +33,12 @@ from backend.services.character_commands import serialize_character_access
 from backend.services.conversation_archive_service import all_history, history_page, history_count, portable_character
 from backend.services.character_view_service import character_state
 from backend.services.storage_paths import contained_path
-from backend.security import consume_gm_grant, gm_env_enabled, issue_gm_grant
+from backend.security import (
+    consume_gm_grant,
+    gm_env_enabled,
+    issue_gm_grant,
+    matches_gm_keyword,
+)
 
 router = APIRouter()
 
@@ -185,6 +190,11 @@ class CreateCharacterRequest(BaseModel):
     chapter_index: int = 1
 
 
+class GmGrantRequest(BaseModel):
+    text: Optional[str] = None
+    keyword: Optional[str] = None
+
+
 class LoadCharacterRequest(BaseModel):
     character_id: str
     scene: Optional[str] = None
@@ -195,6 +205,18 @@ class CharacterStatusUpdateRequest(BaseModel):
     character_id: str
     health: Optional[int] = None
     current_scene: Optional[str] = None
+
+
+@router.post("/gm_grant")
+async def request_gm_grant_endpoint(request: GmGrantRequest):
+    """轻量校验高权限口令并签发服务端一次性 GM 令牌（不触发 LLM 调用）。"""
+    candidate = "\n".join(
+        part for part in (request.text, request.keyword)
+        if isinstance(part, str) and part
+    )
+    if not matches_gm_keyword(candidate):
+        raise HTTPException(status_code=403, detail="未检测到有效的高权限口令")
+    return {"granted": True, "gm_grant": issue_gm_grant()}
 
 
 @router.post("/validate_character")
@@ -214,8 +236,7 @@ async def validate_character(request: dict):
     # 只要用户写了有意义的描述，就返回 valid=True，不因为世界观限制用户创意
     
     # 检测高权限模式
-    GM_TRIGGER_KEYWORD = "".join(chr(code) for code in [0x3010, 0x6211, 0x662f, 0x6e38, 0x620f, 0x5236, 0x4f5c, 0x4eba, 0x3011])
-    is_gm_mode = GM_TRIGGER_KEYWORD in user_input
+    is_gm_mode = matches_gm_keyword(user_input)
     
     # === 第二步：读取世界观，用于生成符合世界观的角色设定 ===
     worldview_content = ""

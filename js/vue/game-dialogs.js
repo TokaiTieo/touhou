@@ -340,6 +340,12 @@ export const HelperDialog = defineComponent({
                 );
                 answer.value = renderMarkdownLite(result.description || '手札暂时没有新的记录。');
                 pendingTask.value = result.task_generated ? (result.task_data || result.task) : null;
+                if (typeof result.gm_mode === 'boolean' && result.gm_mode !== Boolean(state.currentSession.gmMode)) {
+                    state.currentSession.gmMode = result.gm_mode;
+                    window.dispatchEvent(new CustomEvent('touhou:developer-mode', {
+                        detail: { enabled: result.gm_mode }
+                    }));
+                }
             } catch (error) {
                 message.value = error.message || '手札回应失败';
             } finally {

@@ -310,6 +310,30 @@ async function initNPCPool(chapterIndex, locations) {
     });
 }
 
+const PRODUCER_TRIGGER_KEYWORD = String.fromCodePoint(
+    0x3010, 0x6211, 0x662f, 0x6e38, 0x620f, 0x5236, 0x4f5c, 0x4eba, 0x3011
+);
+
+// 轻量校验口令并向服务端换取一次性 GM 授权令牌（不触发 LLM）
+async function requestGmGrant(text) {
+    return await apiCall('/ghost/gm_grant', {
+        method: 'POST',
+        body: { text }
+    });
+}
+
+async function resolveGmGrantForText(text) {
+    if (typeof text !== 'string' || !text.includes(PRODUCER_TRIGGER_KEYWORD)) {
+        return null;
+    }
+    try {
+        const result = await requestGmGrant(text);
+        return result?.gm_grant || null;
+    } catch {
+        return null;
+    }
+}
+
 // 验证角色设定是否符合世界观
 async function validateCharacter(userInput, chapterIndex) {
     return await apiCall('/ghost/validate_character', {
@@ -359,24 +383,30 @@ async function listCharacters(worldId = null) {
 
 // 环境交互
 async function environmentInteract(characterId, chapterIndex, scene, playerName, userInput, history, sceneNPCs, turnId = null) {
+    const triggerText = [userInput?.action || '', userInput?.speech || ''].join('\n');
+    const gmGrant = await resolveGmGrantForText(triggerText);
+    const body = {
+        record_history: true,
+        character_id: characterId,
+        chapter_index: chapterIndex,
+        scene: scene,
+        player_name: playerName,
+        user_input: userInput,
+        history: history || [],
+        scene_npcs: sceneNPCs || [],
+        turn_id: turnId
+    };
+    if (gmGrant) body.gm_grant = gmGrant;
     return await apiCall('/ghost/environment_interact', {
         method: 'POST',
-        body: {
-            record_history: true,
-            character_id: characterId,
-            chapter_index: chapterIndex,
-            scene: scene,
-            player_name: playerName,
-            user_input: userInput,
-            history: history || [],
-            scene_npcs: sceneNPCs || [],
-            turn_id: turnId
-        }
+        body
     });
 }
 
 async function environmentInteractStream(characterId, chapterIndex, scene, playerName, userInput, history, sceneNPCs, turnId = null, streamOptions = {}) {
-    return await streamApiCall('/ghost/environment_interact_stream', {
+    const triggerText = [userInput?.action || '', userInput?.speech || ''].join('\n');
+    const gmGrant = await resolveGmGrantForText(triggerText);
+    const body = {
         record_history: true,
         character_id: characterId,
         chapter_index: chapterIndex,
@@ -386,7 +416,9 @@ async function environmentInteractStream(characterId, chapterIndex, scene, playe
         history: history || [],
         scene_npcs: sceneNPCs || [],
         turn_id: turnId
-    }, streamOptions);
+    };
+    if (gmGrant) body.gm_grant = gmGrant;
+    return await streamApiCall('/ghost/environment_interact_stream', body, streamOptions);
 }
 
 async function getTurnStatus(characterId, turnId) {
@@ -614,28 +646,32 @@ async function importCharacter(characterData) {
 
 // NPC 对话
 async function npcDialogue(characterId, chapterIndex, scene, playerName, npcId, npcName, userInput, isGreeting, isContinue, history, sceneNPCs, turnId = null) {
+    const gmGrant = await resolveGmGrantForText(userInput);
+    const body = {
+        record_history: true,
+        character_id: characterId,
+        chapter_index: chapterIndex || 1,
+        scene: scene,
+        player_name: playerName,
+        npc_id: npcId,
+        npc_name: npcName,
+        user_input: userInput,
+        is_greeting: isGreeting || false,
+        is_continue: isContinue || false,
+        history: history || [],
+        scene_npcs: sceneNPCs || [],
+        turn_id: turnId
+    };
+    if (gmGrant) body.gm_grant = gmGrant;
     return await apiCall('/ghost/npc_dialogue', {
         method: 'POST',
-        body: {
-            record_history: true,
-            character_id: characterId,
-            chapter_index: chapterIndex || 1,
-            scene: scene,
-            player_name: playerName,
-            npc_id: npcId,
-            npc_name: npcName,
-            user_input: userInput,
-            is_greeting: isGreeting || false,
-            is_continue: isContinue || false,
-            history: history || [],
-            scene_npcs: sceneNPCs || [],
-            turn_id: turnId
-        }
+        body
     });
 }
 
 async function npcDialogueStream(characterId, chapterIndex, scene, playerName, npcId, npcName, userInput, isGreeting, isContinue, history, sceneNPCs, turnId = null, streamOptions = {}) {
-    return await streamApiCall('/ghost/npc_dialogue_stream', {
+    const gmGrant = await resolveGmGrantForText(userInput);
+    const body = {
         record_history: true,
         character_id: characterId,
         chapter_index: chapterIndex || 1,
@@ -649,27 +685,32 @@ async function npcDialogueStream(characterId, chapterIndex, scene, playerName, n
         history: history || [],
         scene_npcs: sceneNPCs || [],
         turn_id: turnId
-    }, streamOptions);
+    };
+    if (gmGrant) body.gm_grant = gmGrant;
+    return await streamApiCall('/ghost/npc_dialogue_stream', body, streamOptions);
 }
 
 // 系统助手
 async function systemHelper(characterId, query, playerName, playerIdentity, currentScene, resources, reputation, unlockedLocations, currentGoals, activeTasks, history, extraContext) {
+    const gmGrant = await resolveGmGrantForText(query);
+    const body = {
+        character_id: characterId,
+        query: query,
+        player_name: playerName,
+        player_identity: playerIdentity,
+        current_scene: currentScene,
+        resources: resources || {},
+        reputation: reputation || {},
+        unlocked_locations: unlockedLocations || [],
+        current_goals: currentGoals || [],
+        active_tasks: activeTasks || [],
+        history: history || [],
+        extra_context: extraContext || {}
+    };
+    if (gmGrant) body.gm_grant = gmGrant;
     return await apiCall('/ghost/system_helper', {
         method: 'POST',
-        body: {
-            character_id: characterId,
-            query: query,
-            player_name: playerName,
-            player_identity: playerIdentity,
-            current_scene: currentScene,
-            resources: resources || {},
-            reputation: reputation || {},
-            unlocked_locations: unlockedLocations || [],
-            current_goals: currentGoals || [],
-            active_tasks: activeTasks || [],
-            history: history || [],
-            extra_context: extraContext || {}
-        }
+        body
     });
 }
 
@@ -1006,6 +1047,7 @@ export {
     saveProgress,
     loadProgress,
     initNPCPool,
+    requestGmGrant,
     validateCharacter,
     createCharacter,
     loadCharacter,

@@ -118,6 +118,7 @@ class TurnOrchestrator:
         if turn.kind == "environment":
             self._apply_location(context, result, turn)
         self._record_consequence(character, result, turn)
+        result["gm_mode"] = bool(character.get("gm_mode", False))
 
         final_result = self._public_result(turn.kind, result)
         context.prepared_result = final_result
@@ -450,6 +451,7 @@ class TurnOrchestrator:
             "incident_aftermath": result.get("incident_aftermath"),
             "memory_maintenance": result.get("memory_maintenance"),
             "onboarding": result.get("onboarding"),
+            "gm_mode": bool(result.get("gm_mode", False)),
             "turn_diagnostics": result.get("turn_diagnostics"),
             "agent_turn": result.get("agent_turn"),
         }

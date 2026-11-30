@@ -78,6 +78,7 @@ from backend.services.npc_simulation_service import format_npc_simulation_contex
 from backend.services.npc_agency_service import format_npc_agency_context
 from backend.services import npc_memory_service as memory_runtime
 from backend.config import PROMPTS_DIR, PRIVATE_DEBUG
+from backend.security import consume_gm_grant, gm_env_enabled, matches_gm_keyword
 
 from backend.services.character_commands import serialize_character_access
 
@@ -96,6 +97,7 @@ class EnvironmentInteractRequest(BaseModel):
     scene_npcs: List[Dict] = []
     interaction_npc_ids: List[str] = []
     turn_id: Optional[str] = None
+    gm_grant: Optional[str] = None
     _scene_identities = field_validator("scene_npcs")(validate_scene_npcs)
 
 
@@ -113,6 +115,7 @@ class NPCDialogueRequest(BaseModel):
     history: List[Dict] = []
     scene_npcs: List[Dict] = []
     turn_id: Optional[str] = None
+    gm_grant: Optional[str] = None
     _scene_identities = field_validator("scene_npcs")(validate_scene_npcs)
 
     @field_validator("npc_id", mode="before")
@@ -151,6 +154,7 @@ class SystemHelperRequest(BaseModel):
     active_tasks: List = []
     history: List[Dict] = []
     extra_context: Dict = {}
+    gm_grant: Optional[str] = None
 
 
 class JsonDescriptionExtractor:
@@ -490,12 +494,17 @@ def check_and_enable_gm_mode(
     user_input_text: str,
     character_id: str = None,
     persist: bool = True,
+    gm_grant: Optional[str] = None,
 ) -> str:
-    """检测 GM 模式触发词，开启/关闭 GM 模式，返回需要注入的 prompt 前缀"""
+    """检测 GM 模式触发词，开启/关闭 GM 模式，返回需要注入的 prompt 前缀。
+
+    开启高权限模式需提供有效的服务端一次性 gm_grant（或显式开启开发/E2E 环境变量）；
+    已有 GM 存档保持高权限无需令牌，关闭高权限也不需要新令牌。
+    """
     if not character:
         return ""
     
-    # 检测关闭关键词
+    # 检测关闭关键词（不需要新令牌）
     if GM_EXIT_KEYWORD in user_input_text:
         if character.get("gm_mode", False):
             character["gm_mode"] = False
@@ -504,18 +513,18 @@ def check_and_enable_gm_mode(
             print(f"🎮 角色 {character_id or 'unknown'} 已退出高权限模式")
         return ""
     
-    # 检测开启关键词
-    if GM_TRIGGER_KEYWORD in user_input_text:
-        if not character.get("gm_mode", False):
+    # 如果已经是 GM 模式（已有 GM 存档直接延续权限，不消费令牌）
+    if character.get("gm_mode", False):
+        return GM_MODE_PROMPT
+    
+    # 检测开启关键词：必须携带有效的服务端一次性 gm_grant 或显式开发/E2E 环境变量开关
+    if matches_gm_keyword(user_input_text):
+        if consume_gm_grant(gm_grant) or gm_env_enabled():
             character["gm_mode"] = True
             if character_id and persist:
                 save_character(character_id, character)
             print(f"🎮 角色 {character_id or 'unknown'} 已进入高权限模式")
-        return GM_MODE_PROMPT
-    
-    # 如果已经是 GM 模式
-    if character.get("gm_mode", False):
-        return GM_MODE_PROMPT
+            return GM_MODE_PROMPT
     
     return ""
 
@@ -561,6 +570,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
             user_input_text,
             request.character_id,
             persist=False,
+            gm_grant=request.gm_grant,
         )
         is_gm_mode = character.get("gm_mode", False) or bool(gm_prefix)
         
@@ -774,6 +784,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
         request.user_input,
         request.character_id,
         persist=False,
+        gm_grant=request.gm_grant,
     )
     is_gm_mode = character.get("gm_mode", False) or bool(gm_prefix)
     
@@ -1125,7 +1136,12 @@ async def system_helper(request: SystemHelperRequest):
         })
         
         # 高权限模式检测与注入
-        gm_prefix = check_and_enable_gm_mode(character, request.query, request.character_id)
+        gm_prefix = check_and_enable_gm_mode(
+            character,
+            request.query,
+            request.character_id,
+            gm_grant=request.gm_grant,
+        )
         if gm_prefix:
             prompt = gm_prefix + prompt
         
@@ -1177,7 +1193,8 @@ async def system_helper(request: SystemHelperRequest):
             "description": description,
             "task_generated": task_generated,
             "task": new_task,
-            "task_data": new_task
+            "task_data": new_task,
+            "gm_mode": bool(character.get("gm_mode", False)) if character else False,
         }
     except Exception as e:
         print(f"系统助手异常: {e}")

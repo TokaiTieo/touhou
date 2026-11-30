@@ -15,12 +15,15 @@ from fastapi.testclient import TestClient
 
 from backend.api import app, _allowed_cors_origins
 from backend.security import (
+    DEFAULT_GM_TRIGGER_KEYWORD,
     SESSION_TOKEN,
     TOKEN_HEADER,
     consume_gm_grant,
     gm_env_enabled,
     issue_gm_grant,
 )
+import backend.security as security_mod
+from backend.routes.ghost import GM_EXIT_KEYWORD, check_and_enable_gm_mode
 from backend.services.ai_provider_service import provider_descriptor, structured_request_options
 from backend.services import agent_scheduler
 from backend.services.turn_coordinator import TurnCoordinator
@@ -109,6 +112,144 @@ class Phase1SecurityAndConfigTests(unittest.TestCase):
                 self.assertEqual(resp_ok.status_code, 200)
                 loaded_gm = wm.load_character(resp_ok.json()["character_id"])
                 self.assertTrue(loaded_gm.get("gm_mode"))
+
+    def test_gm_grant_has_no_ttl_and_unified_endpoint_covers_manual_and_ingame_toggle(self):
+        # Default grant has no 10-minute expiration (valid even after +86400s monotonic jump)
+        with patch.object(security_mod.time, "monotonic", return_value=1000.0):
+            long_lived = issue_gm_grant()
+        with patch.object(security_mod.time, "monotonic", return_value=1000.0 + 86400.0):
+            self.assertTrue(consume_gm_grant(long_lived))
+            self.assertFalse(consume_gm_grant(long_lived))
+
+        # Explicit ttl_seconds remains supported for callers/tests
+        with patch.object(security_mod.time, "monotonic", return_value=2000.0):
+            short_lived = issue_gm_grant(ttl_seconds=5.0)
+        with patch.object(security_mod.time, "monotonic", return_value=2006.0):
+            self.assertFalse(consume_gm_grant(short_lived))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_worlds = Path(tmp) / "worlds"
+            tmp_worlds.mkdir(parents=True, exist_ok=True)
+            with patch.object(wm, "WORLDS_DIR", tmp_worlds), patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("TOUHOU_ENABLE_GM", None)
+                os.environ.pop("TOUHOU_E2E_MOCK_AI", None)
+                os.environ.pop("TOUHOU_GM_KEYWORD", None)
+
+                # Invalid keyword rejected with 403
+                bad_grant = self.client.post(
+                    "/api/ghost/gm_grant",
+                    headers=self.headers,
+                    json={"text": "普通角色描述"},
+                )
+                self.assertEqual(bad_grant.status_code, 403)
+
+                # Valid keyword issues a single-use grant usable for manual create_character
+                ok_grant = self.client.post(
+                    "/api/ghost/gm_grant",
+                    headers=self.headers,
+                    json={"text": f"{DEFAULT_GM_TRIGGER_KEYWORD} 手动建卡测试"},
+                )
+                self.assertEqual(ok_grant.status_code, 200)
+                body = ok_grant.json()
+                self.assertTrue(body.get("granted"))
+                manual_token = body.get("gm_grant")
+                self.assertTrue(manual_token)
+
+                # Manual create_character succeeds with grant and rejects replay
+                created = self.client.post(
+                    "/api/ghost/create_character",
+                    headers=self.headers,
+                    json={
+                        "profile": {
+                            "name": "手动制作人",
+                            "age": 25,
+                            "identity": "制作人",
+                            "gm_grant": manual_token,
+                        }
+                    },
+                )
+                self.assertEqual(created.status_code, 200)
+                gm_cid = created.json()["character_id"]
+                self.assertTrue(wm.load_character(gm_cid).get("gm_mode"))
+
+                replayed = self.client.post(
+                    "/api/ghost/create_character",
+                    headers=self.headers,
+                    json={
+                        "profile": {
+                            "name": "重放制作人",
+                            "age": 25,
+                            "identity": "制作人",
+                            "gm_mode": True,
+                            "gm_grant": manual_token,
+                        }
+                    },
+                )
+                self.assertEqual(replayed.status_code, 200)
+                self.assertFalse(wm.load_character(replayed.json()["character_id"]).get("gm_mode"))
+
+                # Existing GM save loads and continues working without any token
+                loaded_resp = self.client.post(
+                    "/api/ghost/load_character",
+                    headers=self.headers,
+                    json={"character_id": gm_cid},
+                )
+                self.assertEqual(loaded_resp.status_code, 200)
+                self.assertTrue(loaded_resp.json().get("gm_mode"))
+                existing_gm_char = wm.load_character(gm_cid)
+                self.assertTrue(bool(check_and_enable_gm_mode(existing_gm_char, "随便走走", gm_cid, persist=False)))
+
+                # In-game toggle: keyword without grant does NOT escalate
+                normal_char = {"gm_mode": False}
+                prefix_denied = check_and_enable_gm_mode(
+                    normal_char, DEFAULT_GM_TRIGGER_KEYWORD, "cid-normal", persist=False
+                )
+                self.assertEqual(prefix_denied, "")
+                self.assertFalse(normal_char["gm_mode"])
+
+                # In-game toggle: keyword with fresh grant enables GM once; replay fails; exit works without grant
+                ingame_grant = self.client.post(
+                    "/api/ghost/gm_grant",
+                    headers=self.headers,
+                    json={"keyword": DEFAULT_GM_TRIGGER_KEYWORD},
+                ).json()["gm_grant"]
+                prefix_ok = check_and_enable_gm_mode(
+                    normal_char,
+                    DEFAULT_GM_TRIGGER_KEYWORD,
+                    "cid-normal",
+                    persist=False,
+                    gm_grant=ingame_grant,
+                )
+                self.assertTrue(bool(prefix_ok))
+                self.assertTrue(normal_char["gm_mode"])
+
+                # Disabling GM via exit keyword requires no new grant
+                prefix_exit = check_and_enable_gm_mode(
+                    normal_char, GM_EXIT_KEYWORD, "cid-normal", persist=False
+                )
+                self.assertEqual(prefix_exit, "")
+                self.assertFalse(normal_char["gm_mode"])
+
+                # Replaying already-consumed grant cannot re-enable GM
+                prefix_replay = check_and_enable_gm_mode(
+                    normal_char,
+                    DEFAULT_GM_TRIGGER_KEYWORD,
+                    "cid-normal",
+                    persist=False,
+                    gm_grant=ingame_grant,
+                )
+                self.assertEqual(prefix_replay, "")
+                self.assertFalse(normal_char["gm_mode"])
+
+            # Optional TOUHOU_GM_KEYWORD env override works on /api/ghost/gm_grant
+            with patch.dict(os.environ, {"TOUHOU_GM_KEYWORD": "【自定义制作人口令】"}, clear=False):
+                custom_ok = self.client.post(
+                    "/api/ghost/gm_grant",
+                    headers=self.headers,
+                    json={"text": "测试【自定义制作人口令】"},
+                )
+                self.assertEqual(custom_ok.status_code, 200)
+                self.assertTrue(consume_gm_grant(custom_ok.json()["gm_grant"]))
 
     def test_deepseek_hostname_check_rejects_spoofed_domains(self):
         models = ["deepseek-v4-flash"]

@@ -340,6 +340,12 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             }).catch(() => {});
         }
         if (data.agent_turn?.mode === 'collaborative') assistantMsg.speaker = '旁白';
+        if (typeof data.gm_mode === 'boolean' && data.gm_mode !== Boolean(state.currentSession.gmMode)) {
+            state.currentSession.gmMode = data.gm_mode;
+            window.dispatchEvent(new CustomEvent('touhou:developer-mode', {
+                detail: { enabled: data.gm_mode }
+            }));
+        }
         appendAgentDecisions(data);
         renderChatHistory();
         scrollChatToBottom();

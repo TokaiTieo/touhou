@@ -3,6 +3,7 @@ import {
     createCharacter,
     importCharacter,
     listCharacters,
+    requestGmGrant,
     validateCharacter
 } from '../api.js';
 import { state } from '../ghost/core/state.js';
@@ -203,8 +204,22 @@ export const CharacterCreationDialog = defineComponent({
             }
             busy.value = true;
             message.value = '';
+            const combinedTriggerText = [
+                description.value || '',
+                ...Object.entries(profile)
+                    .filter(([key, val]) => key !== 'gm_grant' && typeof val === 'string')
+                    .map(([, val]) => val)
+            ].join('\n');
+            const payload = { ...profile };
             try {
-                const result = await createCharacter({ ...profile }, CURRENT_CHAPTER_INDEX);
+                if (!payload.gm_grant && combinedTriggerText.includes(PRODUCER_TRIGGER)) {
+                    const grantRes = await requestGmGrant(combinedTriggerText);
+                    if (grantRes?.gm_grant) {
+                        payload.gm_grant = grantRes.gm_grant;
+                        payload.gm_mode = true;
+                    }
+                }
+                const result = await createCharacter(payload, CURRENT_CHAPTER_INDEX);
                 state.isCreatingCharacter = false;
                 closeAppModal();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
@@ -213,6 +228,9 @@ export const CharacterCreationDialog = defineComponent({
                 const { loadAndEnterGhostMode } = await import('../ghost/core/session.js');
                 await loadAndEnterGhostMode(result.character_id, result.starting_location || '博丽神社');
             } catch (error) {
+                if (combinedTriggerText.includes(PRODUCER_TRIGGER)) {
+                    delete profile.gm_grant;
+                }
                 message.value = error.message || '角色创建失败';
             } finally {
                 busy.value = false;
