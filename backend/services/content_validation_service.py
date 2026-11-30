@@ -306,9 +306,25 @@ def restore_content_backup(
     }
 
 
+def _resolve_repo_asset_file(project_root: Path, url_path: str) -> Path | None:
+    clean = str(url_path or "").strip()
+    if not clean.startswith(("/avatars/", "/static/")):
+        return None
+    relative = clean.lstrip("/")
+    candidate = project_root / relative
+    if candidate.is_file():
+        return candidate
+    if candidate.suffix.lower() in (".png", ".jpg", ".jpeg"):
+        webp_candidate = candidate.with_suffix(".webp")
+        if webp_candidate.is_file():
+            return webp_candidate
+    return None
+
+
 def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
     world_root = Path(world_root)
     schemas_root = schemas_root or Path(__file__).resolve().parents[2] / "content_schemas"
+    project_root = Path(__file__).resolve().parents[2]
     errors: List[str] = []
     documents: Dict[str, Dict] = {}
 
@@ -389,6 +405,10 @@ def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
     for npc in npc_items:
         if npc.get("location_id") not in location_ids:
             errors.append(f"npc location does not exist: {npc.get('name')} -> {npc.get('location_id')}")
+        avatar_url = npc.get("avatar_url")
+        if avatar_url and (project_root / "avatars").is_dir():
+            if _resolve_repo_asset_file(project_root, avatar_url) is None:
+                errors.append(f"npc avatar asset does not exist: {npc.get('name')} -> {avatar_url}")
     for npc_name, periods in schedules.items():
         if npc_name not in valid_npcs:
             errors.append(f"schedule npc does not exist: {npc_name}")

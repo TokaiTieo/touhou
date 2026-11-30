@@ -94,10 +94,28 @@ class VueArchitectureTests(unittest.TestCase):
         self.assertEqual(len(asset_names), len(location_data["locations"]))
         for asset_name in asset_names:
             asset_path = ROOT / "static" / asset_name
+            if not asset_path.exists():
+                asset_path = asset_path.with_suffix(".webp")
             self.assertTrue(asset_path.exists(), asset_name)
-            header = asset_path.read_bytes()[:24]
-            self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", asset_name)
-            width, height = struct.unpack(">II", header[16:24])
+            data = asset_path.read_bytes()
+            if data[:8] == b"\x89PNG\r\n\x1a\n":
+                width, height = struct.unpack(">II", data[16:24])
+            elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                chunk = data[12:16]
+                if chunk == b"VP8 ":
+                    width = struct.unpack_from("<H", data, 26)[0] & 0x3FFF
+                    height = struct.unpack_from("<H", data, 28)[0] & 0x3FFF
+                elif chunk == b"VP8L":
+                    bits = struct.unpack_from("<I", data, 21)[0]
+                    width = (bits & 0x3FFF) + 1
+                    height = ((bits >> 14) & 0x3FFF) + 1
+                elif chunk == b"VP8X":
+                    width = 1 + int.from_bytes(data[24:27], "little")
+                    height = 1 + int.from_bytes(data[27:30], "little")
+                else:
+                    self.fail(f"Unsupported WebP chunk {chunk!r} in {asset_name}")
+            else:
+                self.fail(f"Unrecognized image header in {asset_name}")
             self.assertGreaterEqual(width, 1200, asset_name)
             self.assertGreaterEqual(height, 600, asset_name)
             aspect = width / height

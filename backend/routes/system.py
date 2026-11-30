@@ -3,6 +3,7 @@
 
 from datetime import datetime
 import json
+import logging
 import sys
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
@@ -12,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import BASE_DIR, DATA_DIR
 from backend.version import APP_VERSION, DISPLAY_VERSION, VERSION_MANIFEST
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # ========== 静态文件挂载 ==========
@@ -19,6 +21,7 @@ js_dir = BASE_DIR / "js"
 css_dir = BASE_DIR / "css"
 avatars_dir = BASE_DIR / "avatars"
 _ALLOWED_BGM_EXTS = (".ogg", ".mp3", ".wav")
+_WEBP_FALLBACK_EXTS = (".png", ".jpg", ".jpeg")
 
 
 def _bgm_search_dirs():
@@ -39,6 +42,62 @@ def _scan_bgm_manifest() -> dict[str, str]:
             if path.is_file() and path.suffix.lower() in _ALLOWED_BGM_EXTS:
                 tracks[path.stem] = f"/bgm/{path.name}"
     return tracks
+
+
+def _safe_resolve_under(base_dir: Path, relative_path: str) -> Path | None:
+    clean = str(relative_path or "").strip().lstrip("/")
+    if not clean or "\\" in clean:
+        return None
+    parts = Path(clean).parts
+    if not parts or any(part in ("..", "") or part.startswith(".") for part in parts):
+        return None
+    try:
+        resolved_base = base_dir.resolve()
+        candidate = (resolved_base / clean).resolve()
+    except OSError:
+        return None
+    if resolved_base not in candidate.parents:
+        return None
+    return candidate
+
+
+def _resolve_asset_with_webp_fallback(
+    search_dirs: list[Path],
+    relative_path: str,
+    accept_header: str = "",
+) -> tuple[Path | None, bool]:
+    """Resolve asset path across directories with transparent .png -> .webp fallback.
+
+    Returns (resolved_file_path, served_via_webp_fallback).
+    """
+    wants_webp = "image/webp" in (accept_header or "").lower()
+    suffix = Path(relative_path).suffix.lower()
+    can_fallback_webp = suffix in _WEBP_FALLBACK_EXTS
+
+    for base_dir in search_dirs:
+        if not base_dir.is_dir():
+            continue
+        candidate = _safe_resolve_under(base_dir, relative_path)
+        if candidate is None:
+            continue
+        webp_candidate = candidate.with_suffix(".webp") if can_fallback_webp else None
+        if wants_webp and webp_candidate is not None and webp_candidate.is_file():
+            return webp_candidate, True
+        if candidate.is_file():
+            return candidate, False
+        if webp_candidate is not None and webp_candidate.is_file():
+            return webp_candidate, True
+    return None, False
+
+
+def _asset_file_response(file_path: Path, *, webp_fallback: bool) -> FileResponse:
+    headers = {"Cache-Control": "public, max-age=86400"}
+    media_type = None
+    if webp_fallback or file_path.suffix.lower() == ".webp":
+        media_type = "image/webp"
+        headers["Vary"] = "Accept"
+    return FileResponse(str(file_path), media_type=media_type, headers=headers)
+
 
 # 注意：静态文件挂载需要在主应用中执行，这里只定义路由
 
@@ -89,22 +148,71 @@ def mount_static_files(app):
     """挂载静态文件目录（在主应用中调用）"""
     if js_dir.exists():
         app.mount("/js", StaticFiles(directory=str(js_dir)), name="js")
-        print(f"✅ 挂载 /js -> {js_dir}")
+        logger.info("挂载 /js -> %s", js_dir)
     if css_dir.exists():
         app.mount("/css", StaticFiles(directory=str(css_dir)), name="css")
-        print(f"✅ 挂载 /css -> {css_dir}")
+        logger.info("挂载 /css -> %s", css_dir)
+
     if avatars_dir.exists():
+        bound_avatars_dir = avatars_dir
+
         async def legacy_patchouli_avatar():
             return RedirectResponse("/avatars/npc_patchouli.png", status_code=307)
 
-        app.add_api_route("/avatars/npc_patchouli_n.png", legacy_patchouli_avatar, methods=["GET", "HEAD"], include_in_schema=False)
-        app.mount("/avatars", StaticFiles(directory=str(avatars_dir)), name="avatars")
-        print(f"✅ 挂载 /avatars -> {avatars_dir}")
+        async def serve_avatar(filename: str, request: Request):
+            clean = str(filename or "").strip().lstrip("/")
+            dirs = [bound_avatars_dir]
+            user_avatars_dir = DATA_DIR / "avatars"
+            if clean.startswith("custom/"):
+                dirs = [user_avatars_dir, bound_avatars_dir]
+            elif user_avatars_dir != bound_avatars_dir:
+                dirs.append(user_avatars_dir)
+            resolved, webp_fallback = _resolve_asset_with_webp_fallback(
+                dirs, clean, request.headers.get("accept", "")
+            )
+            if resolved is None:
+                raise HTTPException(status_code=404, detail="未找到头像文件")
+            return _asset_file_response(resolved, webp_fallback=webp_fallback)
+
+        app.add_api_route(
+            "/avatars/npc_patchouli_n.png",
+            legacy_patchouli_avatar,
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
+        app.add_api_route(
+            "/avatars/{filename:path}",
+            serve_avatar,
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
+        logger.info("挂载 /avatars -> %s", bound_avatars_dir)
+
     static_dir = BASE_DIR / "static"
     if static_dir.exists():
-        # Cached clients used /static/static; neither mount may expose BASE_DIR.
-        app.mount("/static/static", StaticFiles(directory=str(static_dir)), name="static_legacy")
-        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+        bound_static_dir = static_dir
+
+        async def serve_static_asset(filename: str, request: Request):
+            resolved, webp_fallback = _resolve_asset_with_webp_fallback(
+                [bound_static_dir], filename, request.headers.get("accept", "")
+            )
+            if resolved is None:
+                raise HTTPException(status_code=404, detail="未找到静态资源")
+            return _asset_file_response(resolved, webp_fallback=webp_fallback)
+
+        # Cached clients used /static/static; neither route may expose BASE_DIR.
+        app.add_api_route(
+            "/static/static/{filename:path}",
+            serve_static_asset,
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
+        app.add_api_route(
+            "/static/{filename:path}",
+            serve_static_asset,
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
 
     async def serve_bgm(filename: str):
         clean = str(filename or "").strip().lstrip("/")

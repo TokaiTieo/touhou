@@ -47,6 +47,7 @@ playwright-report/
 blob-report/
 .nyc_output/
 coverage/
+reports/**/*.png
 
 # Temporary and editor files
 /*.msi
