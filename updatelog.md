@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### Round 2 P0：工程一致性、安全校验、经济与符卡深度、终章循环与协作流式加固
+- **既有桌面用户数据无损升级与同步去重（E-P0-1）**：为 `npc_content_service.py` 新增非破坏性内置元数据回填（按单次原子升级合并缺失的 `species`/`ability`/`faction`/`spellcard_style`/`speech_style` 与 `avatar_url`，绝不覆盖用户或制作人定制编辑）；`world_manager.py` 的 `ensure_worlds_available()` 接入 `life_content.json`（节庆、活动、特质与计划）与 `events.json` 的 `activity_id` 字段级回填，并增加进程级 `(bundled_root, data_root)` 一次性同步守卫（内容保存后自动失效缓存）。
+- **请求体 Pydantic 严格校验与负值漏洞封堵（E-P0-2）**：新增 `backend/models/requests.py`，全面替换 `world_service_action`、`incident_command`、`aya_news/read`、`travel`、`add_npc` 与 `recover_defeat` 的裸 `dict` 参数，从源头拦截负数/越界/非法类型 `amount` 及非法 `action`；封堵负数赛钱倒赚铜钱漏洞。
+- **音频挂载、未认证路由清理与历史卡片/立绘持久化（E-P0-3）**：移除 `system.py` 中意外暴露在 `GET /api/` 的未注入会话令牌首页路由；新增 `GET /api/bgm/manifest` 与只读 `/bgm/{filename}`（含路径穿越防护与缓存头），前端 `audio.js` 仅加载清单内存在的曲目以消除 404；`turn_history_service.py` 在历史消息上持久化紧凑的符卡/异变卡片，前端 `session.js`/`game-screen.js` 缓存全量 `npcAvatarMap` 并在刷新及上翻加载早期历史时完整恢复卡片与立绘。
+- **跨天关系时序、优先级防御、删史复活与前端锁修补（E-P0-4）**：`relationship_service.py` 改为按单调递增的 `absolute_hour = (day - 1) * 24 + current_hour` 排序、截断与回滚（完全兼容旧档条目），并同时支持半角 `()` 与全角 `（）` 关系理由；`turn_service.py` 为 LLM 输出的畸形 `priority` 增加安全解析；`delete_history` 删除含死亡节点的历史尾部时同步持久化复活状态与重伤值回调；修复 `dialogue.js` 在 `exitDialogue` 触发 `callAIAndRespond` 时的嵌套等待锁死，以及 `location.js` 切换场景时残留旧对话上下文的问题。
+- **系统助手检索式上下文瘦身与单次建卡（E-P0-5）**：`system_helper` 改为基于关键词与当前场景/任务/关系的确定性检索（Top-8 紧凑 NPC 卡片 + Top-5 地点，Prompt 体积由 >105k 字符降至 ~3k–6k 字符）；`validate_character` 改为本地确定性预检 + 单次 LLM 世界观适配生成，建卡延迟与 Token 开销减半。
+- **第 12 章终章编年史、NG+ 二周目完整重置与和平日常模式（G-P0-1）**：通关全部 12 章异变后自动生成终章编年史摘要（总耗时天数、羁绊前三、主力符卡）；修复 `_start_repeat_cycle()` 在开启二周目时未清空 `base_hours`/`escalation_level`/`route_weights`/`banquet` 等字段的问题，并新增「二周目·异变再临（NG+）」「高难二周目（-15% 时限）」与「和平日常模式」；博丽神社庆功宴新增地点校验并支持一键「前往博丽神社并开宴」。
+- **符卡对决第 2 幕陷阱修复、敌方意图预告与撤离保护（G-P0-2）**：将 `DUEL_READ_WORDS` 纳入 `PREPARE_WORDS` 并补全第 2/3 幕战术动作增益，消除第 2 幕点击「识破弹道」零收益陷阱；新增 3 种确定性敌方意图预告（`高密度星弹幕`→擦弹、`追踪激光阵`→识破、`结界防反阵`→切卡），成功反制获得额外优势并在 HUD 与卡片展示；纯语言台词与日常闲聊不再误触发强制战斗；新增「停战撤离」按钮、低灵力透支红色警戒，以及对决中行旅的体面撤离与世界状态同步。
+- **幻想乡经济闭环、行囊规则、属性软上限统一与东方风战败救护（G-P0-3）**：神社赛钱祈愿新增每日 1 次冷却与 1–100 铜钱区间；永远亭诊治调整为 `药材×1 + 8铜钱` 或 `16铜钱` 并移除附赠恢复药以封堵套利，另设「永远亭炼药委托（药材×2→恢复药×1）」；邻里互惠改为仅限当前在场 NPC；集市商品显式展示节庆 8 折原价与折扣标签；行囊新叠堆严格校验 `capacity`，仅具备 `equip` 属性的物品允许装备；非 GM 灵力/结界共鸣统一采用 160 软上限（保留历史超限存档数值）；新增 `POST /api/ghost/recover_defeat` 东方风昏迷救护循环（救回永远亭或博丽神社休养，推进 6 小时并扣除 15% 铜钱诊费）。
+- **协作模式流式反馈、Schema 瘦身与引号容错（G-P0-4）**：协作模式实时推送 SSE `status`（「xxx 正在思索回应…」「主持人正在整理场景叙事…」）与 `agent_event`，并为 Host 最终叙事启用真流式 token 输出；使用紧凑确定性 Schema 替换冗长 `model_json_schema()`（保留完整 Pydantic 校验）；`_unquoted_positions()` 在严格守住多目标/私下互动防泄漏底线的前提下，容错单人普通对话中漏写闭合引号的常见输入。
+- **专项回归验证**：新增 `test_round2_p0_fixes.py` 全面覆盖 E-P0-1..5 与 G-P0-1..4 的边界与对抗场景，保持 `save_schema: 14` 与 V8–V14 存档完全向后兼容。
+
 ### Phase 1：工程安全、可靠性、路由补齐与 CI 门禁加固
 - **安全与权限边界**：收紧本地 CORS 为精确同源白名单（支持通过 `TOUHOU_CORS_ORIGINS` 显式扩展）；为首页与 `/api/*` 补充 `Cache-Control: no-store`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff` 及 `Content-Security-Policy: frame-ancestors 'none'` 安全响应头；全局 500 处理器脱敏，不再向客户端暴露原始异常细节；高权限制作人模式统一改为服务端进程内无超时一次性 `gm_grant` 令牌（新增零 LLM 消耗的 `POST /api/ghost/gm_grant`，覆盖 AI 整理建卡、手动建卡与局内口令开启，关闭高权限与已有 GM 存档均无需新令牌，支持 `TOUHOU_GM_KEYWORD` 及 `TOUHOU_ENABLE_GM` / `TOUHOU_E2E_MOCK_AI` 环境变量开关），拒绝客户端伪造 `profile.gm_mode` 或无令牌局内提权；修复 DeepSeek 主机名校验边界与 `desktop_launcher.py` 本地 URL 校验及互斥锁释放。
 - **缺失接口与并发流稳定性**：补齐 `GET /api/ghost/npcs/all` 与 `POST /api/ghost/add_npc`（含路径穿越拦截、写入锁与原子落盘）；前端反馈包导出与制作人诊断下载切换为携带 `X-Touhou-Token` 的认证 `fetch` + `Blob` 下载；将 SSE 客户端断连与后台回合取消彻底解耦，确保瞬时断线不会中止 `asyncio.shield` 保护中的结算，而 `/api/ghost/turn_cancel` 仍可立即终止生成。

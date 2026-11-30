@@ -32,13 +32,18 @@ class ProgressionTests(unittest.TestCase):
         self.assertEqual(progress["博丽灵梦"]["stage"], "友好")
 
     def test_consumed_equipped_item_is_removed_from_loadout(self):
+        # Legacy save with a consumable already in equipped list still cleans up on consume
         character = {
-            "inventory_state": {"items": [{"name": "伤药", "quantity": 1}]},
+            "inventory_state": {"items": [{"name": "伤药", "quantity": 1}, {"name": "御札", "quantity": 1}], "equipped": ["伤药"]},
             "player_state": {"受伤": 40},
         }
-        perform_inventory_action(character, action="equip", item_name="伤药")
-        self.assertEqual(character["inventory_state"]["equipped"], ["伤药"])
+        with self.assertRaises(ValueError):
+            perform_inventory_action(character, action="equip", item_name="伤药")
         perform_inventory_action(character, action="use", item_name="伤药")
+        self.assertEqual(character["inventory_state"]["equipped"], [])
+        perform_inventory_action(character, action="equip", item_name="御札")
+        self.assertEqual(character["inventory_state"]["equipped"], ["御札"])
+        perform_inventory_action(character, action="discard", item_name="御札")
         self.assertEqual(character["inventory_state"]["equipped"], [])
 
 

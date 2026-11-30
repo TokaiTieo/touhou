@@ -265,17 +265,17 @@ class Phase2IncidentEconomyAndLegacySaveTests(unittest.TestCase):
         self.assertLess(char["player_state"]["异变污染"], 30)
         self.assertGreater(char["player_state"]["结界共鸣"], 35)
 
+        # NPC barter from npc_resources (in-scene with Reimu at Hakurei Shrine)
+        ensure_life_state(char)["npc_resources"] = {"博丽灵梦": {"御札": 2}}
+        barter = perform_world_service_action(char, "npc_barter", npc_name="博丽灵梦", item_id="御札")
+        self.assertEqual(barter["item"], "御札")
+
         # Travel to Human Village and buy boots
         tr = perform_travel(char, "人间之里")
         self.assertTrue(tr["moved"])
         self.assertEqual(char["status"]["current_scene"], "人间之里")
         buy = perform_world_service_action(char, "buy_item", item_id="village_boots")
         self.assertEqual(buy["item"], "轻便木屐")
-
-        # NPC barter from npc_resources
-        ensure_life_state(char)["npc_resources"] = {"博丽灵梦": {"御札": 2}}
-        barter = perform_world_service_action(char, "npc_barter", npc_name="博丽灵梦", item_id="御札")
-        self.assertEqual(barter["item"], "御札")
 
         # Negotiation boosts relationship gain and lowers appointment threshold
         update_relationships(char, "雾雨魔理沙:友善(共同探索)", current_hour=10)
