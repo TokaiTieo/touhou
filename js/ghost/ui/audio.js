@@ -4,6 +4,8 @@
 import { reactive } from '../../vendor/vue.esm-browser.prod.js';
 
 const STORAGE_KEY = 'touhou_audio_muted';
+const BGM_VOL_KEY = 'touhou_bgm_volume';
+const SFX_VOL_KEY = 'touhou_sfx_volume';
 
 function readMutedPref() {
     try {
@@ -13,8 +15,20 @@ function readMutedPref() {
     }
 }
 
+function readVolumePref(key, fallback) {
+    try {
+        const raw = Number(localStorage.getItem(key));
+        if (Number.isFinite(raw) && raw >= 0 && raw <= 1) return raw;
+    } catch (_) {
+        // Ignore storage errors
+    }
+    return fallback;
+}
+
 export const audioState = reactive({
     muted: readMutedPref(),
+    bgmVolume: readVolumePref(BGM_VOL_KEY, 0.25),
+    sfxVolume: readVolumePref(SFX_VOL_KEY, 0.7),
     currentTrack: ''
 });
 
@@ -38,13 +52,16 @@ function getContext() {
 }
 
 function playTone(ctx, freq, startOffset, duration, gainPeak = 0.06, type = 'sine') {
+    const vol = Math.max(0, Math.min(1, Number(audioState.sfxVolume ?? 0.7)));
+    if (vol <= 0.001) return;
+    const scaledPeak = Math.max(0.0002, gainPeak * vol);
     const now = ctx.currentTime + startOffset;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(scaledPeak, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -88,16 +105,28 @@ export function playSfx(kind = 'page') {
 
 const SCENE_BGM_MAP = {
     '博丽神社': 'hakurei',
+    '博丽神社后山': 'hakurei',
     '人间之里': 'village',
+    '铃奈庵': 'village',
+    '命莲寺': 'myouren',
+    '神灵庙': 'mausoleum',
     '雾之湖': 'lake',
     '红魔馆': 'scarlet',
+    '红魔馆大图书馆': 'scarlet',
     '魔法之森': 'forest',
+    '雾雨魔法店': 'forest',
+    '香霖堂': 'forest',
     '迷途竹林': 'bamboo',
     '永远亭': 'eientei',
+    '太阳花田': 'garden',
     '妖怪之山': 'mountain',
     '守矢神社': 'moriya',
     '白玉楼': 'netherworld',
-    '地灵殿': 'chireiden'
+    '冥界': 'netherworld',
+    '地灵殿': 'chireiden',
+    '旧地狱': 'chireiden',
+    '辉针城': 'castle',
+    '梦境世界': 'dream'
 };
 
 let bgmManifestPromise = null;
@@ -139,7 +168,7 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
         }
         const player = new Audio(url);
         player.loop = true;
-        player.volume = 0.22;
+        player.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
         player.addEventListener('error', () => {
             missingBgmUrls.add(url);
             if (bgmAudio === player) bgmAudio = null;
@@ -153,6 +182,31 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
     } catch (_) {
         missingBgmUrls.add(url);
     }
+}
+
+export function setBgmVolume(value) {
+    const v = Math.max(0, Math.min(1, Number(value)));
+    if (!Number.isFinite(v)) return audioState.bgmVolume;
+    audioState.bgmVolume = v;
+    if (bgmAudio) bgmAudio.volume = v;
+    try {
+        localStorage.setItem(BGM_VOL_KEY, String(v));
+    } catch (_) {
+        // Ignore storage errors
+    }
+    return v;
+}
+
+export function setSfxVolume(value) {
+    const v = Math.max(0, Math.min(1, Number(value)));
+    if (!Number.isFinite(v)) return audioState.sfxVolume;
+    audioState.sfxVolume = v;
+    try {
+        localStorage.setItem(SFX_VOL_KEY, String(v));
+    } catch (_) {
+        // Ignore storage errors
+    }
+    return v;
 }
 
 export function toggleMute() {

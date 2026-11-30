@@ -642,16 +642,22 @@ async function getAllLocations() {
     return await apiCall('/ghost/locations/all');
 }
 
-// 获取所有NPC
-async function getAllNPCs() {
-    return await apiCall('/ghost/npcs/all');
+// 获取所有NPC（传入 characterId 时仅合并当前存档私有 custom_npcs）
+async function getAllNPCs(characterId = null) {
+    const query = characterId ? `?character_id=${encodeURIComponent(characterId)}` : '';
+    return await apiCall(`/ghost/npcs/all${query}`);
 }
 
-// 添加NPC
-async function addNPC(npcData) {
+// 添加NPC（提供 characterId 时默认写入当前存档，避免跨存档串味）
+async function addNPC(npcData, characterId = null, scope = 'save') {
+    const body = { npc: npcData };
+    if (characterId) {
+        body.character_id = characterId;
+        body.scope = scope;
+    }
     return await apiCall('/ghost/add_npc', {
         method: 'POST',
-        body: { npc: npcData }
+        body
     });
 }
 
@@ -927,6 +933,58 @@ async function getOriginPresets() {
     return apiCall('/ghost/origin_presets');
 }
 
+async function createSnapshot(characterId, label) {
+    return apiCall('/ghost/snapshots/create', {
+        method: 'POST',
+        body: { character_id: characterId, label }
+    });
+}
+
+async function managePromises(characterId, payload) {
+    return apiCall('/ghost/promises', {
+        method: 'POST',
+        body: { character_id: characterId, operation_id: safeRandomUUID(), ...payload }
+    });
+}
+
+async function updateNarrativePreferences(characterId, prefs) {
+    return apiCall('/ghost/narrative_preferences', {
+        method: 'POST',
+        body: { character_id: characterId, operation_id: safeRandomUUID(), ...prefs }
+    });
+}
+
+async function manageCustomSpellcard(characterId, payload) {
+    return apiCall('/ghost/spellcard/custom', {
+        method: 'POST',
+        body: { character_id: characterId, operation_id: safeRandomUUID(), ...payload }
+    });
+}
+
+async function setBondTrack(characterId, npcName, archetype) {
+    return apiCall('/ghost/bond_track', {
+        method: 'POST',
+        body: {
+            character_id: characterId,
+            npc_name: npcName,
+            archetype,
+            operation_id: safeRandomUUID()
+        }
+    });
+}
+
+async function getGensokyoCodex(characterId = null) {
+    const query = characterId ? `?character_id=${encodeURIComponent(characterId)}` : '';
+    return apiCall(`/ghost/codex${query}`);
+}
+
+async function manageCustomNpc(characterId, payload) {
+    return apiCall('/ghost/custom_npcs', {
+        method: 'POST',
+        body: { character_id: characterId, operation_id: safeRandomUUID(), ...payload }
+    });
+}
+
 // ========== ES6 模块导出 ==========
 export {
     apiCall,
@@ -938,6 +996,13 @@ export {
     recoverFromDefeat,
     markAyaNewsRead,
     getOriginPresets,
+    createSnapshot,
+    managePromises,
+    updateNarrativePreferences,
+    manageCustomSpellcard,
+    setBondTrack,
+    getGensokyoCodex,
+    manageCustomNpc,
     requestGmGrant,
     validateCharacter,
     createCharacter,

@@ -1,4 +1,4 @@
-"""Optional, save-resident onboarding that never gates exploration."""
+"""Optional, save-resident onboarding that adapts to the player's current scene and never gates exploration."""
 
 from datetime import datetime
 from typing import Dict
@@ -7,20 +7,32 @@ from typing import Dict
 STEPS = (
     {
         "id": "first_action",
-        "title": "先看看四周",
+        "title": "环顾当前地点",
         "description": "从观察、调查或一次随意行动开始。所有地点始终可以自由前往。",
-        "action": "观察博丽神社周围的结界波纹和来往人物",
+        "action": "观察{scene}周围的异变征兆与来往人物",
     },
     {
         "id": "first_dialogue",
-        "title": "与幻想乡住民交谈",
-        "description": "选择当前人物开始对话。对话、关系与任务都不会成为地图通行条件。",
+        "title": "与在场人物交谈",
+        "description": "点击侧栏人物卡片开始对话。对话、关系与线索都不会限制通行。",
+        "action": "",
+    },
+    {
+        "id": "check_news_or_incident",
+        "title": "翻阅文文。新闻与异变手账",
+        "description": "查看幻想乡最新异变传闻、线索进度与各方势力动向。",
+        "action": "",
+    },
+    {
+        "id": "try_world_service",
+        "title": "体验日常服务或符卡演练",
+        "description": "在「日常」页签体验商店、神社参拜或切磋演练，积累铜钱与符卡熟练度。",
         "action": "",
     },
     {
         "id": "open_journal",
-        "title": "翻阅角色档案",
-        "description": "档案集中记录行囊、声望、关系和异变余波。",
+        "title": "翻阅角色档案与时序分支",
+        "description": "档案集中记录行囊、声望、约定账本与自定义符卡，随时可记下分支快照。",
         "action": "",
     },
 )
@@ -28,7 +40,7 @@ STEPS = (
 
 def default_onboarding(*, enabled: bool = False) -> Dict:
     return {
-        "version": 1,
+        "version": 2,
         "enabled": bool(enabled),
         "dismissed": not enabled,
         "completed_steps": [],
@@ -73,6 +85,10 @@ def advance_onboarding(character: Dict, event: str) -> Dict:
     mapping = {
         "turn": "first_action",
         "dialogue": "first_dialogue",
+        "news": "check_news_or_incident",
+        "incident": "check_news_or_incident",
+        "service": "try_world_service",
+        "duel": "try_world_service",
         "journal": "open_journal",
     }
     step = mapping.get(str(event or ""))
@@ -96,5 +112,15 @@ def dismiss_onboarding(character: Dict) -> Dict:
 
 def public_onboarding(character: Dict) -> Dict:
     state = ensure_onboarding(character)
-    current = next((item for item in STEPS if item["id"] == state.get("current_step")), None)
+    scene = str((character.get("status") or {}).get("current_scene") or "博丽神社").strip()
+    if not scene or scene == "unknown":
+        scene = "博丽神社"
+    raw_step = next((item for item in STEPS if item["id"] == state.get("current_step")), None)
+    current = None
+    if raw_step is not None:
+        current = dict(raw_step)
+        if current.get("action"):
+            current["action"] = current["action"].replace("{scene}", scene)
+        if current["id"] == "first_action":
+            current["title"] = f"先看看{scene}四周"
     return {**state, "step": current, "total_steps": len(STEPS)}

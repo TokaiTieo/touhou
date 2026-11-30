@@ -1440,8 +1440,220 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     opacity: 0.65;
 }
 
+.th-weather-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(62, 117, 159, 0.14);
+    color: #2f5b7c;
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+.th-toolbar-menu-wrap {
+    position: relative;
+}
+.th-toolbar-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 152px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--paper-bg, #fbf7ef);
+    border: 1px solid rgba(90, 68, 52, 0.22);
+    box-shadow: 0 10px 26px rgba(32, 22, 14, 0.18);
+    display: grid;
+    gap: 4px;
+    z-index: 40;
+}
+.th-toolbar-dropdown button {
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
+.th-toolbar-dropdown button:hover {
+    background: rgba(199, 58, 77, 0.1);
+}
+.th-toolbar-dropdown button.is-danger {
+    color: #b52f3d;
+}
+
+.th-loadout-bar.is-collapsed {
+    padding-block: 4px;
+}
+.th-loadout-toggle {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(199, 58, 77, 0.32);
+    background: rgba(199, 58, 77, 0.08);
+    color: #9e2a39;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.th-event-card,
+.th-arrival-card {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(117, 86, 155, 0.3);
+    background: rgba(117, 86, 155, 0.06);
+    display: grid;
+    gap: 6px;
+}
+.th-arrival-card {
+    border-color: rgba(79, 139, 108, 0.34);
+    background: rgba(79, 139, 108, 0.07);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.th-arrival-card__meta {
+    display: grid;
+    gap: 2px;
+}
+.th-event-card__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.th-event-seal {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(117, 86, 155, 0.18);
+    color: #5e3d8a;
+    font-weight: 700;
+    font-size: 0.78rem;
+}
+.th-event-card__actions,
+.th-snapshot-actions,
+.th-bond-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.th-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.th-inline-form input,
+.th-inline-form select,
+.th-workshop-desc {
+    flex: 1 1 140px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(90, 68, 52, 0.24);
+    background: rgba(255, 255, 255, 0.86);
+    font-size: 0.84rem;
+}
+.th-workshop-desc {
+    width: 100%;
+    margin-top: 6px;
+}
+.th-workshop-box {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(90, 68, 52, 0.22);
+    display: grid;
+    gap: 6px;
+}
+.th-workshop-list {
+    display: grid;
+    gap: 6px;
+    margin-top: 6px;
+}
+.th-workshop-list > div,
+.th-snapshot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(90, 68, 52, 0.16);
+    background: rgba(255, 255, 255, 0.55);
+}
+.th-workshop-list > div.is-fulfilled {
+    opacity: 0.65;
+    text-decoration: line-through;
+}
+.th-codex-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.th-codex-stats span {
+    padding: 8px;
+    border-radius: 8px;
+    background: rgba(199, 58, 77, 0.06);
+    border: 1px solid rgba(199, 58, 77, 0.18);
+    display: grid;
+    gap: 2px;
+    font-size: 0.78rem;
+}
+.th-codex-block {
+    margin-top: 10px;
+    display: grid;
+    gap: 6px;
+}
+.th-codex-item {
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.55);
+    display: grid;
+    gap: 2px;
+}
+.th-codex-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.th-codex-tags span {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(62, 117, 159, 0.12);
+    font-size: 0.8rem;
+}
+.th-spellcard-banner__metrics .is-learned {
+    color: #9e2a39;
+    font-weight: 700;
+}
+
+/* Subtle seasonal weather atmosphere tints */
+.th-game[data-weather="fog"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(210, 222, 232, 0.28), transparent 70%);
+}
+.th-game[data-weather="sakura"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(244, 188, 204, 0.24), transparent 70%);
+}
+.th-game[data-weather="rain"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(130, 168, 202, 0.24), transparent 70%);
+}
+.th-game[data-weather="snow"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(226, 238, 248, 0.34), transparent 70%);
+}
+.th-game[data-weather="scarlet_sky"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(199, 58, 77, 0.22), transparent 70%);
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .th-game[data-period] .th-scene-heading {
+    .th-game[data-period] .th-scene-heading,
+    .th-game[data-weather] .th-scene-heading {
         transition: none !important;
     }
 }

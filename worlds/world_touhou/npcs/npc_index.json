@@ -435,7 +435,9 @@
         "ability": "操纵狂气程度的能力",
         "faction": "永远亭",
         "spellcard_style": "狂符「幻视调律」、波动残影与令方向感错乱的赤瞳弹幕",
-        "speech_style": "礼貌谨慎、常带无奈叹气的认真护卫口吻，对师匠与公主十分操心"
+        "speech_style": "礼貌谨慎、常带无奈叹气的认真护卫口吻，对师匠与公主十分操心",
+        "initial_attitude": "认真谨小慎微，面对师父与辉夜时常显得手忙脚乱",
+        "story_hook": "经常下山到人间之里卖药，知晓竹林异常与月都动向"
       },
       "location_id": "loc_bamboo",
       "active": true,
@@ -591,7 +593,9 @@
         "ability": "创造坤程度的能力",
         "faction": "守矢神社",
         "spellcard_style": "土着神「泄矢神」、铁环弹幕与大地涌泉般的灵动攻势",
-        "speech_style": "俏皮悠闲、像邻家少女却藏着古老神明从容威仪的轻快口吻"
+        "speech_style": "俏皮悠闲、像邻家少女却藏着古老神明从容威仪的轻快口吻",
+        "initial_attitude": "轻快狡黠，像顽童般试探对方的眼光与胆量",
+        "story_hook": "藏着土著神时代的山间秘径与青蛙石古老传闻"
       },
       "location_id": "loc_moriya",
       "active": true,
@@ -619,7 +623,9 @@
         "ability": "创造乾程度的能力",
         "faction": "守矢神社",
         "spellcard_style": "神祭「扩展御柱」、大御柱压迫弹幕与豪迈神威光环",
-        "speech_style": "大气威严、富有远见与商业野心的领袖口吻，待人豪爽"
+        "speech_style": "大气威严、富有远见与商业野心的领袖口吻，待人豪爽",
+        "initial_attitude": "豪爽威严，乐于观察有潜力的新面孔并招揽信仰",
+        "story_hook": "守矢神社正在推行山麓信仰工程，暗中评估博丽与人里动向"
       },
       "location_id": "loc_moriya",
       "active": true,
@@ -647,7 +653,9 @@
         "ability": "读取心灵程度的能力",
         "faction": "地灵殿",
         "spellcard_style": "想起「恐怖催眠术」、复现对手记忆弹幕与心眼压迫",
-        "speech_style": "安静低沉、直接点破对方心声却并无恶意，对宠物与妹妹格外温柔"
+        "speech_style": "安静低沉、直接点破对方心声却并无恶意，对宠物与妹妹格外温柔",
+        "initial_attitude": "冷静克制、略带疲惫，习惯先保持礼貌距离",
+        "story_hook": "地灵殿收容了地底怨灵与异动记录，唯独对你难以完全读透"
       },
       "location_id": "loc_underground",
       "active": true,
@@ -703,7 +711,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "猫符「怨灵猫乱步」、怨灵环绕与轻快游走弹幕",
-        "speech_style": "活泼俏皮、带点小恶作剧式的热情口吻，称呼觉为觉大人"
+        "speech_style": "活泼俏皮、带点小恶作剧式的热情口吻，称呼觉为觉大人",
+        "initial_attitude": "爽朗戏谑，说话带着猫般轻快节奏",
+        "story_hook": "常在旧地狱与地灵殿间穿梭，最早察觉间歇泉与怨灵异常"
       },
       "location_id": "loc_underground",
       "active": true,
@@ -731,7 +741,9 @@
         "ability": "操纵核融合程度的能力",
         "faction": "地灵殿",
         "spellcard_style": "核热「核反应失控」、巨型耀斑太阳与灼热射线弹幕",
-        "speech_style": "直率单纯、充满气势却容易忘事的元气口吻，最崇拜觉大人"
+        "speech_style": "直率单纯、充满气势却容易忘事的元气口吻，最崇拜觉大人",
+        "initial_attitude": "直白热情、略显迷糊，一提到力量与太阳便两眼放光",
+        "story_hook": "灼热地狱炉心的核融合火力与地底异变能量波动息息相关"
       },
       "location_id": "loc_underground",
       "active": true,
@@ -1099,7 +1111,9 @@
         "ability": "吞噬历史与创造历史程度的能力",
         "faction": "人间之里",
         "spellcard_style": "产灵「最初的金字塔」、庄严历史符印与护佑结界弹幕",
-        "speech_style": "端庄温和又严肃认真，像守护人里与寺子屋的老师般关怀他人"
+        "speech_style": "端庄温和又严肃认真，像守护人里与寺子屋的老师般关怀他人",
+        "initial_attitude": "严谨温和，对来访的外界人抱持守护人里的警觉与好学之礼",
+        "story_hook": "寺子屋典籍中隐约记录着异变前兆与人里历史断层"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1351,7 +1365,9 @@
         "ability": "使用魔法（主要强化身体）程度的能力",
         "faction": "命莲寺",
         "spellcard_style": "魔法「紫云之兆」、莲华法轮与慈悲刚猛并济的体术弹幕",
-        "speech_style": "慈和温润、语气温柔而坚定，始终倡导人与妖怪平等相待"
+        "speech_style": "慈和温润、语气温柔而坚定，始终倡导人与妖怪平等相待",
+        "initial_attitude": "慈悲沉静、言语温润，对人与妖一视同仁",
+        "story_hook": "命莲寺正调解人里与妖怪的误解，并与神灵庙在理念上暗自角力"
       },
       "location_id": "loc_myoren",
       "active": true,
@@ -1491,7 +1507,9 @@
         "ability": "同时听十个人说话程度的能力",
         "faction": "神灵庙",
         "spellcard_style": "仙符「日出之处的道士」、七星剑光与倾听欲求的华贵弹幕",
-        "speech_style": "雍容自信、洞悉人心却亲和有礼，自带统御群伦的圣人风度"
+        "speech_style": "雍容自信、洞悉人心却亲和有礼，自带统御群伦的圣人风度",
+        "initial_attitude": "自信从容、洞察人心欲望，自带王者气度",
+        "story_hook": "在神灵庙倾听十方欲望，关注幻想乡信仰秩序与异变背后的棋局"
       },
       "location_id": "loc_temple_miko",
       "active": true,
@@ -1575,7 +1593,9 @@
         "encounter_tier": "自由探索",
         "faction": "人间之里",
         "spellcard_style": "忧面「杞人忧地」、能面切换与七情舞动弹幕",
-        "speech_style": "语调平直略显呆萌，靠变换面具表达喜怒哀乐，认真学习人类情感"
+        "speech_style": "语调平直略显呆萌，靠变换面具表达喜怒哀乐，认真学习人类情感",
+        "initial_attitude": "木讷认真、依赖面具表达情绪，却努力理解他人心意",
+        "story_hook": "希望之面遗失引发人里情绪失衡，正四处寻找能稳定面具的方法"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1687,7 +1707,9 @@
         "ability": "操纵超能力程度的能力",
         "faction": "外界 / 梦境",
         "spellcard_style": "枪符「3D打印机枪（念力具现）」、念动砾石与结界脉冲弹幕",
-        "speech_style": "中二自信又充满好奇心的女高中生口吻，对幻想乡神秘学无比着迷"
+        "speech_style": "中二自信又充满好奇心的女高中生口吻，对幻想乡神秘学无比着迷",
+        "initial_attitude": "机敏带点中二与好奇心，对同为外界相关者格外健谈",
+        "story_hook": "携带着外界秘封俱乐部的灵异笔记，常在梦中闯入幻想乡"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1883,7 +1905,9 @@
         "ability": "吞噬梦境与创造梦境程度的能力",
         "faction": "梦境世界",
         "spellcard_style": "梦符「绯红色的恶梦」、柔和却迷幻的梦魂漩涡弹幕",
-        "speech_style": "温和幽默、像经验丰富的梦境管理员般从容，偶有狡黠笑意"
+        "speech_style": "温和幽默、像经验丰富的梦境管理员般从容，偶有狡黠笑意",
+        "initial_attitude": "从容神秘，总带着洞察梦境的微笑",
+        "story_hook": "知晓梦境世界与现世边界的裂缝，能辨识梦魂失控的源头"
       },
       "location_id": "loc_dream",
       "active": true,
@@ -1911,7 +1935,9 @@
         "ability": "在背后起舞激发精神力程度的能力",
         "faction": "后户之国",
         "spellcard_style": "竹符「竹林狂舞」、双人协作旋舞与青绿灵光弹幕",
-        "speech_style": "沉着带笑、言辞神秘略显戏谑，忠实执行隐岐奈大人的旨意"
+        "speech_style": "沉着带笑、言辞神秘略显戏谑，忠实执行隐岐奈大人的旨意",
+        "initial_attitude": "活力四射、充满干劲，热衷起舞与引出他人潜能",
+        "story_hook": "奉隐岐奈之命穿梭四季异常现场，邀请有缘人共舞试炼"
       },
       "location_id": "loc_backdoor",
       "active": true,
@@ -1939,7 +1965,9 @@
         "ability": "在背后起舞激发潜在生命力程度的能力",
         "faction": "后户之国",
         "spellcard_style": "茗荷「忘却你的名字」、高速舞步连携与绯红幻影弹幕",
-        "speech_style": "直率好动、语调干脆带点锐气，与里乃配合默契无间"
+        "speech_style": "直率好动、语调干脆带点锐气，与里乃配合默契无间",
+        "initial_attitude": "直爽随性、行动敏捷，嘴上嫌麻烦却很重义气",
+        "story_hook": "与里乃搭档收集季节魔力，在人群背后留下若隐若现的门扉"
       },
       "location_id": "loc_backdoor",
       "active": true,
@@ -1967,7 +1995,9 @@
         "ability": "在万物背后制造门扉程度的能力",
         "faction": "后户之国（幻想乡贤者）",
         "spellcard_style": "后符「绝对秘神的后光」、四季魔力洪流与门扉奇袭弹幕",
-        "speech_style": "华贵威严、笑声朗阔且酷爱试探有潜力的来客，充满神明气度"
+        "speech_style": "华贵威严、笑声朗阔且酷爱试探有潜力的来客，充满神明气度",
+        "initial_attitude": "傲岸神秘、举手投足皆带秘神威压，喜试探他人器量",
+        "story_hook": "从万物背面的后户洞悉四季异象，正在物色合格的候选童子"
       },
       "location_id": "loc_backdoor",
       "active": true,
@@ -2219,7 +2249,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "龟符「龟甲地狱」、严密六角围困与步步紧逼的谋略弹幕",
-        "speech_style": "优雅从容、言辞客气却处处暗藏算计，擅长微笑着掌控局势"
+        "speech_style": "优雅从容、言辞客气却处处暗藏算计，擅长微笑着掌控局势",
+        "initial_attitude": "礼数周全却深不可测，话语总留三分余地",
+        "story_hook": "代表鬼杰组在畜生界博弈，暗中寻觅能打破僵局的外援"
       },
       "location_id": "loc_animal_realm",
       "active": true,
@@ -2275,7 +2307,9 @@
         "ability": "创造偶像程度的能力",
         "faction": "灵长园",
         "spellcard_style": "方形「方形造形术」、璀璨几何雕塑与神圣陶土弹幕",
-        "speech_style": "温婉热情、充满艺术家的创造欲与庇护欲，真诚欣赏巧思"
+        "speech_style": "温婉热情、充满艺术家的创造欲与庇护欲，真诚欣赏巧思",
+        "initial_attitude": "热忱专注、以创造者自居，护佑人类灵体免受欺凌",
+        "story_hook": "在灵长园以埴轮造型术构筑防线，与畜生界各组势同水火"
       },
       "location_id": "loc_animal_realm",
       "active": true,
@@ -2303,7 +2337,9 @@
         "ability": "拥有无与伦比脚力程度的能力",
         "faction": "劲牙组",
         "spellcard_style": "劲疾「黑驹的铁蹄」、狂放高速冲锋与豪烈星芒弹幕",
-        "speech_style": "豪迈嚣张、崇尚实力与义气，欣赏敢于正面迎战的强者"
+        "speech_style": "豪迈嚣张、崇尚实力与义气，欣赏敢于正面迎战的强者",
+        "initial_attitude": "爽朗悍勇、看重实力与胆气，讨厌拐弯抹角",
+        "story_hook": "统领劲牙组驰骋畜生界，欣赏敢正面交锋的硬骨头"
       },
       "location_id": "loc_animal_realm",
       "active": true,
@@ -2359,7 +2395,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "虹符「彩虹之环」、绚丽卡牌流转与公平交易秩序弹幕",
-        "speech_style": "优雅大度、珍视公平自由的集市精神，说话带神明的清朗感"
+        "speech_style": "优雅大度、珍视公平自由的集市精神，说话带神明的清朗感",
+        "initial_attitude": "庄重而略带寂寥，珍视公平交易与无主市场",
+        "story_hook": "虹龙洞能力卡牌风波冲击着市场秩序，急需可信之人查明源头"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2387,7 +2425,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "蛊毒「大蜈蚣之颚」、狂野矿脉冲击与刚猛噬龙弹幕",
-        "speech_style": "爽直豪迈、干活卖力且重交情，最烦拐弯抹角的客套话"
+        "speech_style": "爽直豪迈、干活卖力且重交情，最烦拐弯抹角的客套话",
+        "initial_attitude": "粗犷好斗、干劲十足，认准了就不肯松口",
+        "story_hook": "盘踞虹龙洞矿脉深处，对采掘龙珠与强敌切磋充满执念"
       },
       "location_id": "loc_youkai_mountain",
       "active": true,
@@ -2415,7 +2455,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "星符「天魔之星」、璀璨星辰阵列与居高临下的统帅弹幕",
-        "speech_style": "沉着威严、精于谋局与权衡利弊，举手投足尽显大天狗气派"
+        "speech_style": "沉着威严、精于谋局与权衡利弊，举手投足尽显大天狗气派",
+        "initial_attitude": "精明圆滑、运筹帷幄，笑里藏着大天狗的算计",
+        "story_hook": "在妖怪之山暗中推动能力卡流通，需要有人从旁试探各方底牌"
       },
       "location_id": "loc_market",
       "active": true,

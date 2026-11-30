@@ -507,6 +507,24 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     )
     equipment = equipment_effects(character)
     player_score += equipment["effects"].get("battle_score", 0)
+    # Spellcard trait counter synergy + gentle seasonal weather duel bonus
+    try:
+        from backend.services.progression_service import SPELLCARD_TRAITS, spellcard_trait_for
+        from backend.services.world_economy_service import get_season_and_weather
+
+        card_trait = spellcard_trait_for(character, spell_name)
+        trait_meta = SPELLCARD_TRAITS.get(card_trait) or {}
+        enemy_intent_id = (
+            (active_duel or {}).get("enemy_intent", {}).get("id")
+            if isinstance((active_duel or {}).get("enemy_intent"), dict)
+            else ""
+        )
+        if trait_meta and enemy_intent_id and trait_meta.get("counters_intent") == enemy_intent_id:
+            player_score += 4.0
+        weather_bonus = float(get_season_and_weather(character).get("duel_bonus", 0) or 0)
+        player_score += weather_bonus
+    except Exception:
+        pass
     margin = player_score + mastery_level * 1.8 - difficulty - adaptation_bonus + variance
 
     if margin >= 28:
@@ -790,6 +808,13 @@ def resolve_turn_rules(
                     add("异变污染", 4)
             mastery_progress = _update_spellcard_mastery(character, result, ruling, spell_name)
             result["spellcard_result"]["mastery"] = mastery_progress
+            try:
+                from backend.services.progression_service import maybe_learn_boss_spellcard
+                learned_card = maybe_learn_boss_spellcard(character, str(ruling.get("opponent") or ""), outcome)
+                if learned_card:
+                    result["spellcard_result"]["learned_spellcard"] = learned_card
+            except Exception:
+                pass
             result["active_duel"] = None
 
     if result.get("is_dead") is True and not character.get("gm_mode"):

@@ -4,6 +4,10 @@ import {
     getAllLocations,
     getAllNPCs,
     getLocationByName,
+    manageCustomNpc,
+    manageCustomSpellcard,
+    managePromises,
+    setBondTrack,
     systemHelper,
     validateCharacter,
     setSpellcardLoadout,
@@ -34,11 +38,31 @@ export const DetailDialog = defineComponent({
         const selectedSpellcards = ref([...(appUi.modalPayload?.spellcardLoadout || [])]);
         const loadoutBusy = ref(false);
         const loadoutMessage = ref('');
+        const customSpellcards = ref([...(appUi.modalPayload?.customSpellcards || [])]);
+        const learnedSpellcards = ref([...(appUi.modalPayload?.learnedSpellcards || [])]);
+        const newCardName = ref('');
+        const newCardTrait = ref('homing');
+        const newCardDesc = ref('');
+        const cardWorkshopBusy = ref(false);
+        const promisesLedger = ref([...(appUi.modalPayload?.promisesLedger || [])]);
+        const newPromiseText = ref('');
+        const newPromiseNpc = ref('');
+        const promiseBusy = ref(false);
+        const bondTracks = ref({ ...(appUi.modalPayload?.bondTracks || {}) });
+        const bondBusy = ref('');
+        const bondMessage = ref('');
+        const customNpcs = ref([...(appUi.modalPayload?.customNpcs || [])]);
+        const customNpcBusy = ref(false);
         const inventoryItems = ref([...(appUi.modalPayload?.inventoryItems || [])]);
         const equippedItems = ref([...(appUi.modalPayload?.equippedItems || [])]);
         const inventoryBusy = ref('');
         const inventoryMessage = ref('');
         const giftTarget = ref(appUi.modalPayload?.giftTargets?.[0] || '');
+        const allSpellcardChoices = computed(() => [...new Set([
+            ...(detail.value.availableSpellcards || []),
+            ...customSpellcards.value.map(c => c.name).filter(Boolean),
+            ...learnedSpellcards.value.map(c => c.name).filter(Boolean)
+        ])]);
         function toggleSpellcard(name) {
             const index = selectedSpellcards.value.indexOf(name);
             if (index >= 0) selectedSpellcards.value.splice(index, 1);
@@ -48,13 +72,118 @@ export const DetailDialog = defineComponent({
             loadoutBusy.value = true;
             loadoutMessage.value = '';
             try {
-                await setSpellcardLoadout(state.currentSession.characterId, selectedSpellcards.value);
+                const res = await setSpellcardLoadout(state.currentSession.characterId, selectedSpellcards.value);
+                if (Array.isArray(res?.spellcard_loadout)) {
+                    state.currentSession.spellcardLoadout = res.spellcard_loadout;
+                }
                 loadoutMessage.value = '常用符卡栏已更新';
             } catch (error) {
                 loadoutMessage.value = error.message || '符卡栏保存失败';
             } finally {
                 loadoutBusy.value = false;
             }
+        }
+        async function createSpellcard() {
+            if (!newCardName.value.trim()) return;
+            cardWorkshopBusy.value = true;
+            loadoutMessage.value = '';
+            try {
+                const res = await manageCustomSpellcard(state.currentSession.characterId, {
+                    action: 'create',
+                    name: newCardName.value.trim(),
+                    trait: newCardTrait.value,
+                    description: newCardDesc.value.trim()
+                });
+                customSpellcards.value = res.custom_spellcards || customSpellcards.value;
+                if (Array.isArray(res.spellcard_loadout)) {
+                    selectedSpellcards.value = [...res.spellcard_loadout];
+                    state.currentSession.spellcardLoadout = res.spellcard_loadout;
+                }
+                newCardName.value = '';
+                newCardDesc.value = '';
+                loadoutMessage.value = `已创建自创符卡「${res.card?.name || ''}」`;
+            } catch (error) {
+                loadoutMessage.value = error.message || '创建自创符卡失败';
+            } finally {
+                cardWorkshopBusy.value = false;
+            }
+        }
+        async function removeSpellcard(name) {
+            cardWorkshopBusy.value = true;
+            try {
+                const res = await manageCustomSpellcard(state.currentSession.characterId, { action: 'delete', name });
+                customSpellcards.value = res.custom_spellcards || [];
+                if (Array.isArray(res.spellcard_loadout)) {
+                    selectedSpellcards.value = [...res.spellcard_loadout];
+                    state.currentSession.spellcardLoadout = res.spellcard_loadout;
+                }
+                loadoutMessage.value = `已移除「${name}」`;
+            } catch (error) {
+                loadoutMessage.value = error.message || '删除符卡失败';
+            } finally {
+                cardWorkshopBusy.value = false;
+            }
+        }
+        async function promiseAction(action, promiseId = '') {
+            if (action === 'add' && !newPromiseText.value.trim()) return;
+            promiseBusy.value = true;
+            try {
+                const res = await managePromises(state.currentSession.characterId, {
+                    action,
+                    promise_id: promiseId,
+                    text: action === 'add' ? newPromiseText.value.trim() : '',
+                    npc_name: action === 'add' ? newPromiseNpc.value.trim() : ''
+                });
+                promisesLedger.value = res.promises_ledger || [];
+                if (action === 'add') {
+                    newPromiseText.value = '';
+                    newPromiseNpc.value = '';
+                }
+            } catch (error) {
+                loadoutMessage.value = error.message || '约定记录更新失败';
+            } finally {
+                promiseBusy.value = false;
+            }
+        }
+        async function pickBondTrack(npcName, archetype) {
+            if (!npcName || !archetype) return;
+            bondBusy.value = npcName;
+            bondMessage.value = '';
+            try {
+                const res = await setBondTrack(state.currentSession.characterId, npcName, archetype);
+                if (res?.bond) {
+                    bondTracks.value = {
+                        ...bondTracks.value,
+                        [npcName]: { ...(bondTracks.value[npcName] || {}), ...res.bond }
+                    };
+                    bondMessage.value = `已与${npcName}确立「${res.bond.title || res.bond.label}」羁绊`;
+                }
+            } catch (error) {
+                bondMessage.value = error.message || '确立羁绊路线失败';
+            } finally {
+                bondBusy.value = '';
+            }
+        }
+        async function deleteCustomNpc(npcId) {
+            customNpcBusy.value = true;
+            try {
+                const res = await manageCustomNpc(state.currentSession.characterId, { action: 'delete', npc_id: npcId });
+                customNpcs.value = res.custom_npcs || [];
+                await refreshNPCList();
+            } catch (error) {
+                loadoutMessage.value = error.message || '移除自定义人物失败';
+            } finally {
+                customNpcBusy.value = false;
+            }
+        }
+        function exportCustomNpcs() {
+            const blob = new Blob([JSON.stringify({ custom_npcs: customNpcs.value }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `touhou-custom-npcs-${(state.currentSession.characterId || 'save').slice(0, 8)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
         }
         async function itemAction(action, item) {
             if (action === 'discard' && !window.confirm(`确定丢弃「${item.name}」吗？`)) return;
@@ -77,8 +206,11 @@ export const DetailDialog = defineComponent({
             }
         }
         return {
-            closeAppModal, detail, equippedItems, giftTarget, inventoryBusy, inventoryItems, inventoryMessage,
-            itemAction, loadoutBusy, loadoutMessage, rows, saveLoadout, selectedSpellcards, toggleSpellcard
+            allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
+            customNpcBusy, customNpcs, customSpellcards, deleteCustomNpc, detail, equippedItems, exportCustomNpcs,
+            giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, learnedSpellcards, loadoutBusy,
+            loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, pickBondTrack,
+            promiseAction, promiseBusy, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
     },
     template: `
@@ -125,14 +257,84 @@ export const DetailDialog = defineComponent({
                         <p v-if="inventoryMessage" class="dialog-status">{{ inventoryMessage }}</p>
                     </section>
                     <section v-if="detail.spellcardEditor" class="spellcard-loadout-editor">
-                        <div class="spellcard-loadout-heading"><strong>配置常用符卡</strong><span>{{ selectedSpellcards.length }}/6</span></div>
-                        <p>仅影响叙事优先参考，不限制临场使用其他符卡。</p>
-                        <div v-if="detail.availableSpellcards?.length" class="spellcard-loadout-options">
-                            <button v-for="name in detail.availableSpellcards" :key="name" type="button" :class="{ 'is-selected': selectedSpellcards.includes(name) }" :aria-pressed="selectedSpellcards.includes(name)" @click="toggleSpellcard(name)">{{ name }}</button>
+                        <div class="spellcard-loadout-heading"><strong>配置常用符卡与自创工坊</strong><span>{{ selectedSpellcards.length }}/6</span></div>
+                        <p>仅影响叙事与快捷栏参考，不限制临场宣言其他符卡；自创符卡特性可在对决中反制对手意图。</p>
+                        <div v-if="allSpellcardChoices.length" class="spellcard-loadout-options">
+                            <button v-for="name in allSpellcardChoices" :key="name" type="button" :class="{ 'is-selected': selectedSpellcards.includes(name) }" :aria-pressed="selectedSpellcards.includes(name)" @click="toggleSpellcard(name)">{{ name }}</button>
                         </div>
-                        <div v-else class="dialog-empty">完成一次符卡战后，可在这里配置常用符卡。</div>
+                        <div v-else class="dialog-empty">完成一次符卡战或下方自创一张符卡后即可配置常用栏。</div>
                         <div class="dialog-command-row"><button class="primary-command" type="button" :disabled="loadoutBusy" @click="saveLoadout">{{ loadoutBusy ? '正在保存...' : '保存符卡栏' }}</button></div>
+                        <div class="th-workshop-box">
+                            <strong>自创符卡工坊</strong>
+                            <div class="th-inline-form">
+                                <input v-model="newCardName" maxlength="48" placeholder="符卡名（如：星符「流光幻阵」）">
+                                <select v-model="newCardTrait">
+                                    <option value="homing">诱导系（克防壁）</option>
+                                    <option value="spread">广域散射（克弹幕）</option>
+                                    <option value="laser">贯通射线（克蓄力）</option>
+                                    <option value="barrier">结界护身（克点射）</option>
+                                </select>
+                                <button type="button" class="primary-command" :disabled="cardWorkshopBusy || !newCardName.trim()" @click="createSpellcard">创造</button>
+                            </div>
+                            <input v-model="newCardDesc" maxlength="140" class="th-workshop-desc" placeholder="简述符卡意象或弹幕风格（可选）">
+                            <div v-if="customSpellcards.length" class="th-workshop-list">
+                                <div v-for="card in customSpellcards" :key="card.name">
+                                    <span><strong>「{{ card.name }}」</strong> <small>{{ card.trait_label || card.trait }} · {{ card.description }}</small></span>
+                                    <button type="button" :disabled="cardWorkshopBusy" @click="removeSpellcard(card.name)">删</button>
+                                </div>
+                            </div>
+                            <div v-if="learnedSpellcards.length" class="th-workshop-list">
+                                <small>Boss 领悟派生符卡：</small>
+                                <div v-for="card in learnedSpellcards" :key="card.name">
+                                    <span><strong>「{{ card.name }}」</strong> <small>{{ card.trait_label || card.trait }} · {{ card.description }}</small></span>
+                                </div>
+                            </div>
+                        </div>
                         <p v-if="loadoutMessage" class="dialog-status">{{ loadoutMessage }}</p>
+                    </section>
+                    <section v-if="detail.promisesEditor" class="spellcard-loadout-editor">
+                        <div class="spellcard-loadout-heading"><strong>约定与伏笔清单</strong><span>{{ promisesLedger.filter(p => p.status === 'active').length }} 项待兑现</span></div>
+                        <div class="th-inline-form">
+                            <input v-model="newPromiseNpc" maxlength="24" placeholder="人物（可选）" style="max-width:110px">
+                            <input v-model="newPromiseText" maxlength="160" placeholder="记下一项约定或长期伏笔（AI 回合会自动承接）" @keydown.enter.prevent="promiseAction('add')">
+                            <button type="button" class="primary-command" :disabled="promiseBusy || !newPromiseText.trim()" @click="promiseAction('add')">记入</button>
+                        </div>
+                        <div v-if="promisesLedger.length" class="th-workshop-list">
+                            <div v-for="item in promisesLedger" :key="item.id" :class="{ 'is-fulfilled': item.status === 'fulfilled' }">
+                                <span><strong>{{ item.npc_name || '旅途约定' }}</strong>：{{ item.text }} <small v-if="item.status === 'fulfilled'">（已兑现）</small></span>
+                                <span>
+                                    <button v-if="item.status === 'active'" type="button" :disabled="promiseBusy" @click="promiseAction('complete', item.id)">兑现</button>
+                                    <button type="button" :disabled="promiseBusy" @click="promiseAction('dismiss', item.id)">移除</button>
+                                </span>
+                            </div>
+                        </div>
+                        <div v-else class="dialog-empty">尚无待兑现约定；对话中的承诺也会自动收录于此。</div>
+                    </section>
+                    <section v-if="detail.bondEditor && Object.keys(bondTracks).length" class="spellcard-loadout-editor">
+                        <div class="spellcard-loadout-heading"><strong>多轨羁绊路线</strong><span>好感 ≥ 45 可定向</span></div>
+                        <div class="th-workshop-list">
+                            <div v-for="(info, npcName) in bondTracks" :key="npcName">
+                                <span><strong>{{ npcName }}</strong> <small>好感 {{ info.score }} · {{ info.title || '未定向' }}</small></span>
+                                <span v-if="info.can_choose_track" class="th-bond-btns">
+                                    <button v-for="opt in [{id:'confidant',label:'知己'},{id:'danmaku_rival',label:'宿敌'},{id:'faction_ally',label:'盟友'},{id:'romance',label:'恋心'}]"
+                                        :key="opt.id" type="button" :class="{ 'is-selected': info.bond_archetype === opt.id }"
+                                        :disabled="bondBusy === npcName" @click="pickBondTrack(npcName, opt.id)">{{ opt.label }}</button>
+                                </span>
+                            </div>
+                        </div>
+                        <p v-if="bondMessage" class="dialog-status">{{ bondMessage }}</p>
+                    </section>
+                    <section v-if="detail.customNpcEditor && customNpcs.length" class="spellcard-loadout-editor">
+                        <div class="spellcard-loadout-heading">
+                            <strong>本存档专属人物</strong>
+                            <button type="button" class="text-command" @click="exportCustomNpcs">导出 JSON</button>
+                        </div>
+                        <div class="th-workshop-list">
+                            <div v-for="npc in customNpcs" :key="npc.id">
+                                <span><strong>{{ npc.name }}</strong> <small>{{ npc.profile?.identity || '自定义人物' }} · {{ npc.location_id }}</small></span>
+                                <button type="button" :disabled="customNpcBusy" @click="deleteCustomNpc(npc.id)">移除</button>
+                            </div>
+                        </div>
                     </section>
                     <p v-if="detail.note" class="record-note">{{ detail.note }}</p>
                 </div>
@@ -241,6 +443,10 @@ export const NpcCreationDialog = defineComponent({
                     gender: profile.value.gender || '未知',
                     profile: {
                         identity: profile.value.identity || '幻想乡住民',
+                        species: profile.value.species || '人类/未知',
+                        ability: profile.value.ability || '',
+                        faction: location.value.trim() || '博丽神社',
+                        spellcard_style: profile.value.spellcard_style || '自由弹幕',
                         description: profile.value.appearance || profile.value.description || '',
                         personality: profile.value.personality || '',
                         personality_traits: String(profile.value.personality || '').split(/[，,、]/).filter(Boolean),
@@ -251,11 +457,11 @@ export const NpcCreationDialog = defineComponent({
                     location_id: locationId,
                     active: true,
                     dead: false
-                });
+                }, state.currentSession.characterId || null, 'save');
                 await refreshNPCList();
                 closeAppModal();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
-                    detail: { message: `人物「${profile.value.name}」已加入当前世界`, type: 'success' }
+                    detail: { message: `人物「${profile.value.name}」已加入当前存档名册`, type: 'success' }
                 }));
             } catch (error) {
                 message.value = error.message || '人物保存失败';
@@ -323,7 +529,10 @@ export const HelperDialog = defineComponent({
             message.value = '';
             pendingTask.value = null;
             try {
-                const [locations, npcs] = await Promise.all([getAllLocations(), getAllNPCs()]);
+                const [locations, npcs] = await Promise.all([
+                    getAllLocations(),
+                    getAllNPCs(state.currentSession.characterId || null)
+                ]);
                 const result = await systemHelper(
                     state.currentSession.characterId,
                     query.value.trim(),

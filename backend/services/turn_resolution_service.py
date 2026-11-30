@@ -59,7 +59,12 @@ def apply_turn_resolution(
     present = [item.get("name") for item in scene_npcs or [] if item.get("name")]
     advance_calendar(character, scene, present)
     if activity and activity["available"]:
-        complete_linked_events(character, activity, [], scene)
+        linked_participants = list(
+            dict.fromkeys(
+                [name for name in ([activity.get("npc"), npc_name, *present]) if name]
+            )
+        )
+        complete_linked_events(character, activity, linked_participants, scene)
     from backend.services.world_economy_service import ensure_aya_news_edition
     new_edition = ensure_aya_news_edition(character)
     if new_edition:

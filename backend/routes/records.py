@@ -467,8 +467,18 @@ async def update_onboarding(request: OnboardingRequest):
 
 @router.get("/character_journal")
 async def get_character_journal(character_id: str, view: str = "full"):
+    from backend.services.progression_service import SPELLCARD_TRAITS, get_active_faction_perks
+    from backend.services.relationship_dynamics_service import BOND_ARCHETYPES, get_bond_summary
+    from backend.services.world_economy_service import get_season_and_weather
+
     character = _require_character(character_id)
     ensure_progression_profile(character)
+    rel_names = list(dict.fromkeys(
+        list((character.get("relationships_map") or {}).keys())
+        + list((character.get("relationship_progress") or {}).keys())
+        + list((character.get("relationship_dimensions") or {}).keys())
+    ))
+    bond_tracks = {name: get_bond_summary(character, name) for name in rel_names}
     result = {
         "profile": character.get("profile", {}),
         "status": character.get("status", {}),
@@ -478,10 +488,16 @@ async def get_character_journal(character_id: str, view: str = "full"):
         "reputation": character.get("reputation", {}),
         "reputation_profile": reputation_profile(character),
         "reputation_history": character.get("reputation_history", []),
+        "faction_perks": get_active_faction_perks(character),
+        "season_weather": get_season_and_weather(character),
         "relationships": character.get("relationships_map", {}),
         "relationship_progress": character.get("relationship_progress", {}),
         "relationship_boundaries": character.get("relationship_boundaries", {}),
+        "bond_archetypes": BOND_ARCHETYPES,
+        "bond_tracks": bond_tracks,
         "story_summary": character.get("story_summary", {}),
+        "promises_ledger": character.get("promises_ledger", []),
+        "narrative_preferences": character.get("narrative_preferences", {}),
         "story_director": character.get("story_director", {}),
         "campaign_state": character.get("campaign_state", {}),
         "incident_history": character.get("incident_history", []),
@@ -492,6 +508,10 @@ async def get_character_journal(character_id: str, view: str = "full"):
         "spellcard_history": character.get("spellcard_history", []),
         "spellcard_mastery": character.get("spellcard_mastery", {}),
         "spellcard_loadout": character.get("spellcard_loadout", []),
+        "custom_spellcards": character.get("custom_spellcards", []),
+        "learned_spellcards": character.get("learned_spellcards", []),
+        "spellcard_traits": SPELLCARD_TRAITS,
+        "custom_npcs": character.get("custom_npcs", []),
         "progression_milestones": character.get("progression_milestones", {}),
         "opponent_adaptation": character.get("opponent_adaptation", {}),
         "world_state": character.get("world_state", {}),
@@ -743,10 +763,154 @@ async def export_feedback(character_id: str):
 
 from backend.models.requests import (
     AyaNewsReadRequest,
+    BondTrackRequest,
+    CreateSnapshotRequest,
+    CustomSpellcardRequest,
     IncidentCommandRequest,
+    NarrativePreferencesRequest,
+    PromiseLedgerRequest,
     RecoverDefeatRequest,
     WorldServiceActionRequest,
 )
+
+
+@router.post("/snapshots/create")
+@serialize_character_access
+async def create_named_snapshot(request: CreateSnapshotRequest):
+    """创建命名的故事分支快照，支持随时回退或创建平行世界线"""
+    character = _require_character(request.character_id)
+    snap = create_character_snapshot(
+        request.character_id,
+        character,
+        label=request.label.strip(),
+        force=True,
+    )
+    return {
+        "status": "ok",
+        "snapshot": snap,
+        "snapshots": list_character_snapshots(request.character_id),
+    }
+
+
+@router.post("/promises")
+async def manage_promises(request: PromiseLedgerRequest):
+    """管理约定/伏笔清单（新增、标为已兑现或移除）"""
+    from backend.services.story_summary_service import manage_promise_entry
+
+    def change(character, tasks):
+        try:
+            ledger = manage_promise_entry(
+                character,
+                action=request.action,
+                promise_id=request.promise_id,
+                text=request.text,
+                npc_name=request.npc_name,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "ok", "promises_ledger": ledger}
+
+    return await execute_character_command(
+        request.character_id,
+        request.operation_id,
+        request.model_dump(exclude={"operation_id"}),
+        change,
+    )
+
+
+@router.post("/narrative_preferences")
+async def update_narrative_preferences(request: NarrativePreferencesRequest):
+    """保存叙事风格、篇幅与 NPC 主动性偏好"""
+    def change(character, tasks):
+        prefs = {
+            "style": request.style,
+            "length": request.length,
+            "npc_initiative": request.npc_initiative,
+        }
+        character["narrative_preferences"] = prefs
+        return {"status": "ok", "narrative_preferences": prefs}
+
+    return await execute_character_command(
+        request.character_id,
+        request.operation_id,
+        request.model_dump(exclude={"operation_id"}),
+        change,
+    )
+
+
+@router.post("/spellcard/custom")
+async def manage_custom_spellcard(request: CustomSpellcardRequest):
+    """自创符卡工坊：创建或删除个人自创符卡"""
+    from backend.services.progression_service import (
+        create_custom_spellcard,
+        delete_custom_spellcard,
+    )
+
+    def change(character, tasks):
+        try:
+            if request.action == "create":
+                card = create_custom_spellcard(
+                    character,
+                    name=request.name,
+                    trait=request.trait,
+                    description=request.description,
+                )
+                return {
+                    "status": "ok",
+                    "card": card,
+                    "custom_spellcards": character.get("custom_spellcards", []),
+                    "spellcard_loadout": character.get("spellcard_loadout", []),
+                }
+            removed = delete_custom_spellcard(character, request.name)
+            if not removed:
+                raise ValueError(f"未找到自创符卡「{request.name}」")
+            return {
+                "status": "ok",
+                "removed": request.name,
+                "custom_spellcards": character.get("custom_spellcards", []),
+                "spellcard_loadout": character.get("spellcard_loadout", []),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return await execute_character_command(
+        request.character_id,
+        request.operation_id,
+        request.model_dump(exclude={"operation_id"}),
+        change,
+    )
+
+
+@router.post("/bond_track")
+async def choose_bond_track(request: BondTrackRequest):
+    """确立多轨羁绊路线（知己 / 弹幕宿敌 / 势力盟友 / 恋心）"""
+    from backend.services.relationship_dynamics_service import set_bond_archetype
+
+    def change(character, tasks):
+        try:
+            bond = set_bond_archetype(character, request.npc_name, request.archetype)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "ok", "bond": bond}
+
+    return await execute_character_command(
+        request.character_id,
+        request.operation_id,
+        request.model_dump(exclude={"operation_id"}),
+        change,
+    )
+
+
+@router.get("/codex")
+async def get_gensokyo_codex(character_id: Optional[str] = None):
+    """获取跨存档幻想乡图鉴（若提供 character_id 则先同步当前存档 Canonical 成就）"""
+    from backend.services.codex_service import codex_summary, sync_character_to_codex
+
+    if character_id:
+        character = load_character(character_id)
+        if character:
+            sync_character_to_codex(character)
+    return codex_summary()
 
 
 @router.get("/world_services")

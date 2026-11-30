@@ -33,6 +33,16 @@ def _compact_history_cards(result):
             "summary": inc.get("summary", ""),
             "aftermath": inc.get("aftermath", ""),
         }
+    ev = result.get("dynamic_event")
+    if isinstance(ev, dict) and ev.get("title"):
+        cards["event"] = {
+            "id": ev.get("id", ""),
+            "title": ev.get("title", ""),
+            "description": ev.get("description", ""),
+            "npc": ev.get("npc", ""),
+            "activity_id": ev.get("activity_id", ""),
+            "kind": ev.get("kind", "personal"),
+        }
     return cards
 
 

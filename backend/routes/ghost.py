@@ -630,6 +630,8 @@ async def environment_interact(request: EnvironmentInteractRequest):
             "relationship_policy": relationship_policy_context,
         }, protected=("rule_context", "player_background"))
         character["_last_context_budget"] = context_budget
+        from backend.services.story_summary_service import format_narrative_guidance
+        from backend.services.world_economy_service import format_weather_context_for_ai
         prompt = render_prompt(prompt_template, {
             "world_setting": context_sections["world_setting"],
             "location_id": request.scene,
@@ -651,6 +653,8 @@ async def environment_interact(request: EnvironmentInteractRequest):
             "current_relationships": context_sections["current_relationships"],
             "active_tasks": context_sections["active_tasks"],
             "npc_memories": context_sections["npc_memories"],
+            "narrative_guidance": format_narrative_guidance(character),
+            "weather_context": format_weather_context_for_ai(character),
         }, (
             context_sections["rule_context"]
             + "\n\n## 长篇叙事导演（只作连贯性建议，不限制探索）\n"
@@ -756,14 +760,19 @@ async def npc_dialogue(request: NPCDialogueRequest):
     story_summary_text = format_story_summary_for_ai(character)
     story_director_text = format_story_director_for_ai(character)
     
-    # 获取 NPC 数据
+    # 获取 NPC 数据（优先全局名册，回退当前存档私有 custom_npcs）
     from backend.world_manager import get_npcs_dir
     npc_index_path = get_npcs_dir() / "npc_index.json"
     npc_data = None
     if npc_index_path.exists():
         npc_index = load_npc_document(npc_index_path)
         for npc in npc_index.get("npcs", []):
-            if npc.get("id") == request.npc_id:
+            if npc.get("id") == request.npc_id or npc.get("name") == request.npc_name:
+                npc_data = npc
+                break
+    if npc_data is None and isinstance(character.get("custom_npcs"), list):
+        for npc in character["custom_npcs"]:
+            if isinstance(npc, dict) and (npc.get("id") == request.npc_id or npc.get("name") == request.npc_name):
                 npc_data = npc
                 break
     
@@ -881,6 +890,8 @@ async def npc_dialogue(request: NPCDialogueRequest):
         "relationship_policy": relationship_policy_context,
     }, protected=("rule_context", "player_info", "npc_info"))
     character["_last_context_budget"] = context_budget
+    from backend.services.story_summary_service import format_narrative_guidance
+    from backend.services.world_economy_service import format_weather_context_for_ai
     prompt = render_prompt(prompt_template, {
         "world_setting": context_sections["world_setting"],
         "npc_info": context_sections["npc_info"],
@@ -895,6 +906,8 @@ async def npc_dialogue(request: NPCDialogueRequest):
         "current_relationships": context_sections["current_relationships"],
         "active_tasks": context_sections["active_tasks"],
         "npc_memories": context_sections["npc_memories"],
+        "narrative_guidance": format_narrative_guidance(character),
+        "weather_context": format_weather_context_for_ai(character),
     }, (
         context_sections["rule_context"]
         + "\n\n## 长篇叙事导演（只作连贯性建议，不限制探索）\n"

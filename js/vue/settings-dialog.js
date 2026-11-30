@@ -8,7 +8,8 @@ import {
     updateAccessibilitySettings
 } from './accessibility.js';
 import { openAppModal } from './app-store.js';
-import { apiCall } from '../api.js';
+import { apiCall, loadCharacterJournal, updateNarrativePreferences } from '../api.js';
+import { audioState, playSfx, setBgmVolume, setSfxVolume } from '../ghost/ui/audio.js';
 
 
 export const SettingsDialog = defineComponent({
@@ -40,8 +41,35 @@ export const SettingsDialog = defineComponent({
         const highContrast = ref(accessibilityState.highContrast);
         const reduceMotion = ref(accessibilityState.reduceMotion);
         const sendKey = ref(accessibilityState.sendKey);
+        const bgmVolume = ref(audioState.bgmVolume);
+        const sfxVolume = ref(audioState.sfxVolume);
+        const narrativeStyle = ref('balanced');
+        const narrativeLength = ref('medium');
+        const narrativeInitiative = ref('normal');
         const voices = ttsVoices;
         const ttsSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+        function onBgmVolume() { setBgmVolume(bgmVolume.value); }
+        function onSfxVolume() { setSfxVolume(sfxVolume.value); playSfx('page'); }
+        async function saveNarrativePrefs() {
+            const id = gameState.currentSession.characterId;
+            if (!id) return;
+            busy.value = true;
+            try {
+                await updateNarrativePreferences(id, {
+                    style: narrativeStyle.value,
+                    length: narrativeLength.value,
+                    npc_initiative: narrativeInitiative.value
+                });
+                status.value = '叙事风格偏好已保存';
+                statusType.value = 'ok';
+            } catch (error) {
+                status.value = error.message || '保存叙事偏好失败';
+                statusType.value = 'error';
+            } finally {
+                busy.value = false;
+            }
+        }
 
         onMounted(async () => {
             refreshTtsVoices();
@@ -70,6 +98,12 @@ export const SettingsDialog = defineComponent({
                 if (characterId) {
                     await loadSaveHealth(characterId);
                     agentMode.value = (await apiCall(`/ghost/agent_mode?character_id=${encodeURIComponent(characterId)}`)).mode;
+                    const journal = await loadCharacterJournal(characterId, 'summary').catch(() => null);
+                    if (journal?.narrative_preferences) {
+                        narrativeStyle.value = journal.narrative_preferences.style || 'balanced';
+                        narrativeLength.value = journal.narrative_preferences.length || 'medium';
+                        narrativeInitiative.value = journal.narrative_preferences.npc_initiative || 'normal';
+                    }
                 }
             } catch (error) {
                 status.value = '读取配置失败，请重新打开设置。';
@@ -237,9 +271,9 @@ export const SettingsDialog = defineComponent({
         return {
             agentMode, hasCharacter, saveAgentMode, gameStateWaiting,
             apiKey, busy, clearRecovery, costText, diagnosticsMessage, formatNumber, hasKey,
-            fontScale, highContrast, keySourceText, maskedKey, model, models, providerBaseUrl, providerName,
-            recovery, reduceMotion, repairSave, resetAccessibility, saveAccessibility, saveAndTest, saveHealth,
-            sendKey, status, statusType, ttsEnabled, ttsRate, ttsSupported, ttsVoice, usage, voices
+            bgmVolume, fontScale, highContrast, keySourceText, maskedKey, model, models, narrativeInitiative, narrativeLength, narrativeStyle, onBgmVolume, onSfxVolume, providerBaseUrl, providerName,
+            recovery, reduceMotion, repairSave, resetAccessibility, saveAccessibility, saveAndTest, saveHealth, saveNarrativePrefs,
+            sendKey, sfxVolume, status, statusType, ttsEnabled, ttsRate, ttsSupported, ttsVoice, usage, voices
         };
     },
     template: `
@@ -258,6 +292,31 @@ export const SettingsDialog = defineComponent({
                             <option value="collaborative">人物独立回应（试验，额外模型调用）</option>
                         </select>
                     </div>
+                    <section v-if="hasCharacter" class="accessibility-settings" aria-label="叙事偏好">
+                        <div class="usage-diagnostics__heading"><strong>叙事风格偏好</strong><span>即时生效于下回合</span></div>
+                        <label class="field-stack" for="vueNarrativeStyle"><span>文风基调</span>
+                            <select id="vueNarrativeStyle" v-model="narrativeStyle" :disabled="busy" @change="saveNarrativePrefs">
+                                <option value="balanced">均衡（默认东方韵味）</option>
+                                <option value="light">轻快日常（幽默松弛）</option>
+                                <option value="epic">史诗异变（张力与仪式感）</option>
+                                <option value="slice_of_life">和风慢日常（细腻生活感）</option>
+                            </select>
+                        </label>
+                        <label class="field-stack" for="vueNarrativeLength"><span>段落篇幅</span>
+                            <select id="vueNarrativeLength" v-model="narrativeLength" :disabled="busy" @change="saveNarrativePrefs">
+                                <option value="concise">简洁明快（140–220 字）</option>
+                                <option value="medium">适中平衡（220–360 字）</option>
+                                <option value="detailed">细腻长篇（340–520 字）</option>
+                            </select>
+                        </label>
+                        <label class="field-stack" for="vueNarrativeInit"><span>NPC 主动性</span>
+                            <select id="vueNarrativeInit" v-model="narrativeInitiative" :disabled="busy" @change="saveNarrativePrefs">
+                                <option value="restrained">克制（以回应玩家为主）</option>
+                                <option value="normal">自然（适度接话与提议）</option>
+                                <option value="proactive">积极（主动抛梗与邀约）</option>
+                            </select>
+                        </label>
+                    </section>
                     <div v-if="hasKey" class="api-key-status ok">当前已配置：{{ maskedKey || '已安全载入' }} · {{ keySourceText() }}</div>
                     <div class="form-group">
                         <label for="vueApiKeyInput">{{ hasKey ? '更换 API Key' : 'API Key' }}</label>
@@ -282,6 +341,14 @@ export const SettingsDialog = defineComponent({
                         <label class="accessibility-range" for="vueFontScale">
                             <span>界面字号 <strong>{{ Math.round(fontScale * 100) }}%</strong></span>
                             <input id="vueFontScale" v-model.number="fontScale" type="range" min="0.85" max="1.25" step="0.05" @input="saveAccessibility">
+                        </label>
+                        <label class="accessibility-range" for="vueBgmVolume">
+                            <span>背景音乐音量 <strong>{{ Math.round(bgmVolume * 100) }}%</strong></span>
+                            <input id="vueBgmVolume" v-model.number="bgmVolume" type="range" min="0" max="1" step="0.05" @input="onBgmVolume">
+                        </label>
+                        <label class="accessibility-range" for="vueSfxVolume">
+                            <span>和风音效音量 <strong>{{ Math.round(sfxVolume * 100) }}%</strong></span>
+                            <input id="vueSfxVolume" v-model.number="sfxVolume" type="range" min="0" max="1" step="0.05" @change="onSfxVolume">
                         </label>
                         <label class="accessibility-toggle" :class="{ disabled: !ttsSupported }">
                             <input v-model="ttsEnabled" type="checkbox" :disabled="!ttsSupported" @change="saveAccessibility">

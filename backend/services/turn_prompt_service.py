@@ -20,4 +20,12 @@ def render_prompt(template: str, values: Dict[str, Any], ruling_text: str) -> st
     prompt = substitute_placeholders(template, values)
     from backend.services.action_resolution_service import action_context
     action = action_context(values.get("user_input", ""))
-    return f"{ATTRIBUTION_RULES}\n{prompt}\n\n## 后端游戏规则预裁定（必须遵守）\n{ruling_text}\n{action}"
+    extras = []
+    narrative_guidance = str(values.get("narrative_guidance") or "").strip()
+    if narrative_guidance:
+        extras.append(f"## 叙事风格与防重复指引\n{narrative_guidance}")
+    weather_context = str(values.get("weather_context") or "").strip()
+    if weather_context:
+        extras.append(f"## 当前季节与天象氛围\n{weather_context}")
+    extra_block = ("\n\n" + "\n\n".join(extras)) if extras else ""
+    return f"{ATTRIBUTION_RULES}\n{prompt}\n\n## 后端游戏规则预裁定（必须遵守）\n{ruling_text}\n{action}{extra_block}"

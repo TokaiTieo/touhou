@@ -11,6 +11,75 @@ IMPORTANT_WORDS = (
     "完成", "异变", "约定", "承诺", "背叛", "秘密", "符卡", "击败",
     "恋爱", "亲密", "死亡", "复活", "真相", "加入", "离开",
 )
+PROMISE_WORDS = (
+    "约定", "承诺", "答应", "保证", "发誓", "借书", "保密", "秘密",
+    "说好了", "不见不散", "一定回来", "记仇", "宿怨", "欠你",
+)
+MAX_PROMISES = 12
+
+NARRATIVE_STYLES = {
+    "balanced": "保持东方幻想乡日常与异变并存的细腻叙事风格",
+    "lighthearted": "偏向轻松明快、日常吐槽与温馨互动的东方轻喜剧基调",
+    "serious": "偏向紧凑悬疑、异变张力与庄重仪式感的正剧基调",
+    "literary": "偏向和风物哀、意象饱满、景物与心理描摹细腻的文学基调",
+}
+NARRATIVE_LENGTHS = {
+    "concise": "篇幅精炼（约 120-200 字），直入重点不拖沓",
+    "balanced": "篇幅适中（约 220-360 字），兼顾动作反馈与对话质感",
+    "detailed": "篇幅充实（约 360-520 字），细致铺陈光影氛围与人物神态",
+}
+NPC_INITIATIVE_LEVELS = {
+    "low": "NPC 以回应玩家为主，保持克制不抢戏",
+    "medium": "NPC 自然接话并在合适时机提出小建议或见闻",
+    "high": "NPC 更加主动活泼，会主动插话、抛话题或邀约互动",
+}
+
+
+def default_narrative_preferences() -> Dict:
+    return {
+        "style": "balanced",
+        "length": "balanced",
+        "npc_initiative": "medium",
+    }
+
+
+def ensure_narrative_preferences(character: Dict) -> Dict:
+    prefs = character.get("narrative_preferences")
+    if not isinstance(prefs, dict):
+        prefs = default_narrative_preferences()
+        character["narrative_preferences"] = prefs
+    for key, default_val in default_narrative_preferences().items():
+        prefs.setdefault(key, default_val)
+    if prefs["style"] not in NARRATIVE_STYLES:
+        prefs["style"] = "balanced"
+    if prefs["length"] not in NARRATIVE_LENGTHS:
+        prefs["length"] = "balanced"
+    if prefs["npc_initiative"] not in NPC_INITIATIVE_LEVELS:
+        prefs["npc_initiative"] = "medium"
+    return prefs
+
+
+def update_narrative_preferences(
+    character: Dict,
+    *,
+    style: str = None,
+    length: str = None,
+    npc_initiative: str = None,
+) -> Dict:
+    prefs = ensure_narrative_preferences(character)
+    if style is not None:
+        if style not in NARRATIVE_STYLES:
+            raise ValueError(f"不支持的叙事文风：{style}")
+        prefs["style"] = style
+    if length is not None:
+        if length not in NARRATIVE_LENGTHS:
+            raise ValueError(f"不支持的篇幅设置：{length}")
+        prefs["length"] = length
+    if npc_initiative is not None:
+        if npc_initiative not in NPC_INITIATIVE_LEVELS:
+            raise ValueError(f"不支持的 NPC 主动度：{npc_initiative}")
+        prefs["npc_initiative"] = npc_initiative
+    return prefs
 
 
 def default_story_summary() -> Dict:
@@ -21,10 +90,159 @@ def default_story_summary() -> Dict:
         "key_events": [],
         "unresolved_threads": [],
         "relationship_highlights": [],
+        "promises_ledger": [],
         "last_message_id": None,
         "history_count": 0,
         "updated_at": None,
     }
+
+
+def ensure_promises_ledger(character: Dict) -> List[Dict]:
+    summary = character.get("story_summary")
+    if not isinstance(summary, dict):
+        summary = default_story_summary()
+        character["story_summary"] = summary
+    ledger = summary.get("promises_ledger")
+    if not isinstance(ledger, list):
+        ledger = []
+        summary["promises_ledger"] = ledger
+    return ledger
+
+
+def add_promise_entry(
+    character: Dict,
+    text: str,
+    *,
+    npc: str = "",
+    pinned: bool = False,
+    source: str = "manual",
+) -> Dict:
+    clean = _compact(text, 140)
+    if not clean:
+        raise ValueError("约定/秘密内容不能为空")
+    ledger = ensure_promises_ledger(character)
+    for existing in ledger:
+        if isinstance(existing, dict) and existing.get("text") == clean:
+            if pinned:
+                existing["pinned"] = True
+            existing["resolved"] = False
+            return existing
+    entry = {
+        "id": f"prom_{int(datetime.now().timestamp() * 1000)}_{len(ledger)}",
+        "text": clean,
+        "npc": str(npc or "").strip()[:40],
+        "pinned": bool(pinned),
+        "resolved": False,
+        "source": source,
+        "created_at": datetime.now().isoformat(),
+    }
+    ledger.append(entry)
+    _trim_promises_ledger(ledger)
+    return entry
+
+
+def _trim_promises_ledger(ledger: List[Dict]) -> None:
+    if len(ledger) <= MAX_PROMISES:
+        return
+    # Preserve pinned and active entries first; drop oldest resolved/unpinned auto entries
+    pinned = [item for item in ledger if isinstance(item, dict) and item.get("pinned")]
+    active = [item for item in ledger if isinstance(item, dict) and not item.get("pinned") and not item.get("resolved")]
+    resolved = [item for item in ledger if isinstance(item, dict) and not item.get("pinned") and item.get("resolved")]
+    keep = (pinned + active[-(MAX_PROMISES):] + resolved[-(MAX_PROMISES):])[:MAX_PROMISES]
+    # Keep pinned + most recent active up to MAX_PROMISES
+    if len(pinned) < MAX_PROMISES:
+        slots = MAX_PROMISES - len(pinned)
+        keep = pinned + (active + resolved)[-slots:]
+    else:
+        keep = pinned[-MAX_PROMISES:]
+    ledger[:] = keep
+
+
+def manage_promise_entry(character: Dict, action: str, *, entry_id: str = "", text: str = "", npc: str = "") -> Dict:
+    ledger = ensure_promises_ledger(character)
+    if action == "add":
+        entry = add_promise_entry(character, text, npc=npc, pinned=True, source="manual")
+        return {"entry": entry, "promises": list(ledger)}
+    target = next((item for item in ledger if isinstance(item, dict) and item.get("id") == entry_id), None)
+    if target is None:
+        raise ValueError("未找到对应的约定或秘密记录")
+    if action == "pin":
+        target["pinned"] = True
+    elif action == "unpin":
+        target["pinned"] = False
+    elif action == "resolve":
+        target["resolved"] = True
+    elif action == "reopen":
+        target["resolved"] = False
+    elif action == "delete":
+        ledger.remove(target)
+        return {"entry": target, "promises": list(ledger)}
+    else:
+        raise ValueError(f"不支持的账本操作：{action}")
+    return {"entry": target, "promises": list(ledger)}
+
+
+def _extract_auto_promises(history: List[Dict], existing_ledger: List[Dict]) -> List[Dict]:
+    ledger = [dict(item) for item in existing_ledger if isinstance(item, dict)]
+    known_texts = {str(item.get("text") or "") for item in ledger}
+    for entry in history[-20:]:
+        if not isinstance(entry, dict):
+            continue
+        content = _content(entry)
+        if not content or not any(word in content for word in PROMISE_WORDS):
+            continue
+        speaker = _speaker(entry)
+        compact = _compact(content, 110)
+        line = f"{speaker}：{compact}" if speaker and speaker not in ("旁白", "系统", "assistant", "user") else compact
+        if line in known_texts:
+            continue
+        known_texts.add(line)
+        ledger.append({
+            "id": f"prom_auto_{entry.get('message_id') or len(ledger)}",
+            "text": line,
+            "npc": speaker if speaker not in ("旁白", "系统", "玩家", "assistant", "user") else "",
+            "pinned": False,
+            "resolved": False,
+            "source": "auto",
+            "created_at": entry.get("timestamp") or datetime.now().isoformat(),
+        })
+    _trim_promises_ledger(ledger)
+    return ledger
+
+
+def format_narrative_guidance(character: Dict) -> str:
+    """Build compact prompt guidance from narrative preferences, anti-repetition, and liked messages."""
+    prefs = ensure_narrative_preferences(character)
+    lines = [
+        f"- 叙事风格：{NARRATIVE_STYLES[prefs['style']]}",
+        f"- 回复篇幅：{NARRATIVE_LENGTHS[prefs['length']]}",
+        f"- NPC 主动度：{NPC_INITIATIVE_LEVELS[prefs['npc_initiative']]}",
+    ]
+    history = [item for item in (character.get("conversation_history") or []) if isinstance(item, dict)]
+    last_assistant = next((item for item in reversed(history) if item.get("role") == "assistant" and _content(item).strip()), None)
+    if last_assistant:
+        raw = _content(last_assistant).strip()
+        tail_sentences = [seg.strip() for seg in raw.replace("！", "。").replace("？", "。").split("。") if seg.strip()]
+        if tail_sentences:
+            closing = _compact(tail_sentences[-1], 48)
+            lines.append(f"- 反重复提醒：本回合结尾请换用新的收束方式，避免复述上一回合尾句「{closing}」的结构或用词。")
+
+    liked = [
+        _content(item)
+        for item in reversed(history[-30:])
+        if item.get("role") == "assistant" and item.get("rating") == "good" and _content(item).strip()
+    ][:2]
+    if liked:
+        avg_len = sum(len(t) for t in liked) // len(liked)
+        has_dialogue = sum(("「" in t or "“" in t or '"' in t) for t in liked) >= 1
+        multi_para = sum(("\n" in t) for t in liked) >= 1
+        traits = [f"参考长度约 {max(120, min(480, avg_len))} 字"]
+        if has_dialogue:
+            traits.append("偏好穿插鲜明人物台词")
+        if multi_para:
+            traits.append("偏好分段明晰、动静相间")
+        lines.append("- 玩家好评风格倾向：" + "，".join(traits) + "。")
+    return "\n".join(lines)
 
 
 def _compact(value, limit: int = 180) -> str:
@@ -120,6 +338,8 @@ def rebuild_story_summary(character: Dict, tasks_data: Dict = None, force: bool 
     relationship_lines = [f"{name}：{attitude}" for name, attitude in list(relationships.items())[-12:]]
 
     last_entry = history[-1] if history else {}
+    existing_ledger = (character.get("story_summary") or {}).get("promises_ledger") or []
+    promises_ledger = _extract_auto_promises(history, existing_ledger)
     new_summary = {
         "version": 2,
         "recent_arc": "\n".join(narrative[-8:]),
@@ -127,6 +347,7 @@ def rebuild_story_summary(character: Dict, tasks_data: Dict = None, force: bool 
         "key_events": _unique_recent(completed + events + battles + incident_events, 16),
         "unresolved_threads": _unique_recent(unresolved, 10),
         "relationship_highlights": _unique_recent(relationship_lines, 12),
+        "promises_ledger": promises_ledger,
         "last_message_id": last_entry.get("message_id") if isinstance(last_entry, dict) else None,
         "history_count": history_count(character),
         "updated_at": datetime.now().isoformat(),
@@ -137,9 +358,19 @@ def rebuild_story_summary(character: Dict, tasks_data: Dict = None, force: bool 
 
 def format_story_summary_for_ai(character: Dict) -> str:
     summary = character.get("story_summary") or {}
-    if not summary.get("recent_arc") and not summary.get("key_events"):
+    active_promises = [
+        item for item in (summary.get("promises_ledger") or [])
+        if isinstance(item, dict) and not item.get("resolved") and item.get("text")
+    ]
+    if not summary.get("recent_arc") and not summary.get("key_events") and not active_promises:
         return "暂无长期剧情摘要"
     sections = ["摘要是历史摘录，不是独立事实核验；归属未知或旧代词不得绑定当前人物，亦不代表所有 NPC 知情。"]
+    if active_promises:
+        promise_lines = [
+            f"{'[置顶] ' if item.get('pinned') else ''}{item.get('text')}"
+            for item in active_promises[-MAX_PROMISES:]
+        ]
+        sections.append("重要约定、秘密与宿怨账本（高优先牢记）：\n- " + "\n- ".join(promise_lines))
     if summary.get("key_events"):
         sections.append("重要经历：\n- " + "\n- ".join(summary["key_events"][-12:]))
     if summary.get("player_choices"):

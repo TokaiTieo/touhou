@@ -36,6 +36,7 @@ logs/
 
 # Player saves, migrations, snapshots, and local backups
 worlds/*/sessions/
+worlds/profile_codex.json
 sessions/
 data/
 backup_*/

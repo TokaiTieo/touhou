@@ -1,5 +1,5 @@
 {
-  "content_version": 6,
+  "content_version": 7,
   "personal_events": [
     {
       "id": "pe_reimu_1",
@@ -41,7 +41,8 @@
       "hooks": [
         "邀请同行",
         "筹备一场小宴会"
-      ]
+      ],
+      "activity_id": "shrine_work"
     },
     {
       "id": "pe_marisa_1",
@@ -62,7 +63,8 @@
       "hooks": [
         "共同采样",
         "试做新符卡"
-      ]
+      ],
+      "activity_id": "forest_forage"
     },
     {
       "id": "pe_marisa_2",
@@ -83,7 +85,8 @@
       "hooks": [
         "陪魔理沙归还",
         "追查书签来源"
-      ]
+      ],
+      "activity_id": "forest_forage"
     },
     {
       "id": "pe_sanae_1",
@@ -103,7 +106,8 @@
       "hooks": [
         "一起试做",
         "去人里寻找材料"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_sanae_2",
@@ -124,7 +128,8 @@
       "hooks": [
         "担任见证人",
         "协助设计符卡"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_yukari_1",
@@ -145,7 +150,8 @@
       "hooks": [
         "寻找主人",
         "询问紫的用意"
-      ]
+      ],
+      "activity_id": "shrine_work"
     },
     {
       "id": "pe_yukari_2",
@@ -186,7 +192,8 @@
       "hooks": [
         "接受邀请",
         "追问命运预言"
-      ]
+      ],
+      "activity_id": "scarlet_tea"
     },
     {
       "id": "pe_remilia_2",
@@ -207,7 +214,8 @@
       "hooks": [
         "接受符卡赌局",
         "协商不同赌注"
-      ]
+      ],
+      "activity_id": "fishing"
     },
     {
       "id": "pe_sakuya_1",
@@ -227,7 +235,8 @@
       "hooks": [
         "协助准备",
         "调查时间异常"
-      ]
+      ],
+      "activity_id": "scarlet_tea"
     },
     {
       "id": "pe_sakuya_2",
@@ -248,7 +257,8 @@
       "hooks": [
         "安静陪伴",
         "邀请短暂散步"
-      ]
+      ],
+      "activity_id": "scarlet_tea"
     },
     {
       "id": "pe_patchouli_1",
@@ -290,7 +300,8 @@
       "hooks": [
         "参与实验",
         "讨论风险边界"
-      ]
+      ],
+      "activity_id": "research"
     },
     {
       "id": "pe_alice_1",
@@ -332,7 +343,8 @@
       "hooks": [
         "担任搭档",
         "帮助改写剧本"
-      ]
+      ],
+      "activity_id": "doll"
     },
     {
       "id": "pe_yuyuko_1",
@@ -352,7 +364,8 @@
       "hooks": [
         "坐下赴宴",
         "调查餐具来历"
-      ]
+      ],
+      "activity_id": "nether_garden"
     },
     {
       "id": "pe_yuyuko_2",
@@ -372,7 +385,8 @@
       "hooks": [
         "陪她观察",
         "询问生死记忆"
-      ]
+      ],
+      "activity_id": "nether_garden"
     },
     {
       "id": "pe_youmu_1",
@@ -393,7 +407,8 @@
       "hooks": [
         "帮助追踪",
         "以灵力呼唤"
-      ]
+      ],
+      "activity_id": "nether_garden"
     },
     {
       "id": "pe_youmu_2",
@@ -413,7 +428,8 @@
       "hooks": [
         "接受训练",
         "交流战斗心得"
-      ]
+      ],
+      "activity_id": "nether_garden"
     },
     {
       "id": "pe_eirin_1",
@@ -456,7 +472,8 @@
       "hooks": [
         "讨论伦理",
         "寻找替代配方"
-      ]
+      ],
+      "activity_id": "herbs"
     },
     {
       "id": "pe_kaguya_1",
@@ -476,7 +493,8 @@
       "hooks": [
         "接受难题",
         "反向出题"
-      ]
+      ],
+      "activity_id": "herbs"
     },
     {
       "id": "pe_kaguya_2",
@@ -497,7 +515,8 @@
       "hooks": [
         "前往人里",
         "竹林散步"
-      ]
+      ],
+      "activity_id": "herbs"
     },
     {
       "id": "pe_mokou_1",
@@ -518,7 +537,8 @@
       "hooks": [
         "保护队尾",
         "追踪足迹"
-      ]
+      ],
+      "activity_id": "herbs"
     },
     {
       "id": "pe_mokou_2",
@@ -538,7 +558,8 @@
       "hooks": [
         "倾听往事",
         "分享自己的秘密"
-      ]
+      ],
+      "activity_id": "cooking"
     },
     {
       "id": "pe_satori_1",
@@ -558,7 +579,8 @@
       "hooks": [
         "接受读心合作",
         "寻找念头主人"
-      ]
+      ],
+      "activity_id": "chireiden_archive"
     },
     {
       "id": "pe_satori_2",
@@ -578,7 +600,8 @@
       "hooks": [
         "坦诚交谈",
         "约定彼此边界"
-      ]
+      ],
+      "activity_id": "chireiden_archive"
     },
     {
       "id": "pe_koishi_1",
@@ -600,7 +623,8 @@
       "hooks": [
         "追随花迹",
         "记录被遗忘的同行"
-      ]
+      ],
+      "activity_id": "chireiden_archive"
     },
     {
       "id": "pe_koishi_2",
@@ -642,7 +666,8 @@
       "hooks": [
         "评估方案",
         "联络河童"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_kanako_2",
@@ -662,7 +687,8 @@
       "hooks": [
         "提出愿望",
         "讨论代价"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_suwako_1",
@@ -683,7 +709,8 @@
       "hooks": [
         "辨认祭词",
         "寻找旧祭场"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_suwako_2",
@@ -704,7 +731,8 @@
       "hooks": [
         "跟随同行",
         "记录沿途变化"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "pe_byakuren_1",
@@ -725,7 +753,8 @@
       "hooks": [
         "主持调停",
         "调查事实"
-      ]
+      ],
+      "activity_id": "temple_meditation"
     },
     {
       "id": "pe_byakuren_2",
@@ -745,7 +774,8 @@
       "hooks": [
         "共同修行",
         "讨论力量用途"
-      ]
+      ],
+      "activity_id": "temple_meditation"
     },
     {
       "id": "pe_miko_1",
@@ -766,7 +796,8 @@
       "hooks": [
         "排列优先级",
         "寻找被忽略者"
-      ]
+      ],
+      "activity_id": "mausoleum_debate"
     },
     {
       "id": "pe_miko_2",
@@ -786,7 +817,8 @@
       "hooks": [
         "陈述立场",
         "反问神子的目标"
-      ]
+      ],
+      "activity_id": "mausoleum_debate"
     },
     {
       "id": "pe_yuuka_1",
@@ -806,7 +838,8 @@
       "hooks": [
         "调查切口",
         "帮助照料花朵"
-      ]
+      ],
+      "activity_id": "flower_tending"
     },
     {
       "id": "pe_yuuka_2",
@@ -827,7 +860,8 @@
       "hooks": [
         "并肩避雨",
         "谈论四季与花"
-      ]
+      ],
+      "activity_id": "flower_tending"
     }
   ],
   "ambient_events": [

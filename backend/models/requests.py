@@ -1,4 +1,4 @@
-"""Strict Pydantic request models for Phase 1/2 API endpoints."""
+"""Strict Pydantic request models for Phase 1/2 and Round 2 API endpoints."""
 
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
@@ -51,9 +51,53 @@ class TravelRequest(BaseModel):
 
 class AddNpcRequest(BaseModel):
     npc: Dict[str, Any]
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    scope: Literal["save", "global"] = "save"
+
+
+class CustomNpcManageRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    action: Literal["upsert", "delete", "import"] = "upsert"
+    npc_id: str = Field(default="", max_length=128)
+    npc: Optional[Dict[str, Any]] = None
 
 
 class RecoverDefeatRequest(BaseModel):
     character_id: str = Field(..., min_length=1, max_length=128)
     destination: Literal["永远亭", "博丽神社"] = "永远亭"
     operation_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class PromiseLedgerRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    action: Literal["add", "pin", "unpin", "resolve", "reopen", "delete"]
+    entry_id: str = Field(default="", max_length=128)
+    text: str = Field(default="", max_length=200)
+    npc: str = Field(default="", max_length=64)
+
+
+class NarrativePreferencesRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    style: Optional[Literal["balanced", "lighthearted", "serious", "literary"]] = None
+    length: Optional[Literal["concise", "balanced", "detailed"]] = None
+    npc_initiative: Optional[Literal["low", "medium", "high"]] = None
+
+
+class CreateSnapshotRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    label: str = Field(default="手动分支", max_length=80)
+
+
+class CustomSpellcardRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    action: Literal["create", "delete"] = "create"
+    name: str = Field(..., min_length=1, max_length=40)
+    trait: Literal["homing", "spread", "laser", "barrier"] = "homing"
+    description: str = Field(default="", max_length=120)
+    equip_now: bool = True
+
+
+class BondTrackRequest(BaseModel):
+    character_id: str = Field(..., min_length=1, max_length=128)
+    npc_name: str = Field(..., min_length=1, max_length=64)
+    archetype: Literal["confidant", "danmaku_rival", "faction_ally", "romance"]

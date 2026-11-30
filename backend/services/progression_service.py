@@ -1,7 +1,7 @@
 """Deterministic inventory and faction reputation progression."""
 
 from datetime import datetime
-from typing import Dict, Iterable, List
+from typing import Dict, Iterable, List, Optional
 from backend.services.item_effects import EFFECT_LABELS, definition, equipment_effects, gift_response
 
 
@@ -226,6 +226,219 @@ def _apply_inventory_updates(character: Dict, updates: List[Dict], result: Dict)
     return applied
 
 
+FACTION_RELATIONS = {
+    "博丽神社": {"allies": ("人间之里",), "rivals": ("守矢神社",)},
+    "守矢神社": {"allies": ("妖怪之山",), "rivals": ("博丽神社",)},
+    "人间之里": {"allies": ("博丽神社", "命莲寺"), "rivals": ()},
+    "红魔馆": {"allies": (), "rivals": ("永远亭",)},
+    "永远亭": {"allies": (), "rivals": ("红魔馆",)},
+    "命莲寺": {"allies": ("人间之里",), "rivals": ("神灵庙",)},
+    "神灵庙": {"allies": (), "rivals": ("命莲寺",)},
+    "妖怪之山": {"allies": ("守矢神社",), "rivals": ()},
+}
+
+FACTION_PERKS = {
+    "博丽神社": {"tier1": "参拜祈愿额外共鸣，神社茶会更易获知异变源头", "tier2": "神社香火商店 9 折（敬仰 85 折），可向灵梦借阅结界札"},
+    "人间之里": {"tier1": "人里集市与铃奈庵更易打听到流言", "tier2": "人里与铃奈庵商店 9 折（敬仰 85 折），每日歇脚额外回体力"},
+    "红魔馆": {"tier1": "大图书馆借阅与女仆长交涉更顺畅", "tier2": "红魔馆茶点与魔导补给 9 折（敬仰 85 折），红茶恢复增效"},
+    "永远亭": {"tier1": "诊所问诊与竹林带路更省心", "tier2": "永远亭药铺 9 折（敬仰 85 折），调理净化费用减免"},
+    "妖怪之山": {"tier1": "天狗与河童愿意分享情报与道具", "tier2": "妖怪之山商铺 9 折（敬仰 85 折），文文新闻情报更详实"},
+    "守矢神社": {"tier1": "守矢风祝加护更易呼应", "tier2": "守矢神社商店 9 折（敬仰 85 折），参拜灵力恢复提升"},
+    "魔法之森": {"tier1": "香霖堂与魔法店交易更优惠", "tier2": "魔法之森商铺 9 折（敬仰 85 折），魔导素材更易入手"},
+    "白玉楼": {"tier1": "冥界幽境行走不易受寒气侵扰", "tier2": "白玉楼茶席款待更丰盛，精神疲劳加速缓解"},
+    "地灵殿": {"tier1": "地底妖怪减少戒备，探查更从容", "tier2": "地底补给 9 折（敬仰 85 折），异变抗性略增"},
+    "命莲寺": {"tier1": "寺中讲法助你平复心神", "tier2": "命莲寺禅茶与护符 9 折（敬仰 85 折）"},
+}
+
+
+def faction_shop_multiplier(character: Dict, scene: str) -> float:
+    faction = SCENE_FACTIONS.get(scene, scene)
+    rep = _number((character.get("reputation") or {}).get(faction), 0)
+    if rep >= 70:
+        return 0.85
+    if rep >= 45:
+        return 0.9
+    return 1.0
+
+
+def get_active_faction_perks(character: Dict) -> List[Dict]:
+    perks = []
+    for faction, raw in (character.get("reputation") or {}).items():
+        val = _number(raw, 0)
+        tier = _reputation_tier(val)
+        meta = FACTION_PERKS.get(faction, {})
+        rel = FACTION_RELATIONS.get(faction, {})
+        active_desc = ""
+        discount_pct = 0
+        if val >= 70:
+            active_desc = meta.get("tier2") or REPUTATION_BENEFITS["敬仰"]
+            discount_pct = 15
+        elif val >= 45:
+            active_desc = meta.get("tier2") or REPUTATION_BENEFITS["信赖"]
+            discount_pct = 10
+        elif val >= 20:
+            active_desc = meta.get("tier1") or REPUTATION_BENEFITS["友善"]
+        perks.append({
+            "faction": faction,
+            "value": int(val) if float(val).is_integer() else round(val, 1),
+            "tier": tier,
+            "active_perk": active_desc,
+            "discount_pct": discount_pct,
+            "allies": list(rel.get("allies", ())),
+            "rivals": list(rel.get("rivals", ())),
+        })
+    perks.sort(key=lambda item: item["value"], reverse=True)
+    return perks
+
+
+SPELLCARD_TRAITS = {
+    "homing": {"id": "homing", "label": "诱导系", "counters_intent": "defend", "summary": "精准追尾，克制对手的防壁/龟缩态势（反制 +4）"},
+    "spread": {"id": "spread", "label": "广域散射", "counters_intent": "barrage", "summary": "大范围压制，善于对冲密集弹幕（反制 +4）"},
+    "laser": {"id": "laser", "label": "贯通射线", "counters_intent": "charge", "summary": "高爆发直击，打断对手蓄力大招（反制 +4）"},
+    "barrier": {"id": "barrier", "label": "结界护身", "counters_intent": "focus", "summary": "攻守兼备，化解对手精密点射（反制 +4）"},
+}
+
+BOSS_DERIVED_SPELLCARDS = {
+    "博丽灵梦": {"name": "灵符「梦想封印·仿」", "trait": "homing", "description": "仿照博丽巫女八方光玉悟出的追踪灵符"},
+    "雾雨魔理沙": {"name": "恋符「迷你极限火花」", "trait": "laser", "description": "浓缩魔炮光束的直击型符卡"},
+    "蕾米莉亚·斯卡蕾特": {"name": "红符「绯红射针」", "trait": "spread", "description": "模仿红魔馆主绯红枪雨的广域压制符卡"},
+    "芙兰朵露·斯卡蕾特": {"name": "禁忌「星芒四重影」", "trait": "spread", "description": "从四重分身弹幕中悟出的多向散射符卡"},
+    "十六夜咲夜": {"name": "幻符「银刃缓流」", "trait": "homing", "description": "捕捉时间缝隙折返飞刃的诱导符卡"},
+    "帕秋莉·诺蕾姬": {"name": "火水符「双曜调和阵」", "trait": "barrier", "description": "取法七曜魔导的攻防一体结界符卡"},
+    "西行寺幽幽子": {"name": "幽符「樱蝶迷阵」", "trait": "spread", "description": "如冥界落樱般舒展铺开的蝶形弹幕"},
+    "魂魄妖梦": {"name": "人鬼「半灵疾闪」", "trait": "laser", "description": "凌厉直穿弹幕间隙的剑气一闪"},
+    "蓬莱山辉夜": {"name": "难题「五色玉枝·余辉」", "trait": "barrier", "description": "以月华宝玉构筑的流转结界弹幕"},
+    "八意永琳": {"name": "药符「天穹星图」", "trait": "homing", "description": "依循天球轨迹折返锁定的星光箭阵"},
+    "藤原妹红": {"name": "火符「不死鸟余烬」", "trait": "spread", "description": "炽烈不息、步步紧逼的火焰弹幕"},
+    "东风谷早苗": {"name": "秘术「风祝祈星」", "trait": "homing", "description": "借守矢神风牵引星弹的奇迹符卡"},
+    "射命丸文": {"name": "风符「疾风连拍」", "trait": "laser", "description": "如天狗突进般瞬发穿透的烈风直击"},
+    "八云紫": {"name": "境符「微小隙间折返」", "trait": "barrier", "description": "以隙间折射弹道的玄妙结界符卡"},
+    "古明地觉": {"name": "想起「心象映照」", "trait": "homing", "description": "洞察对手意图后顺势追击的灵觉弹幕"},
+    "古明地恋": {"name": "无意识「浮游蔷薇」", "trait": "spread", "description": "毫无征兆绽放于弹幕死角的蔷薇散射"},
+    "圣白莲": {"name": "魔符「超人光轮」", "trait": "barrier", "description": "兼具强韧防护与推进力的佛光结界"},
+    "丰聪耳神子": {"name": "仙符「豪族辉光」", "trait": "laser", "description": "凝聚豪族威光贯穿前方的光剑齐射"},
+}
+
+
+def spellcard_trait_for(character: Dict, spell_name: str) -> str:
+    clean = str(spell_name or "").strip()
+    if not clean:
+        return ""
+    for pool_key in ("custom_spellcards", "learned_spellcards"):
+        for card in (character.get(pool_key) or []):
+            if isinstance(card, dict) and str(card.get("name") or "").strip() == clean:
+                trait = str(card.get("trait") or "").strip()
+                if trait in SPELLCARD_TRAITS:
+                    return trait
+    if any(k in clean for k in ("结界", "壁", "护", "盾", "阵", "隙间")):
+        return "barrier"
+    if any(k in clean for k in ("火花", "炮", "光", "闪", "枪", "剑", "激光", "风")):
+        return "laser"
+    if any(k in clean for k in ("封", "追", "星", "针", "锁", "幻")):
+        return "homing"
+    return "spread"
+
+
+def create_custom_spellcard(character: Dict, name: str, trait: str, description: str = "") -> Dict:
+    clean_name = str(name or "").strip()[:48]
+    if not clean_name:
+        raise ValueError("符卡名称不能为空")
+    if trait not in SPELLCARD_TRAITS:
+        raise ValueError(f"不支持的符卡特性：{trait}")
+    cards = character.setdefault("custom_spellcards", [])
+    if not isinstance(cards, list):
+        cards = []
+        character["custom_spellcards"] = cards
+    existing = next((c for c in cards if isinstance(c, dict) and c.get("name") == clean_name), None)
+    if existing:
+        existing["trait"] = trait
+        existing["description"] = str(description or existing.get("description") or "").strip()[:160]
+        existing["updated_at"] = datetime.now().isoformat()
+        card = existing
+    else:
+        if len(cards) >= 12:
+            raise ValueError("自创符卡最多保留 12 张，请先删除旧符卡再创建")
+        card = {
+            "name": clean_name,
+            "trait": trait,
+            "trait_label": SPELLCARD_TRAITS[trait]["label"],
+            "description": str(description or SPELLCARD_TRAITS[trait]["summary"]).strip()[:160],
+            "source": "custom",
+            "created_at": datetime.now().isoformat(),
+        }
+        cards.append(card)
+    loadout = character.setdefault("spellcard_loadout", [])
+    if isinstance(loadout, list) and clean_name not in loadout and len(loadout) < 6:
+        loadout.append(clean_name)
+    try:
+        from backend.services.codex_service import record_spellcard_unlock
+        record_spellcard_unlock(clean_name, source="custom", trait=trait)
+    except Exception:
+        pass
+    return card
+
+
+def delete_custom_spellcard(character: Dict, name: str) -> bool:
+    clean_name = str(name or "").strip()
+    cards = character.get("custom_spellcards") or []
+    before = len(cards)
+    character["custom_spellcards"] = [
+        c for c in cards if not (isinstance(c, dict) and str(c.get("name") or "").strip() == clean_name)
+    ]
+    loadout = character.get("spellcard_loadout")
+    if isinstance(loadout, list) and clean_name in loadout:
+        loadout.remove(clean_name)
+    return len(character["custom_spellcards"]) < before
+
+
+def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str) -> Optional[Dict]:
+    """Unlock a boss-derived spellcard upon defeating or high-favor sparring an iconic boss."""
+    if not opponent_name:
+        return None
+    canonical = str(opponent_name).strip()
+    derived = BOSS_DERIVED_SPELLCARDS.get(canonical)
+    if not derived:
+        # Substring fallback for short names like "灵梦", "魔理沙"
+        for full_name, entry in BOSS_DERIVED_SPELLCARDS.items():
+            if canonical in full_name or full_name in canonical:
+                canonical = full_name
+                derived = entry
+                break
+    if not derived:
+        return None
+    is_win = "胜利" in str(outcome or "")
+    rel_score = _number((character.get("relationship_progress") or {}).get(canonical, {}).get("score"), 0)
+    dims = (character.get("relationship_dimensions") or {}).get(canonical, {}) or {}
+    is_rival_spar = dims.get("bond_archetype") == "danmaku_rival" or rel_score >= 45
+    if not (is_win or is_rival_spar):
+        return None
+
+    learned = character.setdefault("learned_spellcards", [])
+    if not isinstance(learned, list):
+        learned = []
+        character["learned_spellcards"] = learned
+    if any(isinstance(c, dict) and c.get("name") == derived["name"] for c in learned):
+        return None
+    card = {
+        "name": derived["name"],
+        "trait": derived["trait"],
+        "trait_label": SPELLCARD_TRAITS[derived["trait"]]["label"],
+        "description": derived["description"],
+        "source": f"boss:{canonical}",
+        "unlocked_at": datetime.now().isoformat(),
+    }
+    learned.append(card)
+    loadout = character.setdefault("spellcard_loadout", [])
+    if isinstance(loadout, list) and card["name"] not in loadout and len(loadout) < 6:
+        loadout.append(card["name"])
+    try:
+        from backend.services.codex_service import record_spellcard_unlock
+        record_spellcard_unlock(card["name"], source=card["source"], trait=card["trait"])
+    except Exception:
+        pass
+    return card
+
+
 def _change_reputation(character: Dict, faction: str, delta: float, reason: str, source: str) -> Dict:
     reputation = character.setdefault("reputation", {})
     old = _number(reputation.get(faction), 0)
@@ -238,6 +451,14 @@ def _change_reputation(character: Dict, faction: str, delta: float, reason: str,
     history = character.setdefault("reputation_history", [])
     history.append(record)
     character["reputation_history"] = history[-80:]
+    # Subtle non-cascading faction alliance/rivalry ripple for substantial reputation swings
+    if source != "faction_ripple" and delta >= 4:
+        rel = FACTION_RELATIONS.get(faction, {})
+        for ally in rel.get("allies", ()):
+            _change_reputation(character, ally, 1, f"因{faction}声望提升产生友好联动", "faction_ripple")
+        if delta >= 6:
+            for rival in rel.get("rivals", ()):
+                _change_reputation(character, rival, -1, f"因{faction}影响力上升引起微妙竞争", "faction_ripple")
     return record
 
 

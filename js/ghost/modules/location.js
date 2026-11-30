@@ -6,7 +6,6 @@ import { showLoading, hideLoading, showToast } from '../ui/components.js';
 import { renderCharacterInfo, renderSidebarLocations, refreshNPCList, updateTimeDisplay } from '../../vue/game-controller.js';
 import { updateCharacterScene, getLocationByName, travelToLocation } from '../../api.js';
 import { refreshCharacterTime } from '../core/session.js';
-import { callAIAndRespond } from './chat.js';
 import { playSfx, syncSceneBgm } from '../ui/audio.js';
 
 // 构建地点树
@@ -148,17 +147,35 @@ export async function switchScene(newScene) {
         if ('active_duel' in character) state.currentSession.activeDuel = character.active_duel || null;
         else if (travel.duel_retreated) state.currentSession.activeDuel = null;
         if (Array.isArray(character.aya_news)) state.currentSession.ayaNews = character.aya_news;
+        if (travel.season_weather) state.currentSession.seasonWeather = travel.season_weather;
 
         const travelLines = [travel.travel_note || `〔足迹〕行至：${newScene}`];
+        if (travel.season_weather?.weather) {
+            travelLines.push(`时令天象：${travel.season_weather.season} · ${travel.season_weather.weather}（${travel.season_weather.note || ''}）`);
+        }
         if (travel.danger_note) travelLines.push(travel.danger_note);
         const content = travelLines.join('\n');
 
+        playSfx('clack');
+        syncSceneBgm(newScene, Boolean(state.currentSession.activeDuel));
+        renderCharacterInfo();
+        updateTimeDisplay();
+        await renderSidebarLocations();
+        await refreshNPCList();
+
+        const presentNames = (state.currentSceneNPCs || []).map(n => n.name).filter(Boolean).slice(0, 6);
         const systemMsg = {
             role: 'system',
             speaker: '行旅记',
             content,
             timestamp: Date.now(),
-            isDead: false
+            isDead: false,
+            arrivalCard: {
+                scene: newScene,
+                weather: travel.season_weather || null,
+                presentNpcs: presentNames,
+                described: false
+            }
         };
         state.addChatMessage(systemMsg);
         
@@ -171,18 +188,9 @@ export async function switchScene(newScene) {
             false
         );
         
-        playSfx('clack');
-        syncSceneBgm(newScene, Boolean(state.currentSession.activeDuel));
-        renderCharacterInfo();
-        updateTimeDisplay();
-        await renderSidebarLocations();
-        await refreshNPCList();
-        
         hideLoading();
         showToast(travel.danger_note ? `已抵达 ${newScene} · ${travel.danger_note}` : `已抵达 ${newScene}`, 2000);
-        
-        // 自动触发场景描述
-        await callAIAndRespond({ action: '', speech: '' });
+        // 快速抵达模式：不再每次切换地点强制触发耗时 AI 回合；玩家可直接点击「环顾四周（AI 描写）」或立即行动/对话
         
     } catch (err) {
         hideLoading();

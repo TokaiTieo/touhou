@@ -94,6 +94,15 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
     if result is not None:
         resolution = result.setdefault("incident_resolution", {})
         resolution["history_entry"] = entry
+    try:
+        from backend.services.codex_service import record_incident_clear
+        record_incident_clear(
+            str(entry.get("id") or ""),
+            str(entry.get("title") or ""),
+            str(entry.get("path_title") or entry.get("path") or "自由解决"),
+        )
+    except Exception:
+        pass
     return entry
 
 

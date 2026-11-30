@@ -246,6 +246,9 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         if (response.incident_resolution) {
             assistantMsg.incidentCard = response.incident_resolution;
         }
+        if (response.dynamic_event) {
+            assistantMsg.eventCard = response.dynamic_event;
+        }
         import('../ui/audio.js').then(({ playSfx, syncSceneBgm }) => {
             if (response.spellcard_result) playSfx('spellcard');
             else if (response.incident_resolution || response.banquet_event) playSfx('bell');

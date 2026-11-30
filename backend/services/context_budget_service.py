@@ -26,6 +26,20 @@ DEFAULT_LIMITS = {
 
 TAIL_SECTIONS = {"history_text", "npc_memories", "npc_simulation", "consequences"}
 
+# Tiered guaranteed minimums protect dynamic long-play context (persona, promises/summary,
+# present NPC memories, recent turns) from being starved by static world_setting/locations.
+TIERED_MINIMUMS = {
+    "rule_context": 1000,
+    "player_info": 1000,
+    "story_summary": 1400,
+    "npc_memories": 1800,
+    "history_text": 2600,
+    "current_relationships": 1200,
+    "active_tasks": 1000,
+    "consequences": 800,
+    "npc_simulation": 600,
+}
+
 
 def _truncate(text: str, limit: int, *, tail: bool = False) -> str:
     if len(text) <= limit:
@@ -90,10 +104,37 @@ def budget_context_sections(
     remaining = max(0, total_chars)
     ordered_keys = list(normalized)
     ordered_keys.sort(key=lambda key: (key not in protected, list(normalized).index(key)))
+
+    # First reserve guaranteed minimums for high-priority dynamic sections (only when non-empty
+    # and total_chars is large enough to cover protected sections first).
+    reserved_budget: Dict[str, int] = {}
+    protected_demand = sum(
+        min(len(normalized[k]), max(0, int(section_limits.get(k, len(normalized[k])))))
+        for k in ordered_keys
+        if k in protected
+    )
+    free_after_protected = max(0, remaining - protected_demand)
+    if free_after_protected > 0:
+        tier_candidates = [
+            (k, min(len(normalized[k]), max(0, int(section_limits.get(k, len(normalized[k])))), TIERED_MINIMUMS[k]))
+            for k in ordered_keys
+            if k not in protected and k in TIERED_MINIMUMS and normalized[k]
+        ]
+        total_tier = sum(need for _, need in tier_candidates)
+        if total_tier > 0:
+            scale = min(1.0, free_after_protected / total_tier)
+            for k, need in tier_candidates:
+                reserved_budget[k] = int(need * scale)
+
+    reserved_pool = sum(reserved_budget.values())
     for key in ordered_keys:
         original = normalized[key]
         own_limit = max(0, int(section_limits.get(key, len(original))))
-        allowed = min(own_limit, remaining)
+        own_reserve = reserved_budget.pop(key, 0)
+        if own_reserve:
+            reserved_pool -= own_reserve
+        available = max(0, remaining - reserved_pool)
+        allowed = min(own_limit, available)
         truncate = _truncate_records if key in {"history_text", "npc_memories"} else _truncate
         value = truncate(original, allowed, tail=key in TAIL_SECTIONS) if allowed else ""
         allocated[key] = value
@@ -105,7 +146,7 @@ def budget_context_sections(
             "used_chars": used,
             "estimated_tokens": math.ceil(used / 2),
             "truncated": used < len(original),
-            "priority": "protected" if key in protected else "normal",
+            "priority": "protected" if key in protected else ("tiered" if key in TIERED_MINIMUMS else "normal"),
         })
     diagnostics["used_chars"] = sum(len(value) for value in allocated.values())
     diagnostics["estimated_tokens"] = math.ceil(diagnostics["used_chars"] / 2)

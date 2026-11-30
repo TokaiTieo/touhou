@@ -317,10 +317,10 @@ class Phase2IncidentEconomyAndLegacySaveTests(unittest.TestCase):
 
     def test_five_origin_presets_api_and_character_creation(self):
         presets = get_origin_presets()
-        self.assertEqual(len(presets), 5)
+        self.assertGreaterEqual(len(presets), 7)
         res = self.client.get("/api/ghost/origin_presets", headers=self.headers)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(len(res.json()["presets"]), 5)
+        self.assertEqual(len(res.json()["presets"]), len(presets))
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_worlds = Path(tmp) / "worlds"

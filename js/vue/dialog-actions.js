@@ -65,8 +65,13 @@ export async function openPlayerJournal() {
     ));
     const availableSpellcards = [...new Set([
         ...Object.keys(journal.spellcard_mastery || {}),
-        ...(journal.spellcard_loadout || [])
+        ...(journal.spellcard_loadout || []),
+        ...(journal.custom_spellcards || []).map(c => c.name).filter(Boolean),
+        ...(journal.learned_spellcards || []).map(c => c.name).filter(Boolean)
     ])];
+    const factionPerkRows = (journal.faction_perks || []).map(item =>
+        `${item.faction} · ${item.tier}(${item.value})${item.discount_pct ? ` · 商店-${item.discount_pct}%` : ''}${item.active_perk ? ` · ${item.active_perk}` : ''}`
+    );
     openAppModal('detail', {
         kicker: '角色记录',
         title: '玩家档案',
@@ -75,17 +80,28 @@ export async function openPlayerJournal() {
         spellcardEditor: true,
         availableSpellcards,
         spellcardLoadout: journal.spellcard_loadout || [],
+        customSpellcards: journal.custom_spellcards || [],
+        learnedSpellcards: journal.learned_spellcards || [],
+        spellcardTraits: journal.spellcard_traits || {},
+        promisesEditor: true,
+        promisesLedger: journal.promises_ledger || [],
+        bondEditor: true,
+        bondTracks: journal.bond_tracks || {},
+        bondArchetypes: journal.bond_archetypes || {},
+        customNpcEditor: true,
+        customNpcs: journal.custom_npcs || [],
         inventoryEditor: true,
         inventoryItems: journal.inventory?.items || [],
         equippedItems: journal.inventory?.equipped || [],
         giftTargets: (state.currentSceneNPCs || []).map(item => item.name).filter(Boolean),
         rows: [
+            { label: '时令天象', value: journal.season_weather ? `${journal.season_weather.season}季 · ${journal.season_weather.weather}（${journal.season_weather.note || ''}）` : '' },
             { label: '外貌', value: profile.appearance },
             { label: '性格', value: profile.personality },
             { label: '背景', value: profile.background },
             { label: '玩家状态', value: journal.player_state },
             { label: '资源', value: journal.resources },
-            { label: '势力声望', value: Object.fromEntries(Object.entries(journal.reputation_profile || {}).map(([name, item]) => [name, `${item.tier} ${item.value} · ${item.benefit}`])) },
+            { label: '势力声望与特权', value: factionPerkRows.length ? factionPerkRows : Object.fromEntries(Object.entries(journal.reputation_profile || {}).map(([name, item]) => [name, `${item.tier} ${item.value} · ${item.benefit}`])) },
             { label: '关系阶段', value: journal.relationships },
             { label: '关系进展', value: progress },
             { label: '关系边界', value: Object.fromEntries(Object.entries(journal.relationship_boundaries || {}).map(([name, value]) => [name, value.romance === 'closed' ? '保持普通交往' : value.romance === 'open' ? '愿意自然发展' : '尚未明确'])) },

@@ -1,6 +1,7 @@
-import { computed, defineComponent, reactive, ref } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, onMounted, reactive, ref } from '../vendor/vue.esm-browser.prod.js';
 import {
     createCharacter,
+    getOriginPresets,
     importCharacter,
     listCharacters,
     requestGmGrant,
@@ -10,7 +11,7 @@ import { state } from '../ghost/core/state.js';
 import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { appUi, closeAppModal } from './app-store.js';
 
-const ORIGIN_PRESETS = [
+const FALLBACK_ORIGIN_PRESETS = [
     {
         id: 'outsider_shrine',
         name: '外界迷途者',
@@ -60,44 +61,26 @@ const ORIGIN_PRESETS = [
         personality: '外冷内热、警觉敏感、渴望掌控自身力量',
         background: '常年栖身于雾之湖畔，体内流动着微弱却躁动的妖力，异变爆发时比常人更早感受到灵气失衡。',
         description: '我是栖身雾之湖畔、被异变余波侵染的半妖，身手敏捷、弹幕犀利，但时刻需要化解体内躁动的异变污染。'
-    }
-];
-
-const BASE_TEMPLATES = [
-    {
-        id: 'outsider',
-        name: '外界误入者',
-        description: '我是从外界误入幻想乡的年轻人，身上残留结界裂隙的红白光尘。性格谨慎但好奇，渴望在异变中保护自己，也可能与幻想乡少女发展暧昧或恋爱关系。'
-    },
-    {
-        id: 'onmyoji',
-        name: '见习阴阳师',
-        description: '我是见习阴阳师，能看见结界裂隙和灵力流动，擅长符纸、净化和基础弹幕。性格认真，对亲密关系略显青涩。'
-    },
-    {
-        id: 'researcher',
-        name: '魔法研究者',
-        description: '我是追寻幻想魔法的研究者，带着魔导笔记来到幻想乡。擅长分析弹幕、采集魔力样本和改造符卡，对魔法使与图书馆抱有强烈好奇。'
-    },
-    {
-        id: 'half_youkais',
-        name: '妖怪混血',
-        description: '我是人类与妖怪血脉混杂的异类，体内有尚未觉醒的妖力。外貌带有若隐若现的非人特征，性格敏感而执着。'
     },
     {
         id: 'moon_fugitive',
-        name: '月都逃亡者',
-        description: '我是从月之都逃亡到幻想乡的实验体，掌握少量月科技和精神干涉能力，与永远亭存在很深的剧情牵引。'
+        name: '月都流亡观测者',
+        location: '永远亭',
+        badge: '调查+14 · 永远亭渊源',
+        identity: '从月之都流亡至竹林的观测者',
+        personality: '理性冷静、对地上万物抱有微妙疏离与好奇',
+        background: '怀揣旧月都观测笔记流落迷途竹林，在永远亭获得庇护，对幻想乡的结界波动十分敏锐。',
+        description: '我是从月之都流亡至幻想乡的观测者，借宿永远亭附近，掌握精密观测与精神干涉技巧，对异变充满好奇。'
     },
     {
         id: 'anomaly_core',
-        name: '失忆异变核心',
-        description: '我在博丽神社醒来，失去了进入幻想乡前的记忆，身体似乎就是结界裂隙的一部分，适合主线、恋爱与长期关系展开。'
-    },
-    {
-        id: 'custom',
-        name: '完全自定义',
-        description: ''
+        name: '失忆异变亲和者',
+        location: '博丽神社',
+        badge: '结界共鸣62 · 灵梦关注',
+        identity: '记忆残缺、与大结界共鸣的旅人',
+        personality: '敏感细腻、直觉惊人、在日常中寻找归属',
+        background: '在博丽神社醒来时遗忘了进入幻想乡前的记忆，身体仿佛与博丽大结界同频共振。',
+        description: '我在博丽神社醒来，遗忘了进入幻想乡前的记忆，周身带有淡淡结界微光，适合深入探索异变与羁绊。'
     }
 ];
 
@@ -135,25 +118,45 @@ export const CharacterCreationDialog = defineComponent({
         const profile = reactive(emptyProfile());
         const busy = ref(false);
         const message = ref('');
-        const templates = computed(() => (
-            description.value.includes(PRODUCER_TRIGGER)
-                ? [...BASE_TEMPLATES, producerTemplate()]
-                : BASE_TEMPLATES
-        ));
+        const originPresets = ref([...FALLBACK_ORIGIN_PRESETS]);
+
+        onMounted(async () => {
+            try {
+                const res = await getOriginPresets();
+                if (Array.isArray(res?.presets) && res.presets.length > 0) {
+                    originPresets.value = res.presets.map(item => ({
+                        ...FALLBACK_ORIGIN_PRESETS.find(f => f.id === item.id),
+                        ...item,
+                        location: item.starting_location || item.location || '博丽神社',
+                        badge: item.badge || item.summary || ''
+                    }));
+                }
+            } catch (_) {
+                // Keep unified fallback presets
+            }
+        });
+
+        const showProducerButton = computed(() => description.value.includes(PRODUCER_TRIGGER));
 
         function choosePreset(preset) {
             selectedPresetId.value = preset.id;
-            description.value = preset.description;
+            description.value = preset.description || preset.background || '';
             profile.origin_preset = preset.id;
-            profile.identity = preset.identity;
-            profile.personality = preset.personality;
-            profile.background = preset.background;
+            profile.identity = preset.identity || '';
+            profile.personality = preset.personality || '';
+            profile.background = preset.background || '';
         }
 
-        function chooseTemplate(template) {
+        function clearPreset() {
             selectedPresetId.value = '';
             profile.origin_preset = '';
-            description.value = template.description;
+            description.value = '';
+        }
+
+        function applyProducerTemplate() {
+            selectedPresetId.value = '';
+            profile.origin_preset = '';
+            description.value = producerTemplate().description;
         }
 
         function editProfile(source = {}) {
@@ -187,7 +190,7 @@ export const CharacterCreationDialog = defineComponent({
         }
 
         function manual() {
-            const preset = ORIGIN_PRESETS.find(item => item.id === selectedPresetId.value);
+            const preset = originPresets.value.find(item => item.id === selectedPresetId.value);
             editProfile(preset ? {
                 identity: preset.identity,
                 personality: preset.personality,
@@ -238,20 +241,21 @@ export const CharacterCreationDialog = defineComponent({
         }
 
         return {
+            applyProducerTemplate,
             busy,
             choosePreset,
-            chooseTemplate,
+            clearPreset,
             closeAppModal,
             create,
             description,
             manual,
             message,
-            originPresets: ORIGIN_PRESETS,
+            originPresets,
             organize,
             phase,
             profile,
             selectedPresetId,
-            templates
+            showProducerButton
         };
     },
     template: `
@@ -264,19 +268,22 @@ export const CharacterCreationDialog = defineComponent({
                 <div class="record-dialog__body">
                     <template v-if="phase === 'describe'">
                         <div class="origin-preset-section">
-                            <span class="origin-preset-title">幻想乡出身开局预设（可选，附带初始地点、物品与渊源）</span>
+                            <span class="origin-preset-title">幻想乡出身开局预设（统一 7 种起源 · 附带初始地点、道具与人际渊源）</span>
                             <div class="origin-preset-grid">
                                 <button v-for="preset in originPresets" :key="preset.id" type="button" class="origin-preset-card"
                                     :class="{ active: selectedPresetId === preset.id }" @click="choosePreset(preset)">
                                     <strong>{{ preset.name }}</strong>
                                     <small>{{ preset.location }} · {{ preset.badge }}</small>
                                 </button>
+                                <button type="button" class="origin-preset-card" :class="{ active: !selectedPresetId && !description }" @click="clearPreset">
+                                    <strong>完全自定义</strong>
+                                    <small>自由书写出身与开局</small>
+                                </button>
+                                <button v-if="showProducerButton" type="button" class="origin-preset-card" @click="applyProducerTemplate">
+                                    <strong>游戏制作人专用</strong>
+                                    <small>最高权限模式</small>
+                                </button>
                             </div>
-                        </div>
-                        <div class="template-grid">
-                            <button v-for="template in templates" :key="template.id" type="button" :class="{ active: description === template.description }" @click="chooseTemplate(template)">
-                                {{ template.name }}
-                            </button>
                         </div>
                         <label class="field-stack">
                             <span>角色设定</span>

@@ -332,6 +332,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             if (data.incident_state) state.currentSession.incidentState = data.incident_state;
             if (data.spellcard_result) assistantMsg.spellcardCard = data.spellcard_result;
             if (data.incident_resolution) assistantMsg.incidentCard = data.incident_resolution;
+            if (data.dynamic_event) assistantMsg.eventCard = data.dynamic_event;
             if (data.new_aya_news) {
                 const currentNews = Array.isArray(state.currentSession.ayaNews) ? state.currentSession.ayaNews : [];
                 if (!currentNews.some(item => item.issue_no === data.new_aya_news.issue_no)) {

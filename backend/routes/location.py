@@ -190,7 +190,59 @@ async def get_location_by_name(location_name: str):
     }
 
 
-from backend.models.requests import AddNpcRequest, TravelRequest
+from backend.models.requests import AddNpcRequest, CustomNpcManageRequest, TravelRequest
+
+
+def _normalize_custom_npc_entry(raw_npc: dict, *, scope: str = "save") -> dict:
+    if not isinstance(raw_npc, dict):
+        raise HTTPException(status_code=400, detail="缺少有效的 npc 数据")
+    name = str(raw_npc.get("name") or "").strip()
+    if not name or len(name) > 60:
+        raise HTTPException(status_code=400, detail="NPC 名称不能为空且不超过 60 字")
+    npc_id = str(raw_npc.get("id") or f"npc_custom_{name}").strip()
+    if ".." in npc_id or "/" in npc_id or "\\" in npc_id or not _SAFE_NPC_ID_RE.match(npc_id):
+        raise HTTPException(status_code=400, detail="NPC 标识包含非法字符")
+
+    raw_profile = raw_npc.get("profile") if isinstance(raw_npc.get("profile"), dict) else {}
+    lm = get_location_manager(get_locations_dir())
+    requested_loc = str(raw_npc.get("location_id") or "博丽神社").strip()
+    resolved_loc = lm.get_location_by_name(requested_loc)
+    location_id = resolved_loc.id if resolved_loc and hasattr(resolved_loc, "id") else (requested_loc or "loc_hakurei")
+
+    traits = raw_profile.get("personality_traits")
+    if isinstance(traits, str):
+        traits = [part.strip() for part in re.split(r"[，,、]", traits) if part.strip()]
+    elif not isinstance(traits, list):
+        traits = []
+
+    profile = {
+        "identity": str(raw_profile.get("identity") or "幻想乡住民").strip()[:80],
+        "species": str(raw_profile.get("species") or "人类/未知").strip()[:40],
+        "ability": str(raw_profile.get("ability") or "").strip()[:120],
+        "faction": str(raw_profile.get("faction") or requested_loc or "博丽神社").strip()[:60],
+        "spellcard_style": str(raw_profile.get("spellcard_style") or "自由弹幕").strip()[:80],
+        "speech_style": str(raw_profile.get("speech_style") or "自然平和").strip()[:80],
+        "description": str(raw_profile.get("description") or "").strip()[:800],
+        "personality": str(raw_profile.get("personality") or "").strip()[:300],
+        "personality_traits": [str(item).strip()[:30] for item in traits if str(item).strip()][:12],
+        "background": str(raw_profile.get("background") or "").strip()[:1000],
+        "story_hook": str(raw_profile.get("story_hook") or "").strip()[:300],
+        "initial_attitude": str(raw_profile.get("initial_attitude") or "中立好奇").strip()[:80],
+    }
+    if raw_profile.get("imported_from"):
+        profile["imported_from"] = str(raw_profile["imported_from"])[:80]
+    if raw_profile.get("imported_at"):
+        profile["imported_at"] = str(raw_profile["imported_at"])[:40]
+    return {
+        "id": npc_id,
+        "name": name,
+        "gender": str(raw_npc.get("gender") or "未知").strip()[:20],
+        "profile": profile,
+        "location_id": location_id,
+        "active": bool(raw_npc.get("active", True)),
+        "dead": bool(raw_npc.get("dead", False)),
+        "custom_scope": scope,
+    }
 
 
 @router.post("/travel")
@@ -223,64 +275,54 @@ async def travel_to_location(request: TravelRequest):
 
 
 @router.get("/npcs/all")
-async def get_all_npcs():
-    """获取当前世界的所有 NPC 列表（供手札与人物管理使用）"""
+async def get_all_npcs(character_id: str = None):
+    """获取当前世界的所有 NPC 列表（含当前存档专属自定义 NPC，严格跨存档隔离）"""
     npc_index_path = get_npcs_dir() / "npc_index.json"
-    if not npc_index_path.exists():
-        return {"npcs": []}
-    try:
-        npc_index = load_npc_document(npc_index_path)
-        npcs_list = npc_index.get("npcs", []) if isinstance(npc_index, dict) else []
-        if not isinstance(npcs_list, list):
-            return {"npcs": []}
-        return {"npcs": [item for item in npcs_list if isinstance(item, dict)]}
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Failed to read all NPCs: %s", type(exc).__name__)
-        return {"npcs": []}
+    result_npcs = []
+    if npc_index_path.exists():
+        try:
+            npc_index = load_npc_document(npc_index_path)
+            npcs_list = npc_index.get("npcs", []) if isinstance(npc_index, dict) else []
+            if isinstance(npcs_list, list):
+                result_npcs.extend(item for item in npcs_list if isinstance(item, dict))
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("Failed to read all NPCs: %s", type(exc).__name__)
+    if character_id:
+        from backend.world_manager import load_character
+        character = load_character(character_id)
+        if isinstance(character, dict):
+            seen = {item.get("name") for item in result_npcs}
+            for custom in (character.get("custom_npcs") or []):
+                if isinstance(custom, dict) and custom.get("name") and custom.get("name") not in seen:
+                    result_npcs.append(custom)
+                    seen.add(custom.get("name"))
+    return {"npcs": result_npcs}
 
 
 @router.post("/add_npc")
 async def add_npc_endpoint(request: AddNpcRequest):
-    """添加自定义 NPC 到当前世界名册（带路径与字段校验及原子写锁）"""
-    raw_npc = request.npc
-    if not isinstance(raw_npc, dict):
-        raise HTTPException(status_code=400, detail="缺少有效的 npc 数据")
-    name = str(raw_npc.get("name") or "").strip()
-    if not name or len(name) > 60:
-        raise HTTPException(status_code=400, detail="NPC 名称不能为空且不超过 60 字")
-    npc_id = str(raw_npc.get("id") or f"npc_custom_{name}").strip()
-    if ".." in npc_id or "/" in npc_id or "\\" in npc_id or not _SAFE_NPC_ID_RE.match(npc_id):
-        raise HTTPException(status_code=400, detail="NPC 标识包含非法字符")
+    """添加自定义 NPC：提供 character_id 时默认写入存档私有 custom_npcs，防止污染其他存档"""
+    use_save_scope = bool(request.character_id and request.scope != "global")
+    new_npc = _normalize_custom_npc_entry(request.npc, scope="save" if use_save_scope else "global")
 
-    raw_profile = raw_npc.get("profile") if isinstance(raw_npc.get("profile"), dict) else {}
-    lm = get_location_manager(get_locations_dir())
-    requested_loc = str(raw_npc.get("location_id") or "博丽神社").strip()
-    resolved_loc = lm.get_location_by_name(requested_loc)
-    location_id = resolved_loc.id if resolved_loc and hasattr(resolved_loc, "id") else (requested_loc or "loc_hakurei")
+    if use_save_scope:
+        from backend.services.character_commands import execute_character_command
 
-    traits = raw_profile.get("personality_traits")
-    if isinstance(traits, str):
-        traits = [part.strip() for part in re.split(r"[，,、]", traits) if part.strip()]
-    elif not isinstance(traits, list):
-        traits = []
+        def change(character, tasks):
+            customs = character.setdefault("custom_npcs", [])
+            if any(isinstance(item, dict) and (item.get("id") == new_npc["id"] or item.get("name") == new_npc["name"]) for item in customs):
+                raise HTTPException(status_code=409, detail=f"人物「{new_npc['name']}」已在本存档名册中")
+            if len(customs) >= 40:
+                raise HTTPException(status_code=400, detail="单个存档最多保留 40 名自定义 NPC")
+            customs.append(new_npc)
+            return {"status": "ok", "scope": "save", "npc": new_npc, "custom_npcs": customs}
 
-    new_npc = {
-        "id": npc_id,
-        "name": name,
-        "gender": str(raw_npc.get("gender") or "未知").strip()[:20],
-        "profile": {
-            "identity": str(raw_profile.get("identity") or "幻想乡住民").strip()[:80],
-            "description": str(raw_profile.get("description") or "").strip()[:800],
-            "personality": str(raw_profile.get("personality") or "").strip()[:300],
-            "personality_traits": [str(item).strip()[:30] for item in traits if str(item).strip()][:12],
-            "background": str(raw_profile.get("background") or "").strip()[:1000],
-            **({"imported_from": str(raw_profile["imported_from"])[:80]} if raw_profile.get("imported_from") else {}),
-            **({"imported_at": str(raw_profile["imported_at"])[:40]} if raw_profile.get("imported_at") else {}),
-        },
-        "location_id": location_id,
-        "active": bool(raw_npc.get("active", True)),
-        "dead": bool(raw_npc.get("dead", False)),
-    }
+        return await execute_character_command(
+            request.character_id,
+            None,
+            {"command": "add_npc", "npc_id": new_npc["id"], "name": new_npc["name"]},
+            change,
+        )
 
     npc_index_path = get_npcs_dir() / "npc_index.json"
     with _NPC_INDEX_LOCK:
@@ -292,16 +334,69 @@ async def add_npc_endpoint(request: AddNpcRequest):
         else:
             npc_index = {"npcs": []}
         npcs_list = npc_index.setdefault("npcs", [])
-        if any(isinstance(item, dict) and (item.get("id") == npc_id or item.get("name") == name) for item in npcs_list):
-            raise HTTPException(status_code=409, detail=f"人物「{name}」已在名册中")
+        if any(isinstance(item, dict) and (item.get("id") == new_npc["id"] or item.get("name") == new_npc["name"]) for item in npcs_list):
+            raise HTTPException(status_code=409, detail=f"人物「{new_npc['name']}」已在名册中")
         npcs_list.append(new_npc)
         _atomic_json_write(npc_index_path, npc_index)
-    return {"status": "ok", "npc": new_npc}
+    return {"status": "ok", "scope": "global", "npc": new_npc}
+
+
+@router.post("/custom_npcs")
+async def manage_custom_npcs(request: CustomNpcManageRequest):
+    """管理存档级自定义 NPC（新增/编辑/删除/批量导入，严格隔离于当前存档）"""
+    from backend.services.character_commands import execute_character_command
+
+    def change(character, tasks):
+        customs = character.setdefault("custom_npcs", [])
+        if not isinstance(customs, list):
+            customs = []
+            character["custom_npcs"] = customs
+        if request.action == "delete":
+            target_id = str(request.npc_id or "").strip()
+            before = len(customs)
+            character["custom_npcs"] = [
+                item for item in customs
+                if not (isinstance(item, dict) and (item.get("id") == target_id or item.get("name") == target_id))
+            ]
+            if len(character["custom_npcs"]) == before:
+                raise HTTPException(status_code=404, detail="未找到该自定义人物")
+            return {"status": "ok", "custom_npcs": character["custom_npcs"]}
+
+        if request.action == "import":
+            imported = 0
+            for raw in request.npcs[:20]:
+                entry = _normalize_custom_npc_entry(raw, scope="save")
+                idx = next((i for i, item in enumerate(customs) if isinstance(item, dict) and (item.get("id") == entry["id"] or item.get("name") == entry["name"])), None)
+                if idx is not None:
+                    customs[idx] = entry
+                elif len(customs) < 40:
+                    customs.append(entry)
+                imported += 1
+            return {"status": "ok", "imported": imported, "custom_npcs": customs}
+
+        if not request.npc:
+            raise HTTPException(status_code=400, detail="缺少 npc 数据")
+        entry = _normalize_custom_npc_entry(request.npc, scope="save")
+        idx = next((i for i, item in enumerate(customs) if isinstance(item, dict) and (item.get("id") == entry["id"] or item.get("name") == entry["name"])), None)
+        if idx is not None:
+            customs[idx] = entry
+        else:
+            if len(customs) >= 40:
+                raise HTTPException(status_code=400, detail="单个存档最多保留 40 名自定义 NPC")
+            customs.append(entry)
+        return {"status": "ok", "npc": entry, "custom_npcs": customs}
+
+    return await execute_character_command(
+        request.character_id,
+        request.operation_id,
+        request.model_dump(exclude={"operation_id"}),
+        change,
+    )
 
 
 @router.get("/npcs/by_scene/{scene_name}")  # 移除 /ghost 前缀
 async def get_npcs_by_scene(scene_name: str, character_id: str = None):
-    """获取指定场景的 NPC 列表"""
+    """获取指定场景的 NPC 列表（含当前存档专属 custom_npcs）"""
     logger.debug("Loading NPCs for scene %s", scene_name)
     
     lm = get_location_manager(get_locations_dir())
@@ -325,9 +420,6 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
             candidate_location_ids.add(loc_id)
     
     from backend.world_manager import get_npcs_dir
-    import json
-    from backend.services.npc_identity_service import load_npc_document
-    
     npc_index_path = get_npcs_dir() / "npc_index.json"
     npcs = []
     
@@ -339,10 +431,17 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
                 logger.warning("NPC index is not an object")
                 return {"npcs": []}
             
-            npcs_list = npc_index.get("npcs", [])
-            if not isinstance(npcs_list, list):
-                logger.warning("NPC index field 'npcs' is not a list")
-                return {"npcs": []}
+            npcs_list = list(npc_index.get("npcs", []) if isinstance(npc_index.get("npcs", []), list) else [])
+            character = None
+            if character_id:
+                from backend.world_manager import load_character
+                character = load_character(character_id)
+                if isinstance(character, dict):
+                    seen_names = {item.get("name") for item in npcs_list if isinstance(item, dict)}
+                    for custom in (character.get("custom_npcs") or []):
+                        if isinstance(custom, dict) and custom.get("name") not in seen_names:
+                            npcs_list.append(custom)
+                            seen_names.add(custom.get("name"))
             
             for idx, npc in enumerate(npcs_list):
                 try:
@@ -351,7 +450,6 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
                         continue
                     
                     npc_loc_id = npc.get("location_id")
-                    # 尝试多种匹配方式：精确匹配、场景名称匹配、区域名称匹配
                     match = False
                     if npc_loc_id in candidate_location_ids:
                         match = True
@@ -364,17 +462,15 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
                     logger.warning("Failed to process NPC at index %s: %s", idx, type(e).__name__)
             
             if character_id:
-                from backend.world_manager import load_character
                 from backend.services.npc_schedule_service import place_scheduled_npcs
-                character = load_character(character_id)
                 hour = (character or {}).get("time", {}).get("current_hour", 8)
                 npcs = place_scheduled_npcs(npcs_list, scene_name, hour, npcs, character)
             npcs.sort(key=lambda n: n.get("profile", {}).get("appearance_weight", 0), reverse=True)
             logger.debug("Matched %s NPCs for %s", len(npcs), scene_name)
-        except json.JSONDecodeError as e:
+        except json.JSONDecodeError:
             logger.error("NPC index JSON is invalid")
             return {"npcs": []}
-        except Exception as e:
+        except Exception:
             logger.exception("Failed to load NPC index")
             return {"npcs": []}
     else:

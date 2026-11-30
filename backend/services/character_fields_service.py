@@ -201,6 +201,20 @@ def ensure_character_fields(character: Dict) -> Dict:
     character.setdefault("duel_preparation", None)
     if not isinstance(character.get("aya_news"), list):
         character["aya_news"] = []
+    if not isinstance(character.get("promises_ledger"), list):
+        character["promises_ledger"] = []
+    if not isinstance(character.get("narrative_preferences"), dict):
+        character["narrative_preferences"] = {"style": "balanced", "length": "medium", "npc_initiative": "normal"}
+    else:
+        character["narrative_preferences"].setdefault("style", "balanced")
+        character["narrative_preferences"].setdefault("length", "medium")
+        character["narrative_preferences"].setdefault("npc_initiative", "normal")
+    if not isinstance(character.get("custom_spellcards"), list):
+        character["custom_spellcards"] = []
+    if not isinstance(character.get("learned_spellcards"), list):
+        character["learned_spellcards"] = []
+    if not isinstance(character.get("custom_npcs"), list):
+        character["custom_npcs"] = []
 
     character["time"]["energy_state"] = energy_from_fatigue(
         character.get("player_state", {}).get("疲劳", 0)

@@ -716,29 +716,49 @@ async def convert_to_npc_endpoint(request: dict):
     npc_index_path = npcs_dir / "npc_index.json"
     
     profile = character.get("profile", {})
+    scene = character.get("status", {}).get("current_scene", "博丽神社")
+    spellcards = list(character.get("spellcard_loadout") or [])
     new_npc = {
         "id": f"npc_{character_id[:8]}",
         "name": npc_name or profile.get("name", "未知NPC"),
         "gender": profile.get("gender", "未知"),
         "profile": {
             "identity": profile.get("identity", "NPC"),
-            "description": profile.get("appearance", "") + " " + profile.get("personality", ""),
-            "personality_traits": [t.strip() for t in profile.get("personality", "").split("、") if t.strip()],
-            "background": profile.get("background", "")
+            "species": profile.get("species") or "人类/未知",
+            "ability": profile.get("ability") or "",
+            "faction": scene,
+            "spellcard_style": "、".join(spellcards[:2]) if spellcards else "自由弹幕",
+            "speech_style": str(profile.get("personality") or "自然平和")[:60],
+            "description": (str(profile.get("appearance", "")) + " " + str(profile.get("personality", ""))).strip(),
+            "personality_traits": [t.strip() for t in str(profile.get("personality", "")).split("、") if t.strip()],
+            "background": profile.get("background", ""),
+            "story_hook": f"曾以旅人身份游历幻想乡并驻足于{scene}",
+            "initial_attitude": "平和好奇",
+            "appearance_weight": 60,
         },
-        "location_id": character.get("status", {}).get("current_scene", "博丽神社"),
+        "location_id": scene,
         "active": True,
-        "dead": False
+        "dead": False,
+        "custom_scope": "save" if request.get("target_character_id") else "global",
     }
-    
-    with _NPC_INDEX_LOCK:
-        if npc_index_path.exists():
-            with open(npc_index_path, 'r', encoding='utf-8-sig') as f:
-                npc_index = json.load(f)
-        else:
-            npc_index = {"npcs": []}
-        npc_index.setdefault("npcs", []).append(new_npc)
-        _atomic_json_write(npc_index_path, npc_index)
+
+    target_character_id = str(request.get("target_character_id") or "").strip()
+    if target_character_id:
+        target_char = load_character(target_character_id)
+        if not target_char:
+            raise HTTPException(status_code=404, detail="目标存档不存在")
+        customs = target_char.setdefault("custom_npcs", [])
+        customs.append(new_npc)
+        save_character(target_character_id, target_char)
+    else:
+        with _NPC_INDEX_LOCK:
+            if npc_index_path.exists():
+                with open(npc_index_path, 'r', encoding='utf-8-sig') as f:
+                    npc_index = json.load(f)
+            else:
+                npc_index = {"npcs": []}
+            npc_index.setdefault("npcs", []).append(new_npc)
+            _atomic_json_write(npc_index_path, npc_index)
     
     # 删除角色及附属文件
     characters_dir = get_characters_dir()

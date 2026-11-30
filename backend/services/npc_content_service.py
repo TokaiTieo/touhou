@@ -14,8 +14,10 @@ BUNDLED_NPC_BACKFILL_FIELDS = (
     "faction",
     "spellcard_style",
     "speech_style",
+    "story_hook",
+    "initial_attitude",
 )
-BUNDLED_NPC_BACKFILL_VERSION = 2
+BUNDLED_NPC_BACKFILL_VERSION = 3
 
 
 def _patch_fields(record, fields):

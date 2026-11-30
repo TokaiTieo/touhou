@@ -54,7 +54,10 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         "id": "outsider_shrine",
         "title": "外界迷途者",
         "subtitle": "在博丽神社鸟居下醒来，身怀外界直觉与好奇心",
+        "badge": "调查+10 · 铜钱20 · 博丽神社",
         "starting_location": "博丽神社",
+        "initial_spellcard": "灵光微闪",
+        "description": "我是误入幻想乡的外界迷途者，在博丽神社鸟居下醒来，带着外界直觉、红茶与护身符札，渴望查清异变并结识幻想乡众人。",
         "profile_defaults": {
             "identity": "误入幻想乡的外界旅人",
             "personality": "冷静敏锐、乐于观察、对未知充满好奇",
@@ -73,7 +76,10 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         "id": "village_scholar",
         "title": "人里私塾学徒",
         "subtitle": "熟悉人间之里风土与传闻，擅长交涉与梳理线索",
+        "badge": "交涉+12 · 铜钱35 · 人间之里",
         "starting_location": "人间之里",
+        "initial_spellcard": "文墨护符",
+        "description": "我是人间之里寺子屋出身的学徒，曾协助上白泽慧音整理地方志，熟悉人里风土与传闻，擅长交涉与收集线索。",
         "profile_defaults": {
             "identity": "寺子屋出身的人里书生",
             "personality": "温和有礼、善于倾听、条理分明",
@@ -92,7 +98,10 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         "id": "forest_magician",
         "title": "见习魔法使",
         "subtitle": "在魔法之森研习弹幕与魔导术，灵力充沛",
+        "badge": "灵力68 · 弹幕+18 · 魔法之森",
         "starting_location": "魔法之森",
+        "initial_spellcard": "星屑微弹",
+        "description": "我是隐居在魔法之森边缘的见习魔法使，带着魔导书与灵力药，常与雾雨魔理沙切磋弹幕与魔法研究。",
         "profile_defaults": {
             "identity": "独居魔法之森边缘的见习魔法使",
             "personality": "直率好胜、痴迷魔法与绚丽弹幕",
@@ -112,7 +121,10 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         "id": "moriya_acolyte",
         "title": "守矢见习祝官",
         "subtitle": "来自妖怪之山守矢神社，深谙结界共鸣与风祝祈祷",
+        "badge": "结界58 · 早苗友善 · 守矢神社",
         "starting_location": "守矢神社",
+        "initial_spellcard": "清风祈阵",
+        "description": "我是妖怪之山守矢神社的见习祝官，与东风谷早苗一同修行风祝祈祷与结界术，奉命下山调查异变。",
         "profile_defaults": {
             "identity": "守矢神社见习祝官",
             "personality": "认真负责、充满干劲、敬畏神明与风土",
@@ -131,7 +143,10 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         "id": "tainted_hanyou",
         "title": "异变染身的半妖",
         "subtitle": "生于雾之湖畔的半妖，弹幕犀利却背负异变污染张力",
+        "badge": "弹幕22 · 高张力 · 雾之湖",
         "starting_location": "雾之湖",
+        "initial_spellcard": "妖雾碎波",
+        "description": "我是栖身雾之湖畔、被异变余波侵染的半妖，身手敏捷、弹幕犀利，但时刻需要化解体内躁动的异变污染。",
         "profile_defaults": {
             "identity": "被结界余波侵染的雾之湖半妖",
             "personality": "外冷内热、警觉敏感、渴望掌控自身力量",
@@ -145,6 +160,50 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
         ],
         "reputation": {"雾之湖": 10},
         "relationships": {"琪露诺": "好奇(经常在湖边碰面的半妖邻居)"},
+    },
+    {
+        "id": "onmyoji_traveler",
+        "title": "游历见习阴阳师",
+        "subtitle": "能窥见结界裂隙与灵脉流动，擅长符纸净化与稳健应对",
+        "badge": "结界52 · 灵力58 · 博丽神社",
+        "starting_location": "博丽神社",
+        "initial_spellcard": "破邪四方符",
+        "description": "我是擅长符纸与净化术的见习阴阳师，能辨识结界裂隙与异变灵脉，正沿着博丽大结界游历修行。",
+        "profile_defaults": {
+            "identity": "游历幻想乡的见习阴阳师",
+            "personality": "认真沉稳、讲究礼节、对亲密话题略显青涩",
+            "background": "随身携带朱砂笔与灵符，能看见常人难以察觉的结界波动与异变残响。",
+        },
+        "state_bonus": {"结界共鸣": 52, "灵力": 58, "弹幕熟练度": 14, "异变污染": 0},
+        "currency": 22,
+        "items": [
+            {"name": "御札", "delta": 1, "note": "亲手绘制的净化御札"},
+            {"name": "神社茶叶", "delta": 1, "note": "旅途备用的清茶"},
+        ],
+        "reputation": {"博丽神社": 8},
+        "relationships": {"博丽灵梦": "好奇(略懂结界术的同行旅人)"},
+    },
+    {
+        "id": "moon_fugitive",
+        "title": "月都流亡者",
+        "subtitle": "流落迷途竹林的月之来客，与永远亭存在微妙渊源",
+        "badge": "调查+12 · 永琳好奇 · 永远亭",
+        "starting_location": "永远亭",
+        "initial_spellcard": "静月残影",
+        "description": "我是从月之都流落至幻想乡的来客，掌握微弱月术与灵药常识，在永远亭附近醒来并与竹林众人产生牵引。",
+        "profile_defaults": {
+            "identity": "流落幻想乡的月之来客",
+            "personality": "冷静克制、警惕却重情义、对地上日常暗怀好奇",
+            "background": "因故脱离月之都流落至迷途竹林深处，随身留有月药配方碎片与几份药草。",
+        },
+        "state_bonus": {"调查熟练度": 12, "灵力": 62, "生存熟练度": 8, "结界共鸣": 44, "异变污染": 4},
+        "currency": 24,
+        "items": [
+            {"name": "恢复药", "delta": 1, "note": "贴身备用的精制灵药"},
+            {"name": "药材", "delta": 2, "note": "竹林沿途采收的草药"},
+        ],
+        "reputation": {"永远亭": 12},
+        "relationships": {"八意永琳": "好奇(察觉到了月之气息的访客)"},
     },
 ]
 
@@ -253,7 +312,72 @@ def apply_origin_preset(character_data: Dict[str, Any], profile: Dict[str, Any])
             "reason": "初始出身渊源",
             "updated_at": datetime.now().isoformat(),
         }
+    if preset.get("initial_spellcard"):
+        loadout = character_data.setdefault("spellcard_loadout", [])
+        if isinstance(loadout, list) and preset["initial_spellcard"] not in loadout:
+            loadout.insert(0, preset["initial_spellcard"])
     return preset
+
+
+SEASONS = (
+    {"id": "spring", "name": "春", "label": "花信春风", "weathers": ("晴朗", "樱吹雪", "阵雨", "浓雾")},
+    {"id": "summer", "name": "夏", "label": "蝉鸣盛夏", "weathers": ("晴朗", "阵雨", "浓雾", "晴朗")},
+    {"id": "autumn", "name": "秋", "label": "红叶清秋", "weathers": ("晴朗", "浓雾", "阵雨", "晴朗")},
+    {"id": "winter", "name": "冬", "label": "霜雪寒冬", "weathers": ("寒雪", "晴朗", "浓雾", "寒雪")},
+)
+
+WEATHER_META = {
+    "晴朗": {"css": "clear", "travel_fatigue_mod": 0, "duel_bonus": 0, "note": "天光澄澈，适合远行与调查"},
+    "浓雾": {"css": "fog", "travel_fatigue_mod": 1, "duel_bonus": 2, "note": "雾霭弥漫，隐匿与擦弹更易借势"},
+    "樱吹雪": {"css": "sakura", "travel_fatigue_mod": -1, "duel_bonus": 1, "note": "落英缤纷，结界灵气轻盈舒畅"},
+    "阵雨": {"css": "rain", "travel_fatigue_mod": 1, "duel_bonus": 0, "note": "山雨淅沥，赶路稍费脚力"},
+    "寒雪": {"css": "snow", "travel_fatigue_mod": 1, "duel_bonus": 2, "note": "飞雪微寒，冰霜与结界系弹幕格外清冽"},
+    "绯想天异象": {"css": "scarlet_sky", "travel_fatigue_mod": 1, "duel_bonus": 3, "note": "绯云压境，幻想乡灵脉躁动，弹幕威势微增"},
+}
+
+
+def get_season_and_weather(character: Dict) -> Dict[str, Any]:
+    """Deterministic 14-day four-season cycle and daily weather influenced by active incident."""
+    day = max(1, int((character.get("time") or {}).get("current_day", 1) or 1))
+    season_idx = ((day - 1) // 14) % 4
+    season = SEASONS[season_idx]
+    day_in_season = ((day - 1) % 14) + 1
+
+    incident = character.get("incident_state") or {}
+    inc_id = str(incident.get("id") or "")
+    inc_status = str(incident.get("status") or "")
+    inc_title = str(incident.get("title") or "")
+    seed = int(hashlib.sha256(f"{day}:{season['id']}:{inc_id}".encode("utf-8")).hexdigest()[:8], 16)
+
+    weather = season["weathers"][seed % len(season["weathers"])]
+    if inc_status == "active":
+        if "红雾" in inc_title and seed % 2 == 0:
+            weather = "浓雾"
+        elif ("春雪" in inc_title or "妖妖梦" in inc_title) and seed % 2 == 0:
+            weather = "寒雪"
+        elif int(incident.get("escalation_level", 0) or 0) >= 2 and seed % 3 == 0:
+            weather = "绯想天异象"
+
+    meta = WEATHER_META.get(weather, WEATHER_META["晴朗"])
+    return {
+        "season_id": season["id"],
+        "season_name": season["name"],
+        "season_label": season["label"],
+        "day_in_season": day_in_season,
+        "weather": weather,
+        "css_filter": meta["css"],
+        "travel_fatigue_mod": meta["travel_fatigue_mod"],
+        "duel_bonus": meta["duel_bonus"],
+        "note": meta["note"],
+    }
+
+
+def format_weather_context_for_ai(character: Dict) -> str:
+    info = get_season_and_weather(character)
+    return (
+        f"当前节令：{info['season_name']}季第 {info['day_in_season']} 日（{info['season_label']}） · "
+        f"天气：{info['weather']}（{info['note']}）。可在景物描摹与人物开场白中自然融入此刻季节与天象。"
+    )
 
 
 def time_period_for_hour(hour: float) -> str:
@@ -324,9 +448,16 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
                 default_loc = str(npc.get("location_id") or "")
                 loc_obj = lm.get_location_by_name(default_loc) if default_loc else None
                 default_scene = loc_obj.name if loc_obj else default_loc
-                actual_scene = scheduled_location(name, hour, default_scene)
+                actual_scene, _ = scheduled_location(name, hour, default_scene, character)
                 if actual_scene in scene_aliases or default_loc in scene_aliases or default_scene in scene_aliases:
                     present.add(name)
+        for custom_npc in (character.get("custom_npcs") or []):
+            if not isinstance(custom_npc, dict) or custom_npc.get("dead") or custom_npc.get("active") is False:
+                continue
+            cname = str(custom_npc.get("name") or "").strip()
+            cloc = str(custom_npc.get("location_name") or custom_npc.get("location_id") or "").strip()
+            if cname and cloc in scene_aliases:
+                present.add(cname)
     except Exception:
         pass
     return present
@@ -344,17 +475,30 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
     flags = character.get("event_flags") or {}
     shrine_donated_today = bool(flags.get(f"shrine_donate_day:{day}")) and not character.get("gm_mode")
 
+    season_weather = get_season_and_weather(character)
+    from backend.services.progression_service import get_active_faction_perks, faction_shop_multiplier
+    faction_mult = faction_shop_multiplier(character, scene)
+    faction_discount_label = f"阵营 {int(round(faction_mult * 100))} 折" if faction_mult < 1.0 else ""
+
     is_festival_here = bool(festival and festival.get("scene") == scene)
     shop_items = []
     for entry in SHOP_CATALOGS.get(scene, []):
         orig_price = int(entry["price"])
-        final_price = max(1, round(orig_price * 0.8)) if is_festival_here else orig_price
+        multiplier = 1.0
+        labels = []
+        if is_festival_here:
+            multiplier *= 0.8
+            labels.append("节庆 8 折")
+        if faction_mult < 1.0:
+            multiplier *= faction_mult
+            labels.append(faction_discount_label)
+        final_price = max(1, round(orig_price * multiplier)) if multiplier < 1.0 else orig_price
         shop_items.append({
             **entry,
             "original_price": orig_price,
             "price": final_price,
-            "discounted": is_festival_here and final_price < orig_price,
-            "discount_label": "节庆 8 折" if (is_festival_here and final_price < orig_price) else "",
+            "discounted": final_price < orig_price,
+            "discount_label": " · ".join(labels),
         })
 
     present_npcs = _scene_present_npc_names(character, scene)
@@ -392,6 +536,8 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
         "npc_barters": barters[:12],
         "active_festival": festival,
         "is_full_moon": full_moon,
+        "season_weather": season_weather,
+        "faction_perks": get_active_faction_perks(character),
         "aya_news": list(character.get("aya_news") or [])[-10:],
     }
 
@@ -459,12 +605,14 @@ def perform_world_service_action(
         }
 
     if action == "buy_item":
+        from backend.services.progression_service import faction_shop_multiplier
         catalog = SHOP_CATALOGS.get(scene, [])
         entry = next((item for item in catalog if item["id"] == item_id or item["name"] == item_id), None)
         if not entry:
             raise ValueError(f"当前地点（{scene}）没有出售该物品")
-        discount = 0.8 if (festival and festival.get("scene") == scene) else 1.0
-        price = max(1, round(entry["price"] * discount))
+        festival_mult = 0.8 if (festival and festival.get("scene") == scene) else 1.0
+        faction_mult = faction_shop_multiplier(character, scene)
+        price = max(1, round(entry["price"] * festival_mult * faction_mult))
         if not character.get("gm_mode"):
             if currency < price:
                 raise ValueError(f"铜钱不足（需要 {price}，当前 {int(currency)}）")
@@ -636,8 +784,10 @@ def perform_travel(
     state = character.setdefault("player_state", {})
     survival = float(state.get("生存熟练度", 0) or 0)
     equip = equipment_effects(character)["effects"]
-    base_fatigue = 2 if same_region else 4
-    fatigue_cost = 0 if character.get("gm_mode") else max(0, round(base_fatigue * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
+    weather_info = get_season_and_weather(character)
+    weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
+    base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
+    fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
     fatigue_delta = _add_player_stat(character, "疲劳", fatigue_cost, 100) if fatigue_cost else 0
 
     period = time_period_for_hour(new_hour)
@@ -698,6 +848,7 @@ def perform_travel(
         "pollution_delta": pollution_delta,
         "period": period,
         "is_full_moon": full_moon,
+        "season_weather": weather_info,
         "active_festival": festival,
         "travel_note": travel_note,
         "danger_note": danger_note,
