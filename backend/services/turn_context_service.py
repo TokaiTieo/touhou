@@ -19,16 +19,33 @@ def format_player_state_for_ai(character: Dict) -> str:
     lines = [f"- {key}: {value}" for key, value in player_state.items()]
     fatigue = float(player_state.get("疲劳", 0) or 0)
     injury = float(player_state.get("受伤", 0) or 0)
-    spell = float(player_state.get("符卡熟练度", 0) or 0)
+    spell_raw = player_state.get("弹幕熟练度", player_state.get("符卡熟练度", 0))
+    spell = float(spell_raw or 0)
+    spirit = float(player_state.get("灵力", 50) or 0)
+    resonance = float(player_state.get("结界共鸣", 35) or 0)
+    pollution = float(player_state.get("异变污染", 5) or 0)
+    negotiation = float(player_state.get("交涉熟练度", 0) or 0)
     tips = []
     if fatigue >= 60:
         tips.append("疲劳较高，长距离移动、弹幕回避和精细施法应更容易失误")
     if injury >= 40:
         tips.append("伤势会影响爆发力、持续战斗和危险动作的成功率")
-    if spell >= 50:
-        tips.append("符卡熟练度较高，允许更稳定地使用弹幕、结界和回避技巧")
+    if spirit < 10 and not character.get("gm_mode"):
+        tips.append("灵力接近枯竭，强行展开强力符卡会引发灵力透支")
+    if spell >= 80:
+        tips.append("弹幕熟练度极高，面对大妖怪或贤者级对手亦能从容周旋分庭抗礼")
+    elif spell >= 50:
+        tips.append("弹幕熟练度较高，可从容展开自创符卡并稳定运用结界与擦弹技巧")
+    elif spell >= 25:
+        tips.append("弹幕熟练度渐入佳境，具备与常规幻想乡住民切磋符卡的底气")
     elif spell <= 15:
-        tips.append("符卡熟练度偏低，面对强者时更依赖环境、交涉或退让")
+        tips.append("弹幕熟练度偏低，面对强者时更依赖观察破绽、环境借势、交涉或退让")
+    if resonance >= 60:
+        tips.append("结界共鸣敏锐，容易察觉结界夹层、隐藏异象与仪式节点")
+    if pollution >= 40:
+        tips.append("异变污染偏高，可能耳闻异变低语并更容易疲劳，适合前往博丽神社或永远亭净化")
+    if negotiation >= 30:
+        tips.append("交涉熟练度较高，擅长以礼数、话术与利益交换化解冲突")
     if tips:
         lines.append("叙事裁定参考：" + "；".join(tips))
     return "\n".join(lines)
@@ -88,6 +105,7 @@ def format_npcs_for_ai(npcs: List[Dict], character: Optional[Dict] = None) -> st
             ("initial_attitude", "初始态度"),
             ("story_hook", "可触发事件"),
             ("spellcard_style", "符卡倾向"),
+            ("speech_style", "口癖语气"),
             ("encounter_tier", "登场层级"),
         )
         for field, label in field_labels:

@@ -47,7 +47,7 @@ def activity_preview(character, text, scene):
             enough = not needed or any(item.get("name") == needed and float(item.get("quantity", 0)) >= activity.get("input_quantity", 1)
                                        for item in inventory if isinstance(item, dict))
             return {**activity, "available": scene == activity["scene"] and enough,
-                    "reason": "请先到达活动地点" if scene != activity["scene"] else "食材不足" if not enough else ""}
+                    "reason": "请先到达活动地点" if scene != activity["scene"] else f"缺少所需素材（{needed}）" if not enough else ""}
     return None
 
 
@@ -93,7 +93,11 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     player["疲劳"] = min(100, old_fatigue + activity["fatigue"]) if not character.get("gm_mode") else old_fatigue
     result["_activity_fatigue_delta"] = player["疲劳"] - old_fatigue
     rewards = f"获得{output}×1" + (f"、报酬{activity['currency']}" if activity["currency"] else "")
-    result.update(time_cost=activity["hours"], description=f"完成{activity['title']}，{rewards}，{skill}经验 +8。")
+    summary = f"完成{activity['title']}，{rewards}，{skill}经验 +8。"
+    result["time_cost"] = activity["hours"]
+    result["activity_summary"] = summary
+    if not str(result.get("description") or "").strip():
+        result["description"] = summary
     record = {"id": identity, "activity_id": activity["id"], "title": activity["title"], "hour": absolute_hour(character), "rewards": rewards}
     state["activities"] = (state["activities"] + [record])[-100:]
     present = {item.get("name") for item in scene_npcs or []}

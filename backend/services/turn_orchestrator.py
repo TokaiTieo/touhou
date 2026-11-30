@@ -180,20 +180,44 @@ class TurnOrchestrator:
             status["death_cause"] = ""
 
     @staticmethod
+    def _sanitize_relationship_reason(raw_reason: str) -> str:
+        cleaned = re.sub(r"[\x00-\x1f\x7f,，:：()（）]+", " ", str(raw_reason or "")).strip()
+        cleaned = re.sub(r"\s+", " ", cleaned)
+        return cleaned[:30]
+
+    @staticmethod
     def _apply_relationship(character: Dict, result: Dict, turn: TurnInput) -> str:
         relationship_update = result.get("relationship_update")
         if not isinstance(relationship_update, str):
             return ""
         relationship_update = relationship_update.strip()
         targets = set(interaction_targets(turn.action_text, turn.npc_name, turn.scene_npcs))
+        existing_map = character.get("relationships_map", {}) or {}
         parts = []
         for part in re.split(r"[,，、]\s*", relationship_update):
             pair = re.split(r"[:：]", part, maxsplit=1)
-            if len(pair) == 2 and canonical_npc_name(pair[0].strip()) in targets:
-                attitude = re.split(r"[(（]", pair[1], maxsplit=1)[0]
+            if len(pair) == 2:
+                canonical_name = canonical_npc_name(pair[0].strip())
+                if canonical_name not in targets:
+                    continue
+                raw_value = pair[1].strip()
+                match = re.match(r"^([^()（）]+?)(?:[(（]([^()（）]*)[)）])?$", raw_value)
+                attitude = match.group(1).strip() if match else re.split(r"[(（]", raw_value, maxsplit=1)[0].strip()
+                raw_reason = match.group(2) if match else ""
                 label = next((word for words, _, _ in ATTITUDE_SCORES for word in words if word in attitude), None)
                 if label:
-                    parts.append(f"{canonical_npc_name(pair[0].strip())}:{label}(本回合与玩家互动)")
+                    reason = TurnOrchestrator._sanitize_relationship_reason(raw_reason)
+                    existing_attitude = str(existing_map.get(canonical_name, "") or "")
+                    existing_has_reason = ("(" in existing_attitude and ")" in existing_attitude) or (
+                        "（" in existing_attitude and "）" in existing_attitude
+                    )
+                    if reason:
+                        parts.append(f"{canonical_name}:{label}({reason})")
+                    elif existing_has_reason:
+                        # Preserve bracket-reason protection when LLM omitted a justification.
+                        parts.append(f"{canonical_name}:{label}")
+                    else:
+                        parts.append(f"{canonical_name}:{label}(本回合与玩家互动)")
         relationship_update = ",".join(parts)
         result["relationship_update"] = relationship_update or None
         if ":" not in relationship_update or len(relationship_update) <= 2:
@@ -399,6 +423,7 @@ class TurnOrchestrator:
             "relationship_response": result.get("relationship_response"),
             "action_resolution": result.get("action_resolution"),
             "activity_resolution": result.get("activity_resolution"),
+            "activity_summary": result.get("activity_summary"),
             "incident_state": result.get("incident_state"),
             "incident_resolution": result.get("incident_resolution"),
             "new_incident": result.get("new_incident"),
