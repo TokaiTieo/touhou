@@ -193,7 +193,7 @@ async def get_location_by_name(location_name: str):
 @router.post("/travel")
 async def travel_to_location(request: dict):
     """无阻塞地点移动：轻耗时与疲劳结算，并附带昼夜/满月/节庆风物提示"""
-    from backend.services.command_service import execute_character_command
+    from backend.services.character_commands import execute_character_command
     from backend.services.world_economy_service import perform_travel
 
     character_id = str(request.get("character_id") or "").strip()

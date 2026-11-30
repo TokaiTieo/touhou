@@ -1,5 +1,21 @@
 # TouHou 更新日志
 
+## 2026-11-30
+
+### Phase 1：工程安全、可靠性、路由补齐与 CI 门禁加固
+- **安全与权限边界**：收紧本地 CORS 为精确同源白名单（支持通过 `TOUHOU_CORS_ORIGINS` 显式扩展）；为首页与 `/api/*` 补充 `Cache-Control: no-store`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff` 及 `Content-Security-Policy: frame-ancestors 'none'` 安全响应头；全局 500 处理器脱敏，不再向客户端暴露原始异常细节；高权限制作人模式改为服务端一次性签发 `gm_grant`（兼容原有触发口令及 `TOUHOU_ENABLE_GM` / `TOUHOU_E2E_MOCK_AI` 开发开关），拒绝客户端伪造 `profile.gm_mode`；修复 DeepSeek 主机名校验边界与 `desktop_launcher.py` 本地 URL 校验及互斥锁释放。
+- **缺失接口与并发流稳定性**：补齐 `GET /api/ghost/npcs/all` 与 `POST /api/ghost/add_npc`（含路径穿越拦截、写入锁与原子落盘）；前端反馈包导出与制作人诊断下载切换为携带 `X-Touhou-Token` 的认证 `fetch` + `Blob` 下载；将 SSE 客户端断连与后台回合取消彻底解耦，确保瞬时断线不会中止 `asyncio.shield` 保护中的结算，而 `/api/ghost/turn_cancel` 仍可立即终止生成。
+- **AI 调用、存储原子性与轻量化检查**：修复 AI 异步超时下的取消信号与并发额度释放泄漏，将 `test_ai_with_key` 阻塞探测移至 `asyncio.to_thread`，为 `response.choices` / `message.content` 增加空值保护；`backend/services/__init__.py` 改为 PEP 562 延迟 `__getattr__` 导入，使无第三方依赖的裸系统 Python 可直接运行 `scripts/validate-content.py`；内容预览复制排除 `sessions/`、`wiki/` 与 `_content_backups/`；为 NPC 调度器增加循环依赖破环保护；删除/归档角色时同步清理 `_tasks.json` 与 `_snapshots`；所有核心 JSON 持久化改为唯一临时文件 + `fsync` + `os.replace`；修复前端监听泄漏、弹窗错误提示、历史搜索分页、`observeNPC` 并发锁与移动端缩放限制。
+- **依赖同步与测试对齐**：`requirements.txt` 对齐 `requirements-runtime.txt`，更新 `build_identity.py`；更新 `test_vue_architecture.py` 适配新版宽屏神社全景图并恢复统一主题层标记，非 Windows 环境跳过 DPAPI 用例。
+
+### Phase 2：东方幻想乡玩法、提示词纯化、生态数值与舞台演出升级
+- **提示词纯化与叙事-状态同步**：全面清理 6 份 `prompts/*.txt` 中的跨世界观残留（霍格沃茨、修仙境界、魂环、现代枪械、西式酒馆等）并消除关系更新与括号/引号格式冲突；修复 3 处叙事与状态脱节——`turn_context_service.py` 优先读取 `弹幕熟练度` 并向后兼容旧档 `符卡熟练度`，`turn_orchestrator.py` 在守住 NPC 归属隔离的前提下保留 LLM 生成的真实关系变动理由，`life_simulation_service.py` 保留日常活动的文学化叙述并移除硬编码的“食材不足”；补全 `worlds/world_touhou/npcs/npc_index.json` 全部 94 名人物的种族、能力、势力、符卡风格与口癖语气。
+- **多阶段符卡弹幕对决与熟练度特质**：升级符卡战为轻量 2–3 幕弹幕战术循环（起手宣言、擦弹逼近、识破弹道跨回合生效、切卡变阵破除对手适应、终符收束及体面认输/边打边谈），并支持按符卡槽模糊匹配卡名；完整实装 4 阶熟练度特质（`Lv.2 稳定展开`、`Lv.5 灵力节制`、`Lv.8 强敌适应`、`Lv.12 幻想收束`）与低灵力透支机制；前端新增对决态势 HUD 与一键符卡槽快捷条。
+- **12 章异变全链路与多阶段人物事件**：`incident_service.py` 改为按各异变真实 `base_hours` 计算威胁倒计时，并在威胁度达 80%/100% 时触发异变升级与污染扩散；记录整章累计解决倾向权重；新增异变平息后的「博丽神社庆功宴」与下一章异变开启指令（`POST /api/ghost/incident_command`）；为多阶段人物事件接入 `activity_id` 与追踪任务联动，动态快捷行动建议随当前异变、对决与身心状态自适应切换。
+- **沉睡数值激活与幻想乡生态**：全面盘活 `结界共鸣`、`异变污染`、`交涉熟练度`（提升好感收益并降低约会门槛）、`currency`（铜钱/塞钱）、`npc_resources`（邻里互惠交换）、28 天循环节庆（神社茶会 / 人里集市 / 月下赏景）与满月天象；新增零 AI 消耗的神社赛钱祈愿抽签净化、人里集市、永远亭配药净化及无阻塞快速行旅（`POST /api/ghost/travel`，移除 `window.confirm`）；新增定期出刊的《文文。新闻》号外系统与 5 种东方出身开局预设。
+- **和风舞台表现与零素材音效**：将既有 `avatars/*.png` 晋升至主叙事舞台对话栏并带关系色环；新增纯 CSS 晨/昼/昏/夜与满月氛围滤镜、结构化符卡宣言横幅与异变平息卷轴卡片，以和风印章标签替代生硬 Emoji；新增零外部素材的 Web Audio 和风音效（翻纸、拍子木、符卡音阶、风铃、神乐铃）及可选静默降级 `/bgm/` 播放与持久化静音开关。
+- **严格存档兼容**：保持 `save_schema: 14` 不变，所有新增字段安全默认，完整保留既有 `.png` 资源路径；新增 `test_phase1_fixes.py` 与 `test_phase2_gameplay.py` 验证全部修复及 V8–V14 旧档端到端加载、推进、保存与重载。
+
 ## 2026-11-20
 
 ### 静态设定 Wiki 试点（未发布）
