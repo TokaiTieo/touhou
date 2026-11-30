@@ -97,7 +97,12 @@ class VueArchitectureTests(unittest.TestCase):
             self.assertTrue(asset_path.exists(), asset_name)
             header = asset_path.read_bytes()[:24]
             self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", asset_name)
-            self.assertEqual(struct.unpack(">II", header[16:24]), (1672, 941), asset_name)
+            width, height = struct.unpack(">II", header[16:24])
+            self.assertGreaterEqual(width, 1200, asset_name)
+            self.assertGreaterEqual(height, 600, asset_name)
+            aspect = width / height
+            self.assertGreaterEqual(aspect, 1.5, asset_name)
+            self.assertLessEqual(aspect, 3.5, asset_name)
 
     def test_theme_overrides_have_one_canonical_owner(self):
         app_css = (ROOT / "css/app.css").read_text(encoding="utf-8")

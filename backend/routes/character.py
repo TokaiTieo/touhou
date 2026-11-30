@@ -33,6 +33,7 @@ from backend.services.character_commands import serialize_character_access
 from backend.services.conversation_archive_service import all_history, history_page, history_count, portable_character
 from backend.services.character_view_service import character_state
 from backend.services.storage_paths import contained_path
+from backend.security import consume_gm_grant, gm_env_enabled, issue_gm_grant
 
 router = APIRouter()
 
@@ -346,9 +347,10 @@ async def validate_character(request: dict):
                 "background": user_input[:200]
             }
         
-        # 如果触发了 GM 模式，在 profile 中标记
+        # 如果触发了 GM 模式，签发服务端一次性 GM 授权令牌
         if is_gm_mode:
             suggested["gm_mode"] = True
+            suggested["gm_grant"] = issue_gm_grant()
         suggested["origin_type"] = _infer_origin_type(suggested)
         
         msg = "已按高权限用户指令生成角色设定（不受世界观限制）。" if is_gm_mode else f"已根据世界观生成角色设定。{val_message}"
@@ -361,18 +363,22 @@ async def validate_character(request: dict):
         
     except Exception as e:
         print(f"AI生成角色失败: {e}")
+        fallback_profile = {
+            "name": "无名来访者",
+            "age": 20,
+            "gender": "男",
+            "identity": "外界来访者",
+            "appearance": "二十出头，普通相貌",
+            "personality": "平和内敛",
+            "background": user_input[:100]
+        }
+        if is_gm_mode:
+            fallback_profile["gm_mode"] = True
+            fallback_profile["gm_grant"] = issue_gm_grant()
         return {
             "valid": True,
             "message": "生成完成（未加载世界观）",
-            "suggested_profile": {
-                "name": "无名来访者",
-                "age": 20,
-                "gender": "男",
-                "identity": "外界来访者",
-                "appearance": "二十出头，普通相貌",
-                "personality": "平和内敛",
-                "background": user_input[:100]
-            }
+            "suggested_profile": fallback_profile
         }
 
 
@@ -392,11 +398,13 @@ async def create_character_endpoint(request: CreateCharacterRequest):
                 world_config = json.load(f)
                 if world_config.get("starting_location"):
                     starting_location = _resolve_location_name(world_config["starting_location"])
-        except:
+        except (OSError, json.JSONDecodeError):
             pass
     
-    # 检测是否包含 GM 模式标志（来自 validate_character 生成的 profile）
-    gm_mode = request.profile.pop("gm_mode", False) if "gm_mode" in request.profile else False
+    # 仅接受服务端一次性签发的 gm_grant，或显式开启的开发/E2E 环境变量开关
+    requested_gm = bool(request.profile.pop("gm_mode", False)) if "gm_mode" in request.profile else False
+    gm_grant = request.profile.pop("gm_grant", None) if "gm_grant" in request.profile else None
+    gm_mode = consume_gm_grant(gm_grant) or (requested_gm and gm_env_enabled())
     request.profile["origin_type"] = request.profile.get("origin_type") or _infer_origin_type(request.profile)
     initial_player_state = _infer_initial_player_state(request.profile, gm_mode)
     
@@ -405,7 +413,7 @@ async def create_character_endpoint(request: CreateCharacterRequest):
         "save_version": SAVE_SCHEMA_VERSION,
         "content_schema_version": CONTENT_SCHEMA_VERSION,
         "migration_history": [{
-            "version": 8,
+            "version": SAVE_SCHEMA_VERSION,
             "applied_at": datetime.now().isoformat(),
             "summary": "以当前存档结构创建",
         }],

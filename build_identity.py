@@ -18,8 +18,15 @@ def build_identity(root, *, source_worlds=False):
     files = {}
     for name in ("version.json", "index.html", "api_release.spec", "build_identity.py", "requirements.txt"):
         files[name] = digest(root / name)
-    for name in ("backend", "js", "css", "static", "avatars", "prompts"):
-        for path in sorted((root / name).rglob("*")):
+    for name in ("requirements-runtime.txt", "requirements-dev.txt"):
+        candidate = root / name
+        if candidate.is_file():
+            files[name] = digest(candidate)
+    for name in ("backend", "js", "css", "static", "avatars", "prompts", "content_schemas"):
+        directory = root / name
+        if not directory.exists():
+            continue
+        for path in sorted(directory.rglob("*")):
             if not path.is_file() or "__pycache__" in path.parts:
                 continue
             if path.name.startswith(".") or path.suffix in {".pyc", ".log", ".dat"}:

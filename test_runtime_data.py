@@ -1,3 +1,4 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +46,7 @@ class RuntimeDataTests(unittest.TestCase):
             self.assertTrue((target / "worlds/world_touhou/sessions/characters/old.json").exists())
             self.assertFalse(migrate_legacy_runtime_data(legacy, target))
 
+    @unittest.skipUnless(sys.platform == "win32", "DPAPI is only available on Windows")
     def test_dpapi_secret_roundtrip(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "api_key.dat"

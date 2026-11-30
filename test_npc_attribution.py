@@ -205,10 +205,11 @@ class AttributionTests(unittest.TestCase):
 
 class AttributionAPITests(unittest.TestCase):
     def test_persisted_correction_is_carried_into_restored_and_branched_saves(self):
+        from backend.security import issue_gm_grant
         from backend.world_manager import create_character_snapshot, get_character_snapshots_dir, load_character
         with tempfile.TemporaryDirectory() as root, patch("backend.world_manager.get_characters_dir", return_value=Path(root)), TestClient(app) as client:
             headers = {TOKEN_HEADER: SESSION_TOKEN}
-            created = client.post("/api/ghost/create_character", headers=headers, json={"profile": {"name": "回档归属测试", "gm_mode": True}})
+            created = client.post("/api/ghost/create_character", headers=headers, json={"profile": {"name": "回档归属测试", "gm_grant": issue_gm_grant()}})
             self.assertEqual(created.status_code, 200, created.text)
             character_id = created.json()["character_id"]
             added = client.post("/api/ghost/producer_console/upsert_npc_memory", headers=headers,

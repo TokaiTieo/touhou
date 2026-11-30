@@ -10,6 +10,8 @@
 
 @import url('./components/title-screen.css');
 
+/* 东方异变录 · 统一主题层 */
+
 .th-vue-panel {
     background: var(--th-ink);
 }

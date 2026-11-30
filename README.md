@@ -136,7 +136,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 -Mode Pa
 安装完整构建依赖后，先生成不含玩家存档的世界资源，再构建 EXE：
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-release-worlds.ps1
 python -m PyInstaller --noconfirm --clean api_release.spec
 ```

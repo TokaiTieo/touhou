@@ -2,6 +2,7 @@
 # 主入口文件 - 只负责创建应用和注册路由
 
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +19,20 @@ from backend.services.storage_paths import InvalidStoragePath, FutureSaveVersion
 
 configure_logging(DATA_DIR, DEBUG)
 logger = logging.getLogger(__name__)
+
+
+def _allowed_cors_origins() -> list[str]:
+    origins = [
+        f"http://{APP_HOST}:{APP_PORT}",
+        f"http://127.0.0.1:{APP_PORT}",
+        f"http://localhost:{APP_PORT}",
+    ]
+    extra = os.environ.get("TOUHOU_CORS_ORIGINS", "")
+    for item in extra.split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return list(dict.fromkeys(origins))
 
 
 @asynccontextmanager
@@ -38,12 +53,12 @@ app = FastAPI(
 )
 app.middleware("http")(require_local_session_token)
 
-# CORS 配置
+# CORS 配置：默认仅允许同源，可通过 TOUHOU_CORS_ORIGINS 显式扩展白名单
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"^http://(127\.0\.0\.1|localhost)(:\d+)?$",
+    allow_origins=_allowed_cors_origins(),
     allow_credentials=False,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -57,17 +72,23 @@ async def storage_exception_handler(request: Request, exc: ValueError):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """全局异常处理器，确保所有错误返回JSON"""
+    """全局异常处理器，确保所有错误返回JSON且不泄露内部堆栈或路径"""
     logger.exception("Unhandled API error on %s", request.url.path)
     return JSONResponse(
         status_code=500,
         content={
-            "description": f"服务器内部错误: {str(exc)[:100]}",
+            "detail": "服务器内部错误，请稍后重试或查看本地诊断日志。",
+            "description": "服务器内部错误，请稍后重试或查看本地诊断日志。",
             "task_generated": False,
             "task": None,
             "task_data": None,
-            "error": str(exc)
-        }
+        },
+        headers={
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "frame-ancestors 'none'",
+        },
     )
 
 # 注册所有路由
@@ -82,8 +103,16 @@ async def serve_index():
     """服务首页"""
     index_path = BASE_DIR / "index.html"
     if index_path.exists():
-        html = index_path.read_text(encoding="utf-8-sig")
-        return HTMLResponse(inject_session_token(html))
+        html = index_path.read_text(encoding="utf-8-sig").replace("?v=runtime", f"?v={APP_VERSION}")
+        return HTMLResponse(
+            inject_session_token(html),
+            headers={
+                "Cache-Control": "no-store",
+                "X-Frame-Options": "DENY",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "frame-ancestors 'none'",
+            },
+        )
     return {"message": "touhou API is running"}
 
 

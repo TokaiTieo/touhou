@@ -54,14 +54,15 @@ def provider_descriptor(base_url: str, models: Iterable[str], current_model: str
     normalized_url = normalize_base_url(base_url)
     normalized_models = normalize_models(models, current_model)
     host = (urlparse(normalized_url).hostname or "").lower()
+    is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
     selected_model = str(current_model or "").strip()
     if selected_model not in normalized_models:
         selected_model = normalized_models[0]
     return {
-        "name": "DeepSeek" if host.endswith("deepseek.com") else "自定义兼容服务",
+        "name": "DeepSeek" if is_deepseek else "自定义兼容服务",
         "protocol": "openai_compatible",
         "base_url": normalized_url,
         "models": normalized_models,
         "current_model": selected_model,
-        "is_custom": not host.endswith("deepseek.com"),
+        "is_custom": not is_deepseek,
     }
