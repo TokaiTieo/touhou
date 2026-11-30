@@ -5,7 +5,7 @@ from pathlib import Path
 from release_manifest import build_release_manifest
 
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class CheckpointPrivacyTests(unittest.TestCase):

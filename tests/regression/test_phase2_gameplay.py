@@ -48,7 +48,7 @@ from backend.services.world_economy_service import (
 import backend.world_manager as wm
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class Phase2PromptAndStateSyncTests(unittest.TestCase):

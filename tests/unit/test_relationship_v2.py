@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """综合测试：关系系统方案A + ensure_character_fields 自动补全"""
-import sys, json
+import sys
 sys.path.insert(0, '.')
 
 from backend.services.relationship_service import (
-    parse_relationship_changes,
-    build_relationship_string,
-    get_current_relationships,
     update_relationships,
     rollback_relationships_to_hour
 )
@@ -118,7 +115,7 @@ def test_incremental_edge_cases():
     update_relationships(character, None, 3)
     assert character["relationships_map"]["a"] == "友好"
     assert len(character["relationships_history"]) == 0
-    print(f"  ✓ null/空/None 不更新")
+    print("  ✓ null/空/None 不更新")
     
     # 单条更新
     character = {
@@ -128,7 +125,7 @@ def test_incremental_edge_cases():
     update_relationships(character, "b:亲密", 5)
     assert character["relationships_map"]["a"] == "友好"
     assert character["relationships_map"]["b"] == "亲密"
-    print(f"  ✓ 单条更新保留未变项")
+    print("  ✓ 单条更新保留未变项")
     
     # 多条同时更新
     update_relationships(character, "a:敌对,c:崇拜", 6)

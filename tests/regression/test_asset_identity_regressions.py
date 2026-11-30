@@ -20,7 +20,7 @@ from backend.services.save_migrations import migrate_save_schema
 from backend.version import APP_VERSION, SAVE_SCHEMA_VERSION
 
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[2]
 NAME = "帕秋莉"
 ALIAS = "帕秋莉·诺蕾姬"
 

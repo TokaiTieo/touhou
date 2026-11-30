@@ -18,7 +18,7 @@ from backend.services.content_validation_service import (
 class ContentValidationTests(unittest.TestCase):
     @property
     def world_root(self):
-        return Path(__file__).parent / "worlds" / "world_touhou"
+        return Path(__file__).resolve().parents[2] / "worlds" / "world_touhou"
 
     def test_bundled_content_matches_schemas_and_references(self):
         result = validate_world_content(self.world_root)

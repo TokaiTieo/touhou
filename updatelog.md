@@ -2,6 +2,20 @@
 
 ## 2026-11-30
 
+### Round 2 P1/P2：资源瘦身、核心重构与性能安全加固、叙事记忆深化、幻想乡多轨成长与沙盒体验
+- **静态资源 WebP 化与打包瘦身（E-P1-1）**：将 `avatars/`、`scenes/` 与 `backgrounds/` 下 118 张 PNG 转为 WebP（保留透明 `.png` -> `.webp` HTTP 200 回退路由与 `validate-content.py` 兼容解析，100% 保留原有 URL 契约）；删除未使用的 `backgrounds/hakurei-shrine-hero-v1.png` 并清理 `reports/**/*.png`（同步更新 `.gitignore`）；新增免解压冷启动的 `api_release_onedir.spec` 并完整保留原有 `api_release.spec`。
+- **超大模块拆分、日志统一与死代码清理（E-P1-2）**：从 `backend/routes/ghost.py` 抽离 `backend/routes/ghost_helpers.py`，从 `backend/world_manager.py` 抽离 `backend/services/character_fields_service.py`；全量替换 `backend/` 中剩余 `print()` 为 `logging` 并补齐通用 `safe_error_detail()` 错误脱敏；清理 `js/api.js` 中 18 个零引用导出；收紧 `pyproject.toml` Ruff 规则（启用 `E/F/B/UP/SIM`）并修复潜在 `B023`、`B039`、`B904`、`SIM115` 等隐患。
+- **SQLite 增量清理、缓存、异步 AI 与前端渲染优化（E-P1-3）**：为 `turn_workflow` 启用 `PRAGMA auto_vacuum = INCREMENTAL` 及历史表修剪 + `incremental_vacuum`；`BudgetLedger` 改为复用 WAL 长连接并安全关闭；`wiki_store` 增加基于目录 mtime 的解析缓存；`memory_retrieval` 改为单趟 MMR 多样性排序；`ai_service` 新增原生 `AsyncOpenAI` 异步调用路径；前端主舞台滚动改为 `requestAnimationFrame` 节流并仅在宽度变化时重建虚拟列表高度缓存。
+- **密钥跨平台回退与 LLM 接口 SSRF 防护（E-P1-4）**：`secret_store.py` 在非 Windows 环境优雅回退而不返回 500；`ai_provider_service.py` 的 `normalize_base_url` 封堵非 HTTP(S) 协议、控制字符及云元数据/链路本地地址（如 `169.254.169.254`），同时放行 `127.0.0.1`、`localhost` 及 RFC1918 局域网本地模型端点（Ollama/vLLM/LM Studio）。
+- **测试目录治理、契约测试与跨平台 E2E（E-P2-1）**：将根目录全部 52 个 `test_*.py` 按职责归类至 `tests/unit/`、`tests/integration/`、`tests/regression/`（保留 `unittest discover -p "test_*.py"` 全量发现）；新增 `tests/unit/test_api_contract.py` 自动核验全部前端 API 路径与 FastAPI 注册路由一致；`playwright.config.mjs` 改为默认 Chromium（仅 Windows 显式开启 `PW_USE_MSEDGE=1` 时使用 `msedge`）。
+- **首屏预设统一、无阻塞到达、顶部精简与快捷操控（G-P1-1）**：前后端统一为 7 套东方开局出身预设；行旅到达切换为「快速到达模式」（展示结构化到达卡片 + 场景在场 NPC 与零耗时「先观察周边 / 与在场人搭话」按钮，不再强制等待 LLM）；顶部工具栏折叠低频入口至 `⋯` 菜单并支持符卡快捷条折叠；新增 `Alt+1..5`、`[`/`]` 切换对话对象与 `Esc` 快捷键；`audio.js` 补齐全部 20 处幻想乡地点曲目映射与 BGM/SFX 独立音量滑块持久化。
+- **动态引导、承诺记忆账本、评分闭环与分层上下文预算（G-P1-2）**：新手引导升级为 5 步微引导并动态插值当前出生场景；新增「重要承诺 / 记忆账本」与「叙事风格 / 篇幅 / NPC 主动度」偏好接口与前端管理面板，并与消息赞/踩评分共同注入 AI 提示词；`context_budget_service.py` 升级为 `TIERED_MINIMUMS` 分层硬底线预算，防止静态设定挤占近期对话与 NPC 记忆。
+- **内容深度扩充与无损回填（G-P1-3）**：`life_content.json` 扩充至 33 项角色特质、18 项生活计划与 14 项日常活动；`events.json` 为 38/40 项个人事件补齐 `activity_id` 联动并在 `turn_resolution_service.py` 修复联结事件 NPC 匹配；`npc_schedules.json` 扩充至 48 名 NPC 完整四时段日程；`npc_index.json` 全部 21 名异变核心 NPC 补齐 `story_hook` 与 `initial_attitude` 并支持无损桌面升级回填；叙事舞台新增交互式事件卡片（支持直接响应或延迟处理）。
+- **多轨深层羁绊与势力生态联动（G-P2-1）**：关系系统新增 4 条显式深层羁绊路线（`confidant` 挚友知己 / `danmaku_rival` 弹幕宿敌 / `faction_ally` 势力盟友 / `romance` 恋慕羁绊），拒绝恋慕后仍可主动发展非恋慕深层路线且不触发被动告白；势力声望新增盟友/宿敌联动波及（`FACTION_RELATIONS`）与专属阵营权益（`FACTION_PERKS`），集市实时展示并与结算严格一致地应用势力折扣。
+- **自创符卡、Boss 习得符卡与四季天象（G-P2-2）**：新增符卡工坊（自定义符卡名/消耗/特质，上限 6 张）与对决胜利/识破后习得 Boss 派生符卡机制；符卡特质（集中/扩散/结界/速攻/幻惑）接入弹幕相克加值；新增 14 日四季循环与 6 种幻想乡天象（晴朗、微雨、红雾、浓雾、飘雪、花吹雪），动态影响行旅体力、弹幕对决加值与界面氛围样式。
+- **存档隔离自定义 NPC、局内时光快照与跨存档幻想乡图鉴（G-P2-3）**：新增存档级私有自定义 NPC 体系（严禁跨存档泄漏，含严格名称/字段校验与 CRUD 接口）；主界面顶部新增一键手动快照与时光机回溯弹窗；新增跨存档全局图鉴 `codex_service.py`（持久化于 `worlds/profile_codex.json` 并列入 `.gitignore`，自动记录通关异变、收集符卡与羁绊里程碑，绝不收录存档私有自定义 NPC）。
+- **严格兼容与全量回归**：保持 `save_schema: 14` 与 V8–V14 旧档零破坏兼容，新增 `tests/regression/test_round2_p1_p2_fixes.py` 与 `tests/unit/test_api_contract.py` 覆盖全部 P1/P2 工程与玩法边界场景。
+
 ### Round 2 P0：工程一致性、安全校验、经济与符卡深度、终章循环与协作流式加固
 - **既有桌面用户数据无损升级与同步去重（E-P0-1）**：为 `npc_content_service.py` 新增非破坏性内置元数据回填（按单次原子升级合并缺失的 `species`/`ability`/`faction`/`spellcard_style`/`speech_style` 与 `avatar_url`，绝不覆盖用户或制作人定制编辑）；`world_manager.py` 的 `ensure_worlds_available()` 接入 `life_content.json`（节庆、活动、特质与计划）与 `events.json` 的 `activity_id` 字段级回填，并增加进程级 `(bundled_root, data_root)` 一次性同步守卫（内容保存后自动失效缓存）。
 - **请求体 Pydantic 严格校验与负值漏洞封堵（E-P0-2）**：新增 `backend/models/requests.py`，全面替换 `world_service_action`、`incident_command`、`aya_news/read`、`travel`、`add_npc` 与 `recover_defeat` 的裸 `dict` 参数，从源头拦截负数/越界/非法类型 `amount` 及非法 `action`；封堵负数赛钱倒赚铜钱漏洞。

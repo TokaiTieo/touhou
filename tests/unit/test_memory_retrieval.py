@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from backend.services.npc_memory_service import get_npc_memory_text, record_npc_memories, upgrade_npc_memory_metadata
 from backend.services.memory_retrieval import (
@@ -67,8 +67,8 @@ class MemoryRetrievalTests(unittest.TestCase):
         self.assertEqual(rank_memories(items, "调查异变", 1), items)
 
     def test_recency_accepts_timezone_and_z_suffix(self):
-        recent = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        old = (datetime.now(timezone.utc) - timedelta(days=120)).isoformat()
+        recent = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        old = (datetime.now(UTC) - timedelta(days=120)).isoformat()
         self.assertGreater(_recency_score({"created_at": recent}), 2.9)
         self.assertEqual(_recency_score({"created_at": old}), 0.0)
 

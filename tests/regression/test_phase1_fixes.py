@@ -407,7 +407,7 @@ class Phase1ReliabilityAndRoutesTests(unittest.TestCase):
 
     def test_build_identity_hashes_runtime_and_dev_requirements(self):
         bi = importlib.import_module("build_identity")
-        info = bi.build_identity(Path(__file__).resolve().parent, source_worlds=True)
+        info = bi.build_identity(Path(__file__).resolve().parents[2], source_worlds=True)
         self.assertIn("requirements-runtime.txt", info["files"])
         self.assertIn("requirements-dev.txt", info["files"])
         self.assertTrue(len(info["build_id"]) >= 8)

@@ -8,7 +8,6 @@ from backend.services.save_health_service import inspect_character_file, inspect
 from backend.world_manager import (
     StaleTurnError,
     get_turn_receipt,
-    load_character,
     record_turn_receipt,
     save_turn_bundle,
 )

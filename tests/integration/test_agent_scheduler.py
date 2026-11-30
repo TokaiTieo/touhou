@@ -142,11 +142,11 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
                 before = copy.deepcopy(character)
                 context = TurnContext(turn=turn, character=character, tasks={"active_tasks": [], "completed_tasks": []})
                 calls = []
-                async def generate(prompt, temperature):
-                    calls.append(prompt)
+                async def generate(prompt, temperature, _calls=calls, _count=count):
+                    _calls.append(prompt)
                     if "独立的人物" in prompt:
                         return json.dumps({"commands": [{"kind": "speak", "text": "你好，我自己决定如何回应。"}]})
-                    if count == 0:
+                    if _count == 0:
                         self.assertEqual(json.loads(prompt.splitlines()[-1])["schema"]["properties"]["cited_event_ids"]["maxItems"], 0)
                     return json.dumps({"description": "神社庭院安静如常。", "cited_event_ids": []})
                 runtime = NPCRuntime("scope", path=Path(directory) / "run.db", generate=generate, checkpoint=False)

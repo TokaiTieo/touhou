@@ -31,7 +31,7 @@ class WorldInfoServiceTests(unittest.TestCase):
         self.assertTrue(roomy["diagnostics"]["group_conflicts"])
 
     def test_bundled_world_book_has_broad_touhou_coverage(self):
-        path = Path(__file__).parent / "worlds/world_touhou/world_info.json"
+        path = Path(__file__).resolve().parents[2] / "worlds/world_touhou/world_info.json"
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         self.assertGreaterEqual(data["content_version"], 6)
         self.assertGreaterEqual(len(data["entries"]), 60)

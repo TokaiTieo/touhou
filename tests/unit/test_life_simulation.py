@@ -7,8 +7,7 @@ from backend.services.dynamic_event_service import select_dynamic_event
 from backend.services.game_rules import resolve_turn_rules, is_battle_action
 from backend.services.item_effects import gift_response
 from backend.services.life_simulation_service import (
-    advance_calendar, advance_npc_plan, change_event, create_appointment, ensure_life_state,
-    life_view, record_experience, register_event, sync_completed_events, update_appointment,
+    advance_calendar, advance_npc_plan, change_event, create_appointment, life_view, record_experience, register_event, sync_completed_events, update_appointment,
 )
 from backend.services.npc_schedule_service import scheduled_location
 from backend.services.relationship_dynamics_service import (
@@ -232,7 +231,7 @@ class EventAndMigrationTests(unittest.TestCase):
     def test_life_content_schema_rejects_unreachable_and_invalid_activities(self):
         from backend.services.content_validation_service import validate_editable_content
         from backend.services.relationship_dynamics_service import life_content
-        root = Path(__file__).parent / "worlds/world_touhou"
+        root = Path(__file__).resolve().parents[2] / "worlds/world_touhou"
         for change in ({"scene": "不存在的地点"}, {"hours": -1}, {"npc": "不存在的角色"}):
             content = copy.deepcopy(life_content())
             content["activities"][0].update(change)
@@ -258,7 +257,7 @@ class EventAndMigrationTests(unittest.TestCase):
 
     def test_discovery_does_not_complete_chain(self):
         value = character()
-        path = Path(__file__).parent / "worlds/world_touhou/events.json"
+        path = Path(__file__).resolve().parents[2] / "worlds/world_touhou/events.json"
         event = select_dynamic_event(value, path, "博丽神社", "御札", [{"name": "博丽灵梦"}], "博丽灵梦")
         self.assertEqual(value["life_state"]["events"][event["id"]]["status"], "discovered")
         second = select_dynamic_event(value, path, "博丽神社", "御札", [{"name": "博丽灵梦"}], "博丽灵梦")

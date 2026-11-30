@@ -11,7 +11,7 @@ from backend.routes.system import mount_static_files
 from backend.services.npc_identity_service import resolve_npc
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 

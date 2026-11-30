@@ -48,7 +48,7 @@ from backend.services.world_economy_service import (
     recover_from_defeat,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 BUNDLED_WORLD = REPO_ROOT / "worlds" / "world_touhou"
 
 

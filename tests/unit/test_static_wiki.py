@@ -14,7 +14,7 @@ from backend.services.turn_models import TurnContext
 from backend.services.wiki_compiler import compile_world, load, markdown, validate_draft
 from backend.services.wiki_contracts import FILES, checksum
 from backend.services.wiki_store import Store, freeze, write_json
-from test_agent_boundaries import character, records, turn
+from tests.unit.test_agent_boundaries import character, records, turn
 
 
 class WikiTests(unittest.IsolatedAsyncioTestCase):
@@ -23,7 +23,7 @@ class WikiTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.world = self.root / "world"
-        source = Path(__file__).parent / "worlds/world_touhou"
+        source = Path(__file__).resolve().parents[2] / "worlds/world_touhou"
         for file, _, _ in FILES.values():
             dest = self.world / file
             dest.parent.mkdir(exist_ok=True, parents=True)
@@ -97,7 +97,8 @@ class WikiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(r["kind"] == "wiki" for r in assembled["world_info"]))
         refs = {ref.split(":")[1] for row in assembled["world_info"] for ref in row.get("refs", [])}
         self.assertFalse(refs & {r["id"] for r in assembled["world_info"]})
-        size = lambda row: len(json.dumps(row, ensure_ascii=False))
+        def size(row):
+            return len(json.dumps(row, ensure_ascii=False))
         self.assertLessEqual(sum(map(size, assembled["world_info"])), 1800)
         self.assertLessEqual(sum(size(r) for section in assembled.values() for r in section), 15000)
 
@@ -180,8 +181,8 @@ class WikiTests(unittest.IsolatedAsyncioTestCase):
             for count in (0, 1, 6):
                 calls = []
 
-                async def generate(prompt, temperature):
-                    calls.append(prompt)
+                async def generate(prompt, temperature, _calls=calls):
+                    _calls.append(prompt)
                     if "独立的人物" in prompt:
                         self.assertNotIn("wiki:scarlet:", prompt)
                         return '{"commands":[{"kind":"wait"}]}'

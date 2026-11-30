@@ -37,7 +37,7 @@ def legacy_character(resolved=False):
 class IncidentServiceTests(unittest.TestCase):
     def test_bundled_incident_sequence_is_expanded_and_open(self):
         data = json.loads(
-            (Path(__file__).parent / "worlds/world_touhou/incidents.json").read_text(encoding="utf-8-sig")
+            (Path(__file__).resolve().parents[2] / "worlds/world_touhou/incidents.json").read_text(encoding="utf-8-sig")
         )
         self.assertGreaterEqual(len(data["incidents"]), 12)
         self.assertFalse(any("locked_locations" in item for item in data["incidents"]))

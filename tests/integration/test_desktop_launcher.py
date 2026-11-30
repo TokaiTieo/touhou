@@ -37,7 +37,7 @@ class DesktopLauncherTests(unittest.TestCase):
         )
 
     def test_preflight_diagnostic_does_not_shadow_data_dir_argument(self):
-        source = (Path(__file__).resolve().parent / "backend/desktop_launcher.py").read_text(
+        source = (Path(__file__).resolve().parents[2] / "backend/desktop_launcher.py").read_text(
             encoding="utf-8"
         )
         self.assertNotIn('data_dir=str(data_dir)', source)

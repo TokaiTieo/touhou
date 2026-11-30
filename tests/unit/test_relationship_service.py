@@ -31,7 +31,7 @@ def test_parse():
     assert r == {}, f"空解析失败: {r}"
     r = parse_relationship_changes("null")
     assert r == {}, f"null解析失败: {r}"
-    print(f"  ✓ 空/null解析正确")
+    print("  ✓ 空/null解析正确")
     
     # 单条
     r = parse_relationship_changes("张三:热恋")
@@ -137,7 +137,7 @@ def test_incremental_update():
     # 验证历史记录保存的是完整快照
     history = character["relationships_history"]
     assert len(history) == 0, f"场景4不应产生历史: {history}"  # null不产生历史
-    print(f"  ✓ null不产生历史记录")
+    print("  ✓ null不产生历史记录")
 
 
 def test_history_snapshot():

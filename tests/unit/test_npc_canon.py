@@ -17,7 +17,7 @@ from backend.services.turn_context_service import format_npcs_for_ai
 from backend.version import SAVE_SCHEMA_VERSION
 
 
-WORLD = Path(__file__).parent / "worlds/world_touhou"
+WORLD = Path(__file__).resolve().parents[2] / "worlds/world_touhou"
 
 
 def read_document(name):

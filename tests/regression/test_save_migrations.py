@@ -28,7 +28,7 @@ class SaveMigrationTests(unittest.TestCase):
                 self.assertEqual(restored["custom_mod"], [1, 2, 3])
 
     def test_v1_through_v6_fixtures_upgrade_additively_and_idempotently(self):
-        fixture_dir = Path(__file__).parent / "test_fixtures" / "saves"
+        fixture_dir = Path(__file__).resolve().parents[2] / "test_fixtures" / "saves"
         for version in range(1, 7):
             with self.subTest(version=version):
                 character = json.loads((fixture_dir / f"v{version}.json").read_text(encoding="utf-8"))

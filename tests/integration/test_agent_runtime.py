@@ -1,11 +1,10 @@
-import asyncio
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from backend.services.agent_contracts import AgentLimits, Reader, Proposal, proposal_schema
+from backend.services.agent_contracts import Reader, Proposal, proposal_schema
 from backend.services.npc_agent_runtime import AgentBudgetError, AgentDecisionError, BudgetLedger, NPCRuntime
 
 
