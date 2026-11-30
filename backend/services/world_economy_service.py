@@ -8,9 +8,13 @@ from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
 
 
+STAT_SOFT_CAP = 160.0
+
+
 def _add_inventory_items(character: Dict, updates: List[Dict[str, Any]]) -> None:
     inventory = ensure_inventory_state(character)
     items = inventory.setdefault("items", [])
+    capacity = int(float(inventory.get("capacity", 30) or 30))
     for upd in updates or []:
         name = str(upd.get("name") or "").strip()
         qty = int(upd.get("delta", upd.get("quantity", 1)) or 1)
@@ -20,6 +24,8 @@ def _add_inventory_items(character: Dict, updates: List[Dict[str, Any]]) -> None
         if existing:
             existing["quantity"] = int(float(existing.get("quantity", 0) or 0)) + qty
         else:
+            if not character.get("gm_mode") and len(items) >= capacity:
+                raise ValueError(f"行囊已满（上限 {capacity} 格），请先整理或使用部分物品")
             defn = item_definition(name)
             effect_desc = "；".join(
                 [f"使用：{k} {v:+}" for k, v in defn.get("use", {}).items()]
@@ -32,6 +38,7 @@ def _add_inventory_items(character: Dict, updates: List[Dict[str, Any]]) -> None
                 "description": str(upd.get("note") or ""),
                 "definition_id": defn.get("id"),
                 "effect_description": effect_desc,
+                "equippable": bool(defn.get("equip")),
             })
 from backend.services.life_simulation_service import (
     active_festival_for_day,
@@ -263,9 +270,66 @@ def time_period_for_hour(hour: float) -> str:
 def _add_player_stat(character: Dict, key: str, delta: float, high: float = 100.0) -> float:
     state = character.setdefault("player_state", {})
     old = float(state.get(key, 0) or 0)
-    new = max(0.0, min(high, old + delta))
+    effective_high = 999999.0 if character.get("gm_mode") else max(old, float(high))
+    new = max(0.0, min(effective_high, old + delta))
     state[key] = int(new) if float(new).is_integer() else round(new, 2)
     return round(new - old, 2)
+
+
+def _advance_character_time(character: Dict, hours: float) -> tuple[int, float]:
+    time_info = character.setdefault("time", {})
+    current_hour = float(time_info.get("current_hour", 8) or 8)
+    current_day = int(time_info.get("current_day", 1) or 1)
+    total_hour = current_hour + max(0.0, float(hours or 0.0))
+    new_day = current_day + int(total_hour // 24)
+    new_hour = round(total_hour % 24, 4)
+    time_info["current_day"] = new_day
+    time_info["current_hour"] = new_hour
+    if time_info.get("anomaly_state") != "waiting" and hours > 0:
+        remaining = float(time_info.get("chapter_time_remaining", 72) or 72)
+        time_info["chapter_time_remaining"] = max(0.0, round(remaining - hours, 4))
+    return new_day, new_hour
+
+
+def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
+    """Return canonical NPC names currently present in `scene`."""
+    present: set[str] = set()
+    hour = float((character.get("time") or {}).get("current_hour", 8) or 8)
+    try:
+        from backend.world_manager import get_locations_dir, get_npcs_dir
+        from backend.location_manager import get_location_manager
+        from backend.services.npc_identity_service import canonical_npc_name, load_npc_document
+        from backend.services.npc_schedule_service import scheduled_location
+
+        lm = get_location_manager(get_locations_dir())
+        loc = lm.get_location_by_name(scene)
+        scene_aliases = {scene}
+        if loc:
+            scene_aliases.add(loc.id)
+            scene_aliases.add(loc.name)
+            if getattr(loc, "type", None) == "region":
+                for child in lm.get_all_locations().values():
+                    if getattr(child, "parent", None) == loc.id:
+                        scene_aliases.update((child.id, child.name))
+
+        npc_index_path = get_npcs_dir() / "npc_index.json"
+        if npc_index_path.exists():
+            doc = load_npc_document(npc_index_path)
+            for npc in doc.get("npcs", []):
+                if not isinstance(npc, dict) or npc.get("dead") or npc.get("active") is False:
+                    continue
+                name = canonical_npc_name(str(npc.get("name") or "").strip())
+                if not name:
+                    continue
+                default_loc = str(npc.get("location_id") or "")
+                loc_obj = lm.get_location_by_name(default_loc) if default_loc else None
+                default_scene = loc_obj.name if loc_obj else default_loc
+                actual_scene = scheduled_location(name, hour, default_scene)
+                if actual_scene in scene_aliases or default_loc in scene_aliases or default_scene in scene_aliases:
+                    present.add(name)
+    except Exception:
+        pass
+    return present
 
 
 def get_world_services_view(character: Dict) -> Dict[str, Any]:
@@ -277,11 +341,28 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
     hour = float((character.get("time") or {}).get("current_hour", 8) or 8)
     festival = active_festival_for_day(day)
     full_moon = is_full_moon_day(day)
+    flags = character.get("event_flags") or {}
+    shrine_donated_today = bool(flags.get(f"shrine_donate_day:{day}")) and not character.get("gm_mode")
 
-    shop_items = SHOP_CATALOGS.get(scene, [])
+    is_festival_here = bool(festival and festival.get("scene") == scene)
+    shop_items = []
+    for entry in SHOP_CATALOGS.get(scene, []):
+        orig_price = int(entry["price"])
+        final_price = max(1, round(orig_price * 0.8)) if is_festival_here else orig_price
+        shop_items.append({
+            **entry,
+            "original_price": orig_price,
+            "price": final_price,
+            "discounted": is_festival_here and final_price < orig_price,
+            "discount_label": "节庆 8 折" if (is_festival_here and final_price < orig_price) else "",
+        })
+
+    present_npcs = _scene_present_npc_names(character, scene)
     barters = []
     for npc_name, stock in (life.get("npc_resources") or {}).items():
         if not isinstance(stock, dict):
+            continue
+        if present_npcs and npc_name not in present_npcs:
             continue
         for resource_name, qty in stock.items():
             if float(qty or 0) <= 0:
@@ -293,6 +374,7 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
                 "available": int(qty),
                 "item_name": item_name,
                 "price": price,
+                "in_scene": True,
             })
 
     return {
@@ -302,7 +384,10 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
         "period": time_period_for_hour(hour),
         "currency": int(currency) if currency.is_integer() else round(currency, 2),
         "shrine_available": scene in ("博丽神社", "守矢神社"),
+        "shrine_donated_today": shrine_donated_today,
         "eientei_available": scene == "永远亭",
+        "eientei_brew_available": scene == "永远亭",
+        "stat_soft_cap": int(STAT_SOFT_CAP),
         "shop_items": shop_items,
         "npc_barters": barters[:12],
         "active_festival": festival,
@@ -328,23 +413,34 @@ def perform_world_service_action(
     if action == "shrine_donate":
         if scene not in ("博丽神社", "守矢神社"):
             raise ValueError("只有在博丽神社或守矢神社才能投塞钱祈愿")
-        cost = max(0, min(100, int(amount or 10)))
-        if cost > 0 and not character.get("gm_mode"):
+        try:
+            cost = int(amount)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("塞钱金额必须为整数") from exc
+        if cost < 1 or cost > 100:
+            raise ValueError("塞钱金额须在 1～100 铜钱之间")
+        flags = character.setdefault("event_flags", {})
+        donate_key = f"shrine_donate_day:{day}"
+        if flags.get(donate_key) and not character.get("gm_mode"):
+            raise ValueError("今日已在神社参拜祈愿过，明日再来投塞钱吧")
+        if not character.get("gm_mode"):
             if currency < cost:
                 raise ValueError(f"铜钱不足（需要 {cost}，当前 {int(currency)}）")
             inventory["currency"] = round(currency - cost, 2)
+        flags[donate_key] = True
+        _advance_character_time(character, 0.25)
         bonus_mult = 1.5 if (festival and festival.get("scene") == scene) else 1.0
         purify = -round((8 + cost * 0.4) * bonus_mult)
         resonance = round((4 + cost * 0.2) * bonus_mult)
         spirit = round((6 + cost * 0.4) * bonus_mult)
         delta["异变污染"] = _add_player_stat(character, "异变污染", purify, 100)
-        delta["结界共鸣"] = _add_player_stat(character, "结界共鸣", resonance, 999999)
-        delta["灵力"] = _add_player_stat(character, "灵力", spirit, 999999)
+        delta["结界共鸣"] = _add_player_stat(character, "结界共鸣", resonance, STAT_SOFT_CAP)
+        delta["灵力"] = _add_player_stat(character, "灵力", spirit, STAT_SOFT_CAP)
 
         seed = f"{character.get('character_id')}|{day}|{scene}|{cost}|{len(character.get('conversation_history', []))}"
         fortune_title, fortune_desc, fortune_bonus = OMIKUJI_TABLE[int(hashlib.sha256(seed.encode()).hexdigest()[:6], 16) % len(OMIKUJI_TABLE)]
         for stat_key, stat_val in fortune_bonus.items():
-            high = 999999 if stat_key in ("灵力", "结界共鸣") else 100
+            high = STAT_SOFT_CAP if stat_key in ("灵力", "结界共鸣") else 100.0
             d = _add_player_stat(character, stat_key, stat_val, high)
             if d:
                 delta[stat_key] = round(delta.get(stat_key, 0) + d, 2)
@@ -353,7 +449,7 @@ def perform_world_service_action(
         rep[scene] = float(rep.get(scene, 0) or 0) + (2 if cost >= 10 else 1)
         if festival and festival.get("scene") == scene:
             _add_inventory_items(character, [{"name": "神社茶叶", "delta": 1, "note": "神社节庆赠茶"}])
-        summary = f"在{scene}赛钱箱投入 {cost} 铜钱祈愿，抽中【{fortune_title}】——{fortune_desc}"
+        summary = f"在{scene}赛钱箱投入 {cost} 铜钱祈愿（耗时15分钟），抽中【{fortune_title}】——{fortune_desc}"
         return {
             "action": action,
             "fortune": fortune_title,
@@ -372,12 +468,14 @@ def perform_world_service_action(
         if not character.get("gm_mode"):
             if currency < price:
                 raise ValueError(f"铜钱不足（需要 {price}，当前 {int(currency)}）")
-            inventory["currency"] = round(currency - price, 2)
         _add_inventory_items(character, [{"name": entry["name"], "delta": 1, "note": f"购自{scene}"}])
+        if not character.get("gm_mode"):
+            inventory["currency"] = round(currency - price, 2)
         return {
             "action": action,
             "item": entry["name"],
             "price": price,
+            "original_price": entry["price"],
             "summary": f"在{scene}花费 {price} 铜钱购得「{entry['name']}」。",
             "currency": inventory["currency"],
             "state_delta": delta,
@@ -390,29 +488,58 @@ def perform_world_service_action(
         herb = next((it for it in items if it.get("name") == "药材" and float(it.get("quantity", 0) or 0) >= 1), None)
         paid_desc = ""
         if herb:
+            fee = 8
+            if not character.get("gm_mode"):
+                if currency < fee:
+                    raise ValueError(f"诊费不足（自备药材时仍需 {fee} 铜钱诊费，当前 {int(currency)}）")
+                inventory["currency"] = round(currency - fee, 2)
             herb["quantity"] = float(herb["quantity"]) - 1
             if herb["quantity"] <= 0:
                 items.remove(herb)
-            paid_desc = "以药材×1"
+            paid_desc = f"以药材×1 与诊费 {fee} 铜钱"
         else:
-            price = 12
+            fee = 16
             if not character.get("gm_mode"):
-                if currency < price:
-                    raise ValueError(f"诊费不足（需要 1 份药材或 {price} 铜钱）")
-                inventory["currency"] = round(currency - price, 2)
-            paid_desc = f"以 {price} 铜钱"
+                if currency < fee:
+                    raise ValueError(f"诊费不足（需要 药材×1+8铜钱 或 {fee} 铜钱）")
+                inventory["currency"] = round(currency - fee, 2)
+            paid_desc = f"以诊费 {fee} 铜钱"
+        _advance_character_time(character, 0.5)
         delta["受伤"] = _add_player_stat(character, "受伤", -25, 100)
         delta["异变污染"] = _add_player_stat(character, "异变污染", -15, 100)
         delta["疲劳"] = _add_player_stat(character, "疲劳", -10, 100)
-        _add_inventory_items(character, [{"name": "恢复药", "delta": 1, "note": "永远亭配药"}])
         return {
             "action": action,
-            "summary": f"{paid_desc}接受了永远亭的药理诊治，伤势与异变污染大幅缓解，并获赠「恢复药」×1。",
+            "summary": f"{paid_desc}接受了永远亭的药理诊治（耗时30分钟），伤势、疲劳与异变污染明显缓解。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "eientei_brew":
+        if scene != "永远亭":
+            raise ValueError("只有在永远亭才能委托配制恢复药")
+        items = inventory.get("items", [])
+        herb = next((it for it in items if it.get("name") == "药材" and float(it.get("quantity", 0) or 0) >= 2), None)
+        if not herb and not character.get("gm_mode"):
+            raise ValueError("炼药委托需要至少 2 份「药材」")
+        _add_inventory_items(character, [{"name": "恢复药", "delta": 1, "note": "永远亭炼药委托"}])
+        if herb and not character.get("gm_mode"):
+            herb["quantity"] = float(herb["quantity"]) - 2
+            if herb["quantity"] <= 0:
+                items.remove(herb)
+        _advance_character_time(character, 0.25)
+        return {
+            "action": action,
+            "item": "恢复药",
+            "summary": "在永远亭以药材×2 委托调配出「恢复药」×1（耗时15分钟）。",
             "currency": inventory["currency"],
             "state_delta": delta,
         }
 
     if action == "npc_barter":
+        present_npcs = _scene_present_npc_names(character, scene)
+        if present_npcs and npc_name not in present_npcs:
+            raise ValueError(f"{npc_name}目前不在{scene}，请先前往对方所在地点再进行互惠交换")
         life = ensure_life_state(character)
         stock = (life.get("npc_resources") or {}).get(npc_name)
         if not isinstance(stock, dict) or not stock.get(item_id):
@@ -421,16 +548,17 @@ def perform_world_service_action(
         if not character.get("gm_mode"):
             if currency < price:
                 raise ValueError(f"铜钱不足（需要 {price} 铜钱作为答谢）")
+        _add_inventory_items(character, [{"name": out_item, "delta": 1, "note": f"与{npc_name}交换"}])
+        if not character.get("gm_mode"):
             inventory["currency"] = round(currency - price, 2)
         stock[item_id] = max(0, int(stock[item_id]) - 1)
         if stock[item_id] <= 0:
             del stock[item_id]
-        _add_inventory_items(character, [{"name": out_item, "delta": 1, "note": f"与{npc_name}交换"}])
         apply_relationship_delta(character, npc_name, 2, f"互惠交换了{out_item}")
         return {
             "action": action,
             "item": out_item,
-            "summary": f"与{npc_name}达成互惠交换，获得「{out_item}」×1（支付答谢 {price} 铜钱）。",
+            "summary": f"与在场的{npc_name}达成互惠交换，获得「{out_item}」×1（支付答谢 {price} 铜钱）。",
             "currency": inventory["currency"],
             "state_delta": delta,
         }
@@ -446,7 +574,7 @@ def perform_world_service_action(
             raise ValueError("今日的节庆庆典已经参加过了")
         flags[fest_key] = True
         delta["疲劳"] = _add_player_stat(character, "疲劳", -20, 100)
-        delta["灵力"] = _add_player_stat(character, "灵力", 15, 999999)
+        delta["灵力"] = _add_player_stat(character, "灵力", 15, STAT_SOFT_CAP)
         delta["异变污染"] = _add_player_stat(character, "异变污染", -8, 100)
         inventory["currency"] = round(float(inventory.get("currency", 0) or 0) + 12, 2)
         record_experience(character, fest_key, festival["title"], [], scene, f"参加{festival['title']}，与幻想乡众人同乐")
@@ -460,8 +588,13 @@ def perform_world_service_action(
     raise ValueError(f"不支持的世界服务操作：{action}")
 
 
-def perform_travel(character: Dict, target_scene: str) -> Dict[str, Any]:
-    """Non-blocking Gensokyo travel with light time/fatigue cost and day/night/full-moon flavor."""
+def perform_travel(
+    character: Dict,
+    target_scene: str,
+    tasks_data: Optional[Dict] = None,
+    retreat_duel: bool = True,
+) -> Dict[str, Any]:
+    """Non-blocking Gensokyo travel with duel disengage, time/fatigue cost, and world/incident sync."""
     target = str(target_scene or "").strip()
     if not target:
         raise ValueError("目标地点不能为空")
@@ -482,22 +615,23 @@ def perform_travel(character: Dict, target_scene: str) -> Dict[str, Any]:
             "active_festival": active_festival_for_day(day),
             "travel_note": f"你本就在{target}。",
             "danger_note": "",
+            "retreat_note": "",
         }
+
+    active_duel = character.get("active_duel")
+    retreat_note = ""
+    if isinstance(active_duel, dict) and active_duel.get("status") == "active":
+        if not retreat_duel:
+            raise ValueError("当前正处于符卡对决中，请先结束对决或选择停战撤离后再移动")
+        opponent = str(active_duel.get("opponent") or "对手")
+        character["active_duel"] = None
+        character["duel_preparation"] = None
+        retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
     same_region = REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target)
     time_cost = 0.5 if same_region else 1.0
 
-    time_info = character.setdefault("time", {})
-    current_hour = float(time_info.get("current_hour", 8) or 8)
-    current_day = int(time_info.get("current_day", 1) or 1)
-    total_hour = current_hour + time_cost
-    new_day = current_day + int(total_hour // 24)
-    new_hour = total_hour % 24
-    time_info["current_day"] = new_day
-    time_info["current_hour"] = new_hour
-    if time_info.get("anomaly_state") != "waiting":
-        remaining = float(time_info.get("chapter_time_remaining", 72) or 72)
-        time_info["chapter_time_remaining"] = max(0.0, remaining - time_cost)
+    new_day, new_hour = _advance_character_time(character, time_cost)
 
     state = character.setdefault("player_state", {})
     survival = float(state.get("生存熟练度", 0) or 0)
@@ -529,11 +663,30 @@ def perform_travel(character: Dict, target_scene: str) -> Dict[str, Any]:
         unlocked[target]["status"] = "entered"
     character["last_played"] = now_iso
 
+    # Synchronize incident threat escalation, offscreen NPC simulation, and calendar appointments
+    incident_escalation = None
+    try:
+        from backend.services.incident_service import advance_incident_state, sync_incident_from_tasks
+        from backend.services.life_simulation_service import advance_calendar
+        from backend.services.npc_simulation_service import simulate_offscreen_npcs
+
+        travel_sync: Dict[str, Any] = {"time_cost": 0, "player_state_delta": {}}
+        if tasks_data is not None:
+            sync_incident_from_tasks(character, tasks_data, travel_sync)
+        advance_incident_state(character, travel_sync, f"行旅前往{target}", tasks_data or {})
+        incident_escalation = travel_sync.get("incident_escalation")
+        simulate_offscreen_npcs(character, target, time_cost)
+        advance_calendar(character, target, [])
+    except Exception:
+        pass
+
     time_label = "30分钟" if time_cost < 1 else "1小时"
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
     travel_note = f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）"
     if festival and festival.get("scene") == target:
         travel_note += f" · 今日恰逢「{festival['title']}」"
+    if retreat_note:
+        travel_note = f"{retreat_note}\n{travel_note}"
 
     news_issue = ensure_aya_news_edition(character)
     return {
@@ -548,7 +701,96 @@ def perform_travel(character: Dict, target_scene: str) -> Dict[str, Any]:
         "active_festival": festival,
         "travel_note": travel_note,
         "danger_note": danger_note,
+        "retreat_note": retreat_note,
+        "duel_retreated": bool(retreat_note),
+        "incident_escalation": incident_escalation,
+        "incident_state": character.get("incident_state"),
         "new_aya_news": news_issue,
+    }
+
+
+def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict[str, Any]:
+    """Touhou-style rescue loop: recover from defeat/fainting at Eientei or Hakurei Shrine."""
+    dest = destination if destination in ("永远亭", "博丽神社") else "永远亭"
+    status = character.setdefault("status", {})
+    state = character.setdefault("player_state", {})
+    is_fainted = (
+        bool(status.get("is_dead"))
+        or float(state.get("受伤", 0) or 0) >= 100
+        or float(state.get("异变污染", 0) or 0) >= 100
+    )
+    if not is_fainted:
+        raise ValueError("当前角色并未昏迷或退场，无需接受救护")
+
+    inventory = ensure_inventory_state(character)
+    currency = float(inventory.get("currency", 0) or 0)
+    fee = 0 if character.get("gm_mode") else int(round(currency * 0.15))
+    if fee > 0:
+        inventory["currency"] = round(max(0.0, currency - fee), 2)
+
+    _advance_character_time(character, 6.0)
+    state["受伤"] = 35
+    state["异变污染"] = min(float(state.get("异变污染", 0) or 0), 20)
+    if float(state["异变污染"]).is_integer():
+        state["异变污染"] = int(state["异变污染"])
+    state["疲劳"] = min(float(state.get("疲劳", 0) or 0), 30)
+    if float(state["疲劳"]).is_integer():
+        state["疲劳"] = int(state["疲劳"])
+    status["is_dead"] = False
+    status["death_cause"] = None
+    status["health"] = 65
+    status["current_scene"] = dest
+    character["active_duel"] = None
+    character["duel_preparation"] = None
+
+    now_iso = datetime.now().isoformat()
+    unlocked = character.setdefault("unlocked_locations", {})
+    unlocked.setdefault(dest, {"status": "entered", "first_visited": now_iso})
+    if isinstance(unlocked.get(dest), dict):
+        unlocked[dest]["status"] = "entered"
+    character["last_played"] = now_iso
+
+    try:
+        from backend.services.life_simulation_service import advance_calendar
+        from backend.services.npc_simulation_service import simulate_offscreen_npcs
+
+        simulate_offscreen_npcs(character, dest, 6.0)
+        advance_calendar(character, dest, [])
+    except Exception:
+        pass
+
+    fee_text = f"（支付{fee}铜钱{'诊费' if dest == '永远亭' else '赛钱'}）" if fee > 0 else ""
+    if dest == "永远亭":
+        narration = (
+            f"你在浓重的药草香中缓缓睁开眼。八意永琳放下手中的药杵，神色平静地替你调匀了最后一剂蓬莱草汤——"
+            f"「昏倒在结界边上可不是明智之举。我已经帮你压住了伤势与异变污染，歇息六个时辰后便无大碍了。」"
+            f"{fee_text}你重新振作起来，准备继续幻想乡的旅程。"
+        )
+    else:
+        narration = (
+            f"檐下风铃轻响，你醒来时正躺在博丽神社的走廊席垫上。博丽灵梦端着一杯温热的粗茶递过来，略带无奈地叹了口气——"
+            f"「真是的，再怎么调查异变也别把自己折腾到昏过去啊。结界净化符已经给你贴好了，喝完茶就慢慢缓过来吧。」"
+            f"{fee_text}你在鸟居的微风中重新恢复了行动能力。"
+        )
+
+    history = character.setdefault("conversation_history", [])
+    history.append({
+        "speaker": "旁白",
+        "content": narration,
+        "scene": dest,
+        "is_dead": False,
+        "timestamp": now_iso,
+        "game_hour": (character.get("time") or {}).get("current_hour", 8),
+    })
+
+    return {
+        "destination": dest,
+        "hours_elapsed": 6,
+        "fee": fee,
+        "currency": inventory["currency"],
+        "narration": narration,
+        "is_dead": False,
+        "player_state": dict(state),
     }
 
 

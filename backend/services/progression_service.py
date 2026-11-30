@@ -155,6 +155,7 @@ def ensure_inventory_state(character: Dict) -> Dict:
                 [f"使用：{key} {value:+}" for key, value in definition(item).get("use", {}).items()]
                 + [f"装备：{EFFECT_LABELS[key]} +{value}" for key, value in definition(item).get("equip", {}).items()]
             )
+            item["equippable"] = bool(definition(item).get("equip"))
     return state
 
 
@@ -175,7 +176,12 @@ def _apply_known_item_effect(character: Dict, name: str, result: Dict) -> bool:
 
     effects = definition(name).get("use", {})
     for key, amount in effects.items():
-        change(key, amount, 999999 if key == "灵力" else 100)
+        if key == "灵力":
+            old = _number(state.get(key), 0)
+            ceiling = 999999 if character.get("gm_mode") else max(old, 160)
+            change(key, amount, ceiling)
+        else:
+            change(key, amount, 100)
     return bool(effects)
 
 
@@ -366,6 +372,8 @@ def perform_inventory_action(
     equipped = state.setdefault("equipped", [])
     result = {"action": action, "name": name, "quantity": 1, "player_state_delta": {}}
     if action == "equip":
+        if not definition(item).get("equip"):
+            raise ValueError(f"「{name}」没有可装备的随身效果，无法装备")
         if name not in equipped:
             if len(equipped) >= 4:
                 raise ValueError("随身装备最多配置 4 件")

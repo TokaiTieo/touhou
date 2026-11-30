@@ -8,9 +8,19 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from backend.services.agent_contracts import AgentLimits, Proposal, HostNarration, proposal_schema
+from backend.services.agent_contracts import (
+    AgentLimits,
+    HostNarration,
+    Proposal,
+    compact_proposal_schema,
+)
 from backend.services.agent_context_service import digest
-from backend.services.ai_service import call_ai_async, get_last_ai_error, get_last_ai_usage, get_last_ai_runtime
+from backend.services.ai_service import (
+    call_ai_async,
+    get_last_ai_error,
+    get_last_ai_runtime,
+    get_last_ai_usage,
+)
 from backend.utils.ai_json import safe_json_loads
 
 
@@ -209,7 +219,7 @@ hour 是绝对游戏小时，目标 @player 是玩家。仅说话不会修改属
 def npc_prompt(reader, evidence, action, recipients, hour, *, intent="interaction"):
     return NPC_INSTRUCTIONS + "\n" + json.dumps({"binding": reader.model_dump(), "game_hour": hour,
         "task": {"intent": intent, "player_input": action, "allowed_recipients": recipients}, "evidence": evidence,
-        "schema": proposal_schema()}, ensure_ascii=False)
+        "schema": compact_proposal_schema()}, ensure_ascii=False)
 
 
 class NPCRuntime:
@@ -234,7 +244,15 @@ class NPCRuntime:
             if self.generate:
                 response = await self.generate(prompt, temperature=0.65)
             else:
-                response = await call_ai_async(prompt, temperature=0.65, max_output_tokens=self.limits.max_output_tokens, single_attempt=True, structured=True)
+                stream_host = payload["kind"] == "host"
+                response = await call_ai_async(
+                    prompt,
+                    temperature=0.65,
+                    max_output_tokens=self.limits.max_output_tokens,
+                    single_attempt=True,
+                    structured=not stream_host,
+                    allow_stream=stream_host,
+                )
             usage = get_last_ai_usage()
             if self.evidence_guard:
                 self.evidence_guard()

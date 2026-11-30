@@ -9,7 +9,15 @@ import re
 logger = logging.getLogger(__name__)
 
 from backend.services.action_resolution_service import performed_text
-from backend.services.agent_contracts import AgentLimits, HostNarration, MAX_PARTICIPANTS, Reader, default_agent_state
+from backend.services.agent_contracts import (
+    AgentLimits,
+    MAX_PARTICIPANTS,
+    Reader,
+    compact_host_schema,
+    compact_retrieval_schema,
+    default_agent_state,
+)
+from backend.services.ai_service import emit_stream_event
 from backend.services.agent_context_service import CONTEXT_POLICY_VERSION, EvidenceContext, HOST, PLAYER, catalogue, digest
 from backend.services.agent_rules_service import ProposalMerger
 from backend.services.life_simulation_service import absolute_hour
@@ -31,6 +39,8 @@ _CONNECTOR = re.compile(r"(?:然后|随后|接着|同时|另外|转而|转头|�
 
 def _unquoted_positions(text):
     pairs, stack, outside = {'"': '"', "'": "'", '“': '”', '‘': '’', '「': '」', '『': '』'}, [], set()
+    closing_quotes = ("”", "’", "」", "』")
+    strict_privacy_risk = bool(_PRIVATE_ASIDE.search(text) or len(_ADDRESS.findall(text)) > 1)
     index = 0
     while index < len(text):
         char = text[index]
@@ -45,12 +55,18 @@ def _unquoted_positions(text):
         elif char in pairs and not apostrophe:
             stack.append(pairs[char])
         elif not stack:
-            if char in ("”", "’", "」", "』"):
-                raise ValueError("对话引号未配对，请明确每段互动的对象")
-            outside.add(index)
+            if char in closing_quotes:
+                if strict_privacy_risk:
+                    raise ValueError("对话引号未配对，请明确每段互动的对象")
+                outside.add(index)
+            else:
+                outside.add(index)
         index += 1
     if stack:
-        raise ValueError("对话引号未闭合，请明确每段互动的对象")
+        if strict_privacy_risk:
+            raise ValueError("对话引号未闭合，请明确每段互动的对象")
+        # For non-private single-recipient casual input, gracefully treat the unclosed
+        # trailing quote as auto-closed at end of string so normal roleplay isn't blocked.
     return outside
 
 
@@ -272,6 +288,8 @@ def _world_entries():
 
 def sync_legacy_appointments(character, records):
     state = character.setdefault("agent_state", default_agent_state())
+    state.setdefault("events", [])
+    state.setdefault("consumed_events", [])
     names = {row["name"]: identity for identity, row in records.items()}
     for item in character.get("life_state", {}).get("appointments", []):
         identity = names.get(item.get("npc_name"))
@@ -367,6 +385,15 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
     async def decide(identity):
         if wiki:
             await ledger_io(wiki.check)
+        npc_name = (records.get(identity) or {}).get("name") or identity
+        emit_stream_event("status", {
+            "character_id": context.turn.character_id,
+            "turn_id": context.turn.turn_id,
+            "state": "npc_deciding",
+            "npc_id": identity,
+            "npc_name": npc_name,
+            "message": f"「{npc_name}」正在思索回应…",
+        })
         evidence_view = view(identity)
         action = inputs.get(identity, "回应本人收到且尚未处理的互动；未向你披露的玩家指令不可推测")
         evidence = evidence_view.assemble(action)
@@ -415,6 +442,12 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                 access.extend(usage)
                 evidence_ids = [item["id"] for rows in outcome["evidence"].values() for item in rows if item.get("id")]
                 results = merger.merge(identity, outcome["result"], evidence_ids)
+                for ev in results:
+                    if PLAYER in ev.get("visibility", {}).get("audience", []):
+                        emit_stream_event("agent_event", {
+                            "turn_id": context.turn.turn_id,
+                            "event": copy.deepcopy(ev),
+                        })
                 for old_event in merger.state["events"]:
                     if old_event.get("target_id") == identity and old_event.get("kind") == "player_interaction" and old_event.get("status") == "pending":
                         old_event["status"] = "processed"
@@ -457,11 +490,7 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
         publication = {"scene": scene, "player_input": context.turn.action_text, "evidence": host_view,
                        "verified_results": public_settlement, "npc_decisions": public_events,
                        "deferred_npcs": [records[key]["name"] for key in deferred]}
-        schema = HostNarration.model_json_schema()
-        if public_events:
-            schema["properties"]["cited_event_ids"]["items"]["enum"] = [event["id"] for event in public_events]
-        else:
-            schema["properties"]["cited_event_ids"]["maxItems"] = 0
+        schema = compact_host_schema([event["id"] for event in public_events])
         prompt = ("你是东方异变录的主持人。只用以下玩家可见资料组织自然叙事，不访问秘密。\n"
                   "NPC 的发言和决定由本人产生并会单独原文展示；不得替他们同意、拒绝、改口或新增行动。\n"
                   "规则结果已结算，不能更改时间、资源、奖励和人物决定；待处理互动明确尚未处理。\n"
@@ -471,6 +500,12 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
         if len(prompt.encode("utf-8")) > CALL_ENVELOPE_BYTES:
             raise ValueError("发布上下文超过预留预算，尚未提交回合")
         turn_runner.mark(context, "host_narrating")
+        emit_stream_event("status", {
+            "character_id": context.turn.character_id,
+            "turn_id": context.turn.turn_id,
+            "state": "host_narrating",
+            "message": "主持人正在整理场景叙事…",
+        })
         if wiki:
             await ledger_io(wiki.check)
         valid_ids = {event["id"] for event in public_events}
@@ -524,7 +559,6 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
 
 
 async def run_retrieval_turn(context):
-    from backend.services.ai_contracts import EnvironmentTurnResult
     from backend.services.evaluation_context import evaluation_context
     from backend.services.turn_runner import turn_runner
     evaluation = evaluation_context.get()
@@ -546,7 +580,7 @@ async def run_retrieval_turn(context):
               "用自然的场景与对话呈现，不要列出事实/传闻/未知归属审计表；不确定的内容自然表达为尚不清楚。"
               "保持角色口吻，尊重自由探索和普通或恋爱交往，提议的数值与动作由后端规则裁定。只输出 schema JSON。\n" +
               json.dumps({"scene": context.turn.scene, "player_action": context.turn.action_text, "evidence": evidence,
-                          "npcs": profiles, "selected_npc": context.turn.npc_id, "schema": EnvironmentTurnResult.model_json_schema()}, ensure_ascii=False))
+                          "npcs": profiles, "selected_npc": context.turn.npc_id, "schema": compact_retrieval_schema()}, ensure_ascii=False))
     fingerprint = digest([context.base_character_revision, context.base_tasks_revision, context.character.get("agent_state", {}), prompt,
                           *([wiki.fingerprint] if wiki else [])])
     job = runtime.job(reader, fingerprint, prompt)

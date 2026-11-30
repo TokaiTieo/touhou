@@ -51,6 +51,7 @@ AVAILABLE_MODELS = normalize_models(
 class AIStreamContext:
     on_chunk: Callable[[str], None]
     cancelled: Event
+    on_event: Optional[Callable[[str, dict], None]] = None
 
 
 _stream_context = contextvars.ContextVar("ai_stream_context", default=None)
@@ -132,8 +133,23 @@ def _mock_response(prompt: str) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
-def set_stream_context(on_chunk: Callable[[str], None], cancelled: Event):
-    return _stream_context.set(AIStreamContext(on_chunk=on_chunk, cancelled=cancelled))
+def set_stream_context(
+    on_chunk: Callable[[str], None],
+    cancelled: Event,
+    on_event: Optional[Callable[[str, dict], None]] = None,
+):
+    return _stream_context.set(
+        AIStreamContext(on_chunk=on_chunk, cancelled=cancelled, on_event=on_event)
+    )
+
+
+def emit_stream_event(event: str, payload: dict) -> None:
+    ctx = _stream_context.get()
+    if ctx and callable(ctx.on_event) and not ctx.cancelled.is_set():
+        try:
+            ctx.on_event(event, payload)
+        except Exception:
+            pass
 
 
 def reset_stream_context(token):
@@ -396,7 +412,14 @@ class AIService:
         response = self.call(prompt, temperature)
         return safe_json_loads(response, default)
 
-    def stream(self, prompt: str, temperature: float = DEFAULT_TEMPERATURE, *, cancelled: Optional[Event] = None):
+    def stream(
+        self,
+        prompt: str,
+        temperature: float = DEFAULT_TEMPERATURE,
+        *,
+        cancelled: Optional[Event] = None,
+        max_output_tokens: Optional[int] = None,
+    ):
         """流式调用 AI API，逐块返回文本。"""
         if E2E_MOCK_AI:
             self._remember_error()
@@ -457,6 +480,8 @@ class AIService:
                         "timeout": AI_TIMEOUT,
                         "stream": True,
                     }
+                    if max_output_tokens is not None:
+                        request_options["max_tokens"] = int(max_output_tokens)
                     try:
                         response = active_client.chat.completions.create(
                             **request_options,
@@ -536,11 +561,17 @@ class AIService:
         prompt: str,
         temperature: float,
         on_chunk: Callable[[str], None],
-        cancelled: Optional[Event] = None
+        cancelled: Optional[Event] = None,
+        max_output_tokens: Optional[int] = None,
     ) -> str:
         """Stream model output to a callback while retaining the complete response."""
         parts = []
-        for chunk in self.stream(prompt, temperature, cancelled=cancelled):
+        for chunk in self.stream(
+            prompt,
+            temperature,
+            cancelled=cancelled,
+            max_output_tokens=max_output_tokens,
+        ):
             if cancelled and cancelled.is_set():
                 break
             parts.append(chunk)
@@ -561,14 +592,24 @@ def call_ai(prompt: str, temperature: float = DEFAULT_TEMPERATURE) -> str:
     return ai_service.call(prompt, temperature)
 
 
-async def call_ai_async(prompt: str, temperature: float = DEFAULT_TEMPERATURE, *, max_output_tokens=None, single_attempt=False, structured=False) -> str:
+async def call_ai_async(
+    prompt: str,
+    temperature: float = DEFAULT_TEMPERATURE,
+    *,
+    max_output_tokens=None,
+    single_attempt=False,
+    structured=False,
+    allow_stream: bool = False,
+) -> str:
     """便捷函数：异步调用 AI（在线程池中执行，不阻塞事件循环，带总超时与取消保护）"""
     loop = asyncio.get_running_loop()
     started_at = time.perf_counter()
     stream_context = _stream_context.get()
     call_cancel = Event()
 
-    if stream_context and max_output_tokens is None and not single_attempt and not structured:
+    if stream_context and (
+        allow_stream or (max_output_tokens is None and not single_attempt and not structured)
+    ):
         class _CompositeCancel:
             @staticmethod
             def is_set() -> bool:
@@ -588,6 +629,7 @@ async def call_ai_async(prompt: str, temperature: float = DEFAULT_TEMPERATURE, *
             ai_service.call_streaming,
             on_chunk=stream_context.on_chunk,
             cancelled=_CompositeCancel(),
+            max_output_tokens=max_output_tokens,
         )
     else:
         caller = ai_service.call

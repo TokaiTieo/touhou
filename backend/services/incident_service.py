@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional
 
 
 INCIDENT_VERSION = 2
+STAT_SOFT_CAP = 160.0
 MAIN_INCIDENT_ID = "main_touhou_rift_01"
 INVESTIGATION_WORDS = ("调查", "搜索", "观察", "线索", "结界", "裂隙", "追踪", "询问", "分析")
 NEXT_INCIDENT_WORDS = ("新异变", "新的异变", "传闻", "下一次异变", "继续调查")
@@ -108,6 +109,79 @@ def _build_banquet_info(incident: Dict, definitions=None) -> Dict[str, Any]:
     }
 
 
+def build_chronicle_summary(character: Dict) -> Dict[str, Any]:
+    """Build a Touhou Finale Chronicle summary upon clearing the final chapter."""
+    time_info = character.get("time") or {}
+    campaign = character.get("campaign_state") or {}
+    cycle = max(1, int(_number(campaign.get("cycle"), 1)))
+    total_days = max(1, int(_number(time_info.get("current_day"), 1)))
+    history = [
+        item for item in (character.get("incident_history") or [])
+        if isinstance(item, dict) and int(_number(item.get("cycle"), 1)) == cycle
+    ]
+    current = character.get("incident_state") if isinstance(character.get("incident_state"), dict) else {}
+    if current.get("status") == "resolved" and current.get("id"):
+        if not any(item.get("id") == current.get("id") for item in history):
+            history.append({
+                "id": current.get("id"),
+                "title": current.get("title", "终章异变"),
+                "path_title": current.get("resolution_path_title") or "自由解决",
+                "summary": current.get("resolution_summary", ""),
+            })
+
+    progress = character.get("relationship_progress") or {}
+    top_bonds = sorted(
+        (
+            {
+                "name": name,
+                "stage": str(info.get("stage") or "相识"),
+                "score": round(_number(info.get("score"), 0), 1),
+            }
+            for name, info in progress.items()
+            if isinstance(info, dict)
+        ),
+        key=lambda item: item["score"],
+        reverse=True,
+    )[:3]
+
+    mastery = character.get("spellcard_mastery") or {}
+    top_spellcards = sorted(
+        (
+            {
+                "name": name,
+                "level": int(_number(info.get("level"), 1)),
+                "tier": str(info.get("tier") or "初学"),
+                "wins": int(_number(info.get("wins"), 0)),
+            }
+            for name, info in mastery.items()
+            if isinstance(info, dict)
+        ),
+        key=lambda item: (item["level"], item["wins"]),
+        reverse=True,
+    )[:3]
+
+    chapter_lines = [
+        f"{item.get('title', '异变')}（{item.get('path_title') or '自由解决'}）"
+        for item in history
+    ]
+    bond_text = "、".join(f"{b['name']}（{b['stage']}）" for b in top_bonds) if top_bonds else "幻想乡的诸多住民"
+    card_text = "、".join(f"「{c['name']}」Lv.{c['level']}" for c in top_spellcards) if top_spellcards else "无名幻想符"
+    summary = (
+        f"第 {cycle} 周目·全 {len(load_incident_definitions())} 章异变悉数平息！历时 {total_days} 日，"
+        f"你与{bond_text}结下深厚羁绊，以{card_text}在幻想乡留下了属于自己的传说。"
+        "你既可以开启「二周目·异变再临（NG+）」携带成长与羁绊迎接新轮回，也可以留在和平日常模式继续漫游幻想乡。"
+    )
+    return {
+        "cycle": cycle,
+        "total_days": total_days,
+        "resolved_count": len(history),
+        "chapters": chapter_lines,
+        "top_bonds": top_bonds,
+        "top_spellcards": top_spellcards,
+        "summary": summary,
+    }
+
+
 def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) -> Dict[str, Any]:
     """Add the incident model without deleting or renaming any legacy fields."""
     time_info = character.setdefault("time", {})
@@ -179,7 +253,10 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
         existing["route_weights"] = {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0}
     existing["version"] = INCIDENT_VERSION
     existing["title"] = current_definition.get("title", existing.get("title"))
-    existing["base_hours"] = _base_hours(current_definition)
+    if existing.get("hard_mode"):
+        existing["base_hours"] = max(24.0, round(_base_hours(current_definition) * 0.85, 1))
+    else:
+        existing["base_hours"] = _base_hours(current_definition)
     existing.setdefault("completion_task_id", current_definition.get("completion_task_id", MAIN_INCIDENT_ID))
     existing["related_locations"] = list(current_definition.get("related_locations", []) or [])
     existing["related_npcs"] = list(current_definition.get("related_npcs", []) or [])
@@ -189,8 +266,14 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
     existing["has_next_incident"] = nxt is not None
     existing["next_incident_title"] = nxt.get("title") if nxt else None
     existing["next_incident_rumor"] = nxt.get("rumor", "") if nxt else ""
-    if existing.get("status") == "resolved" and not isinstance(existing.get("banquet"), dict):
-        existing["banquet"] = _build_banquet_info(existing, definitions)
+    is_final = int(existing.get("sequence_index", 0)) >= max(0, len(definitions) - 1)
+    existing["final_chapter"] = is_final
+    existing.setdefault("peace_mode", bool((character.get("campaign_state") or {}).get("peace_mode", False)))
+    if existing.get("status") == "resolved":
+        if not isinstance(existing.get("banquet"), dict):
+            existing["banquet"] = _build_banquet_info(existing, definitions)
+        if is_final and not isinstance(existing.get("chronicle"), dict):
+            existing["chronicle"] = build_chronicle_summary(character)
     if not isinstance(existing.get("clue_ids"), list):
         existing["clue_ids"] = []
     _sync_legacy_time(character, existing)
@@ -203,12 +286,18 @@ def _apply_resolution_reward(character: Dict, incident: Dict) -> Dict[str, float
     player_state = character.setdefault("player_state", {})
     rewards = _definition(incident.get("id")).get("rewards", {})
     delta = {}
+    is_gm = bool(character.get("gm_mode"))
     for key, amount in rewards.items():
         old = _number(player_state.get(key), 0)
-        high = 999999 if key in ("灵力", "结界共鸣", "弹幕熟练度") else 100
-        new = max(0, min(high, old + amount))
+        if key in ("灵力", "结界共鸣"):
+            high = 999999.0 if is_gm else max(old, STAT_SOFT_CAP)
+        elif key == "弹幕熟练度":
+            high = 999999.0
+        else:
+            high = 100.0
+        new = max(0.0, min(high, old + amount))
         if new != old:
-            player_state[key] = int(new) if new.is_integer() else round(new, 2)
+            player_state[key] = int(new) if float(new).is_integer() else round(new, 2)
             delta[key] = round(new - old, 2)
     reputation = character.setdefault("reputation", {})
     reputation["博丽神社"] = _number(reputation.get("博丽神社"), 0) + 5
@@ -229,6 +318,8 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
     )
     reward_delta = {}
     if completion_task_id in completed and incident.get("status") != "resolved":
+        definitions = load_incident_definitions()
+        is_final = int(incident.get("sequence_index", 0)) >= max(0, len(definitions) - 1)
         incident.update({
             "status": "resolved",
             "stage": "aftermath",
@@ -240,11 +331,14 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                 f"{incident.get('title', '异变')}已经解决，幻想乡进入余波阶段。",
             ),
             "banquet": _build_banquet_info(incident),
+            "final_chapter": is_final,
         })
         if migration_pending:
             incident["rewards_claimed"] = True
         else:
             reward_delta = _apply_resolution_reward(character, incident)
+        if is_final:
+            incident["chronicle"] = build_chronicle_summary(character)
     _sync_legacy_time(character, incident)
     if result is not None:
         result["incident_state"] = dict(incident)
@@ -259,6 +353,8 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                 "rewards": reward_delta,
                 "reputation": {"博丽神社": 5},
                 "banquet": incident.get("banquet"),
+                "final_chapter": bool(incident.get("final_chapter")),
+                "chronicle": incident.get("chronicle"),
             }
     return incident
 
@@ -300,6 +396,8 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
     incident["aftermath"] = aftermath
     if not isinstance(incident.get("banquet"), dict):
         incident["banquet"] = _build_banquet_info(incident)
+    if incident.get("final_chapter"):
+        incident["chronicle"] = build_chronicle_summary(character)
     result["incident_resolution"] = {
         **(result.get("incident_resolution") or {}),
         "status": "resolved",
@@ -309,11 +407,18 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
         "summary": incident["resolution_summary"],
         "aftermath": aftermath,
         "banquet": incident.get("banquet"),
+        "final_chapter": bool(incident.get("final_chapter")),
+        "chronicle": incident.get("chronicle"),
     }
     return result["incident_resolution"]
 
 
-def hold_incident_banquet(character: Dict, tasks_data: Optional[Dict] = None) -> Dict[str, Any]:
+def hold_incident_banquet(
+    character: Dict,
+    tasks_data: Optional[Dict] = None,
+    *,
+    travel_to_shrine: bool = False,
+) -> Dict[str, Any]:
     """Host the post-incident Hakurei Shrine celebration banquet and deliver the next chapter rumor."""
     incident = ensure_incident_state(character, tasks_data)
     if incident.get("status") != "resolved":
@@ -329,12 +434,28 @@ def hold_incident_banquet(character: Dict, tasks_data: Optional[Dict] = None) ->
             "banquet": dict(banquet),
         }
 
+    current_scene = str((character.get("status") or {}).get("current_scene") or "")
+    travel_note = ""
+    if current_scene != "博丽神社":
+        if travel_to_shrine:
+            from backend.services.world_economy_service import perform_travel
+            travel_res = perform_travel(character, "博丽神社", tasks_data=tasks_data)
+            travel_note = f"（已从「{current_scene or '原处'}」动身前往博丽神社，{travel_res.get('summary', '')}）"
+        else:
+            raise ValueError("举办庆功宴需要身处「博丽神社」（可先前往博丽神社，或选择「前往博丽神社并开宴」）")
+
     state = character.setdefault("player_state", {})
     delta = {}
     if not character.get("gm_mode"):
-        for key, change, high in (("疲劳", -35, 100), ("灵力", 25, 999999), ("异变污染", -15, 100), ("结界共鸣", 5, 999999)):
+        for key, change, high in (
+            ("疲劳", -35, 100.0),
+            ("灵力", 25, STAT_SOFT_CAP),
+            ("异变污染", -15, 100.0),
+            ("结界共鸣", 5, STAT_SOFT_CAP),
+        ):
             old = _number(state.get(key), 0)
-            new = max(0.0, min(float(high), old + change))
+            cap = max(old, float(high)) if key in ("灵力", "结界共鸣") else float(high)
+            new = max(0.0, min(cap, old + change))
             if new != old:
                 state[key] = int(new) if float(new).is_integer() else round(new, 2)
                 delta[key] = round(new - old, 2)
@@ -361,10 +482,14 @@ def hold_incident_banquet(character: Dict, tasks_data: Optional[Dict] = None) ->
     banquet["held_at"] = datetime.now().isoformat()
     rumor = banquet.get("next_incident_rumor") or "席间有人低声议论起幻想乡某处新近泛起的异常。"
     next_title = banquet.get("next_incident_title")
-    hook = f"席间传来下一章风声——「{next_title}」：{rumor}" if next_title else "神社檐下清风拂过，幻想乡迎来了难得的安宁。"
+    hook = (
+        f"席间传来下一章风声——「{next_title}」：{rumor}"
+        if next_title
+        else "神社檐下清风拂过，全 12 章异变已悉数平息。你可在异变面板选择「开启二周目（NG+）」或留在和平日常模式。"
+    )
     return {
         "already_held": False,
-        "summary": f"博丽神社举行了「{incident.get('title')}」庆功宴！酒盏交错间，你的身心焕然一新，获赠「御神酒」。{hook}",
+        "summary": f"{travel_note}博丽神社举行了「{incident.get('title')}」庆功宴！酒盏交错间，你的身心焕然一新，获赠「御神酒」。{hook}",
         "guests": guests[:4],
         "state_delta": delta,
         "bond_updates": bond_updates,
@@ -453,9 +578,10 @@ def advance_incident_state(
     if incident.get("status") == "resolved":
         if any(word in text for word in BANQUET_WORDS):
             banquet = incident.get("banquet")
-            if isinstance(banquet, dict) and not banquet.get("held"):
+            current_scene = str((character.get("status") or {}).get("current_scene") or "")
+            if isinstance(banquet, dict) and not banquet.get("held") and current_scene == "博丽神社":
                 result["banquet_event"] = hold_incident_banquet(character, tasks_data or {})
-        if any(word in text for word in NEXT_INCIDENT_WORDS):
+        if not incident.get("peace_mode") and any(word in text for word in NEXT_INCIDENT_WORDS):
             next_definition = start_next_incident(character, tasks_data or {})
             if next_definition:
                 result["new_incident"] = {
@@ -494,9 +620,9 @@ def advance_incident_state(
         _number(incident.get("investigation_progress")) + min(investigation_gain, 14)
     )
 
-    # Use actual incident base_hours instead of hardcoded 72
+    # Use actual incident base_hours (respecting NG+ hard_mode override if set)
     definition = _definition(incident.get("id"))
-    base_hours = _base_hours(definition)
+    base_hours = max(24.0, _number(incident.get("base_hours"), _base_hours(definition)))
     time_info = character.setdefault("time", {})
     remaining_after_turn = _clamp(
         _number(time_info.get("chapter_time_remaining"), base_hours) - _number(result.get("time_cost"), 0),

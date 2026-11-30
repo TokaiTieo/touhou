@@ -97,7 +97,7 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
     return entry
 
 
-def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
+def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = False) -> Dict:
     definitions = load_incident_definitions()
     campaign = ensure_campaign(character)
     previous_cycle = max(1, int(campaign.get("cycle", 1) or 1))
@@ -112,11 +112,17 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
     campaign["epilogues"] = campaign["epilogues"][-12:]
     campaign["cycle"] = previous_cycle + 1
     campaign["status"] = "active"
+    campaign["peace_mode"] = False
+    campaign["hard_mode"] = bool(hard_mode)
 
     definition = definitions[0]
+    nxt = definitions[1] if len(definitions) > 1 else None
     cycle = campaign["cycle"]
     base_task_id = definition.get("completion_task_id") or f"main_{definition['id']}_01"
     completion_task_id = f"{base_task_id}_cycle_{cycle}"
+    raw_base_hours = max(24.0, float(definition.get("base_hours", 72) or 72))
+    base_hours = max(24.0, round(raw_base_hours * 0.85, 1)) if hard_mode else raw_base_hours
+
     incident = character.setdefault("incident_state", {})
     incident.update({
         "id": definition["id"],
@@ -127,6 +133,10 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
         "stage": "discovery",
         "investigation_progress": 0,
         "threat_progress": 0,
+        "base_hours": base_hours,
+        "escalation_level": 0,
+        "escalation_note": "",
+        "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
         "task_baseline_ids": [str(item.get("id") or item.get("task_id")) for item in tasks_data.get("completed_tasks", []) if isinstance(item, dict)],
         "started_at": datetime.now().isoformat(),
@@ -137,6 +147,15 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
         "resolution_path_title": "",
         "aftermath": "",
         "aftermath_turns": 0,
+        "banquet": None,
+        "variant": {},
+        "final_chapter": False,
+        "chronicle": None,
+        "peace_mode": False,
+        "hard_mode": bool(hard_mode),
+        "has_next_incident": nxt is not None,
+        "next_incident_title": nxt.get("title") if nxt else None,
+        "next_incident_rumor": nxt.get("rumor", "") if nxt else "",
         "related_locations": list(definition.get("related_locations", []) or []),
         "related_npcs": list(definition.get("related_npcs", []) or []),
     })
@@ -144,7 +163,7 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
         "chapter_status": "active",
         "anomaly_state": "active",
         "chapter_node_name": definition["title"],
-        "chapter_time_remaining": float(definition.get("base_hours", 72) or 72),
+        "chapter_time_remaining": base_hours,
     })
     active = tasks_data.setdefault("active_tasks", [])
     if not any(item.get("id") == completion_task_id for item in active if isinstance(item, dict)):
@@ -153,13 +172,32 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict) -> Dict:
             "name": definition.get("task_name", definition["title"]),
             "description": definition.get("task_description", definition.get("rumor", "")),
             "priority": 20,
-            "source": "新一轮异变传闻",
+            "source": "二周目高难异变传闻" if hard_mode else "新一轮异变传闻",
             "incident_id": definition["id"],
             "campaign_cycle": cycle,
             "created_at": datetime.now().isoformat(),
         })
     apply_incident_variant(character, definition, tasks_data)
     return definition
+
+
+def enter_peace_mode(character: Dict) -> Dict:
+    """Keep the cleared world in peaceful everyday roaming mode without starting Cycle 2."""
+    campaign = ensure_campaign(character)
+    campaign["status"] = "peace"
+    campaign["peace_mode"] = True
+    incident = character.setdefault("incident_state", {})
+    incident["peace_mode"] = True
+    character.setdefault("time", {}).update({
+        "chapter_status": "resolved",
+        "anomaly_state": "waiting",
+        "chapter_node_name": "和平日常 · 幻想乡漫游",
+    })
+    return {
+        "peace_mode": True,
+        "cycle": campaign.get("cycle", 1),
+        "summary": "已进入「和平日常模式」。幻想乡恢复了宁静，你可以自由走访各地、品茶赏花、结交羁绊；随时也可在异变面板开启二周目（NG+）。",
+    }
 
 
 def advance_campaign_state(character: Dict, result: Dict, action_text: str, tasks_data: Dict) -> Dict:

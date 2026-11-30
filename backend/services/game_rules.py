@@ -7,10 +7,12 @@ from backend.services.item_effects import equipment_effects
 from backend.services.action_resolution_service import classify_action, performed_text
 
 
+STAT_SOFT_CAP = 160.0
+
 BATTLE_WORDS = ("战斗", "符卡", "弹幕", "决斗", "挑战", "退治", "攻击", "开战")
 REST_WORDS = ("休息", "睡觉", "睡眠", "喝茶", "用餐", "治疗", "疗伤", "沐浴")
 TRAVEL_WORDS = ("赶路", "奔跑", "搜索", "调查", "潜入", "飞行", "探索")
-PREPARE_WORDS = ("观察", "准备", "分析", "防御", "闪避", "练习", "布置")
+PREPARE_WORDS = ("观察", "准备", "分析", "防御", "闪避", "练习", "布置", "识破", "识破弹道", "观察弹幕", "分析弹道", "寻找破绽")
 INVESTIGATION_WORDS = ("调查", "搜索", "观察", "分析", "追踪", "线索", "询问")
 SOCIAL_WORDS = ("交涉", "说服", "安慰", "邀请", "聊天", "道歉", "谈判", "请教", "边打边谈")
 SURVIVAL_WORDS = ("赶路", "探索", "潜入", "闪避", "防御", "治疗", "露营", "飞行")
@@ -19,13 +21,43 @@ RITUAL_WORDS = ("结界", "祈祷", "参拜", "净化", "仪式", "修补", "封
 DUEL_GRAZE_WORDS = ("擦弹", "擦弹逼近", "贴近弹幕", "极限回避")
 DUEL_READ_WORDS = ("识破", "识破弹道", "观察弹幕", "分析弹道", "寻找破绽")
 DUEL_SWITCH_WORDS = ("切卡", "变阵", "切卡变阵", "换卡", "切换符卡")
-DUEL_YIELD_WORDS = ("认输", "宣言认输", "边打边谈", "停手和谈", "休战")
+DUEL_YIELD_WORDS = ("认输", "宣言认输", "边打边谈", "停手和谈", "休战", "停战撤离", "撤离", "脱离对决", "脱离战斗")
 DUEL_FINAL_WORDS = ("终符", "决胜", "最后一击", "幻想收束")
 DUEL_START_WORDS = ("展开对决", "起手宣言", "符卡对决", "布阵迎敌")
 TACTICAL_DUEL_WORDS = (
     DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS + DUEL_FINAL_WORDS + DUEL_START_WORDS
 )
 HIGH_DANGER_SCENES = ("红魔馆", "魔法之森", "迷途竹林", "地灵殿", "旧地狱", "妖怪之山", "梦境世界")
+
+ENEMY_INTENT_ARCHETYPES = (
+    {
+        "id": "dense_stars",
+        "label": "高密度星弹幕",
+        "recommended_tactic": "graze",
+        "recommended_label": "擦弹逼近",
+        "hint": "对手正在铺设密集星弹幕，推荐「擦弹逼近」贴弹回灵并反制（+反制优势）",
+    },
+    {
+        "id": "homing_laser",
+        "label": "追踪激光阵",
+        "recommended_tactic": "read_pattern",
+        "recommended_label": "识破弹道",
+        "hint": "对手蓄力追踪激光阵，推荐「识破弹道」锁定死角并反制（+反制优势）",
+    },
+    {
+        "id": "barrier_counter",
+        "label": "结界防反阵",
+        "recommended_tactic": "switch_card",
+        "recommended_label": "切卡变阵",
+        "hint": "对手布下结界防反阵，推荐「切卡变阵」打乱节奏并反制（+反制优势）",
+    },
+)
+
+
+def _build_enemy_intent(opponent: str, phase: int, spellcard_name: str, turn_seed: int = 0) -> Dict[str, str]:
+    seed = f"intent|{opponent}|{phase}|{spellcard_name}|{turn_seed}"
+    idx = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6], 16) % len(ENEMY_INTENT_ARCHETYPES)
+    return dict(ENEMY_INTENT_ARCHETYPES[idx])
 
 
 def _number(value, default=0.0) -> float:
@@ -73,8 +105,10 @@ def _active_duel_for(character: Optional[Dict]) -> Optional[Dict[str, Any]]:
 
 
 def _detect_duel_tactic(action_text: str) -> str:
-    text = performed_text(action_text)
-    if any(word in text for word in DUEL_YIELD_WORDS):
+    raw = str(action_text or "")
+    text = performed_text(raw)
+    # Yield / retreat words are honored even when spoken directly in dialogue
+    if any(word in text for word in DUEL_YIELD_WORDS) or (not text.strip("（）() ") and any(word in raw for word in DUEL_YIELD_WORDS)):
         return "yield"
     if any(word in text for word in DUEL_FINAL_WORDS):
         return "final"
@@ -90,12 +124,22 @@ def _detect_duel_tactic(action_text: str) -> str:
 
 
 def is_battle_action(action_text: str, result: Optional[Dict] = None, character: Optional[Dict] = None) -> bool:
-    text = performed_text(action_text)
+    raw = str(action_text or "")
+    text = performed_text(raw)
     if any(word in text for word in BATTLE_WORDS):
         return True
     if any(word in text for word in TACTICAL_DUEL_WORDS):
         return True
-    if _active_duel_for(character) is not None and not any(word in text for word in REST_WORDS):
+    active_duel = _active_duel_for(character)
+    if active_duel is not None:
+        # Pure speech without action (e.g. '"等等，聊聊"' or '【语言】别打') does NOT force battle,
+        # unless the player explicitly declares yield/retreat in speech.
+        if not text.strip("（）() "):
+            return any(word in raw for word in DUEL_YIELD_WORDS)
+        if any(word in text for word in REST_WORDS):
+            return False
+        if any(word in text for word in SOCIAL_WORDS):
+            return False
         return True
     return False
 
@@ -332,9 +376,15 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "instruction": f"后端确定性裁定：玩家以绝对优势轻松战胜{opponent_name}，不得改写为失败、苦战或受伤。",
         }
 
-    # Graceful yield under Gensokyo Spell Card Rules
+    # Graceful yield / tactical retreat under Gensokyo Spell Card Rules
     if tactic == "yield":
-        outcome = "边打边谈" if "谈" in str(action_text or "") else "体面认输"
+        raw_str = str(action_text or "")
+        if any(w in raw_str for w in ("撤离", "脱离对决", "脱离战斗")):
+            outcome = "停战撤离"
+        elif "谈" in raw_str:
+            outcome = "边打边谈"
+        else:
+            outcome = "体面认输"
         return {
             "is_battle": True,
             "opponent": opponent_name,
@@ -346,44 +396,56 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "duel_phase": (active_duel or {}).get("phase", 1),
             "duel_continues": False,
             "active_traits": [],
-            "instruction": f"后端确定性裁定：玩家按符卡规则主动选择「{outcome}」，对决体面收束，双方无致命伤势并可转入对话。",
+            "instruction": f"后端确定性裁定：玩家按符卡规则主动选择「{outcome}」，对决体面收束，双方无致命伤势并可转入对话或离开。",
         }
 
     current_phase = int((active_duel or {}).get("phase", 0))
+    prev_intent = (active_duel or {}).get("enemy_intent") if isinstance((active_duel or {}).get("enemy_intent"), dict) else None
+    countered_intent = bool(prev_intent and prev_intent.get("recommended_tactic") == tactic)
     is_tactical_midphase = (
         tactic in ("declare", "graze", "read_pattern", "switch_card")
         and current_phase < 2
     )
     if is_tactical_midphase:
         next_phase = current_phase + 1
+        next_intent = _build_enemy_intent(
+            opponent_name,
+            next_phase,
+            spell_name,
+            len(character.get("spellcard_history", [])) + len((active_duel or {}).get("tactics_used", [])),
+        )
         tactic_desc = {
             "declare": f"宣告符卡「{spell_name}」展开弹幕对决",
             "graze": "以擦弹技巧贴近弹幕缝隙积攒灵力与攻势",
             "read_pattern": "沉着识破对手弹幕轨道与间隙，锁定后续破绽",
             "switch_card": f"果断切卡变阵为「{spell_name}」，打乱对手已有的适应节奏",
         }[tactic]
+        counter_note = f"（完美反制了对手的「{prev_intent['label']}」，积累反制优势！）" if countered_intent else ""
         return {
             "is_battle": True,
             "opponent": opponent_name,
             "outcome": "对决进行中",
             "cost_level": "low",
             "spellcard_name": spell_name,
-            "score_margin": 4.0,
+            "score_margin": 10.0 if countered_intent else 4.0,
             "tactic": tactic,
             "duel_phase": next_phase,
             "duel_continues": True,
             "observed_pattern": bool((active_duel or {}).get("observed_pattern") or tactic == "read_pattern"),
             "adaptation_reset": bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card"),
+            "countered_intent": countered_intent,
+            "enemy_intent": next_intent,
             "instruction": (
-                f"后端确定性裁定：与{opponent_name}的符卡对决进入第{next_phase}/3阶段（{tactic_desc}）。"
+                f"后端确定性裁定：与{opponent_name}的符卡对决进入第{next_phase}/3阶段（{tactic_desc}）{counter_note}。"
+                f"对手下一步蓄势「{next_intent['label']}」（{next_intent['hint']}）。"
                 f"本回合尚未分出最终胜负，请描写绚丽的弹幕交锋、对手的应对姿态，并留出下一阶段反击或终符的空间。"
             ),
         }
 
     state = character.get("player_state", {}) or {}
-    spirit = min(_number(state.get("灵力"), 50), 140)
-    skill = min(_number(state.get("弹幕熟练度", state.get("符卡熟练度", 10)), 10), 140)
-    resonance = min(_number(state.get("结界共鸣"), 35), 140)
+    spirit = min(_number(state.get("灵力"), 50), STAT_SOFT_CAP)
+    skill = min(_number(state.get("弹幕熟练度", state.get("符卡熟练度", 10)), 10), STAT_SOFT_CAP)
+    resonance = min(_number(state.get("结界共鸣"), 35), STAT_SOFT_CAP)
     pollution = _clamp(_number(state.get("异变污染"), 5))
     fatigue = _clamp(_number(state.get("疲劳"), 0))
     injury = _clamp(_number(state.get("受伤"), 0))
@@ -400,13 +462,22 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     prep_state = character.get("duel_preparation") if isinstance(character.get("duel_preparation"), dict) else {}
     observed_from_prior = bool(
         (active_duel or {}).get("observed_pattern")
+        or tactic == "read_pattern"
         or (prep_state.get("observed_pattern") and int(_number(prep_state.get("turns_left"), 0)) > 0)
     )
     inline_prepare = any(word in str(action_text) for word in PREPARE_WORDS)
     preparation = (12.0 + investigation_skill * 0.1) if (observed_from_prior or inline_prepare) else 0.0
 
-    graze_stacks = int(_number((active_duel or {}).get("graze_stacks"), 0))
+    graze_stacks = int(_number((active_duel or {}).get("graze_stacks"), 0)) + (1 if tactic == "graze" else 0)
     graze_bonus = min(15.0, graze_stacks * 5.0)
+    tactic_finale_bonus = 0.0
+    if active_duel is not None:
+        if tactic == "switch_card":
+            tactic_finale_bonus += 4.0
+        elif tactic == "final":
+            tactic_finale_bonus += 5.0
+    accumulated_counter = float(_number((active_duel or {}).get("counter_bonus"), 0))
+    counter_bonus = accumulated_counter + (8.0 if countered_intent else 0.0)
     resonance_bonus = 4.0 if resonance >= 60 else 0.0
     pollution_penalty = 3.0 if pollution >= 50 else 0.0
 
@@ -425,6 +496,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         + skill * 0.66
         + preparation
         + graze_bonus
+        + tactic_finale_bonus
+        + counter_bonus
         + resonance_bonus
         + final_convergence_bonus
         - fatigue * 0.32
@@ -448,6 +521,7 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         outcome, cost = "失败", "high"
 
     trait_note = f"（触发熟练特性：{'、'.join(active_traits)}）" if active_traits else ""
+    counter_note = f"（成功反制对手「{prev_intent['label']}」）" if countered_intent else ""
     overdraft_note = "（灵力透支导致弹幕密度下滑）" if overdraft else ""
     return {
         "is_battle": True,
@@ -462,10 +536,12 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         "duel_continues": False,
         "observed_pattern": observed_from_prior or inline_prepare,
         "adaptation_reset": adaptation_reset,
+        "countered_intent": countered_intent,
+        "counter_bonus": round(counter_bonus, 1),
         "overdraft": overdraft,
         "active_traits": active_traits,
         "instruction": (
-            f"后端确定性裁定：对{opponent_name}的符卡战结果为「{outcome}」{trait_note}{overdraft_note}。"
+            f"后端确定性裁定：对{opponent_name}的符卡战结果为「{outcome}」{trait_note}{counter_note}{overdraft_note}。"
             f"叙事必须遵守该结果，可以丰富弹幕过程但不得反转胜负。"
         ),
     }
@@ -504,7 +580,10 @@ def resolve_turn_rules(
 
     def add(key, amount, ceiling=100):
         old = _number(state.get(key), defaults.get(key, 0))
-        new = _clamp(old + amount, 0, ceiling)
+        effective_ceiling = ceiling
+        if not character.get("gm_mode") and key in ("灵力", "结界共鸣") and ceiling > STAT_SOFT_CAP:
+            effective_ceiling = max(old, STAT_SOFT_CAP)
+        new = _clamp(old + amount, 0, effective_ceiling)
         if new != old:
             state[key] = int(new) if float(new).is_integer() else round(new, 2)
             delta[key] = round(delta.get(key, 0) + new - old, 2)
@@ -615,16 +694,20 @@ def resolve_turn_rules(
             elif tactic == "graze":
                 duel_state["graze_stacks"] = int(duel_state.get("graze_stacks", 0)) + 1
                 if not character.get("gm_mode"):
-                    add("灵力", 4, 999999)
+                    add("灵力", 4, STAT_SOFT_CAP)
             elif tactic == "switch_card":
                 duel_state["switch_count"] = int(duel_state.get("switch_count", 0)) + 1
                 duel_state["adaptation_reset"] = True
+            if ruling.get("countered_intent"):
+                duel_state["counter_bonus"] = round(float(_number(duel_state.get("counter_bonus"), 0)) + 6.0, 1)
+            if isinstance(ruling.get("enemy_intent"), dict):
+                duel_state["enemy_intent"] = dict(ruling["enemy_intent"])
             duel_state.setdefault("tactics_used", []).append(tactic)
             character["active_duel"] = duel_state
             if not character.get("gm_mode"):
                 add("疲劳", 3)
                 if tactic != "graze":
-                    add("灵力", -2, 999999)
+                    add("灵力", -2, STAT_SOFT_CAP)
                 award_skill("弹幕熟练度", 6)
             metrics = _battle_metrics(character, ruling, duel_state["spellcard_name"], duel_state=duel_state)
             result["spellcard_result"] = {
@@ -638,6 +721,8 @@ def resolve_turn_rules(
                 "observed_pattern": duel_state["observed_pattern"],
                 "graze_stacks": duel_state["graze_stacks"],
                 "adaptation_reset": duel_state["adaptation_reset"],
+                "countered_intent": bool(ruling.get("countered_intent")),
+                "enemy_intent": duel_state.get("enemy_intent"),
                 "summary": existing.get("summary") or ruling.get("instruction", ""),
                 "cost": {"level": "low", "灵力": 4 if tactic == "graze" else -2, "疲劳": 3, "受伤": 0},
                 "metrics": metrics,
@@ -647,18 +732,24 @@ def resolve_turn_rules(
         else:
             # Finalizing a duel (either 1-turn classic clash, phase 3 finale, or graceful yield)
             duel_snapshot = dict(active_duel) if active_duel else None
+            if duel_snapshot is not None and tactic == "graze":
+                duel_snapshot["graze_stacks"] = int(duel_snapshot.get("graze_stacks", 0)) + 1
+            if duel_snapshot is not None and tactic == "read_pattern":
+                duel_snapshot["observed_pattern"] = True
             character["active_duel"] = None
             character["duel_preparation"] = None
             mastery_before = character.get("spellcard_mastery", {}).get(spell_name, {}) or {}
             mastery_lvl = int(_number(mastery_before.get("level"), 1))
             cost_reduction = 2 if mastery_lvl >= 5 else 0
             spirit_cost = max(0, {"none": 0, "low": 3, "medium": 7, "high": 12}.get(ruling.get("cost_level"), 6) - cost_reduction)
+            if tactic == "graze":
+                spirit_cost = max(0, spirit_cost - 4)
             fatigue_cost = max(0, {"none": 0, "low": 5, "medium": 9, "high": 14}.get(ruling.get("cost_level"), 8) - cost_reduction)
             if ruling.get("overdraft"):
                 fatigue_cost += 6
             injury_cost = 0
             outcome = str(ruling.get("outcome") or "")
-            is_yield = tactic == "yield" or outcome in ("体面认输", "边打边谈")
+            is_yield = tactic == "yield" or outcome in ("体面认输", "边打边谈", "停战撤离")
             if not character.get("gm_mode") and not is_yield and "胜利" not in outcome and outcome != "平局":
                 injury_cost = 8
             injury_cost = max(0, injury_cost - effects.get("injury_reduction", 0))
