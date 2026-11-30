@@ -3,6 +3,7 @@
 import os
 import sys
 import json
+import logging
 import shutil
 import tempfile
 import threading
@@ -10,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, List, Any
+
+logger = logging.getLogger(__name__)
 
 # ========== 配置 ==========
 # 从 config 导入路径配置，确保用户数据保存在持久化目录
@@ -1032,46 +1035,47 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 print(f"⚠️ 存档事务恢复失败: {exc}")
     
         if char_path.exists():
+            raw_text = None
             try:
-                with open(char_path, 'r', encoding='utf-8') as f:
-                    character = json.load(f)
+                raw_text = char_path.read_text(encoding='utf-8')
+                character = json.loads(raw_text)
             except (OSError, json.JSONDecodeError) as exc:
-                print(f"⚠️ 主存档读取失败，尝试从快照恢复: {exc}")
+                logger.warning("主存档读取失败，尝试从快照恢复: %s", exc)
                 snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
                 if not snapshots:
                     raise ValueError("主存档损坏且没有完整可恢复快照，请恢复完整备份；原文件未改写") from exc
                 restore_character_snapshot(character_id, snapshots[0]["snapshot_id"], world_id=world_id)
-                with open(char_path, 'r', encoding='utf-8') as f:
-                    character = json.load(f)
+                raw_text = char_path.read_text(encoding='utf-8')
+                character = json.loads(raw_text)
             if character:
                 # 验证是否为有效的角色数据
                 if character.get("character_id") and character.get("profile"):
-                    before_upgrade = json.loads(json.dumps(character, ensure_ascii=False, default=str))
                     character = ensure_character_fields(character)
                     migrated = character.pop("_migrated", False)
-                    if migrated or character != before_upgrade:
+                    if migrated:
+                        before_upgrade = json.loads(raw_text) if raw_text else {}
                         write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
                         save_character(character_id, character, world_id)
                     return character
                 else:
-                    print(f"⚠️ 文件 {char_path.name} 不是有效的角色数据")
+                    logger.warning("文件 %s 不是有效的角色数据", char_path.name)
                     return None
         
         # 兼容旧格式：遍历查找（如果直接路径不存在）
         for filename in characters_dir.iterdir():
             if filename.suffix == '.json' and filename.stem == character_id:
-                with open(filename, 'r', encoding='utf-8') as f:
-                    character = json.load(f)
-                    if (character.get("character_id") and 
-                        character.get("world_id") and 
-                        character.get("profile")):
-                        before_upgrade = json.loads(json.dumps(character, ensure_ascii=False, default=str))
-                        character = ensure_character_fields(character)
-                        migrated = character.pop("_migrated", False)
-                        if migrated or character != before_upgrade:
-                            write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
-                            save_character(character_id, character, world_id)
-                        return character
+                raw_text = filename.read_text(encoding='utf-8')
+                character = json.loads(raw_text)
+                if (character.get("character_id") and 
+                    character.get("world_id") and 
+                    character.get("profile")):
+                    character = ensure_character_fields(character)
+                    migrated = character.pop("_migrated", False)
+                    if migrated:
+                        before_upgrade = json.loads(raw_text)
+                        write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
+                        save_character(character_id, character, world_id)
+                    return character
                 break
     
     return None

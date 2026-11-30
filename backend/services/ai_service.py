@@ -4,6 +4,7 @@
 import asyncio
 import contextvars
 import json
+import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -11,7 +12,9 @@ from dataclasses import dataclass
 from functools import partial
 from threading import BoundedSemaphore, Event, RLock, local
 from typing import Callable, Optional
-from openai import OpenAI
+from openai import AsyncOpenAI, OpenAI
+
+logger = logging.getLogger(__name__)
 from backend.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEFAULT_TEMPERATURE
 from backend.utils.ai_json import clean_json_response, safe_json_loads
 from backend.services.ai_diagnostics_service import classify_ai_error, missing_key_error
@@ -219,6 +222,118 @@ class AIService:
             timeout=AI_TIMEOUT,
             max_retries=0,
         )
+
+    def _make_async_client(self):
+        if not self._has_key:
+            return None
+        return AsyncOpenAI(
+            api_key=self._api_key,
+            base_url=self._base_url,
+            timeout=AI_TIMEOUT,
+            max_retries=0,
+        )
+
+    def _uses_real_openai_client(self) -> bool:
+        client = self._current_client()
+        return client is not None and type(client) is OpenAI
+
+    async def acall_native(
+        self,
+        prompt: str,
+        temperature: float = DEFAULT_TEMPERATURE,
+        *,
+        max_output_tokens: Optional[int] = None,
+        single_attempt: bool = False,
+        structured: bool = False,
+        on_chunk: Optional[Callable[[str], None]] = None,
+        cancelled: Optional[Event] = None,
+    ) -> str:
+        """True coroutine-cancellable OpenAI call using AsyncOpenAI."""
+        started_at = time.perf_counter()
+        if not self._has_key:
+            error = missing_key_error()
+            self._remember_usage({})
+            self._remember_error(error)
+            self._remember_runtime({"attempts": 0, "error_code": error["code"], "elapsed_ms": 0})
+            return f"【AI调用失败】{error['message']}"
+
+        prompt_to_send = compress_prompt(prompt)
+        options = {}
+        if structured:
+            from backend.services.ai_provider_service import structured_request_options
+            options.update(structured_request_options(self.base_url, self.model))
+        if max_output_tokens is not None:
+            options["max_tokens"] = int(max_output_tokens)
+
+        client = self._make_async_client()
+        if client is None:
+            error = missing_key_error()
+            self._remember_error(error)
+            return f"【AI调用失败】{error['message']}"
+
+        max_attempts = 1 if single_attempt else 2
+        last_error = None
+        try:
+            for attempt in range(1, max_attempts + 1):
+                if cancelled and cancelled.is_set():
+                    error = classify_ai_error("cancelled")
+                    self._remember_error(error)
+                    self._remember_runtime({"attempts": attempt - 1, "error_code": error["code"], "elapsed_ms": int((time.perf_counter() - started_at) * 1000)})
+                    return f"【AI调用失败】{error['message']}"
+                try:
+                    if on_chunk is not None:
+                        parts = []
+                        stream = await client.chat.completions.create(
+                            model=self.model,
+                            messages=[{"role": "user", "content": prompt_to_send}],
+                            temperature=temperature,
+                            stream=True,
+                            **options,
+                        )
+                        async for chunk in stream:
+                            if cancelled and cancelled.is_set():
+                                break
+                            choices = getattr(chunk, "choices", None) or []
+                            delta = getattr(choices[0], "delta", None) if choices else None
+                            text = getattr(delta, "content", None) if delta else None
+                            if text:
+                                parts.append(text)
+                                on_chunk(text)
+                        result_text = "".join(parts)
+                        self._remember_usage({})
+                        self._remember_error({})
+                        self._remember_runtime({"attempts": attempt, "error_code": "", "elapsed_ms": int((time.perf_counter() - started_at) * 1000)})
+                        return result_text
+                    response = await client.chat.completions.create(
+                        model=self.model,
+                        messages=[{"role": "user", "content": prompt_to_send}],
+                        temperature=temperature,
+                        **options,
+                    )
+                    choices = getattr(response, "choices", None) or []
+                    message = getattr(choices[0], "message", None) if choices else None
+                    content = getattr(message, "content", None) or ""
+                    self._remember_usage(getattr(response, "usage", None))
+                    self._remember_error({})
+                    self._remember_runtime({"attempts": attempt, "error_code": "", "elapsed_ms": int((time.perf_counter() - started_at) * 1000)})
+                    return content
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    last_error = classify_ai_error(exc)
+                    if attempt >= max_attempts or not last_error.get("retryable"):
+                        self._remember_usage({})
+                        self._remember_error(last_error)
+                        self._remember_runtime({"attempts": attempt, "error_code": last_error["code"], "elapsed_ms": int((time.perf_counter() - started_at) * 1000)})
+                        return f"【AI调用失败】{last_error['message']}"
+                    await asyncio.sleep(0.6 * attempt)
+        finally:
+            try:
+                await client.close()
+            except Exception:
+                pass
+        error = last_error or classify_ai_error("unknown error")
+        return f"【AI调用失败】{error['message']}"
 
     @property
     def model(self):
@@ -663,6 +778,50 @@ async def call_ai_async(
             if not slot_released:
                 slot_released = True
                 _AI_CAPACITY.release()
+
+    use_streaming = bool(
+        stream_context and (
+            allow_stream or (max_output_tokens is None and not single_attempt and not structured)
+        )
+    )
+    if (
+        not E2E_MOCK_AI
+        and ai_service._uses_real_openai_client()
+        and type(ai_service.call).__qualname__ == "AIService.call"
+        and type(ai_service.call_streaming).__qualname__ == "AIService.call_streaming"
+    ):
+        try:
+            native_coro = ai_service.acall_native(
+                prompt,
+                temperature,
+                max_output_tokens=max_output_tokens,
+                single_attempt=single_attempt,
+                structured=structured,
+                on_chunk=stream_context.on_chunk if use_streaming else None,
+                cancelled=stream_context.cancelled if use_streaming else call_cancel,
+            )
+            result = await asyncio.wait_for(native_coro, timeout=AI_TIMEOUT + 5)
+            usage = ai_service.last_usage
+            error = ai_service.last_error
+            runtime = ai_service.last_runtime
+        except asyncio.TimeoutError:
+            call_cancel.set()
+            usage = {}
+            error = classify_ai_error("timeout")
+            runtime = {"attempts": 1, "error_code": "timeout"}
+            result = f"【AI调用失败】{error['message']}"
+        except asyncio.CancelledError:
+            call_cancel.set()
+            raise
+        finally:
+            release_slot()
+        runtime = dict(runtime or {})
+        runtime.setdefault("elapsed_ms", int((time.perf_counter() - started_at) * 1000))
+        runtime.setdefault("executor_capacity", AI_MAX_CONCURRENT)
+        _last_usage_context.set(usage or {})
+        _last_error_context.set(error or {})
+        _last_runtime_context.set(runtime)
+        return result
 
     def call_and_capture():
         worker_started.set()

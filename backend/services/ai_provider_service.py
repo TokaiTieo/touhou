@@ -1,10 +1,20 @@
 """Validation and display metadata for OpenAI-compatible providers."""
 
+import ipaddress
 from typing import Iterable, List
 from urllib.parse import urlparse
 
 
 DEFAULT_MODELS = ["deepseek-v4-flash", "deepseek-v4-pro"]
+_BLOCKED_METADATA_HOSTS = {
+    "metadata.google.internal",
+    "metadata.goog",
+    "metadata",
+    "instance-data",
+    "169.254.169.254",
+    "169.254.170.2",
+    "fd00:ec2::254",
+}
 
 
 def structured_request_options(base_url: str, model: str) -> dict:
@@ -13,6 +23,36 @@ def structured_request_options(base_url: str, model: str) -> dict:
     if host == "api.deepseek.com" and model.startswith(("deepseek-v4", "deepseek-flash")):
         return {"response_format": {"type": "json_object"}, "extra_body": {"thinking": {"type": "disabled"}}}
     return {}
+
+
+def _is_local_or_lan_host(host: str) -> bool:
+    lowered = (host or "").strip().lower().rstrip(".")
+    if lowered in ("localhost", "127.0.0.1", "::1") or lowered.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(lowered)
+    except ValueError:
+        return False
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
+def _assert_safe_host(host: str, scheme: str) -> None:
+    lowered = (host or "").strip().lower().rstrip(".")
+    if not lowered:
+        raise ValueError("接口地址缺少有效主机名")
+    if lowered in _BLOCKED_METADATA_HOSTS:
+        raise ValueError("禁止访问云元数据或受限内网端点")
+    try:
+        ip = ipaddress.ip_address(lowered)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+            raise ValueError("禁止访问链路本地或元数据 IP 地址")
+    if scheme == "http" and not _is_local_or_lan_host(lowered):
+        raise ValueError("公网接口必须使用 HTTPS，明文 HTTP 仅允许本机或局域网模型服务")
 
 
 def normalize_base_url(value: str) -> str:
@@ -26,6 +66,7 @@ def normalize_base_url(value: str) -> str:
         raise ValueError("接口地址中不能包含账号或密码")
     if parsed.query or parsed.fragment:
         raise ValueError("接口地址中不能包含查询参数或片段")
+    _assert_safe_host(parsed.hostname or "", parsed.scheme)
     return url
 
 

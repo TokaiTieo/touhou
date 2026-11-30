@@ -73,7 +73,18 @@ export default defineComponent({
                     });
                 }
             });
-            parentObserver = new ResizeObserver(() => { heights.clear(); revision.value++; sync(); });
+            let lastParentWidth = 0;
+            parentObserver = new ResizeObserver((entries) => {
+                const width = entries?.[0]?.contentRect?.width ?? attached?.clientWidth ?? 0;
+                if (lastParentWidth > 0 && Math.abs(width - lastParentWidth) <= 1) {
+                    sync();
+                    return;
+                }
+                lastParentWidth = width;
+                heights.clear();
+                revision.value++;
+                sync();
+            });
             attach(props.scrollParent);
             measure();
         });

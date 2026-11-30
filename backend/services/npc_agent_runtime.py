@@ -68,6 +68,9 @@ class BudgetLedger:
     def __init__(self, path, scope, token_limit, request_limit):
         self.path, self.scope = Path(path), scope
         self.token_limit, self.request_limit = int(token_limit), int(request_limit)
+        self._conn_local = __import__("threading").local()
+        self._open_connections = []
+        self._conn_lock = __import__("threading").Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             # Configure the shared database before parallel ledger/checkpoint
@@ -88,15 +91,44 @@ class BudgetLedger:
                     fingerprint TEXT NOT NULL, status TEXT NOT NULL, jobs TEXT NOT NULL DEFAULT '[]', updated REAL NOT NULL);
             """)
 
+    def _get_connection(self):
+        connection = getattr(self._conn_local, "connection", None)
+        if connection is not None:
+            try:
+                connection.execute("SELECT 1").close()
+                return connection
+            except sqlite3.Error:
+                self._conn_local.connection = None
+        connection = sqlite3.connect(self.path, timeout=5)
+        connection.execute("PRAGMA busy_timeout=5000")
+        self._conn_local.connection = connection
+        with self._conn_lock:
+            self._open_connections.append(connection)
+        return connection
+
+    def close(self):
+        with self._conn_lock:
+            conns = list(self._open_connections)
+            self._open_connections.clear()
+        self._conn_local.connection = None
+        for conn in conns:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+
     @contextmanager
     def connect(self):
-        connection = sqlite3.connect(self.path, timeout=5)
+        connection = self._get_connection()
         try:
-            connection.execute("PRAGMA busy_timeout=5000")
             with connection:
                 yield connection
-        finally:
-            connection.close()
+        except BaseException:
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+            raise
 
     def _totals(self, connection):
         charged, requests = connection.execute(

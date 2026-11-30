@@ -201,7 +201,13 @@ def server_presence(character, records, scene):
                     aliases.update((child.id, child.name))
     result = []
     hour = character.get("time", {}).get("current_hour", 8)
-    snapshot = copy.deepcopy(character)
+    # Shallow read-only perspective: avoid deep-copying full conversation_history
+    snapshot = {
+        k: v for k, v in character.items()
+        if k != "conversation_history"
+    }
+    if isinstance(character.get("npc_runtime"), dict):
+        snapshot["npc_runtime"] = copy.deepcopy(character["npc_runtime"])
     for key, npc in records.items():
         default = npc.get("location_name") or npc.get("location_id") or ""
         actual, _ = scheduled_location(npc["name"], hour, default, snapshot)
@@ -375,8 +381,13 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                       task_id=str(context.turn.turn_id), permission_version=int(state.get("permission_version", 1)))
 
     def view(identity):
-        source = copy.deepcopy(snapshot)
-        source.setdefault("agent_state", {})["events"] = copy.deepcopy(merger.state["events"])
+        # Shallow copy top-level character; only isolate mutable agent_state/events & trimmed history
+        source = dict(snapshot)
+        agent_copy = dict(snapshot.get("agent_state") or {})
+        agent_copy["events"] = copy.deepcopy(merger.state["events"])
+        source["agent_state"] = agent_copy
+        if isinstance(snapshot.get("conversation_history"), list):
+            source["conversation_history"] = snapshot["conversation_history"][-30:]
         return EvidenceContext(reader(identity), source, context.tasks, scene,
                                records=records, world_entries=entries, present_ids=present, wiki=wiki)
 

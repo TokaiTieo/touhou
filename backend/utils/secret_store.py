@@ -1,13 +1,30 @@
-"""Windows DPAPI-backed storage for the player's API key."""
+"""Cross-platform secret storage for the player's API key.
 
+Uses Windows DPAPI when running on Windows; on Linux/macOS falls back gracefully
+to system keyring (when available) or a 0o600-restricted local secret file so
+saving an API key never fails with HTTP 500.
+"""
+
+import base64
 import ctypes
+import logging
 import os
-from ctypes import wintypes
+import stat
 from pathlib import Path
 
+if os.name == "nt":
+    from ctypes import wintypes
 
-class DATA_BLOB(ctypes.Structure):
-    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+logger = logging.getLogger(__name__)
+
+_KEYRING_MARKER = b"THKEYRING1\n"
+_LOCAL_FILE_MARKER = b"THLOCAL600\n"
+_KEYRING_SERVICE = "touhou-ai-adventure"
+_KEYRING_ACCOUNT = "deepseek_api_key"
+_WARNED_LOCAL_FALLBACK = False
 
 
 def _blob(data: bytes):
@@ -15,12 +32,39 @@ def _blob(data: bytes):
     return DATA_BLOB(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))), buffer
 
 
+def _try_keyring_set(value: str) -> bool:
+    try:
+        import keyring  # type: ignore[import-not-found]
+        keyring.set_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT, value)
+        return True
+    except Exception:
+        return False
+
+
+def _try_keyring_get() -> str:
+    try:
+        import keyring  # type: ignore[import-not-found]
+        return str(keyring.get_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT) or "")
+    except Exception:
+        return ""
+
+
 def protect_secret(value: str) -> bytes:
+    global _WARNED_LOCAL_FALLBACK
     raw = str(value or "").encode("utf-8")
     if not raw:
         return b""
     if os.name != "nt":
-        raise OSError("DPAPI is only available on Windows")
+        if _try_keyring_set(raw.decode("utf-8")):
+            return _KEYRING_MARKER
+        if not _WARNED_LOCAL_FALLBACK:
+            _WARNED_LOCAL_FALLBACK = True
+            logger.warning(
+                "Non-Windows environment without usable system keyring; "
+                "storing API key in 0o600-restricted local file."
+            )
+        encoded = base64.urlsafe_b64encode(raw)
+        return _LOCAL_FILE_MARKER + encoded
     source, source_buffer = _blob(raw)
     output = DATA_BLOB()
     if not ctypes.windll.crypt32.CryptProtectData(
@@ -34,7 +78,17 @@ def protect_secret(value: str) -> bytes:
 
 
 def unprotect_secret(data: bytes) -> str:
-    if not data or os.name != "nt":
+    if not data:
+        return ""
+    if os.name != "nt":
+        if data.startswith(_KEYRING_MARKER):
+            return _try_keyring_get()
+        if data.startswith(_LOCAL_FILE_MARKER):
+            payload = data[len(_LOCAL_FILE_MARKER):].strip()
+            try:
+                return base64.urlsafe_b64decode(payload).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                return ""
         return ""
     source, source_buffer = _blob(data)
     output = DATA_BLOB()
@@ -58,5 +112,16 @@ def load_secret(path: Path) -> str:
 def save_secret(path: Path, value: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_bytes(protect_secret(value))
+    protected = protect_secret(value)
+    temp.write_bytes(protected)
+    if os.name != "nt":
+        try:
+            os.chmod(temp, stat.S_IRUSR | stat.S_IWUSR)
+        except OSError:
+            pass
     os.replace(temp, path)
+    if os.name != "nt":
+        try:
+            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+        except OSError:
+            pass

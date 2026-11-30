@@ -194,7 +194,8 @@ def rank_memories(
     scored = []
     for index, item in enumerate(items):
         summary = str(item.get("summary") or "")
-        vector_score = cosine_similarity(query_vector, local_embedding(summary)) if query else 0.0
+        summary_embedding = local_embedding(summary)
+        vector_score = cosine_similarity(query_vector, summary_embedding) if query else 0.0
         key = str(item.get("id") or hashlib_key(summary))
         dense_score = _dense_cosine(dense_query, semantic_index.get(key, [])) if dense_query else 0.0
         keyword_score = _keyword_overlap(summary, query)
@@ -230,21 +231,25 @@ def rank_memories(
         scored.append({
             "item": item,
             "score": score,
-            "embedding": local_embedding(summary),
+            "embedding": summary_embedding,
             "reasons": reasons or ["基础相关度"],
             "memory_id": key,
+            "max_sim": 0.0,
         })
 
     selected = []
     while scored and len(selected) < limit:
         best = max(
             scored,
-            key=lambda entry: entry["score"] - max(
-                [cosine_similarity(entry["embedding"], chosen["embedding"]) * 5 for chosen in selected] or [0]
-            )
+            key=lambda entry: entry["score"] - entry["max_sim"] * 5.0
         )
         selected.append(best)
         scored.remove(best)
+        best_emb = best["embedding"]
+        for entry in scored:
+            sim = cosine_similarity(entry["embedding"], best_emb)
+            if sim > entry["max_sim"]:
+                entry["max_sim"] = sim
     if diagnostics is not None:
         diagnostics.extend({
             "memory_id": entry["memory_id"],

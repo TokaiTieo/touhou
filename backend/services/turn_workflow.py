@@ -149,6 +149,7 @@ def _build_workflow(saver: Any, kind: str, dependencies: Dict[str, Any]):
 
 
 async def _configure_connection(connection: Any) -> None:
+    await connection.execute("PRAGMA auto_vacuum=INCREMENTAL")
     await connection.execute("PRAGMA journal_mode=WAL")
     await connection.execute("PRAGMA synchronous=NORMAL")
     await connection.execute("PRAGMA busy_timeout=5000")
@@ -281,9 +282,52 @@ async def _garbage_collect(runtime: Dict[str, Any], *, force: bool = False) -> N
         await connection.execute(
             "DELETE FROM touhou_turn_threads WHERE thread_id = ?", (thread_id,)
         )
-    if expired or overflow:
+
+    # Also prune old terminated collaborative-agent ledger rows sharing turn_checkpoints.sqlite3
+    agent_pruned = await _prune_agent_tables(connection, cutoff)
+
+    if expired or overflow or agent_pruned:
         await connection.commit()
+        await connection.execute("PRAGMA incremental_vacuum(200)")
         await connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
+
+
+async def _prune_agent_tables(connection, cutoff: float) -> bool:
+    cursor = await connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('agent_turns', 'agent_jobs', 'agent_calls', 'wiki_pins')"
+    )
+    existing_tables = {row[0] for row in await cursor.fetchall()}
+    if "agent_turns" not in existing_tables:
+        return False
+    cursor = await connection.execute(
+        """
+        SELECT scope FROM agent_turns
+        WHERE status != 'running' AND updated < ?
+        """,
+        (cutoff,),
+    )
+    expired_scopes = [row[0] for row in await cursor.fetchall()]
+    cursor = await connection.execute(
+        """
+        SELECT scope FROM agent_turns
+        WHERE status != 'running'
+        ORDER BY updated DESC
+        LIMIT -1 OFFSET ?
+        """,
+        (max(1, MAX_CHECKPOINT_THREADS),),
+    )
+    overflow_scopes = [row[0] for row in await cursor.fetchall()]
+    scopes_to_remove = list(dict.fromkeys(expired_scopes + overflow_scopes))
+    if not scopes_to_remove:
+        return False
+    placeholders = ",".join("?" for _ in scopes_to_remove)
+    for table in ("agent_jobs", "agent_calls", "wiki_pins", "agent_turns"):
+        if table in existing_tables:
+            await connection.execute(
+                f"DELETE FROM {table} WHERE scope IN ({placeholders})",
+                tuple(scopes_to_remove),
+            )
+    return True
 
 
 async def _prepare_thread(

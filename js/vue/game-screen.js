@@ -8,6 +8,7 @@ import {
     watch
 } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
+import { apiCall } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
@@ -372,7 +373,13 @@ const ChatMessage = defineComponent({
         });
         const html = computed(() => renderMarkdownLite(String(displayContent.value).trim().replace(/\n{3,}/g, '\n\n')));
         async function copy() {
-            await navigator.clipboard?.writeText(displayContent.value);
+            try {
+                if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+                await navigator.clipboard.writeText(displayContent.value);
+                showToast('已复制到剪贴板', 1500, 'success');
+            } catch {
+                showToast('复制失败，请手动选中复制', 2000, 'error');
+            }
         }
         function speak() {
             if (!speakText(displayContent.value)) showToast('请先在设置中开启本地朗读', 1800);
@@ -383,11 +390,15 @@ const ChatMessage = defineComponent({
         }
         async function rate(value) {
             if (state.currentSession.characterId && props.message.messageId) {
-                const response = await fetch('/api/ghost/rate_message', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ character_id: state.currentSession.characterId, message_id: props.message.messageId, rating: value })
-                }).catch(() => null);
-                if (!response?.ok) { showToast('评价未保存，请稍后重试', 2000); return; }
+                try {
+                    await apiCall('/ghost/rate_message', {
+                        method: 'POST',
+                        body: { character_id: state.currentSession.characterId, message_id: props.message.messageId, rating: value }
+                    });
+                } catch {
+                    showToast('评价未保存，请稍后重试', 2000);
+                    return;
+                }
             }
             props.message.rating = value;
             refreshGameUi();
@@ -632,9 +643,13 @@ export const GameScreen = defineComponent({
         const turnAnnouncement = computed(() => state.isWaitingForAI ? '正在生成并结算本回合' : '可以继续行动');
         const speechRecognitionSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
+        let scrollRaf = 0;
         function scrollChat() {
             if (earlierLoading.value || !followTail.value) return;
-            nextTick(() => {
+            if (scrollRaf) return;
+            scrollRaf = requestAnimationFrame(() => {
+                scrollRaf = 0;
+                if (earlierLoading.value || !followTail.value) return;
                 if (chatRef.value) chatRef.value.scrollTop = chatRef.value.scrollHeight;
             });
         }
@@ -652,6 +667,7 @@ export const GameScreen = defineComponent({
         );
         onMounted(scrollChat);
         onBeforeUnmount(() => {
+            if (scrollRaf) cancelAnimationFrame(scrollRaf);
             stopScrollWatch();
             stopFocusWatch();
         });
@@ -793,11 +809,15 @@ export const GameScreen = defineComponent({
         }
         async function deleteTask(task) {
             if (!window.confirm(`确定从线索板移除「${task.name}」吗？\n\n这不会限制你的探索。`)) return;
-            const response = await fetch('/api/ghost/delete_task', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ character_id: state.currentSession.characterId, task_id: task.id })
-            });
-            if (response.ok) await refreshTasksPanel();
+            try {
+                await apiCall('/ghost/delete_task', {
+                    method: 'POST',
+                    body: { character_id: state.currentSession.characterId, task_id: task.id }
+                });
+                await refreshTasksPanel();
+            } catch (error) {
+                showToast(error?.message || '移除线索失败', 2200, 'error');
+            }
         }
         async function deleteMessage(index) {
             if (window.confirm('删除此条及之后所有消息？')) (await import('../ghost/modules/chat.js')).handleDeleteHistory(index);

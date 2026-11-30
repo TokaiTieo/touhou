@@ -190,7 +190,6 @@ export async function callAIAndRespond(userInput, userMsg = null) {
                     }
                     assistantMsg.content += text;
                     renderChatHistory();
-                    scrollChatToBottom();
                 }
             });
         } catch (streamError) {

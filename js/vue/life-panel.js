@@ -21,14 +21,22 @@ export default defineComponent({
         const scene = ref('');
         let sequence = 0;
         let disposed = false;
+        let lastFetchAt = 0;
+        let lastFetchKey = '';
         const npcs = computed(() => state.currentSceneNPCs || []);
         const locations = computed(() => (state.locationTree || []).flatMap(region => region.locations || []));
         const disabled = computed(() => busy.value || state.isWaitingForAI || Boolean(gameUi.recovery));
         const labels = { discovered: '新发现', participating: '进行中', completed: '已完成', abandoned: '已搁置',
             proposed: '等待回应', scheduled: '已约定', missed: '已错过', cancelled: '已取消' };
-        async function refresh() {
+        async function refresh(force = false) {
             const id = state.currentSession.characterId;
             if (!id) { data.value = null; return; }
+            if (!force && gameUi.sidebarTab !== 'life') return;
+            const fetchKey = `${id}|${state.currentSession.time?.current_day}|${state.currentSession.time?.current_hour}|${state.currentSession.currentScene}`;
+            const now = Date.now();
+            if (!force && fetchKey === lastFetchKey && now - lastFetchAt < 2000 && data.value) return;
+            lastFetchKey = fetchKey;
+            lastFetchAt = now;
             const request = ++sequence;
             try {
                 const [result, agentResult, servicesResult] = await Promise.all([
@@ -56,7 +64,13 @@ export default defineComponent({
             }
         }
         watch(() => [state.currentSession.characterId, state.currentSession.time?.current_day,
-            state.currentSession.time?.current_hour, state.currentSession.currentScene, gameUi.sidebarTab], refresh, { immediate: true });
+            state.currentSession.time?.current_hour, state.currentSession.currentScene, gameUi.sidebarTab],
+            ([, , , , tab], oldValues) => {
+                if (tab === 'life') {
+                    const forced = !oldValues || oldValues[0] !== state.currentSession.characterId;
+                    refresh(forced);
+                }
+            }, { immediate: true });
         onBeforeUnmount(() => { disposed = true; sequence++; });
         async function command(payload) {
             if (disabled.value) return;

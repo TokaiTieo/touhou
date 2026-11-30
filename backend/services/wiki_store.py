@@ -48,6 +48,31 @@ def release_files(store):
     return files
 
 
+_WIKI_READ_CACHE: dict[tuple, tuple[str, dict]] = {}
+_WIKI_READ_CACHE_MAX = 64
+
+
+def _wiki_stat_signature(root: Path, packages: Path, key: str) -> tuple:
+    sig = []
+    for path in (
+        packages / "published.json",
+        packages / "versions" / key / "bundle.json",
+    ):
+        try:
+            st = path.stat()
+            sig.append((str(path), st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append((str(path), -1, -1))
+    for rel in ("npcs/npc_index.json", "locations/location_base.json", "world_info.json", "incidents.json"):
+        path = root / rel
+        try:
+            st = path.stat()
+            sig.append((str(path), st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append((str(path), -1, -1))
+    return tuple(sig)
+
+
 @dataclass(frozen=True)
 class Store:
     root: Path
@@ -128,9 +153,20 @@ class Store:
         return key, bundle
 
     def read(self, version=None):
-        key, bundle = self.reviewed_copy(version)
+        index = self.index()
+        key = index["active"] if version is None else version
+        if not re.fullmatch("[a-f0-9]{64}", key) or not index["approved"].get(key) or key in index["withdrawn"]:
+            raise ValueError("版本未发布或已撤回")
+        cache_key = (str(self.root), str(self.packages), key, _wiki_stat_signature(self.root, self.packages, key))
+        cached = _WIKI_READ_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        key, bundle = self.reviewed_copy(key)
         if validate_draft(self.root, bundle) != key:
             raise ValueError("Wiki 来源或包哈希失效")
+        if len(_WIKI_READ_CACHE) >= _WIKI_READ_CACHE_MAX:
+            _WIKI_READ_CACHE.clear()
+        _WIKI_READ_CACHE[cache_key] = (key, bundle)
         return key, bundle
 
 
