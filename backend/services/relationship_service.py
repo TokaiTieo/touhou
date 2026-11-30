@@ -116,6 +116,11 @@ def update_relationships(
             character, name, old_score, requested_score, interaction_text
         )
         score = policy["score"]
+        if score > old_score and not character.get("gm_mode"):
+            negotiation = float((character.get("player_state") or {}).get("交涉熟练度", 0) or 0)
+            bonus_mult = 1.0 + min(0.5, int(negotiation // 25) * 0.1)
+            if bonus_mult > 1.0:
+                score = min(100, round(old_score + (score - old_score) * bonus_mult, 2))
         stage = _stage_for_score(score)
         from backend.services.relationship_dynamics_service import relationship_dimensions
         dimensions = relationship_dimensions(character, name)

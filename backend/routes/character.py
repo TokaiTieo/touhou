@@ -382,9 +382,21 @@ async def validate_character(request: dict):
         }
 
 
+@router.get("/origin_presets")
+async def list_origin_presets():
+    """获取东方幻想乡 5 种开局出身预设"""
+    from backend.services.world_economy_service import get_origin_presets
+    return {"presets": get_origin_presets()}
+
+
 @router.post("/create_character")
 async def create_character_endpoint(request: CreateCharacterRequest):
     """创建角色"""
+    from backend.services.world_economy_service import (
+        ORIGIN_PRESET_MAP,
+        apply_origin_preset,
+        ensure_aya_news_edition,
+    )
     character_id = str(uuid.uuid4())
     
     # 获取当前世界的起始地点
@@ -400,6 +412,11 @@ async def create_character_endpoint(request: CreateCharacterRequest):
                     starting_location = _resolve_location_name(world_config["starting_location"])
         except (OSError, json.JSONDecodeError):
             pass
+
+    preset_id = str(request.profile.get("origin_preset") or "").strip()
+    preset = ORIGIN_PRESET_MAP.get(preset_id)
+    if preset and preset.get("starting_location"):
+        starting_location = _resolve_location_name(preset["starting_location"])
     
     # 仅接受服务端一次性签发的 gm_grant，或显式开启的开发/E2E 环境变量开关
     requested_gm = bool(request.profile.pop("gm_mode", False)) if "gm_mode" in request.profile else False
@@ -492,6 +509,11 @@ async def create_character_endpoint(request: CreateCharacterRequest):
         "gm_mode": gm_mode
     }
     character_data["onboarding"] = default_onboarding(enabled=not gm_mode)
+    character_data["active_duel"] = None
+    character_data["duel_preparation"] = None
+    character_data["aya_news"] = []
+    apply_origin_preset(character_data, request.profile)
+    ensure_aya_news_edition(character_data, force=True)
 
     age = profile_age(character_data["profile"])
     character_data["profile"]["adult_verified"] = bool(age is not None and age >= 18)

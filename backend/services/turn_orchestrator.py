@@ -180,9 +180,21 @@ class TurnOrchestrator:
             status["death_cause"] = ""
 
     @staticmethod
-    def _sanitize_relationship_reason(raw_reason: str) -> str:
+    def _sanitize_relationship_reason(raw_reason: str, target_name: str = "") -> str:
         cleaned = re.sub(r"[\x00-\x1f\x7f,，:：()（）]+", " ", str(raw_reason or "")).strip()
         cleaned = re.sub(r"\s+", " ", cleaned)
+        if not cleaned:
+            return ""
+        from backend.services.npc_identity_service import npc_registry
+        _, by_name, aliases, _ = npc_registry()
+        foreign_tokens = {
+            name for name in by_name if name and name != target_name and len(name) >= 2
+        } | {
+            alias for alias, canonical in aliases.items()
+            if alias and canonical != target_name and not alias.startswith("npc_") and len(alias) >= 2
+        }
+        if any(token in cleaned for token in foreign_tokens):
+            return ""
         return cleaned[:30]
 
     @staticmethod
@@ -206,7 +218,7 @@ class TurnOrchestrator:
                 raw_reason = match.group(2) if match else ""
                 label = next((word for words, _, _ in ATTITUDE_SCORES for word in words if word in attitude), None)
                 if label:
-                    reason = TurnOrchestrator._sanitize_relationship_reason(raw_reason)
+                    reason = TurnOrchestrator._sanitize_relationship_reason(raw_reason, canonical_name)
                     existing_attitude = str(existing_map.get(canonical_name, "") or "")
                     existing_has_reason = ("(" in existing_attitude and ")" in existing_attitude) or (
                         "（" in existing_attitude and "）" in existing_attitude
@@ -426,7 +438,11 @@ class TurnOrchestrator:
             "activity_summary": result.get("activity_summary"),
             "incident_state": result.get("incident_state"),
             "incident_resolution": result.get("incident_resolution"),
+            "incident_escalation": result.get("incident_escalation"),
+            "banquet_event": result.get("banquet_event"),
             "new_incident": result.get("new_incident"),
+            "active_duel": result.get("active_duel"),
+            "new_aya_news": result.get("new_aya_news"),
             "world_effects": result.get("world_effects", []),
             "offscreen_updates": result.get("offscreen_updates", []),
             "consequence_record_id": result.get("consequence_record_id"),

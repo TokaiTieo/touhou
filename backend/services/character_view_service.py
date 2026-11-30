@@ -7,7 +7,8 @@ STATE_FIELDS = (
     "character_id", "save_version", "state_revision", "content_schema_version", "profile", "status", "time",
     "player_state", "resources", "reputation", "relationships_map", "relationship_progress", "relationship_boundaries",
     "incident_state", "campaign_state", "onboarding", "gm_mode", "unlocked_locations", "current_goals",
-    "inventory_state", "skill_experience", "spellcard_mastery", "spellcard_loadout", "usage_stats", "model_runtime",
+    "inventory_state", "skill_experience", "spellcard_mastery", "spellcard_loadout", "active_duel", "aya_news",
+    "usage_stats", "model_runtime",
 )
 
 

@@ -101,6 +101,7 @@ def select_dynamic_event(
         "npc_name": selected.get("npc"),
         "description": selected.get("description", ""),
         "hooks": selected.get("hooks", []),
+        "activity_id": selected.get("activity_id"),
         "source": "dynamic_event_v1",
         "chain": selected.get("chain"), "stage": selected.get("stage", 0),
         "created_at": datetime.now().isoformat(),

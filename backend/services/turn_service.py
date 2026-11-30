@@ -35,7 +35,7 @@ def apply_time_progression(character: Dict, result: Dict) -> bool:
         remaining = _number(time_info.get("chapter_time_remaining"), 72)
         time_info["chapter_time_remaining"] = max(0, remaining - time_cost)
     result["time_cost"] = time_cost
-    result["description"] = f"{result.get('description', '')}\n\n⏰ 过了{format_time_cost(time_cost)}"
+    result["description"] = f"{result.get('description', '')}\n\n〔时计〕过了{format_time_cost(time_cost)}"
     return True
 
 

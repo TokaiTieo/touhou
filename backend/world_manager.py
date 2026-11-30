@@ -868,6 +868,9 @@ def ensure_character_fields(character: Dict) -> Dict:
         }
         migrated = True
     else:
+        if "弹幕熟练度" not in character["player_state"] and "符卡熟练度" in character["player_state"]:
+            character["player_state"]["弹幕熟练度"] = character["player_state"]["符卡熟练度"]
+            migrated = True
         defaults = {"灵力": 50, "结界共鸣": 35, "弹幕熟练度": 10, "调查熟练度": 0, "交涉熟练度": 0, "生存熟练度": 0, "疲劳": 0, "受伤": 0, "异变污染": 5}
         for key, value in defaults.items():
             if key not in character["player_state"]:
@@ -878,6 +881,13 @@ def ensure_character_fields(character: Dict) -> Dict:
                 if character["player_state"].get(key) != 999999:
                     character["player_state"][key] = 999999
                     migrated = True
+
+    if "active_duel" not in character:
+        character["active_duel"] = None
+    if "duel_preparation" not in character:
+        character["duel_preparation"] = None
+    if not isinstance(character.get("aya_news"), list):
+        character["aya_news"] = []
 
     character["time"]["energy_state"] = _energy_from_fatigue(character.get("player_state", {}).get("疲劳", 0))
 

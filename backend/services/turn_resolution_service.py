@@ -60,6 +60,10 @@ def apply_turn_resolution(
     advance_calendar(character, scene, present)
     if activity and activity["available"]:
         complete_linked_events(character, activity, [], scene)
+    from backend.services.world_economy_service import ensure_aya_news_edition
+    new_edition = ensure_aya_news_edition(character)
+    if new_edition:
+        result["new_aya_news"] = new_edition
     if character.get("agent_state", {}).get("mode") == "collaborative":
         from backend.services.agent_context_service import catalogue, storage_name
         records = catalogue(character)

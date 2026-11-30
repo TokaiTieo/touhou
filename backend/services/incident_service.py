@@ -1,4 +1,4 @@
-"""Deterministic Touhou incident lifecycle with legacy-save compatibility."""
+"""Deterministic Touhou incident lifecycle with escalation, banquet, and legacy-save compatibility."""
 
 import json
 from datetime import datetime
@@ -10,6 +10,7 @@ INCIDENT_VERSION = 2
 MAIN_INCIDENT_ID = "main_touhou_rift_01"
 INVESTIGATION_WORDS = ("调查", "搜索", "观察", "线索", "结界", "裂隙", "追踪", "询问", "分析")
 NEXT_INCIDENT_WORDS = ("新异变", "新的异变", "传闻", "下一次异变", "继续调查")
+BANQUET_WORDS = ("庆功宴", "神社宴会", "开宴", "庆祝异变解决")
 RESOLUTION_KEYWORDS = {
     "negotiation": ("交涉", "说服", "谈判", "和解", "请求", "合作"),
     "spellcard": ("符卡", "弹幕", "决斗", "战斗", "击败", "退治"),
@@ -45,6 +46,14 @@ def _definition(incident_id: str, definitions=None) -> Dict:
     return next((item for item in definitions if item.get("id") == incident_id), definitions[0])
 
 
+def _next_definition(sequence_index: int, definitions=None) -> Optional[Dict]:
+    definitions = definitions or load_incident_definitions()
+    nxt = int(sequence_index or 0) + 1
+    if 0 <= nxt < len(definitions):
+        return definitions[nxt]
+    return None
+
+
 def _number(value, default=0.0) -> float:
     try:
         return float(value)
@@ -54,6 +63,10 @@ def _number(value, default=0.0) -> float:
 
 def _clamp(value, low=0.0, high=100.0) -> float:
     return max(low, min(high, _number(value)))
+
+
+def _base_hours(definition: Dict) -> float:
+    return max(24.0, _number(definition.get("base_hours"), 72.0))
 
 
 def _completed_ids(tasks_data: Optional[Dict]) -> set:
@@ -76,6 +89,25 @@ def _sync_legacy_time(character: Dict, incident: Dict) -> None:
         time_info.setdefault("anomaly_state", "active")
 
 
+def _build_banquet_info(incident: Dict, definitions=None) -> Dict[str, Any]:
+    definitions = definitions or load_incident_definitions()
+    current_def = _definition(incident.get("id"), definitions)
+    nxt = _next_definition(incident.get("sequence_index", 0), definitions)
+    guests = list(current_def.get("related_npcs", []) or [])
+    for default_guest in ("博丽灵梦", "雾雨魔理沙"):
+        if default_guest not in guests:
+            guests.append(default_guest)
+    return {
+        "available": True,
+        "held": False,
+        "scene": "博丽神社",
+        "guests": guests[:6],
+        "next_incident_id": nxt.get("id") if nxt else None,
+        "next_incident_title": nxt.get("title") if nxt else None,
+        "next_incident_rumor": nxt.get("rumor", "") if nxt else "",
+    }
+
+
 def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) -> Dict[str, Any]:
     """Add the incident model without deleting or renaming any legacy fields."""
     time_info = character.setdefault("time", {})
@@ -88,7 +120,8 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
     )
     existing = character.get("incident_state")
     if not isinstance(existing, dict):
-        remaining = _clamp(time_info.get("chapter_time_remaining", 72), 0, 72)
+        base_hours = _base_hours(definitions[0])
+        remaining = _clamp(time_info.get("chapter_time_remaining", base_hours), 0, base_hours)
         existing = {
             "version": INCIDENT_VERSION,
             "id": definitions[0]["id"],
@@ -98,7 +131,11 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
             "status": "resolved" if legacy_resolved else "active",
             "stage": "aftermath" if legacy_resolved else "discovery",
             "investigation_progress": 100 if legacy_resolved else 0,
-            "threat_progress": 100 if legacy_resolved else round((72 - remaining) / 72 * 100, 1),
+            "threat_progress": 100 if legacy_resolved else round((base_hours - remaining) / base_hours * 100, 1),
+            "base_hours": base_hours,
+            "escalation_level": 0,
+            "escalation_note": "",
+            "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
             "clue_ids": sorted(completed - {MAIN_INCIDENT_ID}),
             "started_at": character.get("created_at") or datetime.now().isoformat(),
             "resolved_at": time_info.get("resolved_at") if legacy_resolved else None,
@@ -108,10 +145,11 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
             "resolution_path": "legacy" if legacy_resolved else None,
             "resolution_path_title": "旧存档迁移" if legacy_resolved else "",
             "aftermath": "",
-            "_migration_pending": True
+            "_migration_pending": True,
         }
         character["incident_state"] = existing
 
+    current_definition = _definition(existing.get("id"), definitions)
     defaults = {
         "version": INCIDENT_VERSION,
         "id": definitions[0]["id"],
@@ -122,6 +160,10 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
         "stage": "discovery",
         "investigation_progress": 0,
         "threat_progress": 0,
+        "base_hours": _base_hours(current_definition),
+        "escalation_level": 0,
+        "escalation_note": "",
+        "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
         "started_at": character.get("created_at") or datetime.now().isoformat(),
         "resolved_at": None,
@@ -129,17 +171,26 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
         "resolution_summary": "",
         "resolution_path": None,
         "resolution_path_title": "",
-        "aftermath": ""
+        "aftermath": "",
     }
     for key, value in defaults.items():
         existing.setdefault(key, value)
+    if not isinstance(existing.get("route_weights"), dict):
+        existing["route_weights"] = {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0}
     existing["version"] = INCIDENT_VERSION
-    current_definition = _definition(existing.get("id"), definitions)
     existing["title"] = current_definition.get("title", existing.get("title"))
+    existing["base_hours"] = _base_hours(current_definition)
     existing.setdefault("completion_task_id", current_definition.get("completion_task_id", MAIN_INCIDENT_ID))
     existing["related_locations"] = list(current_definition.get("related_locations", []) or [])
     existing["related_npcs"] = list(current_definition.get("related_npcs", []) or [])
     existing["available_incidents"] = [item.get("id") for item in definitions]
+    existing["total_incidents"] = len(definitions)
+    nxt = _next_definition(existing.get("sequence_index", 0), definitions)
+    existing["has_next_incident"] = nxt is not None
+    existing["next_incident_title"] = nxt.get("title") if nxt else None
+    existing["next_incident_rumor"] = nxt.get("rumor", "") if nxt else ""
+    if existing.get("status") == "resolved" and not isinstance(existing.get("banquet"), dict):
+        existing["banquet"] = _build_banquet_info(existing, definitions)
     if not isinstance(existing.get("clue_ids"), list):
         existing["clue_ids"] = []
     _sync_legacy_time(character, existing)
@@ -174,7 +225,7 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
     incident["clue_ids"] = sorted(set(incident.get("clue_ids", [])) | set(clue_ids))
     incident["investigation_progress"] = max(
         _clamp(incident.get("investigation_progress")),
-        min(95, len(incident["clue_ids"]) * 20)
+        min(95, len(incident["clue_ids"]) * 20),
     )
     reward_delta = {}
     if completion_task_id in completed and incident.get("status") != "resolved":
@@ -186,8 +237,9 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
             "resolved_at": datetime.now().isoformat(),
             "resolution_summary": _definition(incident.get("id")).get(
                 "resolution_summary",
-                f"{incident.get('title', '异变')}已经解决，幻想乡进入余波阶段。"
-            )
+                f"{incident.get('title', '异变')}已经解决，幻想乡进入余波阶段。",
+            ),
+            "banquet": _build_banquet_info(incident),
         })
         if migration_pending:
             incident["rewards_claimed"] = True
@@ -202,30 +254,43 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                 state_delta[key] = round(_number(state_delta.get(key), 0) + value, 2)
             result["incident_resolution"] = {
                 "status": "resolved",
+                "title": incident.get("title", ""),
                 "summary": incident["resolution_summary"],
                 "rewards": reward_delta,
-                "reputation": {"博丽神社": 5}
+                "reputation": {"博丽神社": 5},
+                "banquet": incident.get("banquet"),
             }
     return incident
 
 
 def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Optional[Dict]:
-    """Record how an incident was solved without restricting the available approach."""
+    """Record how an incident was solved using final action + accumulated incident route weights."""
     incident = character.get("incident_state")
     if not isinstance(incident, dict) or incident.get("status") != "resolved":
         return None
     if incident.get("resolution_path") not in (None, ""):
         return None
     text = str(action_text or "")
-    path_id = next(
+    explicit_path = next(
         (name for name, words in RESOLUTION_KEYWORDS.items() if any(word in text for word in words)),
-        "freeform"
+        None,
     )
+    weights = dict(incident.get("route_weights") or {})
+    if explicit_path:
+        path_id = explicit_path
+    else:
+        best_route, best_weight = max(
+            ((name, _number(weights.get(name), 0)) for name in RESOLUTION_KEYWORDS),
+            key=lambda item: item[1],
+            default=("freeform", 0),
+        )
+        path_id = best_route if best_weight > 0 else "freeform"
+
     definition = _definition(incident.get("id"))
     paths = definition.get("resolution_paths", {})
     selected = paths.get(path_id) or paths.get("freeform") or {
         "title": "自由解决",
-        "summary": "你用自己的方式结束了这场异变。"
+        "summary": "你用自己的方式结束了这场异变。",
     }
     aftermaths = definition.get("aftermaths", [])
     aftermath = aftermaths[0] if aftermaths else "幻想乡开始消化这次异变留下的影响。"
@@ -233,15 +298,78 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
     incident["resolution_path_title"] = selected.get("title", "自由解决")
     incident["resolution_summary"] = selected.get("summary", incident.get("resolution_summary", ""))
     incident["aftermath"] = aftermath
+    if not isinstance(incident.get("banquet"), dict):
+        incident["banquet"] = _build_banquet_info(incident)
     result["incident_resolution"] = {
         **(result.get("incident_resolution") or {}),
         "status": "resolved",
+        "title": incident.get("title", ""),
         "path": path_id,
         "path_title": incident["resolution_path_title"],
         "summary": incident["resolution_summary"],
-        "aftermath": aftermath
+        "aftermath": aftermath,
+        "banquet": incident.get("banquet"),
     }
     return result["incident_resolution"]
+
+
+def hold_incident_banquet(character: Dict, tasks_data: Optional[Dict] = None) -> Dict[str, Any]:
+    """Host the post-incident Hakurei Shrine celebration banquet and deliver the next chapter rumor."""
+    incident = ensure_incident_state(character, tasks_data)
+    if incident.get("status") != "resolved":
+        raise ValueError("当前异变尚未解决，还不能在博丽神社举办庆功宴")
+    banquet = incident.get("banquet")
+    if not isinstance(banquet, dict):
+        banquet = _build_banquet_info(incident)
+        incident["banquet"] = banquet
+    if banquet.get("held"):
+        return {
+            "already_held": True,
+            "summary": "这场异变的神社庆功宴已经办过了，新的传闻正在风中流传。",
+            "banquet": dict(banquet),
+        }
+
+    state = character.setdefault("player_state", {})
+    delta = {}
+    if not character.get("gm_mode"):
+        for key, change, high in (("疲劳", -35, 100), ("灵力", 25, 999999), ("异变污染", -15, 100), ("结界共鸣", 5, 999999)):
+            old = _number(state.get(key), 0)
+            new = max(0.0, min(float(high), old + change))
+            if new != old:
+                state[key] = int(new) if float(new).is_integer() else round(new, 2)
+                delta[key] = round(new - old, 2)
+
+    from backend.services.world_economy_service import _add_inventory_items
+    from backend.services.relationship_service import apply_relationship_delta
+    from backend.services.life_simulation_service import record_experience
+
+    _add_inventory_items(character, [{"name": "御神酒", "delta": 1, "note": "博丽神社庆功宴赠饮"}])
+    guests = list(banquet.get("guests") or ["博丽灵梦", "雾雨魔理沙"])
+    bond_updates = []
+    for guest in guests[:4]:
+        bond_updates.append(apply_relationship_delta(character, guest, 3, f"共同参加「{incident.get('title')}」庆功宴"))
+    record_experience(
+        character,
+        f"banquet:{incident.get('id')}",
+        "神社庆功宴",
+        guests[:4],
+        "博丽神社",
+        f"在博丽神社的樱树下庆祝「{incident.get('title')}」圆满解决",
+        bond=True,
+    )
+    banquet["held"] = True
+    banquet["held_at"] = datetime.now().isoformat()
+    rumor = banquet.get("next_incident_rumor") or "席间有人低声议论起幻想乡某处新近泛起的异常。"
+    next_title = banquet.get("next_incident_title")
+    hook = f"席间传来下一章风声——「{next_title}」：{rumor}" if next_title else "神社檐下清风拂过，幻想乡迎来了难得的安宁。"
+    return {
+        "already_held": False,
+        "summary": f"博丽神社举行了「{incident.get('title')}」庆功宴！酒盏交错间，你的身心焕然一新，获赠「御神酒」。{hook}",
+        "guests": guests[:4],
+        "state_delta": delta,
+        "bond_updates": bond_updates,
+        "banquet": dict(banquet),
+    }
 
 
 def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str, Any]]:
@@ -257,6 +385,8 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
     cycle = int(character.get("campaign_state", {}).get("cycle", 1) or 1)
     if cycle > 1:
         completion_task_id = f"{completion_task_id}_cycle_{cycle}"
+    base_hours = _base_hours(definition)
+    nxt = _next_definition(next_index, definitions)
     incident.update({
         "version": INCIDENT_VERSION,
         "id": definition["id"],
@@ -267,6 +397,10 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
         "stage": "discovery",
         "investigation_progress": 0,
         "threat_progress": 0,
+        "base_hours": base_hours,
+        "escalation_level": 0,
+        "escalation_note": "",
+        "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
         "task_baseline_ids": sorted(_completed_ids(tasks_data)),
         "started_at": datetime.now().isoformat(),
@@ -277,15 +411,19 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
         "resolution_path_title": "",
         "aftermath": "",
         "aftermath_turns": 0,
+        "banquet": None,
         "variant": {},
         "related_locations": list(definition.get("related_locations", []) or []),
         "related_npcs": list(definition.get("related_npcs", []) or []),
+        "has_next_incident": nxt is not None,
+        "next_incident_title": nxt.get("title") if nxt else None,
+        "next_incident_rumor": nxt.get("rumor", "") if nxt else "",
     })
     time_info = character.setdefault("time", {})
     time_info.update({
         "chapter_status": "active", "anomaly_state": "active",
         "chapter_node_name": definition["title"],
-        "chapter_time_remaining": _number(definition.get("base_hours"), 96)
+        "chapter_time_remaining": base_hours,
     })
     active = tasks_data.setdefault("active_tasks", [])
     if not any(task.get("id") == completion_task_id for task in active):
@@ -296,7 +434,7 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
             "priority": 20,
             "source": "异变传闻",
             "incident_id": definition["id"],
-            "created_at": datetime.now().isoformat()
+            "created_at": datetime.now().isoformat(),
         })
     apply_incident_variant(character, definition, tasks_data)
     return definition
@@ -307,17 +445,22 @@ def advance_incident_state(
     result: Dict,
     action_text: str,
     tasks_data: Optional[Dict] = None,
-    battle_ruling: Optional[Dict] = None
+    battle_ruling: Optional[Dict] = None,
 ) -> Dict[str, Any]:
-    """Advance investigation and threat from a resolved turn without gating exploration."""
+    """Advance investigation, cumulative route weights, and base_hours threat escalation."""
     incident = ensure_incident_state(character, tasks_data)
+    text = str(action_text or "")
     if incident.get("status") == "resolved":
-        if any(word in str(action_text or "") for word in NEXT_INCIDENT_WORDS):
+        if any(word in text for word in BANQUET_WORDS):
+            banquet = incident.get("banquet")
+            if isinstance(banquet, dict) and not banquet.get("held"):
+                result["banquet_event"] = hold_incident_banquet(character, tasks_data or {})
+        if any(word in text for word in NEXT_INCIDENT_WORDS):
             next_definition = start_next_incident(character, tasks_data or {})
             if next_definition:
                 result["new_incident"] = {
                     "id": next_definition["id"], "title": next_definition["title"],
-                    "rumor": next_definition.get("rumor", "")
+                    "rumor": next_definition.get("rumor", ""),
                 }
                 result["tasks_dirty"] = True
                 result["incident_state"] = dict(character["incident_state"])
@@ -325,10 +468,21 @@ def advance_incident_state(
         result["incident_state"] = dict(incident)
         return incident
 
-    text = str(action_text or "")
+    # Track cumulative route weights across the incident
+    weights = incident.setdefault("route_weights", {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0})
+    state = character.get("player_state", {}) or {}
+    for route, words in RESOLUTION_KEYWORDS.items():
+        if any(word in text for word in words):
+            bonus = 0.0
+            if route == "negotiation":
+                bonus = min(1.5, _number(state.get("交涉熟练度"), 0) / 50.0)
+            elif route == "ritual":
+                bonus = min(1.5, _number(state.get("结界共鸣"), 0) / 60.0)
+            weights[route] = round(_number(weights.get(route), 0) + 1.0 + bonus, 2)
+
     investigation_gain = 0
     if any(word in text for word in INVESTIGATION_WORDS):
-        skill = _number(character.get("player_state", {}).get("调查熟练度"), 0)
+        skill = _number(state.get("调查熟练度"), 0)
         investigation_gain += 6 + min(6, skill / 20)
     for update in result.get("task_updates") or []:
         if isinstance(update, dict) and update.get("action") in ("add", "update", "complete"):
@@ -339,16 +493,43 @@ def advance_incident_state(
     incident["investigation_progress"] = _clamp(
         _number(incident.get("investigation_progress")) + min(investigation_gain, 14)
     )
+
+    # Use actual incident base_hours instead of hardcoded 72
+    definition = _definition(incident.get("id"))
+    base_hours = _base_hours(definition)
     time_info = character.setdefault("time", {})
     remaining_after_turn = _clamp(
-        _number(time_info.get("chapter_time_remaining"), 72) - _number(result.get("time_cost"), 0),
+        _number(time_info.get("chapter_time_remaining"), base_hours) - _number(result.get("time_cost"), 0),
         0,
-        72
+        base_hours,
     )
-    incident["threat_progress"] = max(
+    threat = max(
         _clamp(incident.get("threat_progress")),
-        round((72 - remaining_after_turn) / 72 * 100, 1)
+        round((base_hours - remaining_after_turn) / base_hours * 100, 1),
     )
+    incident["threat_progress"] = threat
+
+    # Threat escalation at 80% and 100%
+    old_escalation = int(_number(incident.get("escalation_level"), 0))
+    new_escalation = 2 if threat >= 100 else (1 if threat >= 80 else 0)
+    if new_escalation > old_escalation:
+        incident["escalation_level"] = new_escalation
+        if new_escalation == 2:
+            incident["escalation_note"] = f"「{incident['title']}」已逼近临界点！幻想乡各地异象加剧，异变污染正在蔓延。"
+        else:
+            incident["escalation_note"] = f"「{incident['title']}」态势升级，相关地点与居民已开始出现不安波动。"
+        if not character.get("gm_mode"):
+            old_pol = _number(state.get("异变污染"), 5)
+            new_pol = _clamp(old_pol + (5 if new_escalation == 2 else 3))
+            state["异变污染"] = int(new_pol) if float(new_pol).is_integer() else round(new_pol, 2)
+            result.setdefault("player_state_delta", {})["异变污染"] = round(
+                _number(result.get("player_state_delta", {}).get("异变污染"), 0) + (new_pol - old_pol), 2
+            )
+        result["incident_escalation"] = {
+            "level": new_escalation,
+            "note": incident["escalation_note"],
+        }
+
     progress = _number(incident.get("investigation_progress"))
     incident["stage"] = "confrontation" if progress >= 70 else "investigation" if progress >= 20 else "discovery"
     sync_incident_from_tasks(character, tasks_data or {}, result)

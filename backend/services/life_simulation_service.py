@@ -2,6 +2,7 @@
 
 import hashlib
 from copy import deepcopy
+from datetime import datetime
 
 from backend.services.action_resolution_service import performed_text
 from backend.services.npc_attribution_service import npc_identity
@@ -222,7 +223,9 @@ def advance_calendar(character, scene, present_names):
             from backend.services.relationship_dynamics_service import relationship_dimensions
             relation = relationship_dimensions(character, item["npc_name"])
             boundary = character.get("relationship_boundaries", {}).get(item["npc_name"], {})
-            if relation["familiarity"] >= 30 and item["hour"] > float(boundary.get("cooldown_until_hour", -1)):
+            negotiation = float((character.get("player_state") or {}).get("交涉熟练度", 0) or 0)
+            required_familiarity = max(12, 30 - int(negotiation // 10) * 3)
+            if relation["familiarity"] >= required_familiarity and item["hour"] > float(boundary.get("cooldown_until_hour", -1)):
                 item["status"] = "scheduled"
         if item["status"] == "scheduled" and item["hour"] <= hour <= item["hour"] + 2:
             if item["scene"] == scene and item["npc_name"] in present_names:
@@ -272,6 +275,19 @@ def advance_npc_plan(character, event, fallback):
     return plan["title"]
 
 
+def active_festival_for_day(day: int):
+    for definition in life_content().get("festivals", []):
+        period = max(1, int(definition.get("period", 28) or 28))
+        cycle_day = ((max(1, int(day)) - 1) % period) + 1
+        if cycle_day == int(definition.get("day", 0) or 0):
+            return {**definition, "day": day}
+    return None
+
+
+def is_full_moon_day(day: int) -> bool:
+    return (((max(1, int(day)) - 1) % 28) + 1) == 15
+
+
 def life_view(character):
     state = ensure_life_state(character)
     now = absolute_hour(character)
@@ -281,7 +297,14 @@ def life_view(character):
         day = definition["day"] + max(0, (today - definition["day"] + definition["period"] - 1) // definition["period"]) * definition["period"]
         festivals.append({**definition, "day": day})
     scene = character.get("status", {}).get("current_scene", "")
+    active_fest = active_festival_for_day(today)
+    full_moon = is_full_moon_day(today)
+    currency = float((character.get("inventory_state") or {}).get("currency", 0) or 0)
     return {"scene": scene, "day": today, "hour": now % 24,
+            "currency": int(currency) if currency.is_integer() else round(currency, 2),
+            "active_festival": active_fest,
+            "is_full_moon": full_moon,
+            "npc_resources": deepcopy(state.get("npc_resources", {})),
             "activities": [{**item, **activity_preview(character, item["title"], scene)} for item in life_content()["activities"]],
             "appointments": deepcopy(state["appointments"][-30:]), "festivals": festivals,
             "events": [deepcopy(item) for item in list(state["events"].values())[-50:]],
@@ -296,7 +319,28 @@ def life_view(character):
 def life_context(character, scene):
     state = ensure_life_state(character)
     relevant = [item for item in state["appointments"] if item.get("status") in ("proposed", "scheduled")]
-    return "日常约定（proposed仅为提议，不代表对方答应）：" + str(relevant[-5:]) + "；当前地点：" + scene
+    now = absolute_hour(character)
+    today = int(now // 24) + 1
+    parts = [f"日常约定（proposed仅为提议，不代表对方答应）：{relevant[-5:]}；当前地点：{scene}"]
+    fest = active_festival_for_day(today)
+    if fest:
+        parts.append(f"今日节庆：{fest['title']}（地点：{fest['scene']}，氛围热闹，与人交流或消费有额外际遇）")
+    if is_full_moon_day(today):
+        parts.append("今夜天象：满月之夜（妖怪妖力活跃，永远亭与红魔馆异象更为鲜明）")
+    duel = character.get("active_duel")
+    if isinstance(duel, dict) and duel.get("status") == "active":
+        parts.append(
+            f"进行中的符卡对决：对手={duel.get('opponent')}，当前符卡={duel.get('spellcard_name')}，"
+            f"阶段={duel.get('phase')}/{duel.get('max_phases', 3)}，"
+            f"已识破弹道={'是' if duel.get('observed_pattern') else '否'}，擦弹层数={duel.get('graze_stacks', 0)}"
+        )
+    incident = character.get("incident_state") or {}
+    if incident.get("escalation_note"):
+        parts.append(f"异变态势预警：{incident['escalation_note']}")
+    pollution = float((character.get("player_state") or {}).get("异变污染", 0) or 0)
+    if pollution >= 40 and not character.get("gm_mode"):
+        parts.append("异变污染影响：耳畔隐约回荡异变低语，容易感到倦意，宜回博丽神社参拜或去永远亭求药净化。")
+    return "；".join(parts)
 
 
 def sync_event_task(event, tasks):
@@ -309,10 +353,25 @@ def sync_event_task(event, tasks):
                 active.remove(task)
                 suspended.append(task)
     elif event["status"] == "participating":
+        if not task_id:
+            task_id = f"event_{event['id']}"
+            event["task_id"] = task_id
+        restored = False
         for task in list(suspended):
             if task.get("id") == task_id:
                 suspended.remove(task)
                 active.append(task)
+                restored = True
+        if not restored and not any(t.get("id") == task_id for t in active):
+            active.append({
+                "id": task_id,
+                "name": f"事件：{event.get('title', '人物事件')}",
+                "description": event.get("description", ""),
+                "priority": 60,
+                "source": "个人事件链",
+                "event_id": event.get("id"),
+                "created_at": datetime.now().isoformat(),
+            })
 
 
 def format_life_action_preview(character, text, scene):

@@ -190,6 +190,32 @@ async def get_location_by_name(location_name: str):
     }
 
 
+@router.post("/travel")
+async def travel_to_location(request: dict):
+    """无阻塞地点移动：轻耗时与疲劳结算，并附带昼夜/满月/节庆风物提示"""
+    from backend.services.command_service import execute_character_command
+    from backend.services.world_economy_service import perform_travel
+
+    character_id = str(request.get("character_id") or "").strip()
+    target_scene = str(request.get("target_scene") or request.get("scene") or "").strip()
+    if not character_id or not target_scene:
+        raise HTTPException(status_code=400, detail="缺少 character_id 或 target_scene")
+
+    def change(character, tasks):
+        try:
+            travel_result = perform_travel(character, target_scene)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "ok", "travel": travel_result}
+
+    return await execute_character_command(
+        character_id,
+        request.get("operation_id"),
+        {"command": "travel", "character_id": character_id, "target_scene": target_scene},
+        change,
+    )
+
+
 @router.get("/npcs/all")
 async def get_all_npcs():
     """获取当前世界的所有 NPC 列表（供手札与人物管理使用）"""
