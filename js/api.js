@@ -13,9 +13,59 @@ const pendingCommands = new Map((() => {
         return Array.isArray(entries) ? entries.filter(item => Array.isArray(item) && item.length === 2 && item.every(value => typeof value === 'string')) : [];
     } catch { return []; }
 })());
+function safeRandomUUID() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const MAX_PENDING_COMMANDS = 40;
+const MAX_PENDING_KEY_LEN = 2048;
+
 function savePendingCommands() {
+    while (pendingCommands.size > MAX_PENDING_COMMANDS) {
+        const oldestKey = pendingCommands.keys().next().value;
+        if (oldestKey === undefined) break;
+        pendingCommands.delete(oldestKey);
+    }
     try { sessionStorage.setItem(COMMAND_STORAGE, JSON.stringify([...pendingCommands])); }
     catch { console.warn('Pending command identifiers could not be stored'); }
+}
+
+async function downloadAuthenticatedFile(endpoint, fallbackFilename = 'download.json') {
+    const url = endpoint.startsWith('http') ? endpoint : `/api${endpoint}`;
+    const headers = {};
+    if (window.TOUHOU_SESSION_TOKEN) {
+        headers['X-Touhou-Token'] = window.TOUHOU_SESSION_TOKEN;
+    }
+    const response = await fetch(url, { method: 'GET', headers });
+    if (!response.ok) {
+        let errorMessage = `下载失败 (HTTP ${response.status})`;
+        try {
+            const data = await response.json();
+            errorMessage = formatApiError(data, errorMessage);
+        } catch {
+            // ignore non-JSON error body
+        }
+        throw new Error(errorMessage);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+    const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : fallbackFilename;
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+    return filename;
 }
 
 function timeoutError(message) {
@@ -57,13 +107,22 @@ async function apiCall(endpoint, options = {}) {
     }
     let commandKey;
     if (mergedOptions.method === 'POST' && mergedOptions.body) {
-        const payload = JSON.parse(mergedOptions.body);
-        if (payload.character_id && !payload.turn_id && !payload.operation_id) {
-            commandKey = url + ':' + mergedOptions.body;
-            const id = pendingCommands.get(commandKey) || crypto.randomUUID();
-            pendingCommands.set(commandKey, id);
-            savePendingCommands();
-            mergedOptions.body = JSON.stringify({ ...payload, operation_id: id });
+        try {
+            const payload = JSON.parse(mergedOptions.body);
+            if (payload && typeof payload === 'object' && payload.character_id && !payload.turn_id && !payload.operation_id) {
+                const bodyStr = mergedOptions.body;
+                if (bodyStr.length <= MAX_PENDING_KEY_LEN) {
+                    commandKey = url + ':' + bodyStr;
+                    const id = pendingCommands.get(commandKey) || safeRandomUUID();
+                    pendingCommands.set(commandKey, id);
+                    savePendingCommands();
+                    mergedOptions.body = JSON.stringify({ ...payload, operation_id: id });
+                } else {
+                    mergedOptions.body = JSON.stringify({ ...payload, operation_id: safeRandomUUID() });
+                }
+            }
+        } catch {
+            // Non-JSON POST bodies pass through untouched.
         }
     }
     
@@ -956,5 +1015,7 @@ export {
     producerUpsertNPCMemory,
     producerDeleteNPCMemory,
     producerCompressNPCMemory,
-    refreshTasks
+    refreshTasks,
+    downloadAuthenticatedFile,
+    safeRandomUUID
 };

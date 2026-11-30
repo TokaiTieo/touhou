@@ -1,6 +1,8 @@
 # backend/location_manager.py
 
 import json
+import os
+import tempfile
 import uuid
 import time
 from pathlib import Path
@@ -65,7 +67,7 @@ class LocationManager:
         locations = {}
         if file_path.exists():
             try:
-                with open(file_path, 'r', encoding='utf-8') as f:
+                with open(file_path, 'r', encoding='utf-8-sig') as f:
                     data = json.load(f)
                     
                     for region_data in data.get('regions', []):
@@ -155,8 +157,20 @@ class LocationManager:
             "locations": location_list
         }
         
-        with open(file_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{file_path.name}.", suffix=".tmp", dir=str(file_path.parent))
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_name, file_path)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     
     def get_all_locations(self) -> Dict[str, Location]:
         """获取所有地点（基础+动态）"""

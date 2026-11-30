@@ -228,18 +228,15 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             state.currentSession.onboarding = response.onboarding;
         }
         
-        // 处理时间变化
-        if (response.time_cost !== undefined && response.time_cost > 0) {
-            await refreshCharacterTime();
-            updateTimeDisplay();
-        }
-        
+        // 处理时间与状态变化（合并为单次刷新，避免同一回合重复拉取）
+        const needsStateRefresh = (response.time_cost !== undefined && response.time_cost > 0) || Boolean(response.player_state_delta);
         if (response.new_energy_state && state.currentSession.time) {
             state.currentSession.time.energy_state = response.new_energy_state;
-            updateTimeDisplay();
         }
-        if (response.player_state_delta) {
+        if (needsStateRefresh) {
             await refreshCharacterTime();
+            updateTimeDisplay();
+        } else if (response.new_energy_state) {
             updateTimeDisplay();
         }
         

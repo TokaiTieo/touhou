@@ -280,7 +280,14 @@ async def add_task(request: dict):
             raise HTTPException(status_code=400, detail="缺少必要参数")
         tasks_data = tasks
         active_tasks = tasks_data.get("active_tasks", [])
-        priority = max(1, min(1000, task_info.get("priority", 100)))
+        raw_priority = task_info.get("priority", 100)
+        if isinstance(raw_priority, bool):
+            raise HTTPException(status_code=400, detail="priority 必须是数字")
+        try:
+            priority_num = int(raw_priority)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="priority 必须是数字") from exc
+        priority = max(1, min(1000, priority_num))
         new_task = {
             "id": f"task_{int(datetime.now().timestamp())}_{len(active_tasks)}",
             "name": task_info.get("name", "新任务"),
@@ -615,6 +622,8 @@ async def storage_info():
 @router.post("/archive_character")
 @serialize_character_access
 async def archive_character(request: dict):
+    import shutil
+
     character_id = str(request.get("character_id") or "").strip()
     _require_character(character_id)
     characters_dir = get_characters_dir()
@@ -626,6 +635,11 @@ async def archive_character(request: dict):
             destination = archive_dir / path.name
             path.replace(destination)
             moved.append(destination.name)
+    snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
+    if snapshots_dir.exists():
+        destination = archive_dir / "_snapshots"
+        shutil.move(str(snapshots_dir), str(destination))
+        moved.append("_snapshots")
     return {"status": "ok", "archived_files": moved}
 
 

@@ -3,7 +3,10 @@
 import asyncio
 import copy
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 
 from backend.services.action_resolution_service import performed_text
 from backend.services.agent_contracts import AgentLimits, HostNarration, MAX_PARTICIPANTS, Reader, default_agent_state
@@ -388,6 +391,12 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                 if event.get("status") == "pending" and source in batch and target in batch and source != target:
                     batch.remove(target)
                     waiting.insert(0, target)
+            if not batch and waiting:
+                # Circular dependency among pending events: break deterministically so the loop cannot hang.
+                chosen = min(waiting)
+                waiting.remove(chosen)
+                batch = [chosen]
+                logger.warning("Breaking circular NPC dependency batch by scheduling %s first", chosen)
             jobs = [asyncio.create_task(decide(identity)) for identity in batch]
             try:
                 outcomes = await asyncio.gather(*jobs)

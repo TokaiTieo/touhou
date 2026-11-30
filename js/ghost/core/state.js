@@ -87,7 +87,9 @@ export const GhostState = reactive({
     },
     
     addChatMessage(msg) {
-        msg.localId ||= crypto.randomUUID();
+        msg.localId ||= (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
         this.chatHistory.push(msg);
         return this.chatHistory[this.chatHistory.length - 1];
     },

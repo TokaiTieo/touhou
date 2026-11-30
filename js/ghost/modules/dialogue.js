@@ -114,7 +114,8 @@ export async function observeNPC(npcId, npcName) {
         showToast('角色已死亡，无法观察', 2000);
         return;
     }
-    
+
+    state.isWaitingForAI = true;
     // 显示加载状态
     const loadingMsg = {
         role: 'assistant',
@@ -184,6 +185,8 @@ export async function observeNPC(npcId, npcName) {
         renderChatHistory();
         scrollChatToBottom();
         showToast('观察失败，请重试', 2000, 'error');
+    } finally {
+        state.isWaitingForAI = false;
     }
 }
 

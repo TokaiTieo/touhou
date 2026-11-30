@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -45,7 +46,16 @@ class TurnCoordinator:
         self._character_locks: Dict[Tuple[int, str], asyncio.Lock] = {}
         self._inflight: Dict[Tuple[int, str, str], asyncio.Task] = {}
         self._statuses: Dict[Tuple[str, str], TurnStatus] = {}
+        self._cancel_events: Dict[Tuple[str, str], threading.Event] = {}
         self.lock_timeout = max(10.0, min(600.0, float(os.environ.get("TOUHOU_TURN_LOCK_TIMEOUT", "120") or 120)))
+
+    def get_cancel_event(self, character_id: str, turn_id: str) -> threading.Event:
+        key = (str(character_id), str(turn_id))
+        event = self._cancel_events.get(key)
+        if event is None:
+            event = threading.Event()
+            self._cancel_events[key] = event
+        return event
 
     @staticmethod
     def ensure_turn_id(value: Optional[str]) -> str:
@@ -152,6 +162,7 @@ class TurnCoordinator:
             self._inflight.pop(key, None)
         if not any(item[:2] == key[:2] for item in self._inflight):
             self._character_locks.pop(key[:2], None)
+        self._cancel_events.pop((key[1], key[2]), None)
         if not task.cancelled():
             task.exception()
         self._prune_statuses()
@@ -172,6 +183,7 @@ class TurnCoordinator:
     async def cancel(self, character_id: str, turn_id: str) -> bool:
         loop_id = self._loop_id()
         key = (loop_id, character_id, turn_id)
+        cancel_event = self._cancel_events.get((str(character_id), str(turn_id)))
         async with self._guard():
             task = self._inflight.get(key)
             status = self._statuses.get((character_id, turn_id))
@@ -182,10 +194,12 @@ class TurnCoordinator:
             if status is not None:
                 status.state = "cancelling"
                 status.updated_at = time.time()
+            if cancel_event is not None:
+                cancel_event.set()
             task.cancel()
         try:
             await task
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, Exception):
             pass
         return task.cancelled()
 

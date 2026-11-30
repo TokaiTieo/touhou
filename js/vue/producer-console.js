@@ -4,6 +4,7 @@ import { openAppModal } from './app-store.js';
 import EvaluationReview from './evaluation-review.js';
 import {
     apiCall,
+    downloadAuthenticatedFile,
     loadProducerConsoleState,
     loadProducerContent,
     loadProducerContentBackups,
@@ -379,9 +380,22 @@ export const ProducerConsole = defineComponent({
             }
         }
 
-        function downloadDiagnostics() {
-            const id = encodeURIComponent(state.currentSession.characterId);
-            window.location.href = `/api/ghost/producer_console/diagnostic_bundle?character_id=${id}`;
+        async function downloadDiagnostics() {
+            const id = state.currentSession.characterId;
+            if (!id) return;
+            try {
+                await downloadAuthenticatedFile(
+                    `/ghost/producer_console/diagnostic_bundle?character_id=${encodeURIComponent(id)}`,
+                    `touhou-diagnostics-${id.slice(0, 8)}.json`
+                );
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: '脱敏诊断包已下载', type: 'success' }
+                }));
+            } catch (error) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '下载诊断包失败', type: 'error' }
+                }));
+            }
         }
 
         async function run(action, message) {
@@ -401,8 +415,9 @@ export const ProducerConsole = defineComponent({
 
         async function restore() {
             await run(async () => {
-                await producerRestore(state.currentSession.characterId);
-                state.currentSession.playerState = data.value.player_state || {};
+                const result = await producerRestore(state.currentSession.characterId);
+                await reload();
+                state.currentSession.playerState = result?.player_state || data.value?.player_state || {};
                 renderCharacterInfo();
                 updateTimeDisplay();
             }, '已恢复最强状态');

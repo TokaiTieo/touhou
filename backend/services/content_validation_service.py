@@ -194,7 +194,11 @@ def validate_editable_content(
         return {"valid": True, "errors": [], "counts": {}, "mode": "object"}
     with tempfile.TemporaryDirectory(prefix="touhou-content-preview-") as temp_dir:
         preview_root = Path(temp_dir) / "world_touhou"
-        shutil.copytree(world_root, preview_root)
+        shutil.copytree(
+            world_root,
+            preview_root,
+            ignore=shutil.ignore_patterns("sessions", "wiki", "_content_backups", ".git"),
+        )
         target = preview_root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -212,6 +216,7 @@ def save_editable_content(
 ) -> Dict:
     import os
     import shutil
+    import tempfile
     from datetime import datetime
 
     path = _editable_path(world_root, relative)
@@ -224,9 +229,20 @@ def save_editable_content(
     backup_path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         shutil.copy2(path, backup_path)
-    temp_path = path.with_suffix(path.suffix + ".producer.tmp")
-    temp_path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(temp_path, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".producer.tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return {
         "saved": True,
         "validation": validation,

@@ -206,30 +206,36 @@ def _sse_message(event: str, payload: Dict) -> str:
 
 async def _stream_endpoint(request, handler):
     queue = asyncio.Queue()
-    cancelled = Event()
+    client_disconnected = Event()
+    turn_id = turn_coordinator.ensure_turn_id(getattr(request, "turn_id", None))
+    request.turn_id = turn_id
+    turn_cancelled = turn_coordinator.get_cancel_event(request.character_id, turn_id)
     loop = asyncio.get_running_loop()
 
     def emit_text(text: str):
-        if text and not cancelled.is_set():
+        if text and not client_disconnected.is_set() and not turn_cancelled.is_set():
             loop.call_soon_threadsafe(queue.put_nowait, ("token", {"text": text}))
 
     extractor = JsonDescriptionExtractor(emit_text)
 
     async def produce():
-        token = set_stream_context(extractor.feed, cancelled)
+        token = set_stream_context(extractor.feed, turn_cancelled)
         try:
             result = await handler(request)
-            await queue.put(("result", result))
+            if not client_disconnected.is_set():
+                await queue.put(("result", result))
         except HTTPException as exc:
-            await queue.put(("error", {"message": str(exc.detail), "status": exc.status_code}))
+            if not client_disconnected.is_set():
+                await queue.put(("error", {"message": str(exc.detail), "status": exc.status_code}))
         except asyncio.CancelledError:
-            cancelled.set()
             raise
         except Exception as exc:
-            await queue.put(("error", {"message": str(exc)}))
+            if not client_disconnected.is_set():
+                await queue.put(("error", {"message": str(exc)}))
         finally:
             reset_stream_context(token)
-            await queue.put(("done", {}))
+            if not client_disconnected.is_set():
+                await queue.put(("done", {}))
 
     producer = asyncio.create_task(produce())
 
@@ -249,11 +255,12 @@ async def _stream_endpoint(request, handler):
                     break
                 yield _sse_message(event, payload)
         except asyncio.CancelledError:
-            cancelled.set()
-            producer.cancel()
+            # Transient SSE disconnect stops pushing to this HTTP response only;
+            # the shielded authoritative turn keeps running unless /turn_cancel is called.
+            client_disconnected.set()
             raise
         finally:
-            cancelled.set()
+            client_disconnected.set()
             if not producer.done():
                 producer.cancel()
 
@@ -726,11 +733,13 @@ async def environment_interact(request: EnvironmentInteractRequest):
     
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         print(f"❌ 环境交互请求处理失败: {e}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=500, detail="环境交互处理失败，请稍后重试或查看本地日志")
 
 
 @router.post("/npc_dialogue")
@@ -1105,14 +1114,15 @@ async def system_helper(request: SystemHelperRequest):
         if not prompt_template:
             prompt_template = """你是系统助手。{query}"""
         
-        # 使用 replace 代替 format，避免 prompt 模板中的 JSON 示例大括号被误解析
-        prompt = prompt_template \
-            .replace("{world_setting}", worldview or "") \
-            .replace("{all_info}", all_info_str) \
-            .replace("{locations_info}", locations_str) \
-            .replace("{npcs_info}", npcs_str) \
-            .replace("{history_text}", history_text) \
-            .replace("{query}", request.query)
+        from backend.services.turn_prompt_service import substitute_placeholders
+        prompt = substitute_placeholders(prompt_template, {
+            "world_setting": worldview or "",
+            "all_info": all_info_str,
+            "locations_info": locations_str,
+            "npcs_info": npcs_str,
+            "history_text": history_text,
+            "query": request.query,
+        })
         
         # 高权限模式检测与注入
         gm_prefix = check_and_enable_gm_mode(character, request.query, request.character_id)
@@ -1306,15 +1316,16 @@ async def observe_npc(request: dict):
     # 加载 prompt 模板
     prompt_template = load_prompt("observe_npc.txt")
     if not prompt_template:
-        prompt_template = """{"description": "你静静地观察着{npc_name}，但没有发现什么特别之处。"}"""
+        prompt_template = """请用 JSON 输出对 {npc_name} 的观察：{"description": "你静静地观察着{npc_name}，但没有发现什么特别之处。"}"""
     
-    prompt = prompt_template.format(
-        world_setting=worldview,
-        scene=scene,
-        npc_info=npc_info if npc_info else "（没有其他人在场）",
-        current_relationships=current_relationships if current_relationships else "（无特殊关系）",
-        npc_name=npc_name
-    )
+    from backend.services.turn_prompt_service import substitute_placeholders
+    prompt = substitute_placeholders(prompt_template, {
+        "world_setting": worldview or "",
+        "scene": scene or "",
+        "npc_info": npc_info if npc_info else "（没有其他人在场）",
+        "current_relationships": current_relationships if current_relationships else "（无特殊关系）",
+        "npc_name": npc_name,
+    })
     
     # 调用AI
     response = await call_ai_async(prompt, temperature=0.5)

@@ -598,7 +598,9 @@ async def list_characters_endpoint():
 @router.delete("/delete_character/{character_id}")
 @serialize_character_access
 async def delete_character_endpoint(character_id: str):
-    """删除角色"""
+    """删除角色并清理附属任务与快照目录"""
+    import shutil
+
     characters_dir = get_characters_dir()
     char_path = contained_path(characters_dir, f"{character_id}.json")
     
@@ -612,6 +614,14 @@ async def delete_character_endpoint(character_id: str):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     new_name = f"{character_id}_{timestamp}.json"
     char_path.rename(deleted_dir / new_name)
+
+    tasks_path = contained_path(characters_dir, f"{character_id}_tasks.json")
+    if tasks_path.exists():
+        tasks_path.rename(deleted_dir / f"{character_id}_tasks_{timestamp}.json")
+
+    snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
+    if snapshots_dir.exists():
+        shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_{timestamp}"))
     
     return {"status": "ok", "message": "角色已删除"}
 
@@ -669,16 +679,12 @@ async def convert_to_npc_endpoint(request: dict):
         raise HTTPException(status_code=404, detail="角色不存在")
     
     # 创建NPC数据
-    from backend.world_manager import get_npcs_dir
+    import shutil
+    from backend.world_manager import _atomic_json_write, get_npcs_dir
+    from backend.routes.location import _NPC_INDEX_LOCK
     
     npcs_dir = get_npcs_dir()
     npc_index_path = npcs_dir / "npc_index.json"
-    
-    if npc_index_path.exists():
-        with open(npc_index_path, 'r', encoding='utf-8-sig') as f:
-            npc_index = json.load(f)
-    else:
-        npc_index = {"npcs": []}
     
     profile = character.get("profile", {})
     new_npc = {
@@ -691,25 +697,36 @@ async def convert_to_npc_endpoint(request: dict):
             "personality_traits": [t.strip() for t in profile.get("personality", "").split("、") if t.strip()],
             "background": profile.get("background", "")
         },
-        "location_id": character.get("status", {}).get("current_scene", "beach"),
+        "location_id": character.get("status", {}).get("current_scene", "博丽神社"),
         "active": True,
         "dead": False
     }
     
-    npc_index["npcs"].append(new_npc)
+    with _NPC_INDEX_LOCK:
+        if npc_index_path.exists():
+            with open(npc_index_path, 'r', encoding='utf-8-sig') as f:
+                npc_index = json.load(f)
+        else:
+            npc_index = {"npcs": []}
+        npc_index.setdefault("npcs", []).append(new_npc)
+        _atomic_json_write(npc_index_path, npc_index)
     
-    with open(npc_index_path, 'w', encoding='utf-8') as f:
-        json.dump(npc_index, f, ensure_ascii=False, indent=2)
-    
-    # 删除角色
+    # 删除角色及附属文件
     characters_dir = get_characters_dir()
-    char_path = characters_dir / f"{character_id}.json"
+    char_path = contained_path(characters_dir, f"{character_id}.json")
     
-    deleted_dir = characters_dir / "_deleted"
+    deleted_dir = contained_path(characters_dir, "_deleted")
     deleted_dir.mkdir(exist_ok=True)
     
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     new_name = f"{character_id}_converted_to_npc_{timestamp}.json"
-    char_path.rename(deleted_dir / new_name)
+    if char_path.exists():
+        char_path.rename(deleted_dir / new_name)
+    tasks_path = contained_path(characters_dir, f"{character_id}_tasks.json")
+    if tasks_path.exists():
+        tasks_path.rename(deleted_dir / f"{character_id}_tasks_converted_to_npc_{timestamp}.json")
+    snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
+    if snapshots_dir.exists():
+        shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_converted_to_npc_{timestamp}"))
     
     return {"status": "ok", "npc_id": new_npc["id"]}

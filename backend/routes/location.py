@@ -1,15 +1,26 @@
 # backend/routes/location.py
 # 地点管理相关路由
 
+import json
 import logging
+import re
+import threading
 from fastapi import APIRouter, HTTPException
-from backend.world_manager import get_locations_dir, get_current_world_path
+from backend.world_manager import (
+    _atomic_json_write,
+    get_current_world_path,
+    get_locations_dir,
+    get_npcs_dir,
+)
 from backend.location_manager import get_location_manager
 
 from backend.services.character_commands import serialize_character_access
+from backend.services.npc_identity_service import load_npc_document
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_NPC_INDEX_LOCK = threading.Lock()
+_SAFE_NPC_ID_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fff]{1,80}$")
 
 
 @router.get("/locations/tree")  # 移除 /ghost 前缀
@@ -177,6 +188,83 @@ async def get_location_by_name(location_name: str):
         "icon": "📍",
         "parent": None
     }
+
+
+@router.get("/npcs/all")
+async def get_all_npcs():
+    """获取当前世界的所有 NPC 列表（供手札与人物管理使用）"""
+    npc_index_path = get_npcs_dir() / "npc_index.json"
+    if not npc_index_path.exists():
+        return {"npcs": []}
+    try:
+        npc_index = load_npc_document(npc_index_path)
+        npcs_list = npc_index.get("npcs", []) if isinstance(npc_index, dict) else []
+        if not isinstance(npcs_list, list):
+            return {"npcs": []}
+        return {"npcs": [item for item in npcs_list if isinstance(item, dict)]}
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Failed to read all NPCs: %s", type(exc).__name__)
+        return {"npcs": []}
+
+
+@router.post("/add_npc")
+async def add_npc_endpoint(request: dict):
+    """添加自定义 NPC 到当前世界名册（带路径与字段校验及原子写锁）"""
+    raw_npc = request.get("npc") if isinstance(request, dict) else None
+    if not isinstance(raw_npc, dict):
+        raise HTTPException(status_code=400, detail="缺少有效的 npc 数据")
+    name = str(raw_npc.get("name") or "").strip()
+    if not name or len(name) > 60:
+        raise HTTPException(status_code=400, detail="NPC 名称不能为空且不超过 60 字")
+    npc_id = str(raw_npc.get("id") or f"npc_custom_{name}").strip()
+    if ".." in npc_id or "/" in npc_id or "\\" in npc_id or not _SAFE_NPC_ID_RE.match(npc_id):
+        raise HTTPException(status_code=400, detail="NPC 标识包含非法字符")
+
+    raw_profile = raw_npc.get("profile") if isinstance(raw_npc.get("profile"), dict) else {}
+    lm = get_location_manager(get_locations_dir())
+    requested_loc = str(raw_npc.get("location_id") or "博丽神社").strip()
+    resolved_loc = lm.get_location_by_name(requested_loc)
+    location_id = resolved_loc.id if resolved_loc and hasattr(resolved_loc, "id") else (requested_loc or "loc_hakurei")
+
+    traits = raw_profile.get("personality_traits")
+    if isinstance(traits, str):
+        traits = [part.strip() for part in re.split(r"[，,、]", traits) if part.strip()]
+    elif not isinstance(traits, list):
+        traits = []
+
+    new_npc = {
+        "id": npc_id,
+        "name": name,
+        "gender": str(raw_npc.get("gender") or "未知").strip()[:20],
+        "profile": {
+            "identity": str(raw_profile.get("identity") or "幻想乡住民").strip()[:80],
+            "description": str(raw_profile.get("description") or "").strip()[:800],
+            "personality": str(raw_profile.get("personality") or "").strip()[:300],
+            "personality_traits": [str(item).strip()[:30] for item in traits if str(item).strip()][:12],
+            "background": str(raw_profile.get("background") or "").strip()[:1000],
+            **({"imported_from": str(raw_profile["imported_from"])[:80]} if raw_profile.get("imported_from") else {}),
+            **({"imported_at": str(raw_profile["imported_at"])[:40]} if raw_profile.get("imported_at") else {}),
+        },
+        "location_id": location_id,
+        "active": bool(raw_npc.get("active", True)),
+        "dead": bool(raw_npc.get("dead", False)),
+    }
+
+    npc_index_path = get_npcs_dir() / "npc_index.json"
+    with _NPC_INDEX_LOCK:
+        if npc_index_path.exists():
+            try:
+                npc_index = load_npc_document(npc_index_path)
+            except (OSError, json.JSONDecodeError):
+                npc_index = {"npcs": []}
+        else:
+            npc_index = {"npcs": []}
+        npcs_list = npc_index.setdefault("npcs", [])
+        if any(isinstance(item, dict) and (item.get("id") == npc_id or item.get("name") == name) for item in npcs_list):
+            raise HTTPException(status_code=409, detail=f"人物「{name}」已在名册中")
+        npcs_list.append(new_npc)
+        _atomic_json_write(npc_index_path, npc_index)
+    return {"status": "ok", "npc": new_npc}
 
 
 @router.get("/npcs/by_scene/{scene_name}")  # 移除 /ghost 前缀

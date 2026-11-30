@@ -48,14 +48,24 @@ export const CharacterSelection = defineComponent({
                 await deleteCharacter(character.character_id);
                 await refresh();
                 window.dispatchEvent(new CustomEvent('touhou:toast', { detail: { message: '角色已删除', type: 'success' } }));
+            } catch (error) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '删除角色失败', type: 'error' }
+                }));
             } finally {
                 busyId.value = '';
             }
         }
 
         async function exportCharacter(character) {
-            const { exportCharacterToPNG } = await import('./export-character.js');
-            await exportCharacterToPNG(character.character_id);
+            try {
+                const { exportCharacterToPNG } = await import('./export-character.js');
+                await exportCharacterToPNG(character.character_id);
+            } catch (error) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '导出角色失败', type: 'error' }
+                }));
+            }
         }
 
         async function convertToNPC(character) {
@@ -66,6 +76,10 @@ export const CharacterSelection = defineComponent({
                 await refresh();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
                     detail: { message: '角色已转入幻想乡人物名册', type: 'success' }
+                }));
+            } catch (error) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '转为 NPC 失败', type: 'error' }
                 }));
             } finally {
                 busyId.value = '';
@@ -79,6 +93,11 @@ export const CharacterSelection = defineComponent({
             try {
                 const result = await listSnapshots(character.character_id);
                 snapshots.value = result.snapshots || [];
+            } catch (error) {
+                snapshots.value = [];
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '读取时序节点失败', type: 'error' }
+                }));
             } finally {
                 snapshotLoading.value = false;
             }
@@ -110,6 +129,10 @@ export const CharacterSelection = defineComponent({
                     const restored = appUi.characters.find(char => char.character_id === result.character_id);
                     if (restored) await play(restored);
                 }
+            } catch (error) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: error?.message || '恢复时序节点失败', type: 'error' }
+                }));
             } finally {
                 snapshotLoading.value = false;
             }

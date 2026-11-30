@@ -1,6 +1,9 @@
 """AI model and encrypted local credential settings."""
 
+import asyncio
 import logging
+import os
+import tempfile
 from typing import Literal, Optional
 from pydantic import BaseModel
 
@@ -96,13 +99,29 @@ async def respond_agent_event(request: AgentResponseRequest):
         {"command": "agent_response", "event_id": request.event_id, "choice": request.choice}, change)
 
 
+def _atomic_write_env(lines: list[str]) -> None:
+    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".env.", suffix=".tmp", dir=str(ENV_PATH.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(lines) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, ENV_PATH)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def _save_env_settings(updates: dict) -> None:
     lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
     names = set(updates)
     lines = [line for line in lines if not any(line.startswith(f"{name}=") for name in names)]
     lines.extend(f"{name}={value}" for name, value in updates.items())
-    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
-    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _atomic_write_env(lines)
 
 
 @router.get("/get_model")
@@ -176,6 +195,7 @@ async def set_model(request: dict):
         raise HTTPException(status_code=400, detail=f"不支持的模型: {model_name}")
     if not ai_service.set_model(model_name):
         raise HTTPException(status_code=500, detail="模型切换失败")
+    _save_env_settings({"DEEPSEEK_MODEL": model_name})
     return {"status": "ok", "model": model_name, "message": f"已切换到 {model_name}"}
 
 
@@ -189,13 +209,27 @@ async def test_ai_with_key(request: dict):
         return {"success": False, "message": "未提供 API Key"}
     try:
         descriptor = provider_descriptor(base_url, requested_models, model)
-        client = OpenAI(api_key=api_key, base_url=descriptor["base_url"], timeout=30, max_retries=1)
-        response = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": "请回复：OK"}],
-            temperature=0.2
-        )
-        success = bool(response.choices and response.choices[0].message.content)
+
+        def _probe():
+            client = OpenAI(api_key=api_key, base_url=descriptor["base_url"], timeout=30, max_retries=1)
+            try:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=[{"role": "user", "content": "请回复：OK"}],
+                    temperature=0.2
+                )
+                choices = getattr(response, "choices", None) or []
+                message = getattr(choices[0], "message", None) if choices else None
+                return bool(message and getattr(message, "content", None))
+            finally:
+                closer = getattr(client, "close", None)
+                if callable(closer):
+                    try:
+                        closer()
+                    except Exception:
+                        pass
+
+        success = await asyncio.to_thread(_probe)
         return {"success": success, "message": "连接成功" if success else "API 返回异常", "model": model}
     except Exception as exc:
         logger.warning("API Key connection test failed: %s", type(exc).__name__)
@@ -235,8 +269,7 @@ async def update_api_key(request: dict):
     lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
     lines = [line for line in lines if not line.startswith("DEEPSEEK_API_KEY=")]
     lines.insert(0, "DEEPSEEK_API_KEY=")
-    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
-    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _atomic_write_env(lines)
     ai_service.set_api_key(new_api_key)
     logger.info("Encrypted API Key updated")
     return {"status": "ok", "message": "API Key 已加密保存并生效"}

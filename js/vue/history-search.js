@@ -22,10 +22,10 @@ export default defineComponent({
         }
         watch(() => state.currentSession.characterId, reset);
         async function search(more = false) {
-            if (busy.value || !query.value.trim()) return;
+            const term = (more ? searched.value : query.value).trim();
+            if (busy.value || !term) return;
             const current = ++generation;
             const owner = state.currentSession.characterId;
-            const term = more ? searched.value : query.value.trim();
             busy.value = true;
             error.value = '';
             try {

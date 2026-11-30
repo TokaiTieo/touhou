@@ -39,7 +39,13 @@ export const TouhouApp = defineComponent({
         const toast = ref(null);
         const developerMode = ref(false);
         const appVersion = window.TOUHOU_APP_VERSION || 'dev';
-        const theme = ref(localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light');
+        let savedTheme = 'light';
+        try {
+            savedTheme = localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+        } catch {
+            savedTheme = 'light';
+        }
+        const theme = ref(savedTheme);
         let toastTimer = null;
 
         const themeLabel = computed(() => theme.value === 'light' ? '切换为夜间主题' : '切换为日间主题');
@@ -56,7 +62,11 @@ export const TouhouApp = defineComponent({
 
         function toggleTheme() {
             theme.value = theme.value === 'light' ? 'dark' : 'light';
-            localStorage.setItem(THEME_KEY, theme.value);
+            try {
+                localStorage.setItem(THEME_KEY, theme.value);
+            } catch {
+                // Ignore storage quota or private mode restrictions.
+            }
             applyTheme();
         }
 
@@ -116,11 +126,15 @@ export const TouhouApp = defineComponent({
             developerMode.value = event.detail?.enabled === true;
         }
 
+        function onToast(event) {
+            showToast(event.detail);
+        }
+
         onMounted(() => {
             applyTheme();
             window.addEventListener('touhou:loading-start', onLoadingStart);
             window.addEventListener('touhou:loading-end', onLoadingEnd);
-            window.addEventListener('touhou:toast', event => showToast(event.detail));
+            window.addEventListener('touhou:toast', onToast);
             window.addEventListener('touhou:ready', onReady);
             window.addEventListener('touhou:startup-error', onStartupError);
             window.addEventListener('touhou:developer-mode', onDeveloperMode);
@@ -130,6 +144,7 @@ export const TouhouApp = defineComponent({
             clearTimeout(toastTimer);
             window.removeEventListener('touhou:loading-start', onLoadingStart);
             window.removeEventListener('touhou:loading-end', onLoadingEnd);
+            window.removeEventListener('touhou:toast', onToast);
             window.removeEventListener('touhou:ready', onReady);
             window.removeEventListener('touhou:startup-error', onStartupError);
             window.removeEventListener('touhou:developer-mode', onDeveloperMode);

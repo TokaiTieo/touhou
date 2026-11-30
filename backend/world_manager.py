@@ -4,6 +4,7 @@ import os
 import sys
 import json
 import shutil
+import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -56,14 +57,39 @@ def character_write_lock(character_id: str, world_id: str = None):
 
 
 def _atomic_json_write(path: Path, data: Any):
-    """Write JSON through a sibling temporary file, then atomically replace it."""
+    """Write JSON through a unique sibling temporary file, then atomically replace it."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.with_suffix(path.suffix + ".tmp")
-    with open(temp_path, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temp_path, path)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _atomic_text_write(path: Path, content: str):
+    """Write UTF-8 text atomically using a unique temporary file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
@@ -311,8 +337,7 @@ def get_world_index() -> Dict:
 
 def save_world_index(index: Dict):
     """保存世界索引"""
-    with open(WORLDS_INDEX_FILE, 'w', encoding='utf-8') as f:
-        json.dump(index, f, ensure_ascii=False, indent=2)
+    _atomic_json_write(WORLDS_INDEX_FILE, index)
 
 
 def register_world(world_id: str, world_name: str, description: str = ""):
@@ -393,9 +418,7 @@ def save_world_worldview(content: str, world_id: str = None):
     """保存世界观设定"""
     world_path = get_world_path(world_id) if world_id else get_current_world_path()
     worldview_path = world_path / "worldview.txt"
-    
-    with open(worldview_path, 'w', encoding='utf-8') as f:
-        f.write(content)
+    _atomic_text_write(worldview_path, content)
 
 
 # ========== 世界数据访问 ==========
@@ -463,8 +486,7 @@ def load_timeline(world_id: str = None) -> Dict:
 def save_timeline(timeline: Dict, world_id: str = None):
     """保存时间线"""
     timeline_path = get_timeline_path(world_id)
-    with open(timeline_path, 'w', encoding='utf-8') as f:
-        json.dump(timeline, f, ensure_ascii=False, indent=2)
+    _atomic_json_write(timeline_path, timeline)
 
 
 # ========== 默认数据（fallback） ==========
@@ -940,40 +962,21 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
             except (OSError, json.JSONDecodeError) as exc:
                 print(f"⚠️ 存档事务恢复失败: {exc}")
     
-    if char_path.exists():
-        try:
-            with open(char_path, 'r', encoding='utf-8') as f:
-                character = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"⚠️ 主存档读取失败，尝试从快照恢复: {exc}")
-            snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
-            if not snapshots:
-                raise ValueError("主存档损坏且没有完整可恢复快照，请恢复完整备份；原文件未改写") from exc
-            restore_character_snapshot(character_id, snapshots[0]["snapshot_id"], world_id=world_id)
-            with open(char_path, 'r', encoding='utf-8') as f:
-                character = json.load(f)
-        if character:
-            # 验证是否为有效的角色数据
-            if character.get("character_id") and character.get("profile"):
-                before_upgrade = json.loads(json.dumps(character, ensure_ascii=False, default=str))
-                character = ensure_character_fields(character)
-                migrated = character.pop("_migrated", False)
-                if migrated or character != before_upgrade:
-                    write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
-                    save_character(character_id, character, world_id)
-                return character
-            else:
-                print(f"⚠️ 文件 {char_path.name} 不是有效的角色数据")
-                return None
-    
-    # 兼容旧格式：遍历查找（如果直接路径不存在）
-    for filename in characters_dir.iterdir():
-        if filename.suffix == '.json' and filename.stem == character_id:
-            with open(filename, 'r', encoding='utf-8') as f:
-                character = json.load(f)
-                if (character.get("character_id") and 
-                    character.get("world_id") and 
-                    character.get("profile")):
+        if char_path.exists():
+            try:
+                with open(char_path, 'r', encoding='utf-8') as f:
+                    character = json.load(f)
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"⚠️ 主存档读取失败，尝试从快照恢复: {exc}")
+                snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
+                if not snapshots:
+                    raise ValueError("主存档损坏且没有完整可恢复快照，请恢复完整备份；原文件未改写") from exc
+                restore_character_snapshot(character_id, snapshots[0]["snapshot_id"], world_id=world_id)
+                with open(char_path, 'r', encoding='utf-8') as f:
+                    character = json.load(f)
+            if character:
+                # 验证是否为有效的角色数据
+                if character.get("character_id") and character.get("profile"):
                     before_upgrade = json.loads(json.dumps(character, ensure_ascii=False, default=str))
                     character = ensure_character_fields(character)
                     migrated = character.pop("_migrated", False)
@@ -981,7 +984,26 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                         write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
                         save_character(character_id, character, world_id)
                     return character
-            break
+                else:
+                    print(f"⚠️ 文件 {char_path.name} 不是有效的角色数据")
+                    return None
+        
+        # 兼容旧格式：遍历查找（如果直接路径不存在）
+        for filename in characters_dir.iterdir():
+            if filename.suffix == '.json' and filename.stem == character_id:
+                with open(filename, 'r', encoding='utf-8') as f:
+                    character = json.load(f)
+                    if (character.get("character_id") and 
+                        character.get("world_id") and 
+                        character.get("profile")):
+                        before_upgrade = json.loads(json.dumps(character, ensure_ascii=False, default=str))
+                        character = ensure_character_fields(character)
+                        migrated = character.pop("_migrated", False)
+                        if migrated or character != before_upgrade:
+                            write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
+                            save_character(character_id, character, world_id)
+                        return character
+                break
     
     return None
 
@@ -1030,20 +1052,28 @@ def get_all_characters(world_id: str = None) -> List[Dict]:
         # 获取所有世界的角色
         print("🔍 加载get_all_characters - 遍历所有世界")
         worlds_dir = get_worlds_dir()
+        seen_ids = set()
+        seen_dirs = set()
         if worlds_dir.exists():
             for world_folder in worlds_dir.iterdir():
                 if world_folder.is_dir() and not world_folder.name.startswith('_'):
-                    world_id = world_folder.name
+                    folder_world_id = world_folder.name
                     try:
-                        characters_dir = get_characters_dir(world_id)
+                        characters_dir = get_characters_dir(folder_world_id)
+                        resolved_dir = str(characters_dir.resolve())
+                        if resolved_dir in seen_dirs:
+                            continue
+                        seen_dirs.add(resolved_dir)
                         if characters_dir.exists():
                             world_chars = _load_characters_from_dir(characters_dir)
-                            characters.extend(world_chars)
-                            print(f"🔍 世界 {world_id} 找到 {len(world_chars)} 个角色")
+                            for item in world_chars:
+                                cid = item.get("character_id")
+                                if cid and cid not in seen_ids:
+                                    seen_ids.add(cid)
+                                    characters.append(item)
                     except Exception as e:
-                        print(f"❌ 读取世界 {world_id} 角色失败: {e}")
+                        print(f"❌ 读取世界 {folder_world_id} 角色失败: {e}")
     
-    print(f"🔍 最终找到的角色数量: {len(characters)}")
     return characters
 
 
@@ -1070,7 +1100,8 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                         "is_dead": data.get("status", {}).get("is_dead", False),
                         "created_at": data.get("created_at"),
                         "last_played": data.get("last_played"),
-                        "unlocked_locations": data.get("unlocked_locations", {})
+                        "unlocked_locations": data.get("unlocked_locations", {}),
+                        "gm_mode": bool(data.get("gm_mode", False)),
                     })
             except Exception as e:
                 print(f"❌ 读取文件失败 {filename}: {e}")

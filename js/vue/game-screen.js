@@ -134,9 +134,19 @@ const GameToolbar = defineComponent({
             const { openProducerConsole } = await import('../ghost/modules/producer-console.js');
             await openProducerConsole();
         }
-        function exportFeedback() {
+        async function exportFeedback() {
             const id = state.currentSession.characterId;
-            if (id) window.location.href = `/api/ghost/export_feedback?character_id=${encodeURIComponent(id)}`;
+            if (!id) return;
+            try {
+                const { downloadAuthenticatedFile } = await import('../api.js');
+                await downloadAuthenticatedFile(
+                    `/ghost/export_feedback?character_id=${encodeURIComponent(id)}`,
+                    `touhou-feedback-${id.slice(0, 8)}.json`
+                );
+                showToast('测试反馈已导出', 2000, 'success');
+            } catch (error) {
+                showToast(error?.message || '导出测试反馈失败', 3000, 'error');
+            }
         }
         async function testAi() {
             const { testAIConnection } = await import('../ghost/modules/chat.js');
