@@ -126,7 +126,7 @@ class TurnCoordinator:
         try:
             try:
                 await asyncio.wait_for(lock.acquire(), timeout=self.lock_timeout)
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 status.state = "failed"
                 status.error = "等待上一回合结束超时"
                 status.updated_at = time.time()

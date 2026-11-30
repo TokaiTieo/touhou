@@ -227,10 +227,9 @@ def advance_calendar(character, scene, present_names):
             required_familiarity = max(12, 30 - int(negotiation // 10) * 3)
             if relation["familiarity"] >= required_familiarity and item["hour"] > float(boundary.get("cooldown_until_hour", -1)):
                 item["status"] = "scheduled"
-        if item["status"] == "scheduled" and item["hour"] <= hour <= item["hour"] + 2:
-            if item["scene"] == scene and item["npc_name"] in present_names:
-                item["status"] = "completed"
-                record_experience(character, item["id"], "如约相见", [item["npc_name"]], scene, "双方在约定时段见面")
+        if item["status"] == "scheduled" and item["hour"] <= hour <= item["hour"] + 2 and item["scene"] == scene and item["npc_name"] in present_names:
+            item["status"] = "completed"
+            record_experience(character, item["id"], "如约相见", [item["npc_name"]], scene, "双方在约定时段见面")
         if item["status"] in ("proposed", "scheduled") and hour > item["hour"] + 2:
             item["status"] = "missed"
 

@@ -58,9 +58,9 @@ class AIStreamContext:
 
 
 _stream_context = contextvars.ContextVar("ai_stream_context", default=None)
-_last_usage_context = contextvars.ContextVar("last_ai_usage", default={})
-_last_error_context = contextvars.ContextVar("last_ai_error", default={})
-_last_runtime_context = contextvars.ContextVar("last_ai_runtime", default={})
+_last_usage_context = contextvars.ContextVar("last_ai_usage", default=None)
+_last_error_context = contextvars.ContextVar("last_ai_error", default=None)
+_last_runtime_context = contextvars.ContextVar("last_ai_runtime", default=None)
 
 
 def compress_prompt(prompt: str, max_chars: int = None):
@@ -804,7 +804,7 @@ async def call_ai_async(
             usage = ai_service.last_usage
             error = ai_service.last_error
             runtime = ai_service.last_runtime
-        except asyncio.TimeoutError:
+        except TimeoutError:
             call_cancel.set()
             usage = {}
             error = classify_ai_error("timeout")
@@ -844,7 +844,7 @@ async def call_ai_async(
             future,
             timeout=AI_TIMEOUT + 5
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         call_cancel.set()
         if not future.done():
             future.cancel()

@@ -301,7 +301,7 @@ class NPCRuntime:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            if isinstance(exc, (AgentDecisionError, AgentBudgetError)):
+            if isinstance(exc, AgentDecisionError | AgentBudgetError):
                 raise
             raise AgentDecisionError("结构化决策未通过校验，本回合未提交；可手动恢复") from exc
         finally:

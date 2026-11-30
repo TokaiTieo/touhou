@@ -38,7 +38,7 @@ def _matches_type(value: Any, expected: str) -> bool:
         "string": lambda item: isinstance(item, str),
         "boolean": lambda item: isinstance(item, bool),
         "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
-        "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
+        "number": lambda item: isinstance(item, int | float) and not isinstance(item, bool),
         "null": lambda item: item is None,
     }
     return expected in types and types[expected](value)
@@ -60,9 +60,8 @@ def _validate_schema(
         return
     if "enum" in schema and value not in schema["enum"]:
         errors.append(f"{path}: value is not in the allowed enum")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf")):
-            errors.append(f"{path}: number is outside the allowed range")
+    if isinstance(value, int | float) and not isinstance(value, bool) and (value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf"))):
+        errors.append(f"{path}: number is outside the allowed range")
     if isinstance(value, str) and len(value) < schema.get("minLength", 0):
         errors.append(f"{path}: string is shorter than minLength")
     if isinstance(value, list):
@@ -406,9 +405,8 @@ def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
         if npc.get("location_id") not in location_ids:
             errors.append(f"npc location does not exist: {npc.get('name')} -> {npc.get('location_id')}")
         avatar_url = npc.get("avatar_url")
-        if avatar_url and (project_root / "avatars").is_dir():
-            if _resolve_repo_asset_file(project_root, avatar_url) is None:
-                errors.append(f"npc avatar asset does not exist: {npc.get('name')} -> {avatar_url}")
+        if avatar_url and (project_root / "avatars").is_dir() and _resolve_repo_asset_file(project_root, avatar_url) is None:
+            errors.append(f"npc avatar asset does not exist: {npc.get('name')} -> {avatar_url}")
     for npc_name, periods in schedules.items():
         if npc_name not in valid_npcs:
             errors.append(f"schedule npc does not exist: {npc_name}")

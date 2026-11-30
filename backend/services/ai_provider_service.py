@@ -48,9 +48,8 @@ def _assert_safe_host(host: str, scheme: str) -> None:
         ip = ipaddress.ip_address(lowered)
     except ValueError:
         ip = None
-    if ip is not None:
-        if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
-            raise ValueError("禁止访问链路本地或元数据 IP 地址")
+    if ip is not None and (ip.is_link_local or ip.is_unspecified or ip.is_multicast):
+        raise ValueError("禁止访问链路本地或元数据 IP 地址")
     if scheme == "http" and not _is_local_or_lan_host(lowered):
         raise ValueError("公网接口必须使用 HTTPS，明文 HTTP 仅允许本机或局域网模型服务")
 

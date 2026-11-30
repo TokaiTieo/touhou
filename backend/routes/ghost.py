@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 from backend.services.npc_identity_service import canonical_npc_id, canonical_npc_name, load_npc_document, resolve_npc
 from backend.services.history_context_service import select_history
 from backend.services.npc_attribution_service import format_current_npc_snapshot, interaction_targets, npc_label, validate_scene_npcs
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional
 
 from backend.world_manager import (
     get_current_world_path,
@@ -25,17 +25,11 @@ from backend.world_manager import (
     get_world_worldview,
     load_character,
     save_character,
-    ensure_character_fields,
     get_turn_receipt,
-    load_tasks,
+    load_tasks,  # noqa: F401 - accessed via deps in ghost_helpers.run_system_helper
 )
-from backend.location_manager import get_location_manager
 from backend.services.ai_service import (
-    call_ai,
     call_ai_async,
-    clean_json_response,
-    call_ai_json,
-    stream_ai,
     set_stream_context,
     reset_stream_context,
     get_last_ai_usage,
@@ -258,7 +252,7 @@ async def _stream_endpoint(request, handler):
             while True:
                 try:
                     event, payload = await asyncio.wait_for(queue.get(), timeout=15.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": ping\n\n"
                     status = turn_coordinator.get_status(request.character_id, request.turn_id)
                     if status:
@@ -293,7 +287,7 @@ def load_prompt(prompt_name: str) -> str:
     """加载 prompt 模板"""
     prompt_path = PROMPTS_DIR / prompt_name
     if prompt_path.exists():
-        with open(prompt_path, 'r', encoding='utf-8') as f:
+        with open(prompt_path, encoding='utf-8') as f:
             return f.read()
     return ""
 
@@ -476,13 +470,12 @@ def check_and_enable_gm_mode(
         return GM_MODE_PROMPT
     
     # 检测开启关键词：必须携带有效的服务端一次性 gm_grant 或显式开发/E2E 环境变量开关
-    if matches_gm_keyword(user_input_text):
-        if consume_gm_grant(gm_grant) or gm_env_enabled():
-            character["gm_mode"] = True
-            if character_id and persist:
-                save_character(character_id, character)
-            logger.info("角色 %s 已进入高权限模式", character_id or "unknown")
-            return GM_MODE_PROMPT
+    if matches_gm_keyword(user_input_text) and (consume_gm_grant(gm_grant) or gm_env_enabled()):
+        character["gm_mode"] = True
+        if character_id and persist:
+            save_character(character_id, character)
+        logger.info("角色 %s 已进入高权限模式", character_id or "unknown")
+        return GM_MODE_PROMPT
     
     return ""
 
@@ -698,10 +691,10 @@ async def environment_interact(request: EnvironmentInteractRequest):
     except HTTPException:
         raise
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:
         logger.exception("环境交互请求处理失败: %s", type(e).__name__)
-        raise HTTPException(status_code=500, detail="环境交互处理失败，请稍后重试或查看本地日志")
+        raise HTTPException(status_code=500, detail="环境交互处理失败，请稍后重试或查看本地日志") from e
 
 
 @router.post("/npc_dialogue")
@@ -861,9 +854,6 @@ async def npc_dialogue(request: NPCDialogueRequest):
     if not prompt_template:
         return {"description": f"{request.npc_name}：你好啊。"}
     
-    time_info = character.get("time", {})
-    current_hour = time_info.get("current_hour", 0)
-    
     rule_preview = preview_turn_ruling(character, request.user_input, request.scene_npcs, request.npc_name)
     context_sections, context_budget = budget_context_sections({
         "rule_context": format_ruling_for_prompt(rule_preview) + "\n" + format_life_action_preview(character, request.user_input, request.scene),
@@ -1006,13 +996,10 @@ async def cancel_turn(request: TurnControlRequest):
 
 
 from backend.routes.ghost_helpers import (  # noqa: E402
-    format_locations_for_api,
-    format_system_helper_history,
     run_observe_npc,
     run_system_helper,
     run_test_ai,
     run_test_ai_stream,
-    select_compact_helper_context as _select_compact_helper_context,
 )
 
 

@@ -8,7 +8,6 @@ import threading
 from fastapi import APIRouter, HTTPException
 from backend.world_manager import (
     _atomic_json_write,
-    get_current_world_path,
     get_locations_dir,
     get_npcs_dir,
 )
@@ -451,9 +450,7 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
                     
                     npc_loc_id = npc.get("location_id")
                     match = False
-                    if npc_loc_id in candidate_location_ids:
-                        match = True
-                    elif location and hasattr(location, 'parent') and npc_loc_id == location.parent:
+                    if npc_loc_id in candidate_location_ids or location and hasattr(location, 'parent') and npc_loc_id == location.parent:
                         match = True
                     
                     if match:

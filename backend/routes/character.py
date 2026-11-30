@@ -5,10 +5,9 @@ import logging
 import uuid
 import json
 from datetime import datetime
-from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 
 from backend.world_manager import (
     get_current_world,
@@ -27,7 +26,6 @@ from backend.services.incident_service import sync_incident_from_tasks
 from backend.services.story_summary_service import default_story_summary
 from backend.services.relationship_policy_service import profile_age
 from backend.services.onboarding_service import default_onboarding, public_onboarding
-from backend.config import PROMPTS_DIR
 from backend.version import CONTENT_SCHEMA_VERSION, SAVE_SCHEMA_VERSION
 
 from backend.services.character_commands import serialize_character_access
@@ -238,7 +236,6 @@ def _validate_character_description_locally(user_input: str) -> tuple[bool, str]
 async def validate_character(request: dict):
     """验证角色设定：本地确定性预检 + 单次 LLM 世界观适配生成"""
     user_input = str(request.get("user_input", "") or "").strip()
-    chapter_index = request.get("chapter_index", 1)
 
     is_valid, val_message = _validate_character_description_locally(user_input)
     if not is_valid:
@@ -259,7 +256,7 @@ async def validate_character(request: dict):
             world_path = get_current_world_path()
             worldview_path = world_path / "worldview.txt"
             if worldview_path.exists():
-                with open(worldview_path, 'r', encoding='utf-8') as f:
+                with open(worldview_path, encoding='utf-8') as f:
                     worldview_content = f.read().strip()
                 # 避免过长，截断到 6000 字符
                 if len(worldview_content) > 6000:
@@ -413,7 +410,7 @@ async def create_character_endpoint(request: CreateCharacterRequest):
     starting_location = "博丽神社"  # 默认起始地点
     if world_config_path.exists():
         try:
-            with open(world_config_path, 'r', encoding='utf-8') as f:
+            with open(world_config_path, encoding='utf-8') as f:
                 world_config = json.load(f)
                 if world_config.get("starting_location"):
                     starting_location = _resolve_location_name(world_config["starting_location"])
@@ -753,7 +750,7 @@ async def convert_to_npc_endpoint(request: dict):
     else:
         with _NPC_INDEX_LOCK:
             if npc_index_path.exists():
-                with open(npc_index_path, 'r', encoding='utf-8-sig') as f:
+                with open(npc_index_path, encoding='utf-8-sig') as f:
                     npc_index = json.load(f)
             else:
                 npc_index = {"npcs": []}

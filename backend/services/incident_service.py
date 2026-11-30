@@ -35,7 +35,7 @@ def load_incident_definitions(path: Optional[Path] = None) -> list:
         except ImportError:
             path = None
     try:
-        with open(path, "r", encoding="utf-8-sig") as handle:
+        with open(path, encoding="utf-8-sig") as handle:
             incidents = json.load(handle).get("incidents", [])
         return incidents or FALLBACK_INCIDENTS
     except (OSError, json.JSONDecodeError, AttributeError, TypeError):
@@ -120,14 +120,13 @@ def build_chronicle_summary(character: Dict) -> Dict[str, Any]:
         if isinstance(item, dict) and int(_number(item.get("cycle"), 1)) == cycle
     ]
     current = character.get("incident_state") if isinstance(character.get("incident_state"), dict) else {}
-    if current.get("status") == "resolved" and current.get("id"):
-        if not any(item.get("id") == current.get("id") for item in history):
-            history.append({
-                "id": current.get("id"),
-                "title": current.get("title", "终章异变"),
-                "path_title": current.get("resolution_path_title") or "自由解决",
-                "summary": current.get("resolution_summary", ""),
-            })
+    if current.get("status") == "resolved" and current.get("id") and not any(item.get("id") == current.get("id") for item in history):
+        history.append({
+            "id": current.get("id"),
+            "title": current.get("title", "终章异变"),
+            "path_title": current.get("resolution_path_title") or "自由解决",
+            "summary": current.get("resolution_summary", ""),
+        })
 
     progress = character.get("relationship_progress") or {}
     top_bonds = sorted(

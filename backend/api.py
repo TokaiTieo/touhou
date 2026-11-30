@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 import logging
 
-from backend.config import APP_HOST, APP_PORT, APP_DEBUG, BASE_DIR, DATA_DIR, DEBUG
+from backend.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, DEBUG
 from backend.routes import register_routes
 from backend.routes.system import mount_static_files
 from backend.security import inject_session_token, require_local_session_token

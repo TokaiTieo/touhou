@@ -138,9 +138,7 @@ def is_battle_action(action_text: str, result: Optional[Dict] = None, character:
             return any(word in raw for word in DUEL_YIELD_WORDS)
         if any(word in text for word in REST_WORDS):
             return False
-        if any(word in text for word in SOCIAL_WORDS):
-            return False
-        return True
+        return not any(word in text for word in SOCIAL_WORDS)
     return False
 
 

@@ -32,7 +32,7 @@ def load_schedules(path: Path = None) -> dict:
         except ImportError:
             path = None
     try:
-        with open(path, "r", encoding="utf-8-sig") as handle:
+        with open(path, encoding="utf-8-sig") as handle:
             data = json.load(handle)
         schedules = data.get("schedules", {})
         if not isinstance(schedules, dict) or not schedules:

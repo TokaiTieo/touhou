@@ -62,11 +62,10 @@ def _unquoted_positions(text):
             else:
                 outside.add(index)
         index += 1
-    if stack:
-        if strict_privacy_risk:
-            raise ValueError("对话引号未闭合，请明确每段互动的对象")
-        # For non-private single-recipient casual input, gracefully treat the unclosed
-        # trailing quote as auto-closed at end of string so normal roleplay isn't blocked.
+    if stack and strict_privacy_risk:
+        raise ValueError("对话引号未闭合，请明确每段互动的对象")
+    # For non-private single-recipient casual input, gracefully treat the unclosed
+    # trailing quote as auto-closed at end of string so normal roleplay isn't blocked.
     return outside
 
 

@@ -55,7 +55,7 @@ def _add_rumor(state: Dict, text: str, scene: str, source_id: str, game_hour: fl
     if not text:
         return None
     rumors = state.setdefault("rumors", [])
-    key = hashlib.sha256(f"{scene}|{text}".encode("utf-8")).hexdigest()[:12]
+    key = hashlib.sha256(f"{scene}|{text}".encode()).hexdigest()[:12]
     if any(item.get("key") == key for item in rumors if isinstance(item, dict)):
         return None
     rumor = {

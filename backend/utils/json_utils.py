@@ -25,7 +25,7 @@ def load_json_file(file_path, default=None):
         return _fallback(default)
 
     try:
-        with open(path, 'r', encoding='utf-8-sig') as f:
+        with open(path, encoding='utf-8-sig') as f:
             return json.load(f)
     except Exception as e:
         logger.warning("加载 JSON 文件失败 %s: %s", file_path, e)

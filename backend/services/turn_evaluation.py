@@ -3,7 +3,7 @@
 import copy
 import json
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict
 
 from backend.services.ai_contracts import (
     DialogueTurnResult,

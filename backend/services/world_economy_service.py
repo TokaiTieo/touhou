@@ -282,7 +282,7 @@ HIGH_DANGER_SCENES = {"红魔馆", "魔法之森", "迷途竹林", "地灵殿", 
 
 
 def get_origin_presets() -> List[Dict[str, Any]]:
-    return [dict(item) for item in ORIGIN_PRESETS]
+    return [{**item, "name": item.get("title", "")} for item in ORIGIN_PRESETS]
 
 
 def apply_origin_preset(character_data: Dict[str, Any], profile: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -347,7 +347,7 @@ def get_season_and_weather(character: Dict) -> Dict[str, Any]:
     inc_id = str(incident.get("id") or "")
     inc_status = str(incident.get("status") or "")
     inc_title = str(incident.get("title") or "")
-    seed = int(hashlib.sha256(f"{day}:{season['id']}:{inc_id}".encode("utf-8")).hexdigest()[:8], 16)
+    seed = int(hashlib.sha256(f"{day}:{season['id']}:{inc_id}".encode()).hexdigest()[:8], 16)
 
     weather = season["weathers"][seed % len(season["weathers"])]
     if inc_status == "active":
@@ -361,10 +361,12 @@ def get_season_and_weather(character: Dict) -> Dict[str, Any]:
     meta = WEATHER_META.get(weather, WEATHER_META["晴朗"])
     return {
         "season_id": season["id"],
+        "season": season["name"],
         "season_name": season["name"],
         "season_label": season["label"],
         "day_in_season": day_in_season,
         "weather": weather,
+        "css": meta["css"],
         "css_filter": meta["css"],
         "travel_fatigue_mod": meta["travel_fatigue_mod"],
         "duel_bonus": meta["duel_bonus"],
@@ -613,9 +615,8 @@ def perform_world_service_action(
         festival_mult = 0.8 if (festival and festival.get("scene") == scene) else 1.0
         faction_mult = faction_shop_multiplier(character, scene)
         price = max(1, round(entry["price"] * festival_mult * faction_mult))
-        if not character.get("gm_mode"):
-            if currency < price:
-                raise ValueError(f"铜钱不足（需要 {price}，当前 {int(currency)}）")
+        if not character.get("gm_mode") and currency < price:
+            raise ValueError(f"铜钱不足（需要 {price}，当前 {int(currency)}）")
         _add_inventory_items(character, [{"name": entry["name"], "delta": 1, "note": f"购自{scene}"}])
         if not character.get("gm_mode"):
             inventory["currency"] = round(currency - price, 2)
@@ -693,9 +694,8 @@ def perform_world_service_action(
         if not isinstance(stock, dict) or not stock.get(item_id):
             raise ValueError(f"{npc_name}目前手头没有可交换的「{item_id}」")
         out_item, price = BARTER_ITEM_MAP.get(item_id, (item_id, 10))
-        if not character.get("gm_mode"):
-            if currency < price:
-                raise ValueError(f"铜钱不足（需要 {price} 铜钱作为答谢）")
+        if not character.get("gm_mode") and currency < price:
+            raise ValueError(f"铜钱不足（需要 {price} 铜钱作为答谢）")
         _add_inventory_items(character, [{"name": out_item, "delta": 1, "note": f"与{npc_name}交换"}])
         if not character.get("gm_mode"):
             inventory["currency"] = round(currency - price, 2)

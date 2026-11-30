@@ -90,7 +90,7 @@ def _dense_cosine(left: List[float], right: List[float]) -> float:
         return 0.0
     left_norm = math.sqrt(sum(value * value for value in left)) or 1.0
     right_norm = math.sqrt(sum(value * value for value in right)) or 1.0
-    return sum(a * b for a, b in zip(left, right)) / (left_norm * right_norm)
+    return sum(a * b for a, b in zip(left, right, strict=True)) / (left_norm * right_norm)
 
 
 def _normalize(text: str) -> str:
@@ -180,7 +180,7 @@ def rank_memories(
         vectors = _dense_vectors([query] + missing)
         if vectors:
             dense_query = vectors[0]
-            for key, vector in zip(missing_keys, vectors[1:]):
+            for key, vector in zip(missing_keys, vectors[1:], strict=False):
                 semantic_index[key] = vector
             if isinstance(index_meta, dict):
                 index_meta.update({

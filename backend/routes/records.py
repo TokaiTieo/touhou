@@ -54,7 +54,6 @@ from backend.world_manager import (
     load_tasks,
     restore_character_snapshot,
     save_character,
-    save_tasks,
     save_turn_bundle,
 )
 
@@ -454,9 +453,9 @@ async def inventory_action(request: InventoryActionRequest):
 async def update_onboarding(request: OnboardingRequest):
     async def change(character, tasks):
         if request.action == "dismiss":
-            state = dismiss_onboarding(character)
+            dismiss_onboarding(character)
         elif request.action in ("turn", "dialogue", "journal"):
-            state = advance_onboarding(character, request.action)
+            advance_onboarding(character, request.action)
         else:
             raise HTTPException(status_code=400, detail="不支持的引导操作")
         return {"status": "ok", "onboarding": public_onboarding(character), "exploration_restricted": False}
@@ -469,10 +468,13 @@ async def update_onboarding(request: OnboardingRequest):
 async def get_character_journal(character_id: str, view: str = "full"):
     from backend.services.progression_service import SPELLCARD_TRAITS, get_active_faction_perks
     from backend.services.relationship_dynamics_service import BOND_ARCHETYPES, get_bond_summary
+    from backend.services.story_summary_service import ensure_narrative_preferences, ensure_promises_ledger
     from backend.services.world_economy_service import get_season_and_weather
 
     character = _require_character(character_id)
     ensure_progression_profile(character)
+    promises_ledger = ensure_promises_ledger(character)
+    narrative_prefs = ensure_narrative_preferences(character)
     rel_names = list(dict.fromkeys(
         list((character.get("relationships_map") or {}).keys())
         + list((character.get("relationship_progress") or {}).keys())
@@ -496,8 +498,8 @@ async def get_character_journal(character_id: str, view: str = "full"):
         "bond_archetypes": BOND_ARCHETYPES,
         "bond_tracks": bond_tracks,
         "story_summary": character.get("story_summary", {}),
-        "promises_ledger": character.get("promises_ledger", []),
-        "narrative_preferences": character.get("narrative_preferences", {}),
+        "promises_ledger": promises_ledger,
+        "narrative_preferences": narrative_prefs,
         "story_director": character.get("story_director", {}),
         "campaign_state": character.get("campaign_state", {}),
         "incident_history": character.get("incident_history", []),
@@ -799,7 +801,7 @@ async def manage_promises(request: PromiseLedgerRequest):
 
     def change(character, tasks):
         try:
-            ledger = manage_promise_entry(
+            res = manage_promise_entry(
                 character,
                 action=request.action,
                 promise_id=request.promise_id,
@@ -808,7 +810,7 @@ async def manage_promises(request: PromiseLedgerRequest):
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {"status": "ok", "promises_ledger": ledger}
+        return {"status": "ok", "entry": res["entry"], "promises_ledger": res["promises"]}
 
     return await execute_character_command(
         request.character_id,

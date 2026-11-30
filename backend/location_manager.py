@@ -70,7 +70,7 @@ class LocationManager:
         locations = {}
         if file_path.exists():
             try:
-                with open(file_path, 'r', encoding='utf-8-sig') as f:
+                with open(file_path, encoding='utf-8-sig') as f:
                     data = json.load(f)
                     
                     for region_data in data.get('regions', []):

@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from backend.config import DATA_DIR, DEFAULT_WORLD_ID, WORLDS_DIR
-from backend.world_manager import load_character, save_character
+from backend.world_manager import load_character, save_character  # noqa: F401 - patched by legacy reliability tests
 from backend.services.content_validation_service import (
     list_editable_content,
     read_editable_content,
@@ -229,7 +229,6 @@ async def maintain_memory(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         report = maintain_memories(character, force=True)
         return {"status": "ok", "report": report}
     payload = {key: value for key, value in request.items() if key != "operation_id"}
@@ -291,7 +290,7 @@ async def teleport(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id, scene = request.get("character_id"), str(request.get("scene") or "").strip()
+        scene = str(request.get("scene") or "").strip()
         if not scene:
             raise HTTPException(status_code=400, detail="缺少地点名称")
         character.setdefault("status", {})["current_scene"] = scene
@@ -307,7 +306,6 @@ async def set_relationship(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         npc_name = str(request.get("npc_name") or "").strip()
         attitude = str(request.get("attitude") or "").strip()
         if not npc_name or not attitude:
@@ -329,7 +327,6 @@ async def upsert_memory(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         npc_name = memory_runtime.canonical_npc_name(str(request.get("npc_name") or "").strip())
         summary = str(request.get("summary") or "").strip()
         memory_id = str(request.get("memory_id") or "").strip()
@@ -364,7 +361,6 @@ async def delete_memory(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         npc_name, memory_id = memory_runtime.canonical_npc_name(str(request.get("npc_name") or "").strip()), str(request.get("memory_id") or "").strip()
         if not npc_name or not memory_id:
             raise HTTPException(status_code=400, detail="缺少 NPC 名称或记忆 ID")
@@ -380,7 +376,7 @@ async def compress_memory(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id, npc_name = request.get("character_id"), str(request.get("npc_name") or "").strip()
+        npc_name = str(request.get("npc_name") or "").strip()
         if not npc_name:
             raise HTTPException(status_code=400, detail="缺少 NPC 名称")
         changed = memory_runtime.compress_npc_memory_bucket(character, npc_name, keep_recent=12, force=True)
@@ -420,7 +416,6 @@ async def set_player_state(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         updates = request.get("updates", {})
         if not isinstance(updates, dict):
             raise HTTPException(status_code=400, detail="updates 必须是对象")
@@ -436,7 +431,7 @@ async def set_resource(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id, resource = request.get("character_id"), str(request.get("resource") or "").strip()
+        resource = str(request.get("resource") or "").strip()
         if not resource:
             raise HTTPException(status_code=400, detail="缺少资源名")
         character.setdefault("resources", {})[resource] = request.get("value")
@@ -451,7 +446,6 @@ async def set_anomaly(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id = request.get("character_id")
         time_info = character.setdefault("time", {})
         if request.get("chapter_time_remaining") is not None:
             time_info["chapter_time_remaining"] = max(0, _number(request["chapter_time_remaining"], 72))
@@ -468,7 +462,7 @@ async def create_event(request: dict):
     async def change(character, tasks):
         if not character.get("gm_mode", False):
             raise HTTPException(403, "需要高权限模式")
-        character_id, event = request.get("character_id"), request.get("event", {})
+        event = request.get("event", {})
         if not isinstance(event, dict):
             raise HTTPException(status_code=400, detail="event 必须是对象")
         memory_runtime.record_open_event(character, event, character.get("status", {}).get("current_scene", "未知地点"))

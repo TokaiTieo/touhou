@@ -93,9 +93,8 @@ def _apply_security_headers(response, path: str) -> None:
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
-    if path == "/" or path.startswith("/api"):
-        if "Cache-Control" not in response.headers:
-            response.headers["Cache-Control"] = "no-store"
+    if (path == "/" or path.startswith("/api")) and "Cache-Control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
 
 
 async def require_local_session_token(request: Request, call_next):

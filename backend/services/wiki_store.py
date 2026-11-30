@@ -17,15 +17,17 @@ INVALID = (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError)
 
 def atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8", newline="\n")
+    temp_name = None
     try:
-        with temp:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8", newline="\n") as temp:
+            temp_name = temp.name
             temp.write(data)
             temp.flush()
             os.fsync(temp.fileno())
-        os.replace(temp.name, path)
+        os.replace(temp_name, path)
     finally:
-        Path(temp.name).unlink(missing_ok=True)
+        if temp_name:
+            Path(temp_name).unlink(missing_ok=True)
 
 
 def write_json(path, data):

@@ -160,10 +160,9 @@ def migrate_npc_identities(character):
                 mapping[name] = old
             else:
                 primary, secondary = mapping[name], old
-                if isinstance(primary, dict) and isinstance(secondary, dict):
+                if isinstance(primary, dict) and isinstance(secondary, dict) and str(secondary.get("updated_at") or "") > str(primary.get("updated_at") or ""):
                     # Missing timestamps do not override the canonical record.
-                    if str(secondary.get("updated_at") or "") > str(primary.get("updated_at") or ""):
-                        primary, secondary = secondary, primary
+                    primary, secondary = secondary, primary
                 mapping[name] = _merge(primary, secondary, text=text)
                 if path == "relationship_dimensions" and mapping[name].get("status") == "unconfirmed":
                     # A confirmed old relationship must not become unconfirmed.

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # ========== 配置 ==========
 # 从 config 导入路径配置，确保用户数据保存在持久化目录
 from backend.config import BASE_DIR, WORLDS_DIR, DATA_DIR, DEFAULT_WORLD_ID as CONFIG_DEFAULT_WORLD_ID
-from backend.services.save_migrations import LATEST_SAVE_VERSION, migrate_save_schema
+from backend.services.save_migrations import LATEST_SAVE_VERSION
 from backend.services.save_upgrade_service import write_upgrade_artifacts
 from backend.services.storage_paths import contained_path, require_identifier, require_supported_save, FutureSaveVersion
 from backend.services.snapshot_service import (
@@ -111,7 +111,7 @@ def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
     }
     if dynamic_path.exists():
         try:
-            with open(dynamic_path, "r", encoding="utf-8-sig") as handle:
+            with open(dynamic_path, encoding="utf-8-sig") as handle:
                 loaded = json.load(handle)
             if isinstance(loaded, dict):
                 data.update(loaded)
@@ -157,7 +157,7 @@ def create_character_snapshot(character_id: str, data: Dict, world_id: str = Non
     tasks = get_default_tasks()
     if tasks_path.exists():
         try:
-            with open(tasks_path, "r", encoding="utf-8") as handle:
+            with open(tasks_path, encoding="utf-8") as handle:
                 tasks = json.load(handle)
         except (OSError, json.JSONDecodeError):
             pass
@@ -387,7 +387,7 @@ def get_world_index() -> Dict:
     """获取世界索引"""
     ensure_worlds_available()
     if WORLDS_INDEX_FILE.exists():
-        with open(WORLDS_INDEX_FILE, 'r', encoding='utf-8') as f:
+        with open(WORLDS_INDEX_FILE, encoding='utf-8') as f:
             return json.load(f)
     
     return {
@@ -470,7 +470,7 @@ def get_world_worldview(world_id: str = None) -> str:
     worldview_path = world_path / "worldview.txt"
     
     if worldview_path.exists():
-        with open(worldview_path, 'r', encoding='utf-8') as f:
+        with open(worldview_path, encoding='utf-8') as f:
             return f.read()
     
     return """幻想乡是被博丽大结界隔离的秘境，人类、妖怪、神明与妖精共同生活。异变通常通过调查、交涉与符卡规则解决，玩家可以自由选择探索方式。"""
@@ -527,7 +527,7 @@ def load_timeline(world_id: str = None) -> Dict:
     """加载时间线"""
     timeline_path = get_timeline_path(world_id)
     if timeline_path.exists():
-        with open(timeline_path, 'r', encoding='utf-8') as f:
+        with open(timeline_path, encoding='utf-8') as f:
             return json.load(f)
     
     return {
@@ -676,7 +676,7 @@ def migrate_v3_data():
     if old_worldview.exists():
         new_worldview = default_path / "worldview.txt"
         shutil.copy(old_worldview, new_worldview)
-        logger.info(f"  ✅ 迁移 worldview.txt")
+        logger.info("  ✅ 迁移 worldview.txt")
     
     # 迁移 chapters
     old_chapters = DATA_DIR / "chapters"
@@ -685,7 +685,7 @@ def migrate_v3_data():
         if new_chapters.exists():
             shutil.rmtree(new_chapters)
         shutil.copytree(old_chapters, new_chapters)
-        logger.info(f"  ✅ 迁移 chapters/")
+        logger.info("  ✅ 迁移 chapters/")
     
     # 迁移 locations
     old_locations = DATA_DIR / "locations"
@@ -708,7 +708,7 @@ def migrate_v3_data():
         old_npc_index = old_npcs / "npc_index.json"
         if old_npc_index.exists():
             shutil.copy(old_npc_index, new_npcs / "npc_index.json")
-            logger.info(f"  ✅ 迁移 npcs/npc_index.json")
+            logger.info("  ✅ 迁移 npcs/npc_index.json")
     
     # 迁移角色存档
     old_characters = DATA_DIR / "sessions" / "ghost" / "characters"
@@ -719,7 +719,7 @@ def migrate_v3_data():
         for file in old_characters.iterdir():
             if file.suffix == '.json':
                 shutil.copy(file, new_characters / file.name)
-        logger.info(f"  ✅ 迁移 sessions/characters/")
+        logger.info("  ✅ 迁移 sessions/characters/")
     
     register_world(DEFAULT_WORLD_ID, "默认世界", "V3 迁移的默认世界")
     
@@ -763,7 +763,7 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
     with character_write_lock(character_id, world_id):
         if transaction_path.exists():
             try:
-                with open(transaction_path, "r", encoding="utf-8") as handle:
+                with open(transaction_path, encoding="utf-8") as handle:
                     pending = json.load(handle)
                 require_supported_save(pending.get("character") or {})
                 if char_path.exists():
@@ -843,7 +843,7 @@ def save_character(character_id: str, data: Dict, world_id: str = None):
         current_revision = 0
         if char_path.exists():
             try:
-                with open(char_path, "r", encoding="utf-8") as handle:
+                with open(char_path, encoding="utf-8") as handle:
                     persisted = json.load(handle)
                     require_supported_save(persisted)
                     current_revision = int(persisted.get("state_revision", 0) or 0)
@@ -904,7 +904,7 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
     for filename in characters_dir.iterdir():
         if filename.suffix == '.json' and not filename.name.startswith('_'):
             try:
-                with open(filename, 'r', encoding='utf-8') as f:
+                with open(filename, encoding='utf-8') as f:
                     data = json.load(f)
                 
                 # 验证是否为有效的角色数据
@@ -942,7 +942,7 @@ def load_tasks(character_id: str, world_id: str = None) -> Dict:
     
     if tasks_path.exists():
         with character_write_lock(character_id, world_id):
-            with open(tasks_path, 'r', encoding='utf-8') as f:
+            with open(tasks_path, encoding='utf-8') as f:
                 data = json.load(f)
                 data.setdefault("state_revision", 0)
                 return data
@@ -961,7 +961,7 @@ def save_tasks(character_id: str, data: Dict, world_id: str = None):
         current_revision = 0
         if tasks_path.exists():
             try:
-                with open(tasks_path, "r", encoding="utf-8") as handle:
+                with open(tasks_path, encoding="utf-8") as handle:
                     current_revision = int(json.load(handle).get("state_revision", 0) or 0)
             except (OSError, json.JSONDecodeError, TypeError, ValueError):
                 current_revision = int(data.get("state_revision", 0) or 0)
@@ -995,7 +995,7 @@ def save_turn_bundle(
         persisted_tasks_revision = 0
         if char_path.exists():
             try:
-                with open(char_path, "r", encoding="utf-8") as handle:
+                with open(char_path, encoding="utf-8") as handle:
                     persisted = json.load(handle)
                     require_supported_save(persisted)
                     persisted_character_revision = int(persisted.get("state_revision", 0) or 0)
@@ -1004,7 +1004,7 @@ def save_turn_bundle(
                     raise
         if tasks_path.exists():
             try:
-                with open(tasks_path, "r", encoding="utf-8") as handle:
+                with open(tasks_path, encoding="utf-8") as handle:
                     persisted_tasks_revision = int(json.load(handle).get("state_revision", 0) or 0)
             except json.JSONDecodeError:
                 if not recover_corrupt:

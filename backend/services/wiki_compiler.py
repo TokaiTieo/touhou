@@ -43,8 +43,8 @@ def compile_world(root):
     for spec in PILOT:
         claims = []
 
-        def claim(text, refs, links=()):
-            claims.append({"text": text, "refs": list(refs), "links": list(links)})
+        def claim(text, refs, links=(), _claims=claims):
+            _claims.append({"text": text, "refs": list(refs), "links": list(links)})
 
         if spec.kind == "person":
             name, title = source("npc", spec.id, "name")

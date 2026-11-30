@@ -39,7 +39,7 @@ def create_snapshot(
     )
     if existing and not force:
         try:
-            with open(existing[0], "r", encoding="utf-8") as handle:
+            with open(existing[0], encoding="utf-8") as handle:
                 if json.load(handle).get("metadata", {}).get("signature") == signature:
                     return None
         except (OSError, json.JSONDecodeError):
@@ -80,7 +80,7 @@ def list_snapshots(snapshots_dir: Path) -> List[Dict]:
     snapshots = []
     for path in snapshots_dir.glob("*.json"):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 payload = json.load(handle)
             metadata = payload.get("metadata", {}) if isinstance(payload, dict) else {}
             if isinstance(metadata, dict) and metadata:
@@ -94,7 +94,7 @@ def load_snapshot(snapshots_dir: Path, snapshot_id: str) -> Dict:
     snapshot_path = contained_path(snapshots_dir, f"{require_identifier(snapshot_id)}.json")
     if not snapshot_path.exists():
         raise FileNotFoundError("存档快照不存在")
-    with open(snapshot_path, "r", encoding="utf-8") as handle:
+    with open(snapshot_path, encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, dict) or not isinstance(payload.get("character"), dict):
         raise ValueError("存档快照缺少角色数据")

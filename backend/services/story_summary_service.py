@@ -19,27 +19,34 @@ MAX_PROMISES = 12
 
 NARRATIVE_STYLES = {
     "balanced": "保持东方幻想乡日常与异变并存的细腻叙事风格",
-    "lighthearted": "偏向轻松明快、日常吐槽与温馨互动的东方轻喜剧基调",
-    "serious": "偏向紧凑悬疑、异变张力与庄重仪式感的正剧基调",
-    "literary": "偏向和风物哀、意象饱满、景物与心理描摹细腻的文学基调",
+    "light": "偏向轻松明快、日常吐槽与温馨互动的东方轻喜剧基调",
+    "epic": "偏向紧凑悬疑、异变张力与庄重仪式感的正剧基调",
+    "slice_of_life": "偏向和风慢日常、物哀意象与生活细节细腻描摹的基调",
+}
+_STYLE_ALIASES = {
+    "lighthearted": "light",
+    "serious": "epic",
+    "literary": "slice_of_life",
 }
 NARRATIVE_LENGTHS = {
     "concise": "篇幅精炼（约 120-200 字），直入重点不拖沓",
-    "balanced": "篇幅适中（约 220-360 字），兼顾动作反馈与对话质感",
+    "medium": "篇幅适中（约 220-360 字），兼顾动作反馈与对话质感",
     "detailed": "篇幅充实（约 360-520 字），细致铺陈光影氛围与人物神态",
 }
+_LENGTH_ALIASES = {"balanced": "medium"}
 NPC_INITIATIVE_LEVELS = {
-    "low": "NPC 以回应玩家为主，保持克制不抢戏",
-    "medium": "NPC 自然接话并在合适时机提出小建议或见闻",
-    "high": "NPC 更加主动活泼，会主动插话、抛话题或邀约互动",
+    "restrained": "NPC 以回应玩家为主，保持克制不抢戏",
+    "normal": "NPC 自然接话并在合适时机提出小建议或见闻",
+    "proactive": "NPC 更加主动活泼，会主动插话、抛话题或邀约互动",
 }
+_INITIATIVE_ALIASES = {"low": "restrained", "medium": "normal", "high": "proactive"}
 
 
 def default_narrative_preferences() -> Dict:
     return {
         "style": "balanced",
-        "length": "balanced",
-        "npc_initiative": "medium",
+        "length": "medium",
+        "npc_initiative": "normal",
     }
 
 
@@ -50,12 +57,15 @@ def ensure_narrative_preferences(character: Dict) -> Dict:
         character["narrative_preferences"] = prefs
     for key, default_val in default_narrative_preferences().items():
         prefs.setdefault(key, default_val)
+    prefs["style"] = _STYLE_ALIASES.get(prefs["style"], prefs["style"])
+    prefs["length"] = _LENGTH_ALIASES.get(prefs["length"], prefs["length"])
+    prefs["npc_initiative"] = _INITIATIVE_ALIASES.get(prefs["npc_initiative"], prefs["npc_initiative"])
     if prefs["style"] not in NARRATIVE_STYLES:
         prefs["style"] = "balanced"
     if prefs["length"] not in NARRATIVE_LENGTHS:
-        prefs["length"] = "balanced"
+        prefs["length"] = "medium"
     if prefs["npc_initiative"] not in NPC_INITIATIVE_LEVELS:
-        prefs["npc_initiative"] = "medium"
+        prefs["npc_initiative"] = "normal"
     return prefs
 
 
@@ -68,17 +78,20 @@ def update_narrative_preferences(
 ) -> Dict:
     prefs = ensure_narrative_preferences(character)
     if style is not None:
-        if style not in NARRATIVE_STYLES:
+        canonical = _STYLE_ALIASES.get(style, style)
+        if canonical not in NARRATIVE_STYLES:
             raise ValueError(f"不支持的叙事文风：{style}")
-        prefs["style"] = style
+        prefs["style"] = canonical
     if length is not None:
-        if length not in NARRATIVE_LENGTHS:
+        canonical = _LENGTH_ALIASES.get(length, length)
+        if canonical not in NARRATIVE_LENGTHS:
             raise ValueError(f"不支持的篇幅设置：{length}")
-        prefs["length"] = length
+        prefs["length"] = canonical
     if npc_initiative is not None:
-        if npc_initiative not in NPC_INITIATIVE_LEVELS:
+        canonical = _INITIATIVE_ALIASES.get(npc_initiative, npc_initiative)
+        if canonical not in NPC_INITIATIVE_LEVELS:
             raise ValueError(f"不支持的 NPC 主动度：{npc_initiative}")
-        prefs["npc_initiative"] = npc_initiative
+        prefs["npc_initiative"] = canonical
     return prefs
 
 
@@ -104,8 +117,18 @@ def ensure_promises_ledger(character: Dict) -> List[Dict]:
         character["story_summary"] = summary
     ledger = summary.get("promises_ledger")
     if not isinstance(ledger, list):
-        ledger = []
-        summary["promises_ledger"] = ledger
+        top = character.get("promises_ledger")
+        ledger = list(top) if isinstance(top, list) else []
+    summary["promises_ledger"] = ledger
+    character["promises_ledger"] = ledger
+    for item in ledger:
+        if isinstance(item, dict):
+            npc_val = str(item.get("npc") or item.get("npc_name") or "").strip()[:40]
+            item["npc"] = npc_val
+            item["npc_name"] = npc_val
+            resolved = bool(item.get("resolved") or item.get("status") == "fulfilled")
+            item["resolved"] = resolved
+            item["status"] = "fulfilled" if resolved else "active"
     return ledger
 
 
@@ -121,18 +144,22 @@ def add_promise_entry(
     if not clean:
         raise ValueError("约定/秘密内容不能为空")
     ledger = ensure_promises_ledger(character)
+    npc_clean = str(npc or "").strip()[:40]
     for existing in ledger:
         if isinstance(existing, dict) and existing.get("text") == clean:
             if pinned:
                 existing["pinned"] = True
             existing["resolved"] = False
+            existing["status"] = "active"
             return existing
     entry = {
         "id": f"prom_{int(datetime.now().timestamp() * 1000)}_{len(ledger)}",
         "text": clean,
-        "npc": str(npc or "").strip()[:40],
+        "npc": npc_clean,
+        "npc_name": npc_clean,
         "pinned": bool(pinned),
         "resolved": False,
+        "status": "active",
         "source": source,
         "created_at": datetime.now().isoformat(),
     }
@@ -144,12 +171,9 @@ def add_promise_entry(
 def _trim_promises_ledger(ledger: List[Dict]) -> None:
     if len(ledger) <= MAX_PROMISES:
         return
-    # Preserve pinned and active entries first; drop oldest resolved/unpinned auto entries
     pinned = [item for item in ledger if isinstance(item, dict) and item.get("pinned")]
     active = [item for item in ledger if isinstance(item, dict) and not item.get("pinned") and not item.get("resolved")]
     resolved = [item for item in ledger if isinstance(item, dict) and not item.get("pinned") and item.get("resolved")]
-    keep = (pinned + active[-(MAX_PROMISES):] + resolved[-(MAX_PROMISES):])[:MAX_PROMISES]
-    # Keep pinned + most recent active up to MAX_PROMISES
     if len(pinned) < MAX_PROMISES:
         slots = MAX_PROMISES - len(pinned)
         keep = pinned + (active + resolved)[-slots:]
@@ -158,23 +182,36 @@ def _trim_promises_ledger(ledger: List[Dict]) -> None:
     ledger[:] = keep
 
 
-def manage_promise_entry(character: Dict, action: str, *, entry_id: str = "", text: str = "", npc: str = "") -> Dict:
+def manage_promise_entry(
+    character: Dict,
+    action: str,
+    *,
+    entry_id: str = "",
+    promise_id: str = "",
+    text: str = "",
+    npc: str = "",
+    npc_name: str = "",
+) -> Dict:
     ledger = ensure_promises_ledger(character)
+    effective_id = promise_id or entry_id
+    effective_npc = npc_name or npc
     if action == "add":
-        entry = add_promise_entry(character, text, npc=npc, pinned=True, source="manual")
+        entry = add_promise_entry(character, text, npc=effective_npc, pinned=True, source="manual")
         return {"entry": entry, "promises": list(ledger)}
-    target = next((item for item in ledger if isinstance(item, dict) and item.get("id") == entry_id), None)
+    target = next((item for item in ledger if isinstance(item, dict) and item.get("id") == effective_id), None)
     if target is None:
         raise ValueError("未找到对应的约定或秘密记录")
     if action == "pin":
         target["pinned"] = True
     elif action == "unpin":
         target["pinned"] = False
-    elif action == "resolve":
+    elif action in ("resolve", "complete"):
         target["resolved"] = True
+        target["status"] = "fulfilled"
     elif action == "reopen":
         target["resolved"] = False
-    elif action == "delete":
+        target["status"] = "active"
+    elif action in ("delete", "dismiss"):
         ledger.remove(target)
         return {"entry": target, "promises": list(ledger)}
     else:
@@ -219,7 +256,16 @@ def format_narrative_guidance(character: Dict) -> str:
         f"- NPC 主动度：{NPC_INITIATIVE_LEVELS[prefs['npc_initiative']]}",
     ]
     history = [item for item in (character.get("conversation_history") or []) if isinstance(item, dict)]
-    last_assistant = next((item for item in reversed(history) if item.get("role") == "assistant" and _content(item).strip()), None)
+    player_name = str((character.get("profile") or {}).get("name") or "").strip()
+
+    def _is_assistant_msg(item: Dict) -> bool:
+        role = item.get("role")
+        if role:
+            return role == "assistant"
+        spk = _speaker(item)
+        return bool(spk and spk not in ("系统", "玩家", "user", player_name))
+
+    last_assistant = next((item for item in reversed(history) if _is_assistant_msg(item) and _content(item).strip()), None)
     if last_assistant:
         raw = _content(last_assistant).strip()
         tail_sentences = [seg.strip() for seg in raw.replace("！", "。").replace("？", "。").split("。") if seg.strip()]
@@ -230,7 +276,7 @@ def format_narrative_guidance(character: Dict) -> str:
     liked = [
         _content(item)
         for item in reversed(history[-30:])
-        if item.get("role") == "assistant" and item.get("rating") == "good" and _content(item).strip()
+        if _is_assistant_msg(item) and item.get("rating") in ("good", "up") and _content(item).strip()
     ][:2]
     if liked:
         avg_len = sum(len(t) for t in liked) // len(liked)

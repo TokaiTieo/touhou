@@ -251,7 +251,7 @@ def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, q
             meta_root.setdefault(name, {}),
             diagnostics,
         )
-        for item, diagnostic in zip(selected, diagnostics):
+        for item, diagnostic in zip(selected, diagnostics, strict=False):
             diagnostic["npc_name"] = name
             if name and name in query:
                 diagnostic["score"] += 6

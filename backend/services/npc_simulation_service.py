@@ -61,7 +61,7 @@ def _load_npcs(path: Optional[Path] = None) -> List[Dict]:
 
 def _pick_activity(name: str, location: str, tick_hour: int) -> str:
     options = ACTIVITIES.get(location, DEFAULT_ACTIVITIES)
-    digest = hashlib.sha256(f"{name}|{location}|{tick_hour}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{name}|{location}|{tick_hour}".encode()).hexdigest()
     return options[int(digest[:4], 16) % len(options)]
 
 
@@ -99,7 +99,7 @@ def simulate_offscreen_npcs(
         ranked = sorted(
             candidates,
             key=lambda npc: hashlib.sha256(
-                f"{character.get('character_id')}|{tick_hour}|{npc.get('name')}".encode("utf-8")
+                f"{character.get('character_id')}|{tick_hour}|{npc.get('name')}".encode()
             ).hexdigest(),
         )
         for npc in ranked[:max_events_per_tick]:
