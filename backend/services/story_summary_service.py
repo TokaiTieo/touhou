@@ -234,12 +234,15 @@ def _extract_auto_promises(history: List[Dict], existing_ledger: List[Dict]) -> 
         if line in known_texts:
             continue
         known_texts.add(line)
+        npc_val = speaker if speaker not in ("旁白", "系统", "玩家", "assistant", "user") else ""
         ledger.append({
             "id": f"prom_auto_{entry.get('message_id') or len(ledger)}",
             "text": line,
-            "npc": speaker if speaker not in ("旁白", "系统", "玩家", "assistant", "user") else "",
+            "npc": npc_val,
+            "npc_name": npc_val,
             "pinned": False,
             "resolved": False,
+            "status": "active",
             "source": "auto",
             "created_at": entry.get("timestamp") or datetime.now().isoformat(),
         })
@@ -399,6 +402,7 @@ def rebuild_story_summary(character: Dict, tasks_data: Dict = None, force: bool 
         "updated_at": datetime.now().isoformat(),
     }
     character["story_summary"] = new_summary
+    character["promises_ledger"] = promises_ledger
     return True
 
 

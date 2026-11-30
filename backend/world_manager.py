@@ -728,16 +728,9 @@ def migrate_v3_data():
 # ========== 角色管理函数（从 api.py 迁移） ==========
 
 def _energy_from_fatigue(fatigue) -> str:
-    fatigue = parse_number_local(fatigue, 0)
-    if fatigue >= 90:
-        return "灵力枯竭"
-    if fatigue >= 70:
-        return "疲惫不堪"
-    if fatigue >= 45:
-        return "感到疲倦"
-    if fatigue >= 20:
-        return "略有疲惫"
-    return "精力充沛"
+    from backend.services.character_fields_service import energy_from_fatigue
+
+    return energy_from_fatigue(parse_number_local(fatigue, 0))
 
 
 def parse_number_local(value, default=0):

@@ -1,6 +1,6 @@
 """Strict Pydantic request models for Phase 1/2 and Round 2 API endpoints."""
 
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -60,6 +60,8 @@ class CustomNpcManageRequest(BaseModel):
     action: Literal["upsert", "delete", "import"] = "upsert"
     npc_id: str = Field(default="", max_length=128)
     npc: Optional[Dict[str, Any]] = None
+    npcs: List[Dict[str, Any]] = Field(default_factory=list)
+    operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class RecoverDefeatRequest(BaseModel):
@@ -70,17 +72,21 @@ class RecoverDefeatRequest(BaseModel):
 
 class PromiseLedgerRequest(BaseModel):
     character_id: str = Field(..., min_length=1, max_length=128)
-    action: Literal["add", "pin", "unpin", "resolve", "reopen", "delete"]
+    action: Literal["add", "complete", "dismiss", "pin", "unpin", "resolve", "reopen", "delete"]
+    promise_id: str = Field(default="", max_length=128)
     entry_id: str = Field(default="", max_length=128)
     text: str = Field(default="", max_length=200)
+    npc_name: str = Field(default="", max_length=64)
     npc: str = Field(default="", max_length=64)
+    operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class NarrativePreferencesRequest(BaseModel):
     character_id: str = Field(..., min_length=1, max_length=128)
-    style: Optional[Literal["balanced", "lighthearted", "serious", "literary"]] = None
-    length: Optional[Literal["concise", "balanced", "detailed"]] = None
-    npc_initiative: Optional[Literal["low", "medium", "high"]] = None
+    style: Optional[Literal["balanced", "light", "epic", "slice_of_life", "lighthearted", "serious", "literary"]] = None
+    length: Optional[Literal["concise", "medium", "detailed", "balanced"]] = None
+    npc_initiative: Optional[Literal["restrained", "normal", "proactive", "low", "medium", "high"]] = None
+    operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class CreateSnapshotRequest(BaseModel):
@@ -95,9 +101,11 @@ class CustomSpellcardRequest(BaseModel):
     trait: Literal["homing", "spread", "laser", "barrier"] = "homing"
     description: str = Field(default="", max_length=120)
     equip_now: bool = True
+    operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class BondTrackRequest(BaseModel):
     character_id: str = Field(..., min_length=1, max_length=128)
     npc_name: str = Field(..., min_length=1, max_length=64)
     archetype: Literal["confidant", "danmaku_rival", "faction_ally", "romance"]
+    operation_id: Optional[str] = Field(default=None, max_length=128)

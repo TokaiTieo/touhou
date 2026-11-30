@@ -17,6 +17,7 @@ import { state } from '../ghost/core/state.js';
 import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
+import { refreshNpcAvatarMap } from '../ghost/core/session.js';
 import { appUi, closeAppModal } from './app-store.js';
 import { readPngCharacterData } from './character-dialogs.js';
 
@@ -169,6 +170,7 @@ export const DetailDialog = defineComponent({
             try {
                 const res = await manageCustomNpc(state.currentSession.characterId, { action: 'delete', npc_id: npcId });
                 customNpcs.value = res.custom_npcs || [];
+                await refreshNpcAvatarMap(state.currentSession.characterId);
                 await refreshNPCList();
             } catch (error) {
                 loadoutMessage.value = error.message || '移除自定义人物失败';
@@ -267,16 +269,16 @@ export const DetailDialog = defineComponent({
                         <div class="th-workshop-box">
                             <strong>自创符卡工坊</strong>
                             <div class="th-inline-form">
-                                <input v-model="newCardName" maxlength="48" placeholder="符卡名（如：星符「流光幻阵」）">
+                                <input v-model="newCardName" maxlength="40" placeholder="符卡名（如：星符「流光幻阵」）">
                                 <select v-model="newCardTrait">
-                                    <option value="homing">诱导系（克防壁）</option>
-                                    <option value="spread">广域散射（克弹幕）</option>
-                                    <option value="laser">贯通射线（克蓄力）</option>
-                                    <option value="barrier">结界护身（克点射）</option>
+                                    <option value="homing">诱导系（克结界防反阵）</option>
+                                    <option value="spread">广域散射（克高密度星弹幕）</option>
+                                    <option value="laser">贯通射线（克追踪激光阵）</option>
+                                    <option value="barrier">结界护身（克高密度星弹幕）</option>
                                 </select>
                                 <button type="button" class="primary-command" :disabled="cardWorkshopBusy || !newCardName.trim()" @click="createSpellcard">创造</button>
                             </div>
-                            <input v-model="newCardDesc" maxlength="140" class="th-workshop-desc" placeholder="简述符卡意象或弹幕风格（可选）">
+                            <input v-model="newCardDesc" maxlength="120" class="th-workshop-desc" placeholder="简述符卡意象或弹幕风格（可选）">
                             <div v-if="customSpellcards.length" class="th-workshop-list">
                                 <div v-for="card in customSpellcards" :key="card.name">
                                     <span><strong>「{{ card.name }}」</strong> <small>{{ card.trait_label || card.trait }} · {{ card.description }}</small></span>
@@ -458,6 +460,7 @@ export const NpcCreationDialog = defineComponent({
                     active: true,
                     dead: false
                 }, state.currentSession.characterId || null, 'save');
+                await refreshNpcAvatarMap(state.currentSession.characterId);
                 await refreshNPCList();
                 closeAppModal();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {

@@ -292,10 +292,10 @@ def get_active_faction_perks(character: Dict) -> List[Dict]:
 
 
 SPELLCARD_TRAITS = {
-    "homing": {"id": "homing", "label": "诱导系", "counters_intent": "defend", "summary": "精准追尾，克制对手的防壁/龟缩态势（反制 +4）"},
-    "spread": {"id": "spread", "label": "广域散射", "counters_intent": "barrage", "summary": "大范围压制，善于对冲密集弹幕（反制 +4）"},
-    "laser": {"id": "laser", "label": "贯通射线", "counters_intent": "charge", "summary": "高爆发直击，打断对手蓄力大招（反制 +4）"},
-    "barrier": {"id": "barrier", "label": "结界护身", "counters_intent": "focus", "summary": "攻守兼备，化解对手精密点射（反制 +4）"},
+    "homing": {"id": "homing", "label": "诱导系", "counters_intent": "barrier_counter", "summary": "精准追尾，穿透对手的结界防反阵（反制 +4）"},
+    "spread": {"id": "spread", "label": "广域散射", "counters_intent": "dense_stars", "summary": "大范围对冲，压制对手的高密度星弹幕（反制 +4）"},
+    "laser": {"id": "laser", "label": "贯通射线", "counters_intent": "homing_laser", "summary": "高爆发直击，击破对手的追踪激光阵（反制 +4）"},
+    "barrier": {"id": "barrier", "label": "结界护身", "counters_intent": "dense_stars", "summary": "攻守兼备结界，化解对手的高密度星弹幕（反制 +4）"},
 }
 
 BOSS_DERIVED_SPELLCARDS = {
@@ -339,8 +339,15 @@ def spellcard_trait_for(character: Dict, spell_name: str) -> str:
     return "spread"
 
 
-def create_custom_spellcard(character: Dict, name: str, trait: str, description: str = "") -> Dict:
-    clean_name = str(name or "").strip()[:48]
+def create_custom_spellcard(
+    character: Dict,
+    name: str,
+    trait: str,
+    description: str = "",
+    *,
+    equip_now: bool = True,
+) -> Dict:
+    clean_name = str(name or "").strip()[:40]
     if not clean_name:
         raise ValueError("符卡名称不能为空")
     if trait not in SPELLCARD_TRAITS:
@@ -352,7 +359,8 @@ def create_custom_spellcard(character: Dict, name: str, trait: str, description:
     existing = next((c for c in cards if isinstance(c, dict) and c.get("name") == clean_name), None)
     if existing:
         existing["trait"] = trait
-        existing["description"] = str(description or existing.get("description") or "").strip()[:160]
+        existing["trait_label"] = SPELLCARD_TRAITS[trait]["label"]
+        existing["description"] = str(description or existing.get("description") or "").strip()[:120]
         existing["updated_at"] = datetime.now().isoformat()
         card = existing
     else:
@@ -362,19 +370,15 @@ def create_custom_spellcard(character: Dict, name: str, trait: str, description:
             "name": clean_name,
             "trait": trait,
             "trait_label": SPELLCARD_TRAITS[trait]["label"],
-            "description": str(description or SPELLCARD_TRAITS[trait]["summary"]).strip()[:160],
+            "description": str(description or SPELLCARD_TRAITS[trait]["summary"]).strip()[:120],
             "source": "custom",
             "created_at": datetime.now().isoformat(),
         }
         cards.append(card)
-    loadout = character.setdefault("spellcard_loadout", [])
-    if isinstance(loadout, list) and clean_name not in loadout and len(loadout) < 6:
-        loadout.append(clean_name)
-    try:
-        from backend.services.codex_service import record_spellcard_unlock
-        record_spellcard_unlock(clean_name, source="custom", trait=trait)
-    except Exception:
-        pass
+    if equip_now:
+        loadout = character.setdefault("spellcard_loadout", [])
+        if isinstance(loadout, list) and clean_name not in loadout and len(loadout) < 6:
+            loadout.append(clean_name)
     return card
 
 

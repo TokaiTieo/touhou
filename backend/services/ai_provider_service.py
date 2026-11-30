@@ -25,13 +25,24 @@ def structured_request_options(base_url: str, model: str) -> dict:
     return {}
 
 
+def _unwrap_ip(host: str):
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
 def _is_local_or_lan_host(host: str) -> bool:
     lowered = (host or "").strip().lower().rstrip(".")
     if lowered in ("localhost", "127.0.0.1", "::1") or lowered.endswith(".local"):
         return True
-    try:
-        ip = ipaddress.ip_address(lowered)
-    except ValueError:
+    ip = _unwrap_ip(lowered)
+    if ip is None:
+        return False
+    if str(ip) in _BLOCKED_METADATA_HOSTS:
         return False
     if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
         return False
@@ -44,12 +55,12 @@ def _assert_safe_host(host: str, scheme: str) -> None:
         raise ValueError("接口地址缺少有效主机名")
     if lowered in _BLOCKED_METADATA_HOSTS:
         raise ValueError("禁止访问云元数据或受限内网端点")
-    try:
-        ip = ipaddress.ip_address(lowered)
-    except ValueError:
-        ip = None
-    if ip is not None and (ip.is_link_local or ip.is_unspecified or ip.is_multicast):
-        raise ValueError("禁止访问链路本地或元数据 IP 地址")
+    ip = _unwrap_ip(lowered)
+    if ip is not None:
+        if str(ip) in _BLOCKED_METADATA_HOSTS:
+            raise ValueError("禁止访问云元数据或受限内网端点")
+        if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+            raise ValueError("禁止访问链路本地或元数据 IP 地址")
     if scheme == "http" and not _is_local_or_lan_host(lowered):
         raise ValueError("公网接口必须使用 HTTPS，明文 HTTP 仅允许本机或局域网模型服务")
 

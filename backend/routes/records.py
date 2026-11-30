@@ -454,7 +454,7 @@ async def update_onboarding(request: OnboardingRequest):
     async def change(character, tasks):
         if request.action == "dismiss":
             dismiss_onboarding(character)
-        elif request.action in ("turn", "dialogue", "journal"):
+        elif request.action in ("turn", "dialogue", "news", "incident", "service", "duel", "journal"):
             advance_onboarding(character, request.action)
         else:
             raise HTTPException(status_code=400, detail="不支持的引导操作")
@@ -805,8 +805,10 @@ async def manage_promises(request: PromiseLedgerRequest):
                 character,
                 action=request.action,
                 promise_id=request.promise_id,
+                entry_id=request.entry_id,
                 text=request.text,
                 npc_name=request.npc_name,
+                npc=request.npc,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -823,13 +825,13 @@ async def manage_promises(request: PromiseLedgerRequest):
 @router.post("/narrative_preferences")
 async def update_narrative_preferences(request: NarrativePreferencesRequest):
     """保存叙事风格、篇幅与 NPC 主动性偏好"""
+    from backend.services.story_summary_service import (
+        update_narrative_preferences as apply_narrative_preferences,
+    )
+
     def change(character, tasks):
-        prefs = {
-            "style": request.style,
-            "length": request.length,
-            "npc_initiative": request.npc_initiative,
-        }
-        character["narrative_preferences"] = prefs
+        updates = request.model_dump(exclude={"character_id", "operation_id"}, exclude_none=True)
+        prefs = apply_narrative_preferences(character, **updates)
         return {"status": "ok", "narrative_preferences": prefs}
 
     return await execute_character_command(
@@ -856,6 +858,7 @@ async def manage_custom_spellcard(request: CustomSpellcardRequest):
                     name=request.name,
                     trait=request.trait,
                     description=request.description,
+                    equip_now=request.equip_now,
                 )
                 return {
                     "status": "ok",
@@ -944,10 +947,12 @@ async def world_service_action(request: WorldServiceActionRequest):
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        advance_onboarding(character, "service")
         return {
             "status": "ok",
             "result": outcome,
             "services": get_world_services_view(character),
+            "onboarding": public_onboarding(character),
         }
 
     return await execute_character_command(
@@ -998,6 +1003,7 @@ async def incident_command(request: IncidentCommandRequest):
     action = request.action
 
     def change(character, tasks):
+        advance_onboarding(character, "incident")
         if action == "banquet":
             try:
                 banquet_res = hold_incident_banquet(
@@ -1070,7 +1076,12 @@ async def mark_aya_news_read(request: AyaNewsReadRequest):
         for item in character.get("aya_news") or []:
             if isinstance(item, dict):
                 item["read"] = True
-        return {"status": "ok", "aya_news": character.get("aya_news") or []}
+        advance_onboarding(character, "news")
+        return {
+            "status": "ok",
+            "aya_news": character.get("aya_news") or [],
+            "onboarding": public_onboarding(character),
+        }
 
     return await execute_character_command(
         character_id,

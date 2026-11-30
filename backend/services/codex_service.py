@@ -173,17 +173,31 @@ def sync_character_to_codex(character: Dict, *, data_dir: Path = None) -> Dict[s
                 codex["met_npcs"].append(clean)
                 changed = True
 
-        # Solved incidents from campaign history
+        # Solved incidents from incident_history, resolved incident_state, and any legacy campaign epilogues
+        solved_sources = []
+        for item in (character.get("incident_history") or []):
+            if isinstance(item, dict):
+                solved_sources.append(item)
+        current_inc = character.get("incident_state")
+        if isinstance(current_inc, dict) and current_inc.get("status") == "resolved":
+            solved_sources.append(current_inc)
         campaign = character.get("campaign_state") or {}
         for ep in (campaign.get("epilogues") or []):
-            if not isinstance(ep, dict):
-                continue
+            if isinstance(ep, dict):
+                solved_sources.append(ep)
+        for ep in solved_sources:
             inc_id = str(ep.get("incident_id") or ep.get("id") or "").strip()
             if not inc_id:
                 continue
+            is_new = inc_id not in codex["solved_incidents"]
             entry = codex["solved_incidents"].setdefault(
                 inc_id, {"title": str(ep.get("title") or inc_id), "routes": [], "clears": 1}
             )
+            if is_new:
+                changed = True
+            if ep.get("title") and entry.get("title") != str(ep.get("title")):
+                entry["title"] = str(ep.get("title"))
+                changed = True
             route = str(ep.get("resolution_path_title") or ep.get("path_title") or ep.get("resolution_path") or "").strip()
             if route and route not in entry["routes"]:
                 entry["routes"].append(route)

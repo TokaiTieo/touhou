@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import hashlib
+import uuid
 from typing import Any, Dict, List, Optional
 
 from backend.services.progression_service import ensure_inventory_state
@@ -926,6 +927,8 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
 
     history = character.setdefault("conversation_history", [])
     history.append({
+        "message_id": f"rescue_{uuid.uuid4().hex[:12]}",
+        "role": "assistant",
         "speaker": "旁白",
         "content": narration,
         "scene": dest,
@@ -940,6 +943,7 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
         "fee": fee,
         "currency": inventory["currency"],
         "narration": narration,
+        "summary": narration,
         "is_dead": False,
         "player_state": dict(state),
     }

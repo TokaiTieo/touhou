@@ -115,11 +115,19 @@ def select_compact_helper_context(
             continue
         name = str(npc.get("name") or "")
         npc_id = str(npc.get("id") or "")
+        profile = npc.get("profile") if isinstance(npc.get("profile"), dict) else {}
         location = str(npc.get("location") or npc.get("location_name") or npc.get("location_id") or "")
-        species = str(npc.get("species") or "")
-        ability = str(npc.get("ability") or "")
-        faction = str(npc.get("faction") or "")
-        desc = str(npc.get("description") or npc.get("personality") or "")
+        species = str(profile.get("species") or npc.get("species") or "")
+        ability = str(profile.get("ability") or npc.get("ability") or "")
+        faction = str(profile.get("faction") or npc.get("faction") or "")
+        desc = str(
+            profile.get("description")
+            or profile.get("personality")
+            or profile.get("identity")
+            or npc.get("description")
+            or npc.get("personality")
+            or ""
+        )
         haystack = f"{name} {npc_id} {location} {species} {ability} {faction} {desc}".lower()
         score = 0
         if name and name.lower() in query_lower:

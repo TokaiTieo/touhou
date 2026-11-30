@@ -9,11 +9,17 @@ from backend.services.save_migrations import LATEST_SAVE_VERSION, migrate_save_s
 
 
 def energy_from_fatigue(fatigue: float) -> str:
-    if fatigue >= 70:
+    try:
+        value = float(fatigue)
+    except (TypeError, ValueError):
+        value = 0.0
+    if value >= 90:
+        return "灵力枯竭"
+    if value >= 70:
         return "疲惫不堪"
-    if fatigue >= 45:
+    if value >= 45:
         return "感到疲倦"
-    if fatigue >= 20:
+    if value >= 20:
         return "略有疲惫"
     return "精力充沛"
 

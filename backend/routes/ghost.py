@@ -314,16 +314,9 @@ def clamp_number(value, min_value=0, max_value=100):
 
 
 def energy_from_fatigue(fatigue) -> str:
-    fatigue = clamp_number(fatigue, 0, 999999)
-    if fatigue >= 90:
-        return "灵力枯竭"
-    if fatigue >= 70:
-        return "疲惫不堪"
-    if fatigue >= 45:
-        return "感到疲倦"
-    if fatigue >= 20:
-        return "略有疲惫"
-    return "精力充沛"
+    from backend.services.character_fields_service import energy_from_fatigue as _canonical_energy
+
+    return _canonical_energy(clamp_number(fatigue, 0, 999999))
 
 
 def update_anomaly_state_from_tasks(

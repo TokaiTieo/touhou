@@ -58,6 +58,10 @@ def record_agent_usage(character, budget, model):
                            runtime={"elapsed_ms": call["elapsed_ms"]})
 
 
+_WAL_INITIALIZED_PATHS: set = set()
+_WAL_INIT_LOCK = __import__("threading").Lock()
+
+
 class BudgetLedger:
     """Only execution metadata lives here; game state stays in save transactions.
 
@@ -68,59 +72,48 @@ class BudgetLedger:
     def __init__(self, path, scope, token_limit, request_limit):
         self.path, self.scope = Path(path), scope
         self.token_limit, self.request_limit = int(token_limit), int(request_limit)
-        self._conn_local = __import__("threading").local()
-        self._open_connections = []
-        self._conn_lock = __import__("threading").Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.connect() as connection:
-            # Configure the shared database before parallel ledger/checkpoint
-            # operations start; switching journal mode needs exclusive access.
-            connection.execute("PRAGMA journal_mode=WAL").close()
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS agent_jobs (
-                    scope TEXT NOT NULL, job TEXT NOT NULL, reservation INTEGER NOT NULL,
-                    status TEXT NOT NULL, updated REAL NOT NULL, PRIMARY KEY(scope, job));
-                CREATE TABLE IF NOT EXISTS agent_calls (
-                    id TEXT PRIMARY KEY, scope TEXT NOT NULL, job TEXT NOT NULL,
-                    charged INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0,
-                    usage TEXT NOT NULL DEFAULT '{}', started REAL NOT NULL, ended REAL,
-                    status TEXT NOT NULL DEFAULT 'running');
-                CREATE INDEX IF NOT EXISTS agent_calls_scope ON agent_calls(scope);
-                CREATE TABLE IF NOT EXISTS agent_turns (
-                    scope TEXT PRIMARY KEY, owner TEXT NOT NULL, turn_id TEXT NOT NULL, epoch TEXT NOT NULL,
-                    fingerprint TEXT NOT NULL, status TEXT NOT NULL, jobs TEXT NOT NULL DEFAULT '[]', updated REAL NOT NULL);
-            """)
-
-    def _get_connection(self):
-        connection = getattr(self._conn_local, "connection", None)
-        if connection is not None:
+        resolved = str(self.path.resolve())
+        try:
+            st = self.path.stat()
+            stat_key = (resolved, st.st_ino) if st.st_size > 0 else None
+        except OSError:
+            stat_key = None
+        if stat_key is None or stat_key not in _WAL_INITIALIZED_PATHS:
+            with _WAL_INIT_LOCK, self.connect() as connection:
+                # Configure the shared database before parallel ledger/checkpoint
+                # operations start; switching journal mode needs exclusive access.
+                connection.execute("PRAGMA journal_mode=WAL").close()
+                connection.executescript("""
+                    CREATE TABLE IF NOT EXISTS agent_jobs (
+                        scope TEXT NOT NULL, job TEXT NOT NULL, reservation INTEGER NOT NULL,
+                        status TEXT NOT NULL, updated REAL NOT NULL, PRIMARY KEY(scope, job));
+                    CREATE TABLE IF NOT EXISTS agent_calls (
+                        id TEXT PRIMARY KEY, scope TEXT NOT NULL, job TEXT NOT NULL,
+                        charged INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0,
+                        usage TEXT NOT NULL DEFAULT '{}', started REAL NOT NULL, ended REAL,
+                        status TEXT NOT NULL DEFAULT 'running');
+                    CREATE INDEX IF NOT EXISTS agent_calls_scope ON agent_calls(scope);
+                    CREATE TABLE IF NOT EXISTS agent_turns (
+                        scope TEXT PRIMARY KEY, owner TEXT NOT NULL, turn_id TEXT NOT NULL, epoch TEXT NOT NULL,
+                        fingerprint TEXT NOT NULL, status TEXT NOT NULL, jobs TEXT NOT NULL DEFAULT '[]', updated REAL NOT NULL);
+                """)
             try:
-                connection.execute("SELECT 1").close()
-                return connection
-            except sqlite3.Error:
-                self._conn_local.connection = None
-        connection = sqlite3.connect(self.path, timeout=5)
-        connection.execute("PRAGMA busy_timeout=5000")
-        self._conn_local.connection = connection
-        with self._conn_lock:
-            self._open_connections.append(connection)
-        return connection
+                st = self.path.stat()
+                with _WAL_INIT_LOCK:
+                    _WAL_INITIALIZED_PATHS.add((resolved, st.st_ino))
+            except OSError:
+                pass
 
     def close(self):
-        with self._conn_lock:
-            conns = list(self._open_connections)
-            self._open_connections.clear()
-        self._conn_local.connection = None
-        for conn in conns:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
+        """Connections are deterministically closed after every connect() block."""
+        return None
 
     @contextmanager
     def connect(self):
-        connection = self._get_connection()
+        connection = sqlite3.connect(self.path, timeout=5)
         try:
+            connection.execute("PRAGMA busy_timeout=5000")
             with connection:
                 yield connection
         except BaseException:
@@ -129,6 +122,11 @@ class BudgetLedger:
             except sqlite3.Error:
                 pass
             raise
+        finally:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
 
     def _totals(self, connection):
         charged, requests = connection.execute(

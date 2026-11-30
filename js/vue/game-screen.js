@@ -267,6 +267,9 @@ const GameToolbar = defineComponent({
                     if (Array.isArray(res?.aya_news)) {
                         state.currentSession.ayaNews = res.aya_news;
                     }
+                    if (res?.onboarding) {
+                        state.currentSession.onboarding = res.onboarding;
+                    }
                 } catch (_) {
                     // Non-fatal
                 }
@@ -619,7 +622,7 @@ const ChatMessage = defineComponent({
                         <span class="th-event-seal">闻</span>
                         <div>
                             <strong>{{ message.eventCard.title || '幻想乡见闻' }}</strong>
-                            <small v-if="message.eventCard.npc || message.eventCard.scene">{{ [message.eventCard.npc, message.eventCard.scene].filter(Boolean).join(' · ') }}</small>
+                            <small v-if="message.eventCard.npc_name || message.eventCard.npc || message.eventCard.scene">{{ [message.eventCard.npc_name || message.eventCard.npc, message.eventCard.scene].filter(Boolean).join(' · ') }}</small>
                         </div>
                     </div>
                     <p v-if="message.eventCard.description">{{ message.eventCard.description }}</p>
@@ -999,11 +1002,12 @@ export const GameScreen = defineComponent({
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
                 state.currentSession.activeDuel = null;
                 gameUi.inputDisabled = false;
-                if (recovery.summary) {
+                const rescueText = recovery.narration || recovery.summary;
+                if (rescueText) {
                     state.addChatMessage({
                         role: 'system',
                         speaker: '幻想乡救护',
-                        content: recovery.summary,
+                        content: rescueText,
                         timestamp: Date.now(),
                         isDead: false
                     });
@@ -1089,6 +1093,17 @@ export const GameScreen = defineComponent({
             else if (step.id === 'first_dialogue') {
                 gameUi.sidebarTab = 'encounter';
                 gameUi.mobileSidebarOpen = true;
+            } else if (step.id === 'check_news_or_incident') {
+                gameUi.sidebarTab = 'tasks';
+                gameUi.mobileSidebarOpen = true;
+                try {
+                    const { updateOnboarding } = await import('../api.js');
+                    const result = await updateOnboarding(state.currentSession.characterId, 'incident');
+                    if (result?.onboarding) state.currentSession.onboarding = result.onboarding;
+                } catch (_) { /* non-blocking */ }
+            } else if (step.id === 'try_world_service') {
+                gameUi.sidebarTab = 'life';
+                gameUi.mobileSidebarOpen = true;
             } else if (step.id === 'open_journal') await journal();
         }
         async function dismissOnboarding() {
@@ -1107,7 +1122,8 @@ export const GameScreen = defineComponent({
         async function investigateEvent(eventCard) {
             if (!eventCard) return;
             const title = eventCard.title || '新见闻';
-            const targetNpc = eventCard.npc ? `并向${eventCard.npc}打听` : '';
+            const npcLabel = eventCard.npc_name || eventCard.npc || '';
+            const targetNpc = npcLabel ? `并向${npcLabel}打听` : '';
             fillComposer(`顺藤摸瓜追查「${title}」的线索${targetNpc}`, '');
             playSfx('page');
             showToast(`已填入「${title}」追查行动`, 1800);
@@ -1153,7 +1169,7 @@ export const GameScreen = defineComponent({
                 <TurnRecovery v-if="gameUi.recovery" />
                 <aside v-else-if="onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
                     <span class="th-onboarding-seal">初</span><div><strong>{{ onboarding.step.title }}</strong><p>{{ onboarding.step.description }}</p></div>
-                    <button type="button" class="primary" @click="onboardingPrimary">{{ onboarding.step.id === 'first_action' ? '填入行动' : onboarding.step.id === 'first_dialogue' ? '查看人物' : '打开档案' }}</button>
+                    <button type="button" class="primary" @click="onboardingPrimary">{{ onboarding.step.id === 'first_action' ? '填入行动' : onboarding.step.id === 'first_dialogue' ? '查看人物' : onboarding.step.id === 'check_news_or_incident' ? '查看异变' : onboarding.step.id === 'try_world_service' ? '日常服务' : '打开档案' }}</button>
                     <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
                 </aside>
                 <div v-if="session.isDead" class="th-defeat-rescue" role="region" aria-label="幻想乡救护休养">

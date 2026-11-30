@@ -477,7 +477,8 @@ class GameplayP1P2Tests(unittest.TestCase):
                 )
                 self.assertEqual(bad_card.status_code, 422)
 
-                # Cross-save Codex persists canonical incident clear + spellcard, NEVER leaks custom NPCs
+                # Cross-save Codex persists canonical incident clear + boss-learned spellcard,
+                # NEVER leaks custom NPCs or lets user-typed custom spellcards farm codex score
                 char_a = wm.load_character(save_a)
                 char_a["incident_state"].update({
                     "id": "inc_scarlet_mist",
@@ -488,6 +489,7 @@ class GameplayP1P2Tests(unittest.TestCase):
                 })
                 finalize_incident_history(char_a)
                 create_custom_spellcard(char_a, "月符「静谧星环」", "barrier", "护身星环")
+                maybe_learn_boss_spellcard(char_a, "博丽灵梦", "胜利")
                 sync_character_to_codex(char_a)
                 wm.save_character(save_a, char_a)
 
@@ -495,7 +497,8 @@ class GameplayP1P2Tests(unittest.TestCase):
                 self.assertEqual(codex_res.status_code, 200)
                 codex = codex_res.json()
                 self.assertIn("inc_scarlet_mist", codex["solved_incidents"])
-                self.assertIn("月符「静谧星环」", codex["learned_spellcards"])
+                self.assertIn("灵符「梦想封印·仿」", codex["learned_spellcards"])
+                self.assertNotIn("月符「静谧星环」", codex["learned_spellcards"])
                 self.assertNotIn("甲档专属旅人", codex["met_npcs"])
 
                 # Legacy V6 & V8 saves load cleanly, get safe defaults, and survive Cycle 2 reset

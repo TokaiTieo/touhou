@@ -120,6 +120,7 @@ export default defineComponent({
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
                 if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+                if (res.onboarding) state.currentSession.onboarding = res.onboarding;
                 playSfx('bell');
                 updateTimeDisplay();
                 await refresh();

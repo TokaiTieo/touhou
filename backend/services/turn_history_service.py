@@ -23,6 +23,7 @@ def _compact_history_cards(result):
             "enemy_intent": spell.get("enemy_intent"),
             "cost": spell.get("cost"),
             "metrics": spell.get("metrics"),
+            "learned_spellcard": spell.get("learned_spellcard"),
         }
     inc = result.get("incident_resolution")
     if isinstance(inc, dict) and inc.get("title"):
@@ -35,11 +36,14 @@ def _compact_history_cards(result):
         }
     ev = result.get("dynamic_event")
     if isinstance(ev, dict) and ev.get("title"):
+        npc_val = str(ev.get("npc_name") or ev.get("npc") or "").strip()
         cards["event"] = {
             "id": ev.get("id", ""),
             "title": ev.get("title", ""),
             "description": ev.get("description", ""),
-            "npc": ev.get("npc", ""),
+            "npc": npc_val,
+            "npc_name": npc_val,
+            "scene": str(ev.get("scene") or "").strip(),
             "activity_id": ev.get("activity_id", ""),
             "kind": ev.get("kind", "personal"),
         }

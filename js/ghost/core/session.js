@@ -4,6 +4,26 @@ import { events, Events } from './events.js';
 import { apiCall, getAllNPCs as apiGetAllNPCs, loadCharacter as apiLoadCharacter, loadTasks as apiLoadTasks, loadRelationships as apiLoadRelationships, endGhostSession as apiEndSession } from '../../api.js';
 import { CURRENT_CHAPTER_INDEX } from './constants.js';
 
+export async function refreshNpcAvatarMap(characterId = null) {
+    try {
+        const effectiveId = characterId || state.currentSession?.characterId || null;
+        const allNpcsResp = await apiGetAllNPCs(effectiveId);
+        const npcList = Array.isArray(allNpcsResp) ? allNpcsResp : (allNpcsResp?.npcs || []);
+        const avatarMap = {};
+        for (const npc of npcList) {
+            if (!npc) continue;
+            const url = npc.avatar_url || (npc.id ? `/avatars/${encodeURIComponent(npc.id)}.png` : null);
+            if (!url) continue;
+            if (npc.id) avatarMap[npc.id] = url;
+            if (npc.name) avatarMap[npc.name] = url;
+        }
+        state.npcAvatarMap = avatarMap;
+    } catch (_) {
+        state.npcAvatarMap = state.npcAvatarMap || {};
+    }
+    return state.npcAvatarMap;
+}
+
 // 加载角色进入幽灵模式
 export async function loadAndEnterGhostMode(characterId, sceneId) {
     console.log('loadAndEnterGhostMode called with:', characterId, sceneId);
@@ -21,21 +41,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         state.updateTasks(tasksResult);
         const relationshipsResult = await apiLoadRelationships(characterId);
         state.updateRelationships(relationshipsResult.relationships || {});
-        try {
-            const allNpcsResp = await apiGetAllNPCs();
-            const npcList = Array.isArray(allNpcsResp) ? allNpcsResp : (allNpcsResp?.npcs || []);
-            const avatarMap = {};
-            for (const npc of npcList) {
-                if (!npc) continue;
-                const url = npc.avatar_url || (npc.id ? `/avatars/${encodeURIComponent(npc.id)}.png` : null);
-                if (!url) continue;
-                if (npc.id) avatarMap[npc.id] = url;
-                if (npc.name) avatarMap[npc.name] = url;
-            }
-            state.npcAvatarMap = avatarMap;
-        } catch (_) {
-            state.npcAvatarMap = state.npcAvatarMap || {};
-        }
+        await refreshNpcAvatarMap(characterId);
         
         // 检查响应是否有效
         if (!result || !result.character_id) {

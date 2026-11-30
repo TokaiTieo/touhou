@@ -72,15 +72,9 @@ def _clamp(value, low=0.0, high=100.0):
 
 
 def _energy(fatigue: float) -> str:
-    if fatigue >= 90:
-        return "灵力枯竭"
-    if fatigue >= 70:
-        return "疲惫不堪"
-    if fatigue >= 45:
-        return "感到疲倦"
-    if fatigue >= 20:
-        return "略有疲惫"
-    return "精力充沛"
+    from backend.services.character_fields_service import energy_from_fatigue
+
+    return energy_from_fatigue(fatigue)
 
 
 def _skill_tier(value: float) -> str:
@@ -506,6 +500,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     equipment = equipment_effects(character)
     player_score += equipment["effects"].get("battle_score", 0)
     # Spellcard trait counter synergy + gentle seasonal weather duel bonus
+    card_trait = ""
+    trait_counter_bonus = 0.0
     try:
         from backend.services.progression_service import SPELLCARD_TRAITS, spellcard_trait_for
         from backend.services.world_economy_service import get_season_and_weather
@@ -518,7 +514,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             else ""
         )
         if trait_meta and enemy_intent_id and trait_meta.get("counters_intent") == enemy_intent_id:
-            player_score += 4.0
+            trait_counter_bonus = 4.0
+            player_score += trait_counter_bonus
         weather_bonus = float(get_season_and_weather(character).get("duel_bonus", 0) or 0)
         player_score += weather_bonus
     except Exception:
@@ -554,6 +551,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         "adaptation_reset": adaptation_reset,
         "countered_intent": countered_intent,
         "counter_bonus": round(counter_bonus, 1),
+        "card_trait": card_trait,
+        "trait_counter_bonus": round(trait_counter_bonus, 1),
         "overdraft": overdraft,
         "active_traits": active_traits,
         "instruction": (
