@@ -21,13 +21,21 @@ from backend.services.ai_service import emit_stream_event
 from backend.services.agent_context_service import CONTEXT_POLICY_VERSION, EvidenceContext, HOST, PLAYER, catalogue, digest
 from backend.services.agent_rules_service import ProposalMerger
 from backend.services.life_simulation_service import absolute_hour
-from backend.services.npc_agent_runtime import HOST_RESULT_POLICY_VERSION, NPCRuntime, npc_prompt, ledger_io, record_agent_usage
+from backend.services.npc_agent_runtime import (
+    HOST_RESULT_POLICY_VERSION,
+    NPCRuntime,
+    estimate_prompt_tokens,
+    ledger_io,
+    npc_prompt,
+    record_agent_usage,
+)
 from backend.services.npc_identity_service import resolve_npc
 from backend.services.npc_memory_service import commit_memory_usage
 from backend.services.wiki_store import freeze as freeze_wiki
 
 
 CALL_ENVELOPE_BYTES = 62000
+CALL_ENVELOPE_TOKENS = 24000
 _MODIFIERS = r"(?:(?:然后|随后|接着|同时|另外|转而|转头|转身|先|再|并且|并|只|悄悄|单独|私下|低声|分别|一起|共同)\s*)*"
 _ADDRESS = re.compile(r"(?:我\s*)?" + _MODIFIERS + r"(?:我\s*)?(?P<lead>向|对着|对|与|和|跟|朝|给|询问|邀请|请教|帮助|协助|告诉|告知|拜托|提醒|安慰|感谢|答复|回应|问候|问)\s*")
 _INTERACTION = re.compile(_MODIFIERS + r"(?:说|问好|问候|打招呼|问|告诉|告知|承诺|聊|交谈|对话|交流|商量|讨论|交涉|谈|交易|交换|递|转交|赠送|交给|提供|邀请|请教|帮助|协助|安慰|道歉|拜托|约定|请求|求助|询问|回应|答复|握手|挥手|点头|切磋|挑战|决斗|拥抱|亲吻|调查)")
@@ -370,8 +378,9 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                           "turn": context.turn.model_dump(), "snapshot": {k: v for k, v in snapshot.items()
                             if k not in ("story_summary", "last_played", "_last_context_budget")}, "records": records, "world": entries})
     slots = {"host": digest([fingerprint, "host", HOST_RESULT_POLICY_VERSION])}
-    slots.update({str(index): digest([fingerprint, "npc", index]) for index in range(MAX_PARTICIPANTS) if active})
-    bound = CALL_ENVELOPE_BYTES + runtime.limits.max_output_tokens + 256
+    npc_slot_count = min(max(len(present), len(active)), MAX_PARTICIPANTS) if active else 0
+    slots.update({str(index): digest([fingerprint, "npc", index]) for index in range(npc_slot_count)})
+    bound = CALL_ENVELOPE_TOKENS + runtime.limits.max_output_tokens + 256
     await ledger_io(runtime.ledger.reserve, {job: bound for job in slots.values()}, replace_pending=True)
     merger = ProposalMerger(candidate.character, records, context.turn.turn_id, scene, present)
 
@@ -409,7 +418,7 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
         evidence = evidence_view.assemble(action)
         intent = "continue_dialogue" if context.turn.is_continue and identity in inputs else "interaction"
         prompt = npc_prompt(reader(identity), evidence, action, [PLAYER, *present], absolute_hour(snapshot), intent=intent)
-        if len(prompt.encode("utf-8")) > CALL_ENVELOPE_BYTES:
+        if estimate_prompt_tokens(prompt) > CALL_ENVELOPE_TOKENS:
             raise ValueError("人物上下文超过预留预算，尚未发送请求")
         checkpoint_job = runtime.job(reader(identity), fingerprint, prompt)
         outcome = await runtime.invoke(reader(identity), prompt, evidence, checkpoint_job, billing_job=slots[str(selected.index(identity))])
@@ -480,6 +489,22 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                     "target_id": identity, "status": "pending", "priority": 100, "text": inputs.get(identity, "待处理互动"),
                     "visibility": {"scope": "recipients", "audience": [PLAYER, identity]}, "turn_id": context.turn.turn_id})
         candidate.turn.scene_npcs = [records[key] for key in selected]
+        from backend.services.campaign_service import finalize_incident_history
+        from backend.services.game_rules import format_ruling_for_prompt, preview_turn_ruling
+        from backend.services.life_simulation_service import sync_completed_events
+        from backend.services.story_summary_service import format_narrative_guidance, format_story_director_for_ai
+        from backend.services.turn_context_service import format_locations_for_ai
+        from backend.services.world_economy_service import format_weather_context_for_ai
+        from backend.world_manager import get_locations_dir
+        from backend.services.ai_contracts import LocationChange, TaskUpdate
+        from backend.services import npc_memory_service as memory_runtime
+
+        rule_preview = preview_turn_ruling(
+            snapshot,
+            context.turn.action_text,
+            candidate.turn.scene_npcs,
+            context.turn.npc_name,
+        )
         turn_runner.mark(context, "candidate_settlement")
         def prepare():
             initial = _initial_result(candidate)
@@ -487,7 +512,7 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                 {"npc_id": key, "content": value} for key, value in inputs.items() if key in selected]
             for part in initial["agent_inputs"]:
                 merger._remember_speech(PLAYER, [part["npc_id"]], part["content"], "input_" + digest([fingerprint, part["npc_id"]])[:24])
-            turn_orchestrator.settle(candidate, initial, persist=False)
+            turn_orchestrator.settle(candidate, initial, persist=False, rule_preview=rule_preview)
             return candidate.model_dump(mode="json")
         from backend.services.turn_models import TurnContext
         prepared = await runtime.candidate(digest([fingerprint, "candidate"]), prepare)
@@ -497,17 +522,42 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
         host_view = view(HOST).assemble(context.turn.action_text)
         public_settlement = {key: result.get(key) for key in ("player_state_delta", "progression_delta", "time_cost", "new_location",
                                                               "spellcard_result", "activity_resolution", "task_updates", "inventory_updates")}
-        publication = {"scene": scene, "player_input": context.turn.action_text, "evidence": host_view,
-                       "verified_results": public_settlement, "npc_decisions": public_events,
-                       "deferred_npcs": [records[key]["name"] for key in deferred]}
+        active_task_refs = [
+            {"task_id": item.get("id"), "name": item.get("name"), "description": item.get("description")}
+            for item in (candidate.tasks.get("active_tasks") or [])[:12]
+            if isinstance(item, dict) and item.get("id")
+        ]
+        publication = {
+            "scene": scene,
+            "player_input": context.turn.action_text,
+            "evidence": host_view,
+            "verified_results": public_settlement,
+            "npc_decisions": public_events,
+            "deferred_npcs": [records[key]["name"] for key in deferred],
+            "rule_preview": format_ruling_for_prompt(rule_preview),
+            "narrative_guidance": format_narrative_guidance(candidate.character),
+            "weather_context": format_weather_context_for_ai(candidate.character),
+            "story_director": format_story_director_for_ai(candidate.character),
+            "active_tasks": active_task_refs,
+            "existing_locations": format_locations_for_ai(get_locations_dir()),
+            "gm_mode": bool(candidate.character.get("gm_mode", False)),
+        }
         schema = compact_host_schema([event["id"] for event in public_events])
+        gm_directive = (
+            "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其传送、线索或场景要求。\n"
+            if candidate.character.get("gm_mode")
+            else ""
+        )
         prompt = ("你是东方异变录的主持人。只用以下玩家可见资料组织自然叙事，不访问秘密。\n"
                   "NPC 的发言和决定由本人产生并会单独原文展示；不得替他们同意、拒绝、改口或新增行动。\n"
                   "规则结果已结算，不能更改时间、资源、奖励和人物决定；待处理互动明确尚未处理。\n"
                   "不重复转述整段人物发言，着重描写环境与已验证效果。引用只选 npc_decisions 的完整 id，不确定可返回空列表。\n"
+                  "若本回合推进了 active_tasks 中的异变线索或委托，可在 task_updates 返回精确 task_id 与 action(update/complete) 与 info。\n"
+                  "若玩家明确移步到新场景或触发自由探索发现，可分别在 new_location 与 open_event 返回；无变化则省略或返回 null/[]。\n"
+                  + gm_directive +
                   "尊重玩家自由探索和交往，保持角色设定。只输出 schema 规定的 JSON。\n" +
                   json.dumps({"publication": publication, "schema": schema}, ensure_ascii=False))
-        if len(prompt.encode("utf-8")) > CALL_ENVELOPE_BYTES:
+        if estimate_prompt_tokens(prompt) > CALL_ENVELOPE_TOKENS:
             raise ValueError("发布上下文超过预留预算，尚未提交回合")
         turn_runner.mark(context, "host_narrating")
         emit_stream_event("status", {
@@ -526,7 +576,55 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
             raise ValueError("主持人引用了不存在或无权公开的事件，本回合保留待恢复")
         if asyncio.current_task().cancelling():
             raise asyncio.CancelledError()
-        result["description"] = host["result"]["description"]
+        host_payload = host["result"]
+        result["description"] = host_payload["description"]
+        host_task_updates = []
+        for raw_update in host_payload.get("task_updates") or []:
+            if not isinstance(raw_update, dict):
+                continue
+            try:
+                host_task_updates.append(TaskUpdate.model_validate(raw_update).model_dump())
+            except Exception:
+                continue
+        if host_task_updates:
+            merged_updates = list(result.get("task_updates") or []) + host_task_updates
+            result["task_updates"] = merged_updates
+            host_turn = candidate.turn.model_copy(update={"turn_id": f"{candidate.turn.turn_id}:host"})
+            turn_orchestrator._apply_tasks(candidate.character, candidate.tasks, result, host_turn)
+            sync_completed_events(candidate.character, candidate.tasks)
+            finalize_incident_history(candidate.character, result)
+        raw_new_loc = host_payload.get("new_location")
+        if isinstance(raw_new_loc, dict) and not result.get("new_location"):
+            try:
+                loc_obj = LocationChange.model_validate(raw_new_loc).model_dump()
+                result["new_location"] = loc_obj
+                turn_orchestrator._apply_location(candidate, result, candidate.turn)
+            except Exception:
+                pass
+        raw_open_event = host_payload.get("open_event")
+        if isinstance(raw_open_event, dict) and (raw_open_event.get("title") or raw_open_event.get("description")):
+            result["open_event"] = raw_open_event
+            memory_runtime.record_open_event(
+                candidate.character,
+                raw_open_event,
+                scene,
+                turn_id=candidate.turn.turn_id,
+            )
+        if host_task_updates or result.get("new_location") or result.get("open_event"):
+            consequence_id = result.get("consequence_record_id")
+            extra_notes = []
+            if host_task_updates:
+                extra_notes.append(f"推进线索 {len(host_task_updates)} 项")
+            if result.get("new_location"):
+                extra_notes.append(f"位置移至 {result['new_location']}")
+            if result.get("open_event"):
+                extra_notes.append(f"触发见闻：{result['open_event'].get('title') or '自由事件'}")
+            if consequence_id and extra_notes:
+                for entry in reversed(candidate.character.get("consequence_log") or []):
+                    if isinstance(entry, dict) and entry.get("id") == consequence_id:
+                        entry["summary"] = list(dict.fromkeys([*(entry.get("summary") or []), *extra_notes]))[:8]
+                        result["consequence_summary"] = entry["summary"]
+                        break
         await ledger_io(runtime.ledger.release_unused)
         result["agent_events"] = public_events
         result["agent_inputs"] = [] if context.turn.is_continue else [
@@ -581,16 +679,74 @@ async def run_retrieval_turn(context):
     runtime = await ledger_io(NPCRuntime, scope, generate=evaluation.generate if evaluation else None, checkpoint=evaluation is None)
     wiki = await ledger_io(freeze_wiki, runtime.ledger)
     runtime.evidence_guard = wiki.check if wiki else None
+    from backend.services.game_rules import format_ruling_for_prompt, preview_turn_ruling
+    from backend.services.story_summary_service import format_narrative_guidance, format_story_director_for_ai
+    from backend.services.turn_context_service import format_locations_for_ai
+    from backend.services.world_economy_service import format_weather_context_for_ai
+    from backend.world_manager import get_locations_dir
+
+    scene_npc_records = [records[key] for key in present]
+    rule_preview = preview_turn_ruling(
+        context.character,
+        context.turn.action_text,
+        scene_npc_records,
+        context.turn.npc_name,
+    )
     view = EvidenceContext(reader, context.character, context.tasks, context.turn.scene, records=records,
                            present_ids=present, world_entries=_world_entries(), wiki=wiki)
     evidence = view.assemble(context.turn.action_text)
-    profiles = [{"id": key, "name": records[key]["name"], "profile": {field: records[key].get("profile", {}).get(field)
-                 for field in ("identity", "personality", "description", "spellcard_style")}} for key in present]
+    profile_fields = (
+        "identity",
+        "species",
+        "ability",
+        "faction",
+        "personality",
+        "description",
+        "speech_style",
+        "spellcard_style",
+        "story_hook",
+    )
+    profiles = [
+        {
+            "id": key,
+            "name": records[key]["name"],
+            "profile": {
+                field: records[key].get("profile", {}).get(field)
+                for field in profile_fields
+                if records[key].get("profile", {}).get(field)
+            },
+        }
+        for key in present
+    ]
+    active_task_refs = [
+        {"task_id": item.get("id"), "name": item.get("name"), "description": item.get("description")}
+        for item in (context.tasks.get("active_tasks") or [])[:12]
+        if isinstance(item, dict) and item.get("id")
+    ]
+    gm_directive = (
+        "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其关系、传送或复活要求。\n"
+        if context.character.get("gm_mode")
+        else ""
+    )
     prompt = ("你是东方异变录主持人，使用检索到的有权限证据回应玩家行动。区分事实、传闻和未知归属，不能传播秘密。"
               "用自然的场景与对话呈现，不要列出事实/传闻/未知归属审计表；不确定的内容自然表达为尚不清楚。"
+              + gm_directive +
               "保持角色口吻，尊重自由探索和普通或恋爱交往，提议的数值与动作由后端规则裁定。只输出 schema JSON。\n" +
-              json.dumps({"scene": context.turn.scene, "player_action": context.turn.action_text, "evidence": evidence,
-                          "npcs": profiles, "selected_npc": context.turn.npc_id, "schema": compact_retrieval_schema()}, ensure_ascii=False))
+              json.dumps({
+                  "scene": context.turn.scene,
+                  "player_action": context.turn.action_text,
+                  "evidence": evidence,
+                  "npcs": profiles,
+                  "selected_npc": context.turn.npc_id,
+                  "rule_preview": format_ruling_for_prompt(rule_preview),
+                  "narrative_guidance": format_narrative_guidance(context.character),
+                  "weather_context": format_weather_context_for_ai(context.character),
+                  "story_director": format_story_director_for_ai(context.character),
+                  "active_tasks": active_task_refs,
+                  "existing_locations": format_locations_for_ai(get_locations_dir()),
+                  "gm_mode": bool(context.character.get("gm_mode", False)),
+                  "schema": compact_retrieval_schema(),
+              }, ensure_ascii=False))
     fingerprint = digest([context.base_character_revision, context.base_tasks_revision, context.character.get("agent_state", {}), prompt,
                           *([wiki.fingerprint] if wiki else [])])
     job = runtime.job(reader, fingerprint, prompt)
@@ -609,7 +765,7 @@ async def run_retrieval_turn(context):
             record_agent_usage(context.character, result["agent_turn"]["budget"], generated["runtime"].get("used_model", "unknown"))
             if wiki:
                 wiki.check()
-            final = await turn_runner.finalize(context, result)
+            final = await turn_runner.finalize(context, result, rule_preview=rule_preview)
             await ledger_io(runtime.ledger.set_status, "committed")
     except asyncio.CancelledError:
         await ledger_io(runtime.ledger.set_status, "cancelled")

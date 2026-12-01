@@ -8,7 +8,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any, Dict, Type
+from typing import Any, Dict, Optional, Type
 
 from pydantic import BaseModel
 
@@ -73,7 +73,12 @@ def _contract_for_kind(kind: str) -> Type[BaseModel]:
     return DialogueTurnResult if kind == "npc_dialogue" else EnvironmentTurnResult
 
 
-def _input_identity(kind: str, prompt: str, temperature: float) -> Dict[str, str]:
+def _input_identity(
+    kind: str,
+    prompt: str,
+    temperature: float,
+    system_prompt: Optional[str] = None,
+) -> Dict[str, str]:
     payload = {
         "kind": kind,
         "prompt": prompt,
@@ -82,6 +87,8 @@ def _input_identity(kind: str, prompt: str, temperature: float) -> Dict[str, str
         "prompt_contract_version": PROMPT_CONTRACT_VERSION,
         "model": str(getattr(ai_service, "model", "") or ""),
     }
+    if system_prompt:
+        payload["system_prompt"] = system_prompt
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return {
         "input_hash": hashlib.sha256(encoded).hexdigest(),
@@ -107,16 +114,27 @@ def _load_runtime_dependencies() -> Dict[str, Any]:
 
 
 def _build_workflow(saver: Any, kind: str, dependencies: Dict[str, Any]):
+    from backend.services.ai_service import AI_TIMEOUT
+
     task = dependencies["task"]
     entrypoint = dependencies["entrypoint"]
     RetryPolicy = dependencies["RetryPolicy"]
+    gen_timeout = max(150, int(AI_TIMEOUT * 2 + 30))
+    entry_timeout = max(165, gen_timeout + 15)
 
     @task(
         name="generate_turn_response",
-        timeout=75,
+        timeout=gen_timeout,
         retry_policy=RetryPolicy(max_attempts=1),
     )
     async def generate_turn_response(payload: Dict) -> str:
+        sys_prompt = payload.get("system_prompt") or None
+        if sys_prompt:
+            return await call_ai_async(
+                str(payload.get("prompt") or ""),
+                temperature=float(payload.get("temperature", 0.8)),
+                system_prompt=sys_prompt,
+            )
         return await call_ai_async(
             str(payload.get("prompt") or ""),
             temperature=float(payload.get("temperature", 0.8)),
@@ -132,11 +150,12 @@ def _build_workflow(saver: Any, kind: str, dependencies: Dict[str, Any]):
     @entrypoint(
         checkpointer=saver,
         name=f"{kind}_turn_v{WORKFLOW_VERSION}",
-        timeout=95,
+        timeout=entry_timeout,
     )
     async def workflow(inputs: Dict) -> Dict:
         response = await generate_turn_response({
             "prompt": inputs["prompt"],
+            "system_prompt": inputs.get("system_prompt"),
             "temperature": inputs.get("temperature", 0.8),
         })
         result = await parse_turn_contract({
@@ -405,8 +424,16 @@ async def _set_thread_status(runtime: Dict[str, Any], thread_id: str, status: st
     await runtime["connection"].commit()
 
 
-async def _legacy_generation(kind: str, prompt: str, temperature: float) -> Dict:
-    response = await call_ai_async(prompt, temperature=temperature)
+async def _legacy_generation(
+    kind: str,
+    prompt: str,
+    temperature: float,
+    system_prompt: Optional[str] = None,
+) -> Dict:
+    if system_prompt:
+        response = await call_ai_async(prompt, temperature=temperature, system_prompt=system_prompt)
+    else:
+        response = await call_ai_async(prompt, temperature=temperature)
     return {
         "response": response,
         "result": parse_turn_response(response, _contract_for_kind(kind)),
@@ -420,6 +447,7 @@ async def run_turn_workflow(
     prompt: str,
     thread_id: str,
     temperature: float = 0.8,
+    system_prompt: Optional[str] = None,
 ) -> Dict:
     """Run or resume generation without making gameplay-state writes."""
     _LAST_DIAGNOSTIC.update({
@@ -434,10 +462,10 @@ async def run_turn_workflow(
     except WorkflowUnavailableError as exc:
         logger.warning("%s; using direct generation for this turn", exc)
         _LAST_DIAGNOSTIC.update({"fallback": True, "last_error": str(exc)})
-        return await _legacy_generation(kind, prompt, temperature)
+        return await _legacy_generation(kind, prompt, temperature, system_prompt=system_prompt)
 
     runtime_id = _runtime_thread_id(thread_id)
-    identity = _input_identity(kind, prompt, temperature)
+    identity = _input_identity(kind, prompt, temperature, system_prompt=system_prompt)
     recovered = await _prepare_thread(
         runtime,
         runtime_thread_id=runtime_id,
@@ -450,6 +478,7 @@ async def run_turn_workflow(
     workflow_input = None if recovered else {
         "kind": kind,
         "prompt": prompt,
+        "system_prompt": system_prompt,
         "temperature": temperature,
     }
     await _set_thread_status(runtime, runtime_id, "generating")

@@ -953,6 +953,7 @@ async def world_service_action(request: WorldServiceActionRequest):
             "result": outcome,
             "services": get_world_services_view(character),
             "onboarding": public_onboarding(character),
+            "character": character,
         }
 
     return await execute_character_command(
@@ -982,7 +983,7 @@ async def recover_defeat(request: RecoverDefeatRequest):
             recovery = recover_from_defeat(character, destination=request.destination)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {"status": "ok", "recovery": recovery}
+        return {"status": "ok", "recovery": recovery, "character": character}
 
     return await execute_character_command(
         character_id,
@@ -1016,6 +1017,7 @@ async def incident_command(request: IncidentCommandRequest):
                 "banquet": banquet_res,
                 "incident_state": character.get("incident_state"),
                 "current_scene": (character.get("status") or {}).get("current_scene"),
+                "character": character,
             }
         if action == "start_ng_plus":
             next_def = _start_repeat_cycle(character, tasks, hard_mode=request.hard_mode)
@@ -1031,6 +1033,7 @@ async def incident_command(request: IncidentCommandRequest):
                 },
                 "incident_state": character.get("incident_state"),
                 "campaign_state": character.get("campaign_state"),
+                "character": character,
             }
         if action == "enter_peace_mode":
             peace = enter_peace_mode(character)
@@ -1039,6 +1042,7 @@ async def incident_command(request: IncidentCommandRequest):
                 "peace_mode": peace,
                 "incident_state": character.get("incident_state"),
                 "campaign_state": character.get("campaign_state"),
+                "character": character,
             }
         next_def = start_next_incident(character, tasks)
         if not next_def:
@@ -1051,6 +1055,7 @@ async def incident_command(request: IncidentCommandRequest):
             "status": "ok",
             "new_incident": {"id": next_def["id"], "title": next_def["title"], "rumor": next_def.get("rumor", "")},
             "incident_state": character.get("incident_state"),
+            "character": character,
         }
 
     return await execute_character_command(

@@ -40,8 +40,10 @@ async def app_lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        from backend.services.ai_service import close_ai_clients
         from backend.services.turn_workflow import close_workflow_runtime
 
+        await close_ai_clients()
         await close_workflow_runtime()
 
 

@@ -105,6 +105,8 @@ class EnvironmentTurnResult(BaseTurnResult):
 
 
 class DialogueTurnResult(BaseTurnResult):
+    is_dead: bool = False
+    new_location: Optional[LocationChange] = None
     exit_dialogue: bool = False
 
 

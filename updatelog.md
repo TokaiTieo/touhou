@@ -1,5 +1,15 @@
 # TouHou 更新日志
 
+## 2026-12-01
+
+### Round 3 P0：核心互动契约对齐、离屏生态与新闻闭环、KV 前缀缓存与连接池、多模式 12 章主线解封与 1v1 对话完整元数据
+- **4 个核心互动路由响应契约补齐与前端防连点（E-P0-1）**：为 `POST /api/ghost/travel`、`POST /api/ghost/world_service_action`、`POST /api/ghost/recover_defeat` 与 `POST /api/ghost/incident_command`（全部 4 个分支：庆功宴 / 开启下一章 / 二周目 NG+ / 和平日常）统一返回经 `character_view_service.character_state()` 裁剪的有界 `character` 视图；同步补齐 `js/vue/life-panel.js` 对 `character.time` 的回写及 `js/vue/game-screen.js` `TaskPanel` 后日谈/NG+ 按钮的 `:disabled="busy"` 防连点绑定。
+- **离屏 NPC 模拟与《文文。新闻》闭环修复（E-P0-2）**：修正 `world_economy_service.py` 中 `perform_travel` 与 `recover_from_defeat` 调用 `simulate_offscreen_npcs` 的参数错位（改为显式 `elapsed_hours=time_cost` / `elapsed_hours=6.0` 并以告警日志替代静默吞错）；修复 `ensure_aya_news_edition` 读取 `npc_simulation["events"]` 并格式化真实离屏动态（同时向后兼容旧 `recent_events`/`summary`）。
+- **KV Prefix Cache 拆分、`AsyncOpenAI` 持久化连接池、流式空包/取消修复与多模型独立超时（E-P0-3）**：新增 `render_prompt_parts()` 并将 `prompts/environment_interact.txt` 与 `prompts/npc_dialogue.txt` 拆分为 100% 静态 `system` 前缀（世界观基座、通用规则、JSON Schema 与示例）+ 动态 `user` 上下文（含按回合动态世界书与 GM 前缀），激活 DeepSeek/OpenAI 自动 KV 前缀缓存；`AIService` 新增按 `(base_url, api_key, loop_id)` 键控的持久化 `AsyncOpenAI` + `httpx.Limits` 连接池并在 FastAPI `lifespan` 与 `/shutdown` 中优雅关闭，同时修复 `call_ai_async` 绑定方法判定 bug（`__func__ is AIService.call`）激活原生异步路径；修复流式空响应/纯空白分片与取消中断误判为 `status="ok"` 的问题，使其统一进入重试与模型回退；为多模型调用提供独立单次超时（45s）与充足外层超时预算（`turn_workflow` 同步放宽至 150s/165s），确保主模型超时后备用模型完整执行。
+- **`collaborative` 12 章主线解封与 `retrieval` 双模式玩法对等（G-P0-1）**：扩展 `HostNarration` 契约与 `compact_host_schema` 支持可选 `task_updates` / `new_location` / `open_event`（100% 向后兼容既有最小响应）；在 `collaborative` 与 `retrieval` 中补齐 `preview_turn_ruling`、`narrative_guidance`、`weather_context`、`story_director`、`active_tasks`、`existing_locations`、GM 指令与完整 NPC 档案字段（含 `speech_style`/`ability`/`species`/`faction`/`story_hook`）；为 `retrieval` 启用流式输出，并在 `collaborative` 宿主输出后幂等应用线索/地点/事件更新（修复 `turn_service.apply_task_updates` 对空更新列表误记 `applied_turn_ids` 导致宿主更新被跳过的问题），彻底打通 12 章主线；将 Token 预留估算修正为 `max(1, int(len(prompt) * 0.75))` 并按 `min(max(len(present), len(active)), MAX_PARTICIPANTS)` 动态预留槽位。
+- **1v1 `npc_dialogue` 元数据、时间上下文与同行移动/死亡结算对齐（G-P0-2）**：`npc_dialogue` 直接复用 `turn_context_service.format_npcs_for_ai`（补齐 `background` 字段）注入 94 名 NPC 的完整口癖、能力、种族与势力设定，并补充当前天数/时辰/精力/异变剩余时间与已有地点库；在 `DialogueTurnResult`、`turn_orchestrator.py`（`_apply_location`、`_apply_life_state`、`_public_result`）及前端 `js/ghost/modules/dialogue.js` 中统一生效 `new_location` 与 `is_dead`。
+- **专项回归验证**：新增 `tests/regression/test_round3_p0_fixes.py`（12 组 FastAPI `TestClient` 与异步单元测试）全覆盖 `E-P0-1..3` 与 `G-P0-1..2`，严格保持 `save_schema: 14` 与 V8–V14 存档兼容。
+
 ## 2026-11-30
 
 ### Round 2 P1/P2：资源瘦身、核心重构与性能安全加固、叙事记忆深化、幻想乡多轨成长与沙盒体验

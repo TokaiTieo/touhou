@@ -721,7 +721,7 @@ const NpcPanel = defineComponent({
 
 const TaskPanel = defineComponent({
     name: 'TaskPanel',
-    props: { active: Array, completed: Array, incident: Object, currentScene: String },
+    props: { active: Array, completed: Array, incident: Object, currentScene: String, busy: { type: Boolean, default: false } },
     emits: ['delete', 'banquet', 'next-incident', 'ng-plus', 'peace-mode'],
     setup() { return { gameUi, softenPublicText }; },
     template: `
@@ -734,16 +734,16 @@ const TaskPanel = defineComponent({
                 </div>
             </div>
             <div v-if="incident?.status === 'resolved'" class="th-incident-aftermath-actions">
-                <button v-if="incident?.banquet?.available && !incident?.banquet?.held" type="button" class="primary" @click="$emit('banquet')">{{ currentScene === '博丽神社' ? '举办博丽神社庆功宴' : '前往博丽神社并开宴' }}</button>
-                <button v-if="incident?.has_next_incident" type="button" @click="$emit('next-incident')">开启下一章：{{ incident?.next_incident_title || '新异变' }}</button>
+                <button v-if="incident?.banquet?.available && !incident?.banquet?.held" type="button" class="primary" :disabled="busy" @click="$emit('banquet')">{{ currentScene === '博丽神社' ? '举办博丽神社庆功宴' : '前往博丽神社并开宴' }}</button>
+                <button v-if="incident?.has_next_incident" type="button" :disabled="busy" @click="$emit('next-incident')">开启下一章：{{ incident?.next_incident_title || '新异变' }}</button>
                 <template v-if="incident?.final_chapter">
                     <div v-if="incident?.chronicle?.summary" class="th-chronicle-card">
                         <strong>终章编年史</strong>
                         <p>{{ incident.chronicle.summary }}</p>
                     </div>
-                    <button type="button" class="primary" @click="$emit('ng-plus', false)">开启二周目·异变再临（NG+）</button>
-                    <button type="button" @click="$emit('ng-plus', true)">高难二周目（-15%时限）</button>
-                    <button v-if="!incident?.peace_mode" type="button" @click="$emit('peace-mode')">留在和平日常模式</button>
+                    <button type="button" class="primary" :disabled="busy" @click="$emit('ng-plus', false)">开启二周目·异变再临（NG+）</button>
+                    <button type="button" :disabled="busy" @click="$emit('ng-plus', true)">高难二周目（-15%时限）</button>
+                    <button v-if="!incident?.peace_mode" type="button" :disabled="busy" @click="$emit('peace-mode')">留在和平日常模式</button>
                 </template>
             </div>
             <div v-if="!active?.length" class="th-empty">暂无线索。你仍然可以自由前往任何地点。</div>
@@ -1229,7 +1229,7 @@ export const GameScreen = defineComponent({
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
-                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
+                    <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>
                         <div class="th-anomaly">

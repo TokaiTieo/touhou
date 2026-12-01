@@ -95,6 +95,6 @@ def apply_task_updates(
             changed = True
     if changed:
         active.sort(key=lambda item: _safe_priority(item.get("priority"), 100))
-    if turn_id:
-        tasks_data["applied_turn_ids"] = (applied_turns + [turn_id])[-100:]
+        if turn_id:
+            tasks_data["applied_turn_ids"] = (applied_turns + [turn_id])[-100:]
     return changed

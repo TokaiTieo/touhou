@@ -115,7 +115,7 @@ class TurnOrchestrator:
             result["relationship_proposal"] = proposal
             result["description"] = f"{result.get('description', '')}\n\n{proposal['description']}"
         finalize_incident_history(character, result)
-        if turn.kind == "environment":
+        if turn.kind in ("environment", "npc_dialogue"):
             self._apply_location(context, result, turn)
         self._record_consequence(character, result, turn)
         result["gm_mode"] = bool(character.get("gm_mode", False))
@@ -170,7 +170,7 @@ class TurnOrchestrator:
 
     @staticmethod
     def _apply_life_state(character: Dict, result: Dict, kind: str) -> None:
-        if kind != "environment":
+        if kind not in ("environment", "npc_dialogue"):
             return
         status = character.setdefault("status", {})
         if result.get("is_dead") is True:
@@ -419,6 +419,8 @@ class TurnOrchestrator:
         return {
             "description": description,
             "exit_dialogue": exit_dialogue,
+            "is_dead": bool(result.get("is_dead", False)),
+            "new_location": result.get("new_location"),
             "relationship_update": result.get("relationship_update"),
             "task_updates": result.get("task_updates", []),
             "memory_updates": result.get("memory_updates", []),

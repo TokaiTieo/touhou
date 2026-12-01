@@ -248,6 +248,19 @@ def npc_prompt(reader, evidence, action, recipients, hour, *, intent="interactio
         "schema": compact_proposal_schema()}, ensure_ascii=False)
 
 
+def estimate_prompt_tokens(prompt: str) -> int:
+    """Conservative token estimate (~0.75 tokens/char for CJK+JSON) avoiding 3x UTF-8 inflation."""
+    return max(1, int(len(str(prompt or "")) * 0.75))
+
+
+def _split_agent_prompt(prompt: str) -> tuple[str | None, str]:
+    """Split static instruction prefix from dynamic JSON payload for KV prefix caching."""
+    idx = prompt.rfind("\n{")
+    if idx > 40:
+        return prompt[:idx].strip(), prompt[idx + 1:].strip()
+    return None, prompt
+
+
 class NPCRuntime:
     def __init__(self, scope, limits=None, *, path=None, generate=None, checkpoint=True):
         from backend.services.turn_workflow import CHECKPOINT_PATH
@@ -257,7 +270,7 @@ class NPCRuntime:
         self.evidence_guard = None
 
     def reservation(self, prompt):
-        return len(prompt.encode("utf-8")) + 256 + self.limits.max_output_tokens
+        return estimate_prompt_tokens(prompt) + 256 + self.limits.max_output_tokens
 
     async def _generate(self, payload):
         prompt, job = payload["prompt"], payload.get("billing_job", payload["job"])
@@ -270,15 +283,18 @@ class NPCRuntime:
             if self.generate:
                 response = await self.generate(prompt, temperature=0.65)
             else:
-                stream_host = payload["kind"] == "host"
-                response = await call_ai_async(
-                    prompt,
-                    temperature=0.65,
-                    max_output_tokens=self.limits.max_output_tokens,
-                    single_attempt=True,
-                    structured=not stream_host,
-                    allow_stream=stream_host,
-                )
+                stream_turn = payload["kind"] in ("host", "retrieval")
+                sys_prompt, user_prompt = _split_agent_prompt(prompt)
+                call_kwargs = {
+                    "temperature": 0.65,
+                    "max_output_tokens": self.limits.max_output_tokens,
+                    "single_attempt": True,
+                    "structured": not stream_turn,
+                    "allow_stream": stream_turn,
+                }
+                if sys_prompt:
+                    call_kwargs["system_prompt"] = sys_prompt
+                response = await call_ai_async(user_prompt, **call_kwargs)
             usage = get_last_ai_usage()
             if self.evidence_guard:
                 self.evidence_guard()

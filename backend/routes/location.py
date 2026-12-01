@@ -263,7 +263,7 @@ async def travel_to_location(request: TravelRequest):
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {"status": "ok", "travel": travel_result}
+        return {"status": "ok", "travel": travel_result, "character": character}
 
     return await execute_character_command(
         character_id,

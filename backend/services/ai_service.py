@@ -12,7 +12,12 @@ from dataclasses import dataclass
 from functools import partial
 from threading import BoundedSemaphore, Event, RLock
 from typing import Callable, Optional
+import weakref
 from openai import AsyncOpenAI, OpenAI
+try:
+    import httpx
+except ImportError:  # pragma: no cover
+    httpx = None
 
 logger = logging.getLogger(__name__)
 from backend.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEFAULT_TEMPERATURE
@@ -120,6 +125,42 @@ def compress_prompt(prompt: str, max_chars: int = None):
     }
 
 
+def _build_messages(prompt: str, system_prompt: Optional[str] = None) -> tuple[list[dict], dict]:
+    """Build OpenAI-compatible messages keeping static system prefix stable for KV cache."""
+    compacted, compression = compress_prompt(prompt)
+    sys_text = str(system_prompt or "").strip()
+    if sys_text:
+        messages = [
+            {"role": "system", "content": sys_text},
+            {"role": "user", "content": compacted},
+        ]
+        compression = {
+            **compression,
+            "system_prompt_chars": len(sys_text),
+            "prefix_cache_split": True,
+        }
+        return messages, compression
+    return [{"role": "user", "content": compacted}], compression
+
+
+def _per_attempt_timeout(single_attempt: bool, model_count: int) -> float:
+    """Give each candidate model attempt an independent timeout budget (45s when fallback exists)."""
+    base = float(AI_TIMEOUT)
+    if not single_attempt and model_count > 1 and base >= 45.0:
+        return 45.0
+    return base
+
+
+def _outer_timeout_seconds(single_attempt: bool, model_count: int, max_attempts: int = 2) -> float:
+    """Compute outer asyncio timeout so fallback models retain full per-attempt budget."""
+    base = float(AI_TIMEOUT)
+    if single_attempt or model_count <= 1:
+        return base + min(5.0, max(0.05, base * 0.1))
+    per_attempt = _per_attempt_timeout(False, model_count)
+    margin = min(15.0, max(0.1, base * 0.25))
+    return max(base * 2.0 + margin, per_attempt * (max(1, int(max_attempts)) + 1) + margin)
+
+
 def _mock_response(prompt: str) -> str:
     if prompt.startswith("你是东方异变录中独立的人物"):
         return json.dumps({"commands": [{"kind": "speak", "text": "先坐下喝杯茶吧。接下来的安排，我会自己想清楚。", "target_id": "@player"}]}, ensure_ascii=False)
@@ -195,6 +236,7 @@ class AIService:
             return
         self._initialized = True
         self._client_lock = RLock()
+        self._async_clients = {}
         self._api_key = DEEPSEEK_API_KEY
         self._has_key = bool(self._api_key)
         self._base_url = normalize_base_url(DEEPSEEK_BASE_URL)
@@ -236,12 +278,102 @@ class AIService:
     def _make_async_client(self):
         if not self._has_key:
             return None
-        return AsyncOpenAI(
-            api_key=self._api_key,
-            base_url=self._base_url,
-            timeout=AI_TIMEOUT,
-            max_retries=0,
-        )
+        kwargs = {
+            "api_key": self._api_key,
+            "base_url": self._base_url,
+            "timeout": AI_TIMEOUT,
+            "max_retries": 0,
+        }
+        if httpx is not None:
+            kwargs["http_client"] = httpx.AsyncClient(
+                limits=httpx.Limits(
+                    max_connections=max(8, AI_MAX_CONCURRENT * 2),
+                    max_keepalive_connections=max(4, AI_MAX_CONCURRENT),
+                    keepalive_expiry=30.0,
+                )
+            )
+        return AsyncOpenAI(**kwargs)
+
+    def _get_async_client(self):
+        """Return (client, pooled) reusing persistent AsyncOpenAI per (base_url, api_key, loop)."""
+        if not self._has_key:
+            return None, False
+        loop = asyncio.get_running_loop()
+        pool = getattr(self, "_async_clients", None)
+        if pool is None:
+            pool = {}
+            self._async_clients = pool
+        key = (self._base_url, self._api_key, id(loop))
+        with self._client_lock:
+            stale_keys = []
+            for cached_key, (loop_ref, _cached_client) in list(pool.items()):
+                cached_loop = loop_ref()
+                if cached_loop is None or cached_loop.is_closed():
+                    stale_keys.append(cached_key)
+            for stale_key in stale_keys:
+                pool.pop(stale_key, None)
+            existing = pool.get(key)
+            if existing is not None:
+                cached_loop, cached_client = existing[0](), existing[1]
+                if cached_loop is loop and not loop.is_closed():
+                    return cached_client, True
+                pool.pop(key, None)
+        client = self._make_async_client()
+        if client is None:
+            return None, False
+        if isinstance(client, AsyncOpenAI):
+            with self._client_lock:
+                existing = pool.get(key)
+                if existing is not None and existing[0]() is loop and not loop.is_closed():
+                    return existing[1], True
+                pool[key] = (weakref.ref(loop), client)
+            return client, True
+        return client, False
+
+    def _invalidate_async_clients(self) -> None:
+        pool = getattr(self, "_async_clients", None)
+        if not pool:
+            return
+        with self._client_lock:
+            entries = list(pool.values())
+            pool.clear()
+        for loop_ref, client in entries:
+            loop = loop_ref()
+            closer = getattr(client, "close", None)
+            if not callable(closer):
+                continue
+            try:
+                if loop is not None and not loop.is_closed() and loop.is_running():
+                    loop.call_soon_threadsafe(lambda c=client: asyncio.create_task(c.close()))
+            except Exception:
+                logger.debug("Deferred async OpenAI client close during credential swap", exc_info=True)
+
+    async def close_async_clients(self) -> None:
+        """Close pooled AsyncOpenAI clients cleanly on application shutdown."""
+        pool = getattr(self, "_async_clients", None)
+        if not pool:
+            return
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            current_loop = None
+        with self._client_lock:
+            entries = list(pool.values())
+            pool.clear()
+        for loop_ref, client in entries:
+            loop = loop_ref()
+            closer = getattr(client, "close", None)
+            if not callable(closer):
+                continue
+            if loop is None or loop.is_closed():
+                continue
+            if current_loop is None or loop is current_loop:
+                try:
+                    res = closer()
+                    if asyncio.iscoroutine(res):
+                        await res
+                except Exception:
+                    logger.debug("Ignoring error closing pooled AsyncOpenAI client", exc_info=True)
 
     def _uses_real_openai_client(self) -> bool:
         client = self._current_client()
@@ -257,6 +389,7 @@ class AIService:
         structured: bool = False,
         on_chunk: Optional[Callable[[str], None]] = None,
         cancelled: Optional[Event] = None,
+        system_prompt: Optional[str] = None,
     ) -> tuple:
         """Coroutine-cancellable AsyncOpenAI call returning (text, usage, error, runtime)."""
         started_at = time.perf_counter()
@@ -273,7 +406,7 @@ class AIService:
             }
             return f"【AI调用失败】{error['message']}", {}, error, runtime
 
-        compacted, compression = compress_prompt(prompt)
+        messages, compression = _build_messages(prompt, system_prompt)
         configured_fallback = os.environ.get("DEEPSEEK_FALLBACK_MODEL", "").strip()
         fallbacks = [configured_fallback] if configured_fallback in self.available_models else []
         fallbacks.extend(model for model in self.available_models if model != requested_model and model not in fallbacks)
@@ -281,8 +414,9 @@ class AIService:
         max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
         if single_attempt:
             models, max_attempts = models[:1], 1
+        attempt_timeout = _per_attempt_timeout(single_attempt, len(models))
 
-        client = self._make_async_client()
+        client, pooled = self._get_async_client()
         if client is None:
             error = missing_key_error()
             runtime = {
@@ -315,15 +449,16 @@ class AIService:
                         options.update(structured_request_options(self.base_url, model_name))
                     if max_output_tokens is not None:
                         options["max_tokens"] = max(1, int(max_output_tokens))
-                    emitted = False
+                    emitted_non_ws = False
                     try:
                         if on_chunk is not None:
                             parts = []
                             captured_usage = {}
                             request_options = {
                                 "model": model_name,
-                                "messages": [{"role": "user", "content": compacted}],
+                                "messages": messages,
                                 "temperature": temperature,
+                                "timeout": attempt_timeout,
                                 "stream": True,
                                 **options,
                             }
@@ -353,9 +488,23 @@ class AIService:
                                 delta = getattr(choices[0], "delta", None) if choices else None
                                 text = getattr(delta, "content", None) if delta is not None else None
                                 if text:
-                                    emitted = True
+                                    if text.strip():
+                                        emitted_non_ws = True
                                     parts.append(text)
                                     on_chunk(text)
+                            if cancelled and cancelled.is_set():
+                                last_error = classify_ai_error("timeout")
+                                partial_output = emitted_non_ws
+                                attempts.append({
+                                    "model": model_name,
+                                    "attempt": attempt,
+                                    "status": "cancelled",
+                                    "code": last_error["code"],
+                                })
+                                break
+                            joined = "".join(parts)
+                            if not joined.strip():
+                                raise ValueError("AI 流式响应内容为空")
                             attempts.append({"model": model_name, "attempt": attempt, "status": "ok"})
                             runtime = {
                                 **compression,
@@ -367,12 +516,13 @@ class AIService:
                                 "error_code": "",
                                 "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
                             }
-                            return "".join(parts), captured_usage, {}, runtime
+                            return joined, captured_usage, {}, runtime
 
                         response = await client.chat.completions.create(
                             model=model_name,
-                            messages=[{"role": "user", "content": compacted}],
+                            messages=messages,
                             temperature=temperature,
+                            timeout=attempt_timeout,
                             **options,
                         )
                         choices = getattr(response, "choices", None) or []
@@ -407,8 +557,8 @@ class AIService:
                             "status": "error",
                             "code": last_error["code"],
                         })
-                        if emitted or (cancelled and cancelled.is_set()):
-                            partial_output = emitted
+                        if emitted_non_ws or (cancelled and cancelled.is_set()):
+                            partial_output = emitted_non_ws
                             break
                         retryable = last_error["code"] in _RETRYABLE_ERROR_CODES
                         if retryable and attempt < max_attempts:
@@ -419,12 +569,13 @@ class AIService:
                 if partial_output or (cancelled and cancelled.is_set()) or (last_error and last_error["code"] in ("authentication", "quota", "missing_key")):
                     break
         finally:
-            try:
-                close_res = client.close()
-                if asyncio.iscoroutine(close_res):
-                    await close_res
-            except Exception:
-                pass
+            if not pooled:
+                try:
+                    close_res = client.close()
+                    if asyncio.iscoroutine(close_res):
+                        await close_res
+                except Exception:
+                    pass
         error = last_error or classify_ai_error("unknown error")
         runtime = {
             **compression,
@@ -434,6 +585,7 @@ class AIService:
             "attempt_log": attempts,
             "fallback_used": any(item["model"] != requested_model for item in attempts),
             "error_code": error["code"],
+            "partial_output": partial_output,
             "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
         }
         return f"【AI调用失败】{error['message']}", {}, error, runtime
@@ -448,6 +600,7 @@ class AIService:
         structured: bool = False,
         on_chunk: Optional[Callable[[str], None]] = None,
         cancelled: Optional[Event] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         """True coroutine-cancellable OpenAI call using AsyncOpenAI."""
         result, usage, error, runtime = await self._acall_native_capture(
@@ -458,6 +611,7 @@ class AIService:
             structured=structured,
             on_chunk=on_chunk,
             cancelled=cancelled,
+            system_prompt=system_prompt,
         )
         self._remember_usage(usage)
         self._remember_error(error)
@@ -513,6 +667,7 @@ class AIService:
         self._base_url = normalized_url
         self._available_models = normalized_models
         self._model = selected
+        self._invalidate_async_clients()
         self._swap_client(self._make_client())
         return True
 
@@ -530,20 +685,22 @@ class AIService:
         if api_key:
             self._api_key = api_key
             self._has_key = True
+            self._invalidate_async_clients()
             self._swap_client(self._make_client())
             logger.info("🔄 API Key 已更新")
             return True
         return False
     
-    def call(self, prompt: str, temperature: float = DEFAULT_TEMPERATURE, *, max_output_tokens=None, single_attempt=False, structured=False, cancelled: Optional[Event] = None) -> str:
+    def call(self, prompt: str, temperature: float = DEFAULT_TEMPERATURE, *, max_output_tokens=None, single_attempt=False, structured=False, cancelled: Optional[Event] = None, system_prompt: Optional[str] = None) -> str:
         """调用 AI API（同步阻塞）"""
         if E2E_MOCK_AI:
             self._remember_error()
-            result = _mock_response(prompt)
+            mock_input = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+            result = _mock_response(mock_input)
             self._remember_usage({
-                "prompt_tokens": max(1, len(prompt) // 3),
+                "prompt_tokens": max(1, len(mock_input) // 3),
                 "completion_tokens": max(1, len(result) // 3),
-                "total_tokens": max(2, (len(prompt) + len(result)) // 3),
+                "total_tokens": max(2, (len(mock_input) + len(result)) // 3),
             })
             self._remember_runtime({
                 "requested_model": self.model,
@@ -553,6 +710,8 @@ class AIService:
                 "compressed": False,
                 "original_chars": len(prompt),
                 "prompt_chars": len(prompt),
+                "system_prompt_chars": len(system_prompt or ""),
+                "prefix_cache_split": bool(system_prompt),
             })
             return result
         active_client = self._current_client()
@@ -562,7 +721,7 @@ class AIService:
             self._remember_error(error)
             self._remember_runtime({"attempts": 0, "fallback_used": False, "error_code": error["code"]})
             return f"【系统提示】{error['message']}"
-        compacted, compression = compress_prompt(prompt)
+        messages, compression = _build_messages(prompt, system_prompt)
         requested_model = self.model
         configured_fallback = os.environ.get("DEEPSEEK_FALLBACK_MODEL", "").strip()
         fallbacks = [configured_fallback] if configured_fallback in self.available_models else []
@@ -571,6 +730,7 @@ class AIService:
         max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
         if single_attempt:
             models, max_attempts = models[:1], 1
+        attempt_timeout = _per_attempt_timeout(single_attempt, len(models))
         client = active_client.with_options(max_retries=0) if (single_attempt and hasattr(active_client, "with_options")) else active_client
         request_limits = {"max_tokens": max(1, int(max_output_tokens))} if max_output_tokens is not None else {}
         from backend.services.ai_provider_service import structured_request_options
@@ -588,9 +748,9 @@ class AIService:
                     self._remember_error()
                     response = client.chat.completions.create(
                         model=model_name,
-                        messages=[{"role": "user", "content": compacted}],
+                        messages=messages,
                         temperature=temperature,
-                        timeout=AI_TIMEOUT,
+                        timeout=attempt_timeout,
                         **request_limits,
                         **(structured_request_options(self.base_url, model_name) if structured else {}),
                     )
@@ -663,15 +823,17 @@ class AIService:
         *,
         cancelled: Optional[Event] = None,
         max_output_tokens: Optional[int] = None,
+        system_prompt: Optional[str] = None,
     ):
         """流式调用 AI API，逐块返回文本。"""
         if E2E_MOCK_AI:
             self._remember_error()
-            result = _mock_response(prompt)
+            mock_input = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+            result = _mock_response(mock_input)
             self._remember_usage({
-                "prompt_tokens": max(1, len(prompt) // 3),
+                "prompt_tokens": max(1, len(mock_input) // 3),
                 "completion_tokens": max(1, len(result) // 3),
-                "total_tokens": max(2, (len(prompt) + len(result)) // 3),
+                "total_tokens": max(2, (len(mock_input) + len(result)) // 3),
             })
             for index in range(0, len(result), 24):
                 if cancelled and cancelled.is_set():
@@ -681,6 +843,8 @@ class AIService:
                 "requested_model": self.model, "used_model": self.model,
                 "attempts": 1, "fallback_used": False, "compressed": False,
                 "original_chars": len(prompt), "prompt_chars": len(prompt),
+                "system_prompt_chars": len(system_prompt or ""),
+                "prefix_cache_split": bool(system_prompt),
             })
             return
         active_client = self._current_client()
@@ -697,31 +861,34 @@ class AIService:
             })
             yield f"【系统提示】{error['message']}"
             return
-        compacted, compression = compress_prompt(prompt)
+        messages, compression = _build_messages(prompt, system_prompt)
         requested_model = self.model
         configured_fallback = os.environ.get("DEEPSEEK_FALLBACK_MODEL", "").strip()
         fallbacks = [configured_fallback] if configured_fallback in self.available_models else []
         fallbacks.extend(model for model in self.available_models if model != requested_model and model not in fallbacks)
         models = [requested_model] + fallbacks
         max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
+        attempt_timeout = _per_attempt_timeout(False, len(models))
         attempts = []
         error = classify_ai_error("unknown")
         partial_output = False
         for model_index, model_name in enumerate(models):
             if cancelled and cancelled.is_set():
+                error = classify_ai_error("timeout")
                 break
             for attempt in range(1, max_attempts + 1):
                 if cancelled and cancelled.is_set():
+                    error = classify_ai_error("timeout")
                     break
-                emitted = False
+                emitted_non_ws = False
                 try:
                     self._remember_usage()
                     self._remember_error()
                     request_options = {
                         "model": model_name,
-                        "messages": [{"role": "user", "content": compacted}],
+                        "messages": messages,
                         "temperature": temperature,
-                        "timeout": AI_TIMEOUT,
+                        "timeout": attempt_timeout,
                         "stream": True,
                     }
                     if max_output_tokens is not None:
@@ -750,8 +917,21 @@ class AIService:
                         delta_obj = getattr(choices[0], "delta", None) if choices else None
                         delta = getattr(delta_obj, "content", None) if delta_obj is not None else ""
                         if delta:
-                            emitted = True
+                            if delta.strip():
+                                emitted_non_ws = True
                             yield delta
+                    if cancelled and cancelled.is_set():
+                        error = classify_ai_error("timeout")
+                        partial_output = emitted_non_ws
+                        attempts.append({
+                            "model": model_name,
+                            "attempt": attempt,
+                            "status": "cancelled",
+                            "code": error["code"],
+                        })
+                        break
+                    if not emitted_non_ws:
+                        raise ValueError("AI 流式响应内容为空")
                     attempts.append({"model": model_name, "attempt": attempt, "status": "ok"})
                     self._remember_runtime({
                         **compression,
@@ -770,8 +950,8 @@ class AIService:
                         "status": "error",
                         "code": error["code"],
                     })
-                    if emitted or (cancelled and cancelled.is_set()):
-                        partial_output = emitted
+                    if emitted_non_ws or (cancelled and cancelled.is_set()):
+                        partial_output = emitted_non_ws
                         break
                     retryable = error["code"] in ("rate_limit", "timeout", "network", "unknown")
                     if retryable and attempt < max_attempts:
@@ -807,6 +987,7 @@ class AIService:
         on_chunk: Callable[[str], None],
         cancelled: Optional[Event] = None,
         max_output_tokens: Optional[int] = None,
+        system_prompt: Optional[str] = None,
     ) -> str:
         """Stream model output to a callback while retaining the complete response."""
         parts = []
@@ -815,6 +996,7 @@ class AIService:
             temperature,
             cancelled=cancelled,
             max_output_tokens=max_output_tokens,
+            system_prompt=system_prompt,
         ):
             if cancelled and cancelled.is_set():
                 break
@@ -831,8 +1013,15 @@ class AIService:
 ai_service = AIService()
 
 
-def call_ai(prompt: str, temperature: float = DEFAULT_TEMPERATURE) -> str:
+async def close_ai_clients() -> None:
+    """Close pooled async HTTP/OpenAI clients cleanly."""
+    await ai_service.close_async_clients()
+
+
+def call_ai(prompt: str, temperature: float = DEFAULT_TEMPERATURE, *, system_prompt: Optional[str] = None) -> str:
     """便捷函数：调用 AI（同步）"""
+    if system_prompt is not None:
+        return ai_service.call(prompt, temperature, system_prompt=system_prompt)
     return ai_service.call(prompt, temperature)
 
 
@@ -844,12 +1033,19 @@ async def call_ai_async(
     single_attempt=False,
     structured=False,
     allow_stream: bool = False,
+    system_prompt: Optional[str] = None,
 ) -> str:
     """便捷函数：异步调用 AI（在线程池中执行，不阻塞事件循环，带总超时与取消保护）"""
     loop = asyncio.get_running_loop()
     started_at = time.perf_counter()
     stream_context = _stream_context.get()
     call_cancel = Event()
+    max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
+    outer_timeout = _outer_timeout_seconds(
+        bool(single_attempt),
+        len(getattr(ai_service, "available_models", []) or [ai_service.model]),
+        max_attempts=max_attempts,
+    )
 
     if stream_context and (
         allow_stream or (max_output_tokens is None and not single_attempt and not structured)
@@ -874,6 +1070,7 @@ async def call_ai_async(
             on_chunk=stream_context.on_chunk,
             cancelled=_CompositeCancel(),
             max_output_tokens=max_output_tokens,
+            **({"system_prompt": system_prompt} if system_prompt else {}),
         )
     else:
         caller = ai_service.call
@@ -881,6 +1078,8 @@ async def call_ai_async(
             caller = partial(caller, max_output_tokens=max_output_tokens, single_attempt=single_attempt)
         if structured:
             caller = partial(caller, structured=True)
+        if system_prompt:
+            caller = partial(caller, system_prompt=system_prompt)
         caller = partial(caller, cancelled=call_cancel)
     args = (prompt, temperature)
 
@@ -916,8 +1115,8 @@ async def call_ai_async(
     if (
         not E2E_MOCK_AI
         and ai_service._uses_real_openai_client()
-        and type(ai_service.call).__qualname__ == "AIService.call"
-        and type(ai_service.call_streaming).__qualname__ == "AIService.call_streaming"
+        and getattr(ai_service.call, "__func__", None) is AIService.call
+        and getattr(ai_service.call_streaming, "__func__", None) is AIService.call_streaming
     ):
         try:
             native_coro = ai_service._acall_native_capture(
@@ -928,8 +1127,9 @@ async def call_ai_async(
                 structured=structured,
                 on_chunk=stream_context.on_chunk if use_streaming else None,
                 cancelled=stream_context.cancelled if use_streaming else call_cancel,
+                system_prompt=system_prompt,
             )
-            result, usage, error, runtime = await asyncio.wait_for(native_coro, timeout=AI_TIMEOUT + 5)
+            result, usage, error, runtime = await asyncio.wait_for(native_coro, timeout=outer_timeout)
         except TimeoutError:
             call_cancel.set()
             usage = {}
@@ -971,7 +1171,7 @@ async def call_ai_async(
     try:
         result, usage, error, runtime = await asyncio.wait_for(
             future,
-            timeout=AI_TIMEOUT + 5
+            timeout=outer_timeout
         )
     except TimeoutError:
         call_cancel.set()

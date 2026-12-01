@@ -1,6 +1,6 @@
 """Server-bound identities and a deliberately small NPC command vocabulary."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -73,6 +73,9 @@ class HostNarration(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     description: str = Field(min_length=1, max_length=6000)
     cited_event_ids: list[str] = Field(default_factory=list, max_length=60)
+    task_updates: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    new_location: dict[str, Any] | None = None
+    open_event: dict[str, Any] | None = None
 
 
 def proposal_schema():
@@ -130,6 +133,9 @@ def compact_host_schema(allowed_event_ids: list[str]) -> dict:
         "properties": {
             "description": {"type": "string"},
             "cited_event_ids": cited_prop,
+            "task_updates": {"type": "array"},
+            "new_location": {"type": ["object", "null"]},
+            "open_event": {"type": ["object", "null"]},
         },
         "required": ["description", "cited_event_ids"],
         "additionalProperties": False,

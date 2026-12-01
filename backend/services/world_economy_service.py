@@ -2,11 +2,14 @@
 
 from datetime import datetime
 import hashlib
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
+
+logger = logging.getLogger(__name__)
 
 
 STAT_SOFT_CAP = 160.0
@@ -826,10 +829,10 @@ def perform_travel(
             sync_incident_from_tasks(character, tasks_data, travel_sync)
         advance_incident_state(character, travel_sync, f"行旅前往{target}", tasks_data or {})
         incident_escalation = travel_sync.get("incident_escalation")
-        simulate_offscreen_npcs(character, target, time_cost)
+        simulate_offscreen_npcs(character, elapsed_hours=time_cost)
         advance_calendar(character, target, [])
     except Exception:
-        pass
+        logger.warning("Travel world simulation sync failed for %s", target, exc_info=True)
 
     time_label = "30分钟" if time_cost < 1 else "1小时"
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
@@ -906,10 +909,10 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
         from backend.services.life_simulation_service import advance_calendar
         from backend.services.npc_simulation_service import simulate_offscreen_npcs
 
-        simulate_offscreen_npcs(character, dest, 6.0)
+        simulate_offscreen_npcs(character, elapsed_hours=6.0)
         advance_calendar(character, dest, [])
     except Exception:
-        pass
+        logger.warning("Defeat recovery simulation sync failed for %s", dest, exc_info=True)
 
     fee_text = f"（支付{fee}铜钱{'诊费' if dest == '永远亭' else '赛钱'}）" if fee > 0 else ""
     if dest == "永远亭":
@@ -1005,10 +1008,20 @@ def ensure_aya_news_edition(character: Dict, force: bool = False) -> Optional[Di
         if isinstance(stock, dict) and stock:
             res_text = "、".join(f"{k}×{v}" for k, v in stock.items())
             briefs.append(f"据闻{npc_name}近日备下了不少{res_text}，有兴趣的旅人不妨登门互惠交换。")
-    offscreen_log = (character.get("npc_simulation") or {}).get("recent_events") or []
+    npc_sim = character.get("npc_simulation") or {}
+    offscreen_log = npc_sim.get("events") or npc_sim.get("recent_events") or []
     for ev in offscreen_log[-2:]:
-        if isinstance(ev, dict) and ev.get("summary"):
-            briefs.append(str(ev["summary"]))
+        if not isinstance(ev, dict):
+            continue
+        summary = str(ev.get("summary") or "").strip()
+        if not summary:
+            npc_name = str(ev.get("npc_name") or "").strip()
+            location = str(ev.get("location") or "").strip()
+            activity = str(ev.get("activity") or "").strip()
+            if npc_name and activity:
+                summary = f"{npc_name}在{location}{activity}" if location else f"{npc_name}{activity}"
+        if summary:
+            briefs.append(summary)
     if not briefs:
         briefs.append("博丽神社赛钱箱依旧清冷，灵梦似乎正期待有缘人前来参拜喝茶。")
         briefs.append("人间之里商贩透露，近来木屐与便当颇受四处调查异变的旅人欢迎。")

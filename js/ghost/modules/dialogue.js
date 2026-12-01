@@ -6,6 +6,7 @@ import { renderChatHistory, refreshNPCList, refreshTasksPanel, renderActionSugge
 import { showToast } from '../ui/components.js';
 import { appendToConversationHistory, loadRelationships, npcDialogue, npcDialogueStream, waitForTurnResult } from '../../api.js';
 import { callAIAndRespond } from './chat.js';
+import { switchScene } from './location.js';
 import { getTaskDisplayName } from '../ui/text.js';
 import { refreshCharacterTime } from '../core/session.js';
 import { beginGeneration, endGeneration } from '../core/generation.js';
@@ -385,8 +386,26 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         assistantMsg.conversationIndex = savedMessage.message_index;
         assistantMsg.rewriteCandidates = savedMessage.rewrite_candidates || [];
         assistantMsg.activeRewrite = -1;
-        
-        if (exitDialogue) {
+
+        if (data.is_dead === true) {
+            assistantMsg.isDead = true;
+            state.currentSession.isDead = true;
+            state.currentDialogueNPC = null;
+            state.isInDialogue = false;
+            showToast('💀 角色死亡，无法继续互动', 5000);
+            updateInputsDisabled(true);
+            renderChatHistory();
+            scrollChatToBottom();
+        }
+
+        const newLoc = data.new_location
+            ? (typeof data.new_location === 'string' ? data.new_location : data.new_location.name)
+            : '';
+        if (newLoc && newLoc !== state.currentSession.currentScene) {
+            await switchScene(newLoc);
+        }
+
+        if (exitDialogue && !data.is_dead) {
             const exitMsg = {
                 role: 'system',
                 speaker: '系统',
@@ -557,10 +576,17 @@ function buildDialogueSummary(data) {
     if (stateDelta) {
         parts.push(`状态变化：${stateDelta}`);
     }
+    if (data.new_location) {
+        const locName = typeof data.new_location === 'string' ? data.new_location : data.new_location.name;
+        if (locName) parts.push(`位置变化：${locName}`);
+    }
     const echoes = (data.consequence_summary || []).filter(
         item => item.includes('后续回响') || item.includes('气氛') || item.includes('局势')
     );
     if (echoes.length) parts.push(`世界回响：${echoes.join('，')}`);
+    if (data.is_dead === true) {
+        parts.push('角色死亡：可以删除历史回溯');
+    }
     return parts.join('；');
 }
 

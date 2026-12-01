@@ -102,6 +102,7 @@ def format_npcs_for_ai(npcs: List[Dict], character: Optional[Dict] = None) -> st
             ("faction", "势力"),
             ("description", "外貌性格"),
             ("personality", "行为风格"),
+            ("background", "背景"),
             ("initial_attitude", "初始态度"),
             ("story_hook", "可触发事件"),
             ("spellcard_style", "符卡倾向"),

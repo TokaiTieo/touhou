@@ -128,8 +128,10 @@ async def version_info():
 
 @router.post("/shutdown")
 async def shutdown_app(request: Request):
+    from backend.services.ai_service import close_ai_clients
     from backend.services.turn_workflow import close_workflow_runtime
 
+    await close_ai_clients()
     await close_workflow_runtime()
     callback = getattr(request.app.state, "shutdown_callback", None)
     if not callback:

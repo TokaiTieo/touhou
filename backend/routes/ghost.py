@@ -16,7 +16,7 @@ from backend.utils.logging_config import safe_error_detail
 logger = logging.getLogger(__name__)
 from backend.services.npc_identity_service import canonical_npc_id, canonical_npc_name, load_npc_document, resolve_npc
 from backend.services.history_context_service import select_history
-from backend.services.npc_attribution_service import format_current_npc_snapshot, interaction_targets, npc_label, validate_scene_npcs
+from backend.services.npc_attribution_service import interaction_targets, validate_scene_npcs
 from typing import List, Dict, Optional
 
 from backend.world_manager import (
@@ -41,7 +41,6 @@ from backend.services.ai_diagnostics_service import response_format_error, updat
 from backend.services.relationship_service import get_current_relationships
 from backend.services.relationship_policy_service import (
     format_relationship_policy_context,
-    mature_context_allowed,
     observe_relationship_boundaries,
 )
 from backend.services.game_rules import preview_turn_ruling, format_ruling_for_prompt
@@ -60,7 +59,7 @@ from backend.services.story_summary_service import (
     format_story_summary_for_ai,
 )
 from backend.services.progression_service import format_progression_for_ai
-from backend.services.turn_prompt_service import render_prompt
+from backend.services.turn_prompt_service import render_prompt_parts
 from backend.services.context_budget_service import budget_context_sections
 from backend.services.turn_models import TurnInput
 from backend.services.turn_runner import turn_runner
@@ -367,14 +366,16 @@ async def execute_turn_generation(
     thread_id: str,
     contract,
     temperature: float = 0.8,
+    system_prompt: Optional[str] = None,
 ):
     """Run the resumable workflow, with a legacy switch for parity tests."""
     from backend.services.evaluation_context import evaluation_context
     evaluation = evaluation_context.get()
     if evaluation is not None:
         import hashlib
-        evaluation.prompt_fingerprints.append(hashlib.sha256(prompt.encode()).hexdigest()[:16])
-        response = await evaluation.generate(prompt, temperature=temperature)
+        combined = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+        evaluation.prompt_fingerprints.append(hashlib.sha256(combined.encode()).hexdigest()[:16])
+        response = await evaluation.generate(combined, temperature=temperature)
         return response, parse_turn_response(response, contract)
     if workflow_enabled():
         payload = await run_turn_workflow(
@@ -382,9 +383,13 @@ async def execute_turn_generation(
             prompt=prompt,
             thread_id=thread_id,
             temperature=temperature,
+            system_prompt=system_prompt,
         )
         return payload["response"], payload["result"]
-    response = await call_ai_async(prompt, temperature=temperature)
+    if system_prompt:
+        response = await call_ai_async(prompt, temperature=temperature, system_prompt=system_prompt)
+    else:
+        response = await call_ai_async(prompt, temperature=temperature)
     return response, parse_turn_response(response, contract)
 
 
@@ -554,8 +559,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
             request.scene
         )
         character["_last_context_injection"] = world_info
-        if world_info["text"]:
-            worldview = f"{worldview}\n\n## 动态世界书\n{world_info['text']}"
+        dynamic_world_info = world_info["text"] or "（当前无额外触发词条）"
         
         prompt_template = load_prompt("environment_interact.txt")
         
@@ -598,6 +602,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
         context_sections, context_budget = budget_context_sections({
             "rule_context": format_ruling_for_prompt(rule_preview) + "\n" + format_life_action_preview(character, user_input_text, request.scene),
             "world_setting": worldview,
+            "dynamic_world_info": dynamic_world_info,
             "player_background": player_background,
             "npc_info": format_npcs_for_ai(scene_npcs, character),
             "history_text": history_text,
@@ -618,8 +623,9 @@ async def environment_interact(request: EnvironmentInteractRequest):
         character["_last_context_budget"] = context_budget
         from backend.services.story_summary_service import format_narrative_guidance
         from backend.services.world_economy_service import format_weather_context_for_ai
-        prompt = render_prompt(prompt_template, {
-            "world_setting": context_sections["world_setting"],
+        system_prompt, user_prompt = render_prompt_parts(prompt_template, {
+            "world_setting": worldview,
+            "dynamic_world_info": context_sections["dynamic_world_info"],
             "location_id": request.scene,
             "player_name": profile.get("name", "玩家"),
             "player_identity": profile.get("identity", "旅行者"),
@@ -655,21 +661,23 @@ async def environment_interact(request: EnvironmentInteractRequest):
             + context_sections["relationship_policy"]
         ))
         
-        # 高权限模式Prompt注入（GM检测已在前面执行）
+        # 高权限模式Prompt注入（GM检测已在前面执行；放入动态 user_prompt 保持静态 system 前缀可缓存）
         if gm_prefix:
-            prompt = gm_prefix + prompt
+            user_prompt = gm_prefix + user_prompt
+        full_prompt = f"{system_prompt}\n\n{user_prompt}" if system_prompt else user_prompt
         
         if PRIVATE_DEBUG:
-            logger.debug("[环境交互] Prompt (%d chars):\n%s", len(prompt), prompt)
+            logger.debug("[环境交互] Prompt (%d chars):\n%s", len(full_prompt), full_prompt)
 
         turn_runner.mark(turn_context, "generating")
         response, result = await execute_turn_generation(
             "environment",
-            prompt,
+            user_prompt,
             turn_context.workflow_thread_id,
             EnvironmentTurnResult,
+            system_prompt=system_prompt or None,
         )
-        remember_debug_prompt(character, prompt, response, "environment")
+        remember_debug_prompt(character, full_prompt, response, "environment")
         
         if PRIVATE_DEBUG:
             logger.debug("[环境交互] AI原始响应 (%d chars):\n%s", len(response or ""), response)
@@ -739,8 +747,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
     worldview = get_world_worldview()
     world_info = get_world_info_context(request.user_input, request.scene, request.npc_name)
     character["_last_context_injection"] = world_info
-    if world_info["text"]:
-        worldview = f"{worldview}\n\n## 动态世界书\n{world_info['text']}"
+    dynamic_world_info = world_info["text"] or "（当前无额外触发词条）"
     history = character.get("conversation_history", [])
     history_text = format_history_for_ai(select_history(history, request.history))
     story_summary_text = format_story_summary_for_ai(character)
@@ -769,17 +776,14 @@ async def npc_dialogue(request: NPCDialogueRequest):
         [request.npc_name],
         {request.npc_name: npc_profile},
     )
-    npc_info = f"- 人物：{npc_label(request.npc_name, request.npc_id)}\n"
-    npc_info += format_current_npc_snapshot(character, request.npc_name, request.npc_id) + "\n"
-    npc_info += f"- 身份：{npc_profile.get('identity', '普通人')}\n"
-    npc_info += f"- 性格：{npc_profile.get('personality', '未知')}\n"
-    npc_info += f"- 背景：{npc_profile.get('background', '未知')}\n"
-    npc_info += f"- 初始态度：{npc_profile.get('initial_attitude', '未记录')}\n"
-    npc_info += f"- 可触发事件：{npc_profile.get('story_hook', '未记录')}\n"
-    npc_info += f"- 符卡倾向：{npc_profile.get('spellcard_style', '未记录')}\n"
-    npc_info += f"- 登场层级：{npc_profile.get('encounter_tier', '自由探索')}\n"
-    if mature_context_allowed(character, request.npc_name, npc_profile):
-        npc_info += f"- 恋爱/成人互动倾向：{npc_profile.get('romance_adult_hook', '未记录')}"
+    target_npc_record = npc_data or {"id": request.npc_id, "name": request.npc_name, "profile": npc_profile}
+    npc_info = format_npcs_for_ai([target_npc_record], character)
+    existing_locations = format_locations_for_ai()
+    time_info = character.get("time", {})
+    current_day = time_info.get("current_day", 1)
+    current_hour = time_info.get("current_hour", 8)
+    energy_state = time_info.get("energy_state", "精力充沛")
+    time_remaining = time_info.get("chapter_time_remaining", 72)
     
     profile = character.get("profile", {})
     player_info = f"- 名称：{request.player_name}\n"
@@ -851,9 +855,11 @@ async def npc_dialogue(request: NPCDialogueRequest):
     context_sections, context_budget = budget_context_sections({
         "rule_context": format_ruling_for_prompt(rule_preview) + "\n" + format_life_action_preview(character, request.user_input, request.scene),
         "world_setting": worldview,
+        "dynamic_world_info": dynamic_world_info,
         "npc_info": npc_info,
         "player_info": player_info,
         "scene_npcs": scene_npcs_info,
+        "existing_locations": existing_locations,
         "history_text": history_text,
         "story_summary": story_summary_text,
         "story_director": story_director_text,
@@ -875,11 +881,17 @@ async def npc_dialogue(request: NPCDialogueRequest):
     character["_last_context_budget"] = context_budget
     from backend.services.story_summary_service import format_narrative_guidance
     from backend.services.world_economy_service import format_weather_context_for_ai
-    prompt = render_prompt(prompt_template, {
-        "world_setting": context_sections["world_setting"],
+    system_prompt, user_prompt = render_prompt_parts(prompt_template, {
+        "world_setting": worldview,
+        "dynamic_world_info": context_sections["dynamic_world_info"],
         "npc_info": context_sections["npc_info"],
         "player_info": context_sections["player_info"],
         "scene": request.scene,
+        "existing_locations": context_sections["existing_locations"],
+        "current_day": current_day,
+        "current_hour": current_hour,
+        "energy_state": energy_state,
+        "time_remaining": time_remaining,
         "scene_npcs": context_sections["scene_npcs"],
         "history_text": context_sections["history_text"],
         "story_summary": context_sections["story_summary"],
@@ -905,21 +917,23 @@ async def npc_dialogue(request: NPCDialogueRequest):
         + context_sections["relationship_policy"]
     ))
     
-    # 高权限模式Prompt注入（GM检测已在前面执行）
+    # 高权限模式Prompt注入（GM检测已在前面执行；放入动态 user_prompt 保持静态 system 前缀可缓存）
     if gm_prefix:
-        prompt = gm_prefix + prompt
+        user_prompt = gm_prefix + user_prompt
+    full_prompt = f"{system_prompt}\n\n{user_prompt}" if system_prompt else user_prompt
     
     if PRIVATE_DEBUG:
-        logger.debug("[NPC对话] Prompt (%d chars):\n%s", len(prompt), prompt)
+        logger.debug("[NPC对话] Prompt (%d chars):\n%s", len(full_prompt), full_prompt)
 
     turn_runner.mark(turn_context, "generating")
     response, result = await execute_turn_generation(
         "npc_dialogue",
-        prompt,
+        user_prompt,
         turn_context.workflow_thread_id,
         DialogueTurnResult,
+        system_prompt=system_prompt or None,
     )
-    remember_debug_prompt(character, prompt, response, "npc_dialogue")
+    remember_debug_prompt(character, full_prompt, response, "npc_dialogue")
 
     if PRIVATE_DEBUG:
         logger.debug("[NPC对话] AI原始响应 (%d chars):\n%s", len(response or ""), response)

@@ -131,7 +131,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                     with runtime.ledger.connect() as connection:
                         old_calls = connection.execute("SELECT * FROM agent_calls").fetchall()
                         old_planned = [row[0] for row in connection.execute("SELECT job FROM agent_jobs WHERE status='planned'")]
-                    self.assertEqual(len(old_planned), 6)
+                    self.assertEqual(len(old_planned), len(records))
                     # Reopen the ledger to exercise upgrade after process restart.
                     runtime = NPCRuntime("policy-budget", limits, path=path, generate=generate)
                     with patch.object(agent_scheduler, "CONTEXT_POLICY_VERSION", agent_scheduler.CONTEXT_POLICY_VERSION + 1):

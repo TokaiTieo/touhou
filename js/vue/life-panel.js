@@ -117,6 +117,7 @@ export default defineComponent({
                 services.value = res.services || services.value;
                 message.value = res.result?.summary || '已完成幻想乡交易';
                 const character = res.character || {};
+                if (character.time) state.currentSession.time = character.time;
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
                 if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
