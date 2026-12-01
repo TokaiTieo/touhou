@@ -124,13 +124,19 @@ function buildSuggestions() {
                 speech: '试试这招不同的弹幕节奏吧！'
             },
             {
-                label: duel.phase >= 2 ? '宣言终符' : '边打边谈',
+                label: duel.phase >= 2 ? '终符爆裂' : '边打边谈',
                 mark: duel.phase >= 2 ? '终' : '谈',
                 action: duel.phase >= 2
-                    ? `释放终符决胜一击，将全部灵力收束倾泻向${opponent}`
+                    ? `释放终符决胜一击，消耗前期铺垫并无视对手适应向${opponent}倾泻全力`
                     : `放缓弹幕密度与${opponent}边打边谈，按符卡规则寻求体面和解`,
                 speech: duel.phase >= 2 ? '这一击就是终符——接招吧！' : '差不多点到为止，不如坐下来谈谈？'
-            }
+            },
+            ...(duel.eligible_ally && !duel.ally_assist_used ? [{
+                label: `盟友援护·${duel.eligible_ally}`,
+                mark: '援',
+                action: `呼唤在场的${duel.eligible_ally}施展盟友援护，协同打乱${opponent}的适应节奏`,
+                speech: `${duel.eligible_ally}，助我一臂之力！`
+            }] : [])
         ];
     }
 

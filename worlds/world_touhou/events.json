@@ -1,5 +1,5 @@
 {
-  "content_version": 7,
+  "content_version": 8,
   "personal_events": [
     {
       "id": "pe_reimu_1",
@@ -880,7 +880,8 @@
       "hooks": [
         "追回御札",
         "加入比赛"
-      ]
+      ],
+      "activity_id": "shrine_work"
     },
     {
       "id": "ae_village_rumor",
@@ -897,7 +898,8 @@
       "hooks": [
         "逐一核实",
         "传播自己的版本"
-      ]
+      ],
+      "activity_id": "cooking"
     },
     {
       "id": "ae_forest_mushroom",
@@ -914,7 +916,8 @@
       "hooks": [
         "采集样本",
         "守候观察"
-      ]
+      ],
+      "activity_id": "forest_forage"
     },
     {
       "id": "ae_lake_ice",
@@ -931,7 +934,8 @@
       "hooks": [
         "沿冰路前进",
         "提醒湖边居民"
-      ]
+      ],
+      "activity_id": "fishing"
     },
     {
       "id": "ae_scarlet_invite",
@@ -949,7 +953,8 @@
       "hooks": [
         "按时赴约",
         "调查笔迹"
-      ]
+      ],
+      "activity_id": "scarlet_tea"
     },
     {
       "id": "ae_bamboo_lantern",
@@ -967,7 +972,8 @@
       "hooks": [
         "跟随灯光",
         "留下方向标记"
-      ]
+      ],
+      "activity_id": "herbs"
     },
     {
       "id": "ae_hakugyoku_soul",
@@ -985,7 +991,8 @@
       "hooks": [
         "调查遗愿",
         "陪同前往地上"
-      ]
+      ],
+      "activity_id": "nether_garden"
     },
     {
       "id": "ae_mountain_device",
@@ -1003,7 +1010,8 @@
       "hooks": [
         "测试交易",
         "关闭装置"
-      ]
+      ],
+      "activity_id": "moriya_ritual"
     },
     {
       "id": "ae_underground_echo",
@@ -1021,7 +1029,8 @@
       "hooks": [
         "记录新增句子",
         "寻找声源"
-      ]
+      ],
+      "activity_id": "chireiden_archive"
     },
     {
       "id": "ae_myoren_guest",
@@ -1038,7 +1047,8 @@
       "hooks": [
         "提供帮助",
         "保持距离观察"
-      ]
+      ],
+      "activity_id": "temple_meditation"
     },
     {
       "id": "ae_miko_spirit",
@@ -1055,7 +1065,8 @@
       "hooks": [
         "与它对话",
         "追查诞生原因"
-      ]
+      ],
+      "activity_id": "mausoleum_debate"
     },
     {
       "id": "ae_sunflower_seed",
@@ -1072,7 +1083,8 @@
       "hooks": [
         "交给幽香",
         "尝试鉴定"
-      ]
+      ],
+      "activity_id": "flower_tending"
     },
     {
       "id": "ae_market_card",
@@ -1089,7 +1101,8 @@
       "hooks": [
         "讲述经历",
         "调查摊主"
-      ]
+      ],
+      "activity_id": "cooking"
     },
     {
       "id": "ae_dream_door",
@@ -1106,7 +1119,8 @@
       "hooks": [
         "推门进入",
         "询问哆来咪"
-      ]
+      ],
+      "activity_id": "research"
     },
     {
       "id": "ae_backdoor_shadow",
@@ -1123,7 +1137,8 @@
       "hooks": [
         "跟随影子",
         "打乱动作节奏"
-      ]
+      ],
+      "activity_id": "shrine_work"
     }
   ]
 }

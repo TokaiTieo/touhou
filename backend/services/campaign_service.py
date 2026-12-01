@@ -216,7 +216,10 @@ def advance_campaign_state(character: Dict, result: Dict, action_text: str, task
         campaign["status"] = "active"
         return campaign
 
-    campaign["status"] = "roaming"
+    if campaign.get("peace_mode") or incident.get("peace_mode"):
+        campaign["status"] = "peace"
+    else:
+        campaign["status"] = "roaming"
     incident["aftermath_turns"] = int(incident.get("aftermath_turns", 0) or 0) + 1
     definitions = load_incident_definitions()
     definition = next((item for item in definitions if item.get("id") == incident.get("id")), {})
@@ -231,7 +234,7 @@ def advance_campaign_state(character: Dict, result: Dict, action_text: str, task
 
     is_last = int(incident.get("sequence_index", 0) or 0) >= len(definitions) - 1
     asks_next = any(word in str(action_text or "") for word in NEXT_INCIDENT_WORDS)
-    if is_last and asks_next and not result.get("new_incident"):
+    if is_last and asks_next and not result.get("new_incident") and not incident.get("peace_mode") and not campaign.get("peace_mode"):
         next_definition = _start_repeat_cycle(character, tasks_data)
         result["new_incident"] = {
             "id": next_definition["id"],

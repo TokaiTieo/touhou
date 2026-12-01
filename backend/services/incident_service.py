@@ -338,6 +338,21 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
             reward_delta = _apply_resolution_reward(character, incident)
         if is_final:
             incident["chronicle"] = build_chronicle_summary(character)
+            if bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode")):
+                titles = character.setdefault("titles", [])
+                if isinstance(titles, list) and "异变征服者·极" not in titles:
+                    titles.append("异变征服者·极")
+                incident["hard_mode_title"] = "异变征服者·极"
+                try:
+                    from backend.services.codex_service import record_incident_clear
+                    record_incident_clear(
+                        incident.get("id", ""),
+                        incident.get("title", ""),
+                        route=incident.get("resolution_path_title") or "高难通关",
+                        ending_id="ending_hard_cycle",
+                    )
+                except Exception:
+                    pass
     _sync_legacy_time(character, incident)
     if result is not None:
         result["incident_state"] = dict(incident)
@@ -507,9 +522,11 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
     definition = definitions[next_index]
     completion_task_id = definition.get("completion_task_id") or f"main_{definition['id']}_01"
     cycle = int(character.get("campaign_state", {}).get("cycle", 1) or 1)
+    hard_mode = bool((character.get("campaign_state") or {}).get("hard_mode") or incident.get("hard_mode"))
     if cycle > 1:
         completion_task_id = f"{completion_task_id}_cycle_{cycle}"
-    base_hours = _base_hours(definition)
+    raw_base_hours = _base_hours(definition)
+    base_hours = max(24.0, round(raw_base_hours * 0.85, 1)) if hard_mode else raw_base_hours
     nxt = _next_definition(next_index, definitions)
     incident.update({
         "version": INCIDENT_VERSION,
@@ -522,6 +539,7 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
         "investigation_progress": 0,
         "threat_progress": 0,
         "base_hours": base_hours,
+        "hard_mode": hard_mode,
         "escalation_level": 0,
         "escalation_note": "",
         "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
@@ -556,8 +574,9 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
             "name": definition.get("task_name", definition["title"]),
             "description": definition.get("task_description", definition.get("rumor", "")),
             "priority": 20,
-            "source": "异变传闻",
+            "source": "二周目高难异变传闻" if hard_mode else "异变传闻",
             "incident_id": definition["id"],
+            "campaign_cycle": cycle,
             "created_at": datetime.now().isoformat(),
         })
     apply_incident_variant(character, definition, tasks_data)
@@ -609,6 +628,18 @@ def advance_incident_state(
     if any(word in text for word in INVESTIGATION_WORDS):
         skill = _number(state.get("调查熟练度"), 0)
         investigation_gain += 6 + min(6, skill / 20)
+        # G-P1-2 faction_ally bond perk: +4 investigation progress when a faction ally is active
+        dynamics = character.get("relationship_dynamics") or {}
+        if isinstance(dynamics, dict):
+            allies = [
+                npc for npc, dyn in dynamics.items()
+                if isinstance(dyn, dict) and dyn.get("bond_archetype") == "faction_ally" and int(_number(dyn.get("bond_tier"), 0)) >= 1
+            ]
+            if allies:
+                investigation_gain += 4
+                result.setdefault("bond_perk_notes", []).append(
+                    f"势力盟友「{allies[0]}」暗中调动情报网支援调查，异变调查度额外 +4%。"
+                )
     for update in result.get("task_updates") or []:
         if isinstance(update, dict) and update.get("action") in ("add", "update", "complete"):
             investigation_gain += 4
@@ -616,11 +647,12 @@ def advance_incident_state(
         investigation_gain += 8
 
     incident["investigation_progress"] = _clamp(
-        _number(incident.get("investigation_progress")) + min(investigation_gain, 14)
+        _number(incident.get("investigation_progress")) + min(investigation_gain, 18)
     )
 
     # Use actual incident base_hours (respecting NG+ hard_mode override if set)
     definition = _definition(incident.get("id"))
+    hard_mode = bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode"))
     base_hours = max(24.0, _number(incident.get("base_hours"), _base_hours(definition)))
     time_info = character.setdefault("time", {})
     remaining_after_turn = _clamp(
@@ -628,10 +660,10 @@ def advance_incident_state(
         0,
         base_hours,
     )
-    threat = max(
-        _clamp(incident.get("threat_progress")),
-        round((base_hours - remaining_after_turn) / base_hours * 100, 1),
-    )
+    raw_threat = round((base_hours - remaining_after_turn) / base_hours * 100, 1)
+    if hard_mode:
+        raw_threat = min(100.0, round(raw_threat * 1.15, 1))
+    threat = max(_clamp(incident.get("threat_progress")), raw_threat)
     incident["threat_progress"] = threat
 
     # Threat escalation at 80% and 100%
@@ -645,7 +677,8 @@ def advance_incident_state(
             incident["escalation_note"] = f"「{incident['title']}」态势升级，相关地点与居民已开始出现不安波动。"
         if not character.get("gm_mode"):
             old_pol = _number(state.get("异变污染"), 5)
-            new_pol = _clamp(old_pol + (5 if new_escalation == 2 else 3))
+            pol_gain = (5 if new_escalation == 2 else 3) + (2 if hard_mode else 0)
+            new_pol = _clamp(old_pol + pol_gain)
             state["异变污染"] = int(new_pol) if float(new_pol).is_integer() else round(new_pol, 2)
             result.setdefault("player_state_delta", {})["异变污染"] = round(
                 _number(result.get("player_state_delta", {}).get("异变污染"), 0) + (new_pol - old_pol), 2

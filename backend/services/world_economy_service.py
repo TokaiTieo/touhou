@@ -231,6 +231,7 @@ SHOP_CATALOGS: Dict[str, List[Dict[str, Any]]] = {
         {"id": "eientei_med", "name": "恢复药", "price": 12, "desc": "八意永琳调配的伤药（伤势 -20）"},
         {"id": "eientei_spirit", "name": "灵力药", "price": 15, "desc": "补充灵力 +15"},
         {"id": "eientei_herb", "name": "药材", "price": 7, "desc": "竹林精炼药材，可用于配药或赠礼"},
+        {"id": "eientei_elixir", "name": "蓬莱玉露", "price": 22, "desc": "上等灵液（灵力 +15，清神宁气）"},
     ],
     "雾雨魔法店": [
         {"id": "magic_book", "name": "魔导书", "price": 24, "desc": "可装备：调查经验 +2"},
@@ -245,7 +246,67 @@ SHOP_CATALOGS: Dict[str, List[Dict[str, Any]]] = {
         {"id": "moriya_charm", "name": "护身符", "price": 16, "desc": "可装备：战斗伤势减免 +3"},
         {"id": "moriya_sake", "name": "御神酒", "price": 18, "desc": "补充灵力 +15"},
     ],
+    "红魔馆": [
+        {"id": "scarlet_tea", "name": "红魔特调红茶", "price": 14, "desc": "女仆长秘制红茶（疲劳 -12，深得红魔馆喜爱）"},
+        {"id": "scarlet_book", "name": "魔导书", "price": 24, "desc": "大图书馆复刻本（可装备：调查经验 +2）"},
+        {"id": "scarlet_watch", "name": "银质怀表", "price": 52, "desc": "可装备：符卡裁定 +10，赶路疲劳减免 +1"},
+    ],
+    "妖怪之山": [
+        {"id": "mountain_persimmon", "name": "天狗风干柿", "price": 10, "desc": "妖怪之山特产干果（疲劳 -12）"},
+        {"id": "mountain_boots", "name": "轻便木屐", "price": 22, "desc": "可装备：赶路疲劳减免 +2"},
+        {"id": "mountain_cloak", "name": "河童光学迷彩", "price": 56, "desc": "河童工坊杰作（可装备：伤势减免 +4，赶路疲劳减免 +2）"},
+    ],
+    "地灵殿": [
+        {"id": "chireiden_sake", "name": "地底灵火酒", "price": 18, "desc": "炽热醇厚的旧地狱佳酿（灵力 +15）"},
+        {"id": "chireiden_med", "name": "急救药", "price": 15, "desc": "旧都秘制药膏（伤势 -20）"},
+        {"id": "chireiden_pendant", "name": "第三只眼挂坠", "price": 58, "desc": "可装备：调查经验 +4，符卡裁定 +6"},
+    ],
+    "命莲寺": [
+        {"id": "myoren_tea", "name": "禅院清茶", "price": 10, "desc": "命莲寺禅茶（疲劳 -12）"},
+        {"id": "myoren_charm", "name": "御守", "price": 16, "desc": "可装备：战斗伤势减免 +3"},
+        {"id": "myoren_beads", "name": "飞仓念珠", "price": 54, "desc": "可装备：伤势减免 +4，灵力消耗减免 +2"},
+    ],
+    "虹龙洞集市": [
+        {"id": "market_bento", "name": "便当", "price": 11, "desc": "集市现做热便当（疲劳 -12）"},
+        {"id": "market_spirit", "name": "灵力药", "price": 16, "desc": "补充灵力 +15"},
+        {"id": "market_notes", "name": "研究笔记", "price": 18, "desc": "旅商收录的弹幕与能力卡札记"},
+    ],
+    "白玉楼": [
+        {"id": "nether_mochi", "name": "幽冥樱饼", "price": 12, "desc": "冥界名点（疲劳 -12，深得幽幽子喜爱）"},
+        {"id": "nether_tea", "name": "神社茶叶", "price": 10, "desc": "清香花茶（疲劳 -12）"},
+        {"id": "nether_tassel", "name": "楼观剑穗", "price": 50, "desc": "可装备：符卡裁定 +11"},
+    ],
+    "月之都": [
+        {"id": "lunar_pill", "name": "月都灵丹", "price": 24, "desc": "月之秘方灵丹（伤势 -20）"},
+        {"id": "lunar_elixir", "name": "蓬莱玉露", "price": 26, "desc": "月华精炼灵液（灵力 +15）"},
+        {"id": "lunar_pestle", "name": "月兔玉杵护符", "price": 62, "desc": "可装备：灵力消耗减免 +3，伤势减免 +3"},
+    ],
 }
+
+ABILITY_CARD_POOL: List[Dict[str, Any]] = [
+    {"id": "card_yinyang", "name": "能力卡「阴阳玉」", "price": 120, "desc": "可装备：符卡裁定 +14（博丽巫女本源之力）"},
+    {"id": "card_hakkero", "name": "能力卡「八卦炉星尘」", "price": 135, "desc": "可装备：符卡裁定 +12，灵力消耗减免 +3"},
+    {"id": "card_watch", "name": "能力卡「时停怀表残片」", "price": 125, "desc": "可装备：符卡裁定 +10，伤势减免 +4"},
+    {"id": "card_tengu_fan", "name": "能力卡「疾风团扇」", "price": 95, "desc": "可装备：赶路疲劳减免 +4，调查经验 +3"},
+    {"id": "card_hourai_box", "name": "能力卡「蓬莱药箱」", "price": 115, "desc": "可装备：伤势减免 +5，灵力消耗减免 +2"},
+    {"id": "card_gap_mirror", "name": "能力卡「隙间万华镜」", "price": 150, "desc": "可装备：符卡裁定 +13，调查经验 +3"},
+]
+
+ENGRAVING_TRAITS: Dict[str, Dict[str, Any]] = {
+    "破阵": {"id": "破阵", "label": "破阵铭刻", "desc": "该符卡在决胜阶段额外获得 +5 裁定补正"},
+    "回灵": {"id": "回灵", "label": "回灵铭刻", "desc": "施放该符卡时灵力消耗额外减免 3 点"},
+    "擦弹增幅": {"id": "擦弹增幅", "label": "擦弹增幅", "desc": "每层擦弹层数额外提供 +3 决胜评分（上限 +9）"},
+}
+
+ENGRAVING_SCENES = ("雾雨魔法店", "守矢神社", "妖怪之山")
+
+
+def get_rotating_ability_cards(day: int) -> List[Dict[str, Any]]:
+    """Deterministic 7-day rotating stock of 3 rare ability cards at Rainbow Dragon Cave Market."""
+    week_idx = max(0, (int(day or 1) - 1) // 7)
+    n = len(ABILITY_CARD_POOL)
+    start = (week_idx * 3) % n
+    return [dict(ABILITY_CARD_POOL[(start + offset) % n]) for offset in range(3)]
 
 BARTER_ITEM_MAP = {
     "御札": ("御札", 10),
@@ -264,25 +325,30 @@ OMIKUJI_TABLE = [
 ]
 
 REGION_GROUPS = {
-    "博丽神社": "shrine",
-    "博丽神社后山": "shrine",
-    "人间之里": "village",
-    "命莲寺": "village",
-    "雾之湖": "lake",
-    "红魔馆": "lake",
-    "魔法之森": "forest",
-    "雾雨魔法店": "forest",
-    "迷途竹林": "bamboo",
-    "永远亭": "bamboo",
-    "妖怪之山": "mountain",
-    "守矢神社": "mountain",
-    "白玉楼": "nether",
-    "冥界": "nether",
-    "地灵殿": "underground",
-    "旧地狱": "underground",
+    # 5 macro-regions matching worlds/world_touhou/locations/location_base.json (all 20 real locations, zero ghost names)
+    "博丽神社": "reg_hakurei_village",
+    "人间之里": "reg_hakurei_village",
+    "命莲寺": "reg_hakurei_village",
+    "神灵庙": "reg_hakurei_village",
+    "雾之湖": "reg_lake_scarlet",
+    "红魔馆": "reg_lake_scarlet",
+    "雾雨魔法店": "reg_forest_bamboo",
+    "魔法之森": "reg_forest_bamboo",
+    "永远亭": "reg_forest_bamboo",
+    "太阳花田": "reg_forest_bamboo",
+    "妖怪之山": "reg_mountain_nether",
+    "守矢神社": "reg_mountain_nether",
+    "白玉楼": "reg_mountain_nether",
+    "虹龙洞集市": "reg_mountain_nether",
+    "地灵殿": "reg_underground_otherworld",
+    "地狱": "reg_underground_otherworld",
+    "月之都": "reg_underground_otherworld",
+    "后户之国": "reg_underground_otherworld",
+    "畜生界": "reg_underground_otherworld",
+    "梦境世界": "reg_underground_otherworld",
 }
 
-HIGH_DANGER_SCENES = {"红魔馆", "魔法之森", "迷途竹林", "地灵殿", "旧地狱", "妖怪之山", "梦境世界"}
+HIGH_DANGER_SCENES = {"红魔馆", "魔法之森", "永远亭", "地灵殿", "地狱", "妖怪之山", "畜生界", "后户之国", "梦境世界"}
 
 
 def get_origin_presets() -> List[Dict[str, Any]]:
@@ -337,6 +403,24 @@ WEATHER_META = {
     "阵雨": {"css": "rain", "travel_fatigue_mod": 1, "duel_bonus": 0, "note": "山雨淅沥，赶路稍费脚力"},
     "寒雪": {"css": "snow", "travel_fatigue_mod": 1, "duel_bonus": 2, "note": "飞雪微寒，冰霜与结界系弹幕格外清冽"},
     "绯想天异象": {"css": "scarlet_sky", "travel_fatigue_mod": 1, "duel_bonus": 3, "note": "绯云压境，幻想乡灵脉躁动，弹幕威势微增"},
+    "永夜满月": {"css": "full_moon", "travel_fatigue_mod": 0, "duel_bonus": 2, "note": "满月滞空不坠，月华与幻想系符卡共鸣增强"},
+    "地热赤雾": {"css": "crimson_heat", "travel_fatigue_mod": 1, "duel_bonus": 2, "note": "地底热浪升腾，高爆发弹幕更具灼热威势"},
+    "信仰骤风": {"css": "mountain_wind", "travel_fatigue_mod": 1, "duel_bonus": 2, "note": "山风呼啸卷起灵雾，神风与诱导弹幕顺势加速"},
+}
+
+INCIDENT_WEATHER_MAP: Dict[str, str] = {
+    "touhou_rift": "绯想天异象",
+    "scarlet_mist_echo": "浓雾",
+    "eternal_night_fragment": "永夜满月",
+    "phantom_spring_echo": "寒雪",
+    "moriya_faith_storm": "信仰骤风",
+    "underground_false_sun": "地热赤雾",
+    "dream_leak": "浓雾",
+    "hope_mask_resonance": "绯想天异象",
+    "market_ownership": "樱吹雪",
+    "animal_spirit_crossing": "地热赤雾",
+    "backdoor_stage": "绯想天异象",
+    "four_season_bloom": "樱吹雪",
 }
 
 
@@ -355,9 +439,17 @@ def get_season_and_weather(character: Dict) -> Dict[str, Any]:
 
     weather = season["weathers"][seed % len(season["weathers"])]
     if inc_status == "active":
-        if "红雾" in inc_title and seed % 2 == 0:
+        mapped = INCIDENT_WEATHER_MAP.get(inc_id)
+        if mapped:
+            # Always trigger chapter signature weather on escalation >= 1 or 50% of active days;
+            # Chapter 4 phantom_spring_echo ("反季樱花异变") reliably alternates spring snow ("寒雪") / cherry snow.
+            if int(incident.get("escalation_level", 0) or 0) >= 1 or seed % 2 == 0:
+                weather = mapped
+            elif inc_id == "phantom_spring_echo":
+                weather = "寒雪"
+        elif "红雾" in inc_title and seed % 2 == 0:
             weather = "浓雾"
-        elif ("春雪" in inc_title or "妖妖梦" in inc_title) and seed % 2 == 0:
+        elif ("春雪" in inc_title or "妖妖梦" in inc_title or "反季樱花" in inc_title) and seed % 2 == 0:
             weather = "寒雪"
         elif int(incident.get("escalation_level", 0) or 0) >= 2 and seed % 3 == 0:
             weather = "绯想天异象"
@@ -527,6 +619,27 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
                 "in_scene": True,
             })
 
+    ability_cards = []
+    if scene == "虹龙洞集市":
+        for card in get_rotating_ability_cards(day):
+            orig = int(card["price"])
+            mult = (0.8 if is_festival_here else 1.0) * faction_mult
+            final_p = max(1, round(orig * mult)) if mult < 1.0 else orig
+            ability_cards.append({
+                **card,
+                "original_price": orig,
+                "price": final_p,
+                "discounted": final_p < orig,
+            })
+
+    eientei_mult = faction_shop_multiplier(character, "永远亭")
+    engrave_fee = max(1, round(80 * faction_mult))
+    banquet_fee = 60
+    custom_gift_fee = 90
+    scarlet_tea_fee = max(1, round(24 * faction_mult))
+    myoren_sutra_fee = max(1, round(15 * faction_mult))
+    kappa_workshop_fee = max(1, round(25 * faction_mult))
+
     return {
         "scene": scene,
         "day": day,
@@ -537,6 +650,22 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
         "shrine_donated_today": shrine_donated_today,
         "eientei_available": scene == "永远亭",
         "eientei_brew_available": scene == "永远亭",
+        "eientei_purify_fee": max(1, round(16 * eientei_mult)),
+        "eientei_herb_fee": max(1, round(8 * eientei_mult)),
+        "scarlet_tea_available": scene == "红魔馆",
+        "scarlet_tea_fee": scarlet_tea_fee,
+        "myoren_sutra_available": scene == "命莲寺",
+        "myoren_sutra_fee": myoren_sutra_fee,
+        "kappa_workshop_available": scene == "妖怪之山",
+        "kappa_workshop_fee": kappa_workshop_fee,
+        "engrave_available": scene in ENGRAVING_SCENES,
+        "engrave_fee": engrave_fee,
+        "engrave_traits": list(ENGRAVING_TRAITS.values()),
+        "spellcard_engravings": dict(character.get("spellcard_engravings") or {}),
+        "tea_banquet_fee": banquet_fee,
+        "custom_gift_fee": custom_gift_fee,
+        "ability_cards": ability_cards,
+        "present_npcs": sorted(present_npcs),
         "stat_soft_cap": int(STAT_SOFT_CAP),
         "shop_items": shop_items,
         "npc_barters": barters[:12],
@@ -554,6 +683,8 @@ def perform_world_service_action(
     item_id: str = "",
     npc_name: str = "",
     amount: int = 10,
+    spellcard_name: str = "",
+    trait: str = "",
 ) -> Dict[str, Any]:
     scene = str((character.get("status") or {}).get("current_scene") or "博丽神社")
     inventory = ensure_inventory_state(character)
@@ -637,11 +768,13 @@ def perform_world_service_action(
     if action == "eientei_purify":
         if scene != "永远亭":
             raise ValueError("只有在永远亭才能接受八意永琳的诊治与净化")
+        from backend.services.progression_service import faction_shop_multiplier
+        faction_mult = faction_shop_multiplier(character, "永远亭")
         items = inventory.get("items", [])
         herb = next((it for it in items if it.get("name") == "药材" and float(it.get("quantity", 0) or 0) >= 1), None)
         paid_desc = ""
         if herb:
-            fee = 8
+            fee = max(1, round(8 * faction_mult))
             if not character.get("gm_mode"):
                 if currency < fee:
                     raise ValueError(f"诊费不足（自备药材时仍需 {fee} 铜钱诊费，当前 {int(currency)}）")
@@ -651,10 +784,10 @@ def perform_world_service_action(
                 items.remove(herb)
             paid_desc = f"以药材×1 与诊费 {fee} 铜钱"
         else:
-            fee = 16
+            fee = max(1, round(16 * faction_mult))
             if not character.get("gm_mode"):
                 if currency < fee:
-                    raise ValueError(f"诊费不足（需要 药材×1+8铜钱 或 {fee} 铜钱）")
+                    raise ValueError(f"诊费不足（需要 药材×1+{max(1, round(8 * faction_mult))}铜钱 或 {fee} 铜钱）")
                 inventory["currency"] = round(currency - fee, 2)
             paid_desc = f"以诊费 {fee} 铜钱"
         _advance_character_time(character, 0.5)
@@ -663,6 +796,7 @@ def perform_world_service_action(
         delta["疲劳"] = _add_player_stat(character, "疲劳", -10, 100)
         return {
             "action": action,
+            "fee": fee,
             "summary": f"{paid_desc}接受了永远亭的药理诊治（耗时30分钟），伤势、疲劳与异变污染明显缓解。",
             "currency": inventory["currency"],
             "state_delta": delta,
@@ -733,6 +867,197 @@ def perform_world_service_action(
         return {
             "action": action,
             "summary": f"你在{scene}尽情参加了「{festival['title']}」，身心舒畅并获得节庆贺礼 12 铜钱！",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "scarlet_tea_service":
+        if scene != "红魔馆":
+            raise ValueError("只有在红魔馆才能享用女仆长主持的红魔下午茶")
+        from backend.services.progression_service import faction_shop_multiplier
+        fee = max(1, round(24 * faction_shop_multiplier(character, "红魔馆")))
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"铜钱不足（需要 {fee}，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        _advance_character_time(character, 0.5)
+        delta["疲劳"] = _add_player_stat(character, "疲劳", -24, 100)
+        delta["灵力"] = _add_player_stat(character, "灵力", 14, STAT_SOFT_CAP)
+        return {
+            "action": action,
+            "fee": fee,
+            "summary": f"在红魔馆庭院支付 {fee} 铜钱享用了红茶与甜点茶席（耗时30分钟），疲劳大减且灵力充沛。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "myoren_sutra":
+        if scene != "命莲寺":
+            raise ValueError("只有在命莲寺才能静心抄经听讲")
+        from backend.services.progression_service import faction_shop_multiplier
+        fee = max(1, round(15 * faction_shop_multiplier(character, "命莲寺")))
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"香油钱不足（需要 {fee}，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        _advance_character_time(character, 0.5)
+        delta["异变污染"] = _add_player_stat(character, "异变污染", -14, 100)
+        delta["结界共鸣"] = _add_player_stat(character, "结界共鸣", 8, STAT_SOFT_CAP)
+        delta["疲劳"] = _add_player_stat(character, "疲劳", -10, 100)
+        return {
+            "action": action,
+            "fee": fee,
+            "summary": f"在命莲寺添香油钱 {fee} 铜钱抄经听法（耗时30分钟），心境澄澈，异变污染消退。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "kappa_workshop":
+        if scene != "妖怪之山":
+            raise ValueError("只有在妖怪之山才能委托河童工坊保养法器")
+        from backend.services.progression_service import faction_shop_multiplier
+        fee = max(1, round(25 * faction_shop_multiplier(character, "妖怪之山")))
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"工坊费用不足（需要 {fee}，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        _advance_character_time(character, 0.5)
+        delta["灵力"] = _add_player_stat(character, "灵力", 16, STAT_SOFT_CAP)
+        delta["弹幕熟练度"] = _add_player_stat(character, "弹幕熟练度", 6, 999999)
+        return {
+            "action": action,
+            "fee": fee,
+            "summary": f"委托妖怪之山河童工坊（{fee} 铜钱）校准弹幕法器，灵力回充且弹幕熟练度提升。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "engrave_spellcard":
+        if scene not in ENGRAVING_SCENES:
+            raise ValueError(f"符卡灵力铭刻需在 {' / '.join(ENGRAVING_SCENES)} 进行")
+        from backend.services.progression_service import faction_shop_multiplier
+        fee = max(1, round(80 * faction_shop_multiplier(character, scene)))
+        target_card = str(spellcard_name or item_id or "").strip()
+        if not target_card:
+            loadout = character.get("spellcard_loadout") or []
+            target_card = str(loadout[0]).strip() if loadout else "灵符「基础弹幕」"
+        chosen_trait = str(trait or "破阵").strip()
+        if chosen_trait not in ENGRAVING_TRAITS:
+            raise ValueError(f"不支持的铭刻副特性：{chosen_trait}（可选：{' / '.join(ENGRAVING_TRAITS)}）")
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"铭刻费用不足（需要 {fee} 铜钱，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        _advance_character_time(character, 0.5)
+        engravings = character.setdefault("spellcard_engravings", {})
+        engravings[target_card] = {
+            "trait": chosen_trait,
+            "desc": ENGRAVING_TRAITS[chosen_trait]["desc"],
+            "engraved_at": datetime.now().isoformat(),
+            "scene": scene,
+        }
+        return {
+            "action": action,
+            "spellcard_name": target_card,
+            "trait": chosen_trait,
+            "fee": fee,
+            "summary": f"在{scene}花费 {fee} 铜钱为符卡「{target_card}」铭刻副特性【{chosen_trait}】——{ENGRAVING_TRAITS[chosen_trait]['desc']}。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "host_tea_banquet":
+        fee = 60
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"宴请茶会费用不足（需要 {fee} 铜钱，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        _advance_character_time(character, 1.0)
+        delta["疲劳"] = _add_player_stat(character, "疲劳", -22, 100)
+        delta["结界共鸣"] = _add_player_stat(character, "结界共鸣", 6, STAT_SOFT_CAP)
+        present = sorted(_scene_present_npc_names(character, scene))[:4]
+        for guest in present:
+            apply_relationship_delta(character, guest, 4, f"受邀参加{scene}幻想乡宴请茶会")
+        if present:
+            record_experience(
+                character,
+                f"tea_banquet:{scene}:{day}:{len(present)}",
+                "幻想乡宴请茶会",
+                present,
+                scene,
+                f"在{scene}设下茶席款待 {'、'.join(present)}",
+                bond=True,
+            )
+        guest_text = f"（款待了 {'、'.join(present)}，好感与羁绊升温）" if present else "（独享一席清雅茶点，心神焕然一新）"
+        return {
+            "action": action,
+            "fee": fee,
+            "guests": present,
+            "summary": f"在{scene}花费 {fee} 铜钱举办幻想乡宴请茶会{guest_text}。",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "custom_gift":
+        target_npc = str(npc_name or "").strip()
+        if not target_npc:
+            raise ValueError("定制赠礼需要指定一位目标角色")
+        fee = 90
+        if not character.get("gm_mode"):
+            if currency < fee:
+                raise ValueError(f"定制赠礼费用不足（需要 {fee} 铜钱，当前 {int(currency)}）")
+            inventory["currency"] = round(currency - fee, 2)
+        from backend.services.npc_identity_service import canonical_npc_name
+        from backend.services.relationship_dynamics_service import traits_for
+        canonical = canonical_npc_name(target_npc)
+        traits = traits_for(canonical)
+        likes = list(traits.get("likes") or ["茶"])
+        theme = likes[0]
+        apply_relationship_delta(character, canonical, 8, f"收到投其所好的专属定制赠礼（{theme}主题）")
+        life = ensure_life_state(character)
+        known = life["known_preferences"].setdefault(canonical, {"likes": [], "dislikes": []})
+        known["likes"] = sorted(set(known["likes"]) | {theme})
+        record_experience(
+            character,
+            f"custom_gift:{canonical}:{day}:{len(life.get('shared_experiences', []))}",
+            "定制赠礼",
+            [canonical],
+            scene,
+            f"为{canonical}定制了「{theme}」主题专属礼物，令对方欣喜不已",
+            bond=True,
+        )
+        return {
+            "action": action,
+            "npc_name": canonical,
+            "theme": theme,
+            "fee": fee,
+            "summary": f"花费 {fee} 铜钱为{canonical}定制「{theme}」主题专属赠礼，对方好感大幅提升（+8）！",
+            "currency": inventory["currency"],
+            "state_delta": delta,
+        }
+
+    if action == "buy_ability_card":
+        if scene != "虹龙洞集市":
+            raise ValueError("只有在虹龙洞集市才能购入每周轮换的能力卡")
+        from backend.services.progression_service import faction_shop_multiplier
+        stock = get_rotating_ability_cards(day)
+        card = next((c for c in stock if c["id"] == item_id or c["name"] == item_id), None)
+        if not card:
+            raise ValueError("本周虹龙洞集市未上架该能力卡")
+        festival_mult = 0.8 if (festival and festival.get("scene") == scene) else 1.0
+        faction_mult = faction_shop_multiplier(character, scene)
+        price = max(1, round(card["price"] * festival_mult * faction_mult))
+        if not character.get("gm_mode") and currency < price:
+            raise ValueError(f"铜钱不足（需要 {price}，当前 {int(currency)}）")
+        _add_inventory_items(character, [{"name": card["name"], "delta": 1, "note": "虹龙洞集市轮换能力卡"}])
+        if not character.get("gm_mode"):
+            inventory["currency"] = round(currency - price, 2)
+        return {
+            "action": action,
+            "item": card["name"],
+            "price": price,
+            "original_price": card["price"],
+            "summary": f"在虹龙洞集市花费 {price} 铜钱购得稀有「{card['name']}」！",
             "currency": inventory["currency"],
             "state_delta": delta,
         }

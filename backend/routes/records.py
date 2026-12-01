@@ -973,6 +973,8 @@ async def world_service_action(request: WorldServiceActionRequest):
                 item_id=request.item_id.strip(),
                 npc_name=request.npc_name.strip(),
                 amount=request.amount,
+                spellcard_name=request.spellcard_name.strip(),
+                trait=request.trait.strip(),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

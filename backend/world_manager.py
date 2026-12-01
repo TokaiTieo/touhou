@@ -313,6 +313,64 @@ def _merge_bundled_content(
     return changed
 
 
+def _upgrade_location_regions(bundled_world: Path, installed_world: Path) -> bool:
+    """Non-destructively upgrade legacy single-region gensokyo_r installs to the 5 macro-regions."""
+    bundled_file = bundled_world / "locations" / "location_base.json"
+    target_file = installed_world / "locations" / "location_base.json"
+    if not bundled_file.exists() or not target_file.exists():
+        return False
+    if bundled_file.resolve() == target_file.resolve():
+        return False
+    try:
+        bundled = json.loads(bundled_file.read_text(encoding="utf-8-sig"))
+        target = json.loads(target_file.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return False
+    bundled_regions = bundled.get("regions") or []
+    target_regions = target.get("regions") or []
+    if len(bundled_regions) <= 1:
+        return False
+    bundled_parent_by_id = {
+        str(loc.get("id")): str(loc.get("parent"))
+        for loc in (bundled.get("locations") or [])
+        if isinstance(loc, dict) and loc.get("id") and loc.get("parent")
+    }
+    target_region_ids = {str(r.get("id")) for r in target_regions if isinstance(r, dict) and r.get("id")}
+    changed = False
+    # Add missing official regions without removing custom ones
+    for reg in bundled_regions:
+        rid = str(reg.get("id") or "")
+        if rid and rid not in target_region_ids:
+            target_regions.append(dict(reg))
+            target_region_ids.add(rid)
+            changed = True
+    # Migrate official locations still pointing at legacy gensokyo_r to their bundled macro-region
+    for loc in (target.get("locations") or []):
+        if not isinstance(loc, dict):
+            continue
+        lid = str(loc.get("id") or "")
+        if loc.get("parent") == "gensokyo_r" and lid in bundled_parent_by_id:
+            loc["parent"] = bundled_parent_by_id[lid]
+            changed = True
+    # Prune legacy gensokyo_r region only if no location references it anymore
+    still_uses_legacy = any(
+        isinstance(loc, dict) and loc.get("parent") == "gensokyo_r"
+        for loc in (target.get("locations") or [])
+    )
+    if not still_uses_legacy and any(isinstance(r, dict) and r.get("id") == "gensokyo_r" for r in target_regions):
+        target["regions"] = [r for r in target_regions if not (isinstance(r, dict) and r.get("id") == "gensokyo_r")]
+        changed = True
+    else:
+        target["regions"] = target_regions
+    if changed:
+        target["content_version"] = max(
+            int(target.get("content_version", 1) or 1),
+            int(bundled.get("content_version", 2) or 2),
+        )
+        _atomic_json_write(target_file, target)
+    return changed
+
+
 def ensure_worlds_available(force: bool = False):
     """Initialize bundled world data and sync missing official content once per (bundled, data) pair."""
     bundled_worlds = BASE_DIR / "worlds"
@@ -367,6 +425,7 @@ def ensure_worlds_available(force: bool = False):
         _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "plans")
         _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "activities")
         _merge_bundled_content(Path(DEFAULT_WORLD_ID) / "life_content.json", "festivals")
+        _upgrade_location_regions(bundled_worlds / DEFAULT_WORLD_ID, WORLDS_DIR / DEFAULT_WORLD_ID)
 
         from backend.services.npc_content_service import upgrade_installed_npcs
         upgrade_installed_npcs(bundled_worlds / DEFAULT_WORLD_ID, WORLDS_DIR / DEFAULT_WORLD_ID, _atomic_json_write)

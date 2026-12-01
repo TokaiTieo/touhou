@@ -13,10 +13,19 @@ class WorldServiceActionRequest(BaseModel):
         "eientei_brew",
         "npc_barter",
         "festival_activity",
+        "scarlet_tea_service",
+        "myoren_sutra",
+        "kappa_workshop",
+        "engrave_spellcard",
+        "host_tea_banquet",
+        "custom_gift",
+        "buy_ability_card",
     ]
     item_id: str = Field(default="", max_length=128)
     npc_name: str = Field(default="", max_length=128)
     amount: int = Field(default=10, ge=1, le=100)
+    spellcard_name: str = Field(default="", max_length=128)
+    trait: str = Field(default="", max_length=32)
     operation_id: Optional[str] = Field(default=None, max_length=128)
 
 

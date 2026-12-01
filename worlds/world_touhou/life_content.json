@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "content_version": 2,
+  "content_version": 3,
   "npc_traits": {
     "博丽灵梦": {
       "style": "直率",
@@ -385,6 +385,138 @@
         "粗劣"
       ],
       "need": "书籍"
+    },
+    "红美铃": {
+      "style": "含蓄",
+      "likes": [
+        "茶",
+        "食物",
+        "御守"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "茶点"
+    },
+    "八云蓝": {
+      "style": "含蓄",
+      "likes": [
+        "书籍",
+        "御札",
+        "食物"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御札"
+    },
+    "橙": {
+      "style": "主动",
+      "likes": [
+        "食物",
+        "人偶",
+        "旅行"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "茶点"
+    },
+    "犬走椛": {
+      "style": "含蓄",
+      "likes": [
+        "旅行",
+        "茶",
+        "御守"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御守"
+    },
+    "米斯蒂娅·萝蕾拉": {
+      "style": "主动",
+      "likes": [
+        "食材",
+        "食物",
+        "茶"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "茶点"
+    },
+    "村纱水蜜": {
+      "style": "直率",
+      "likes": [
+        "旅行",
+        "茶",
+        "御守"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御守"
+    },
+    "寅丸星": {
+      "style": "含蓄",
+      "likes": [
+        "御守",
+        "茶",
+        "书籍"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御守"
+    },
+    "物部布都": {
+      "style": "主动",
+      "likes": [
+        "茶",
+        "御札",
+        "食物"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御札"
+    },
+    "纯狐": {
+      "style": "含蓄",
+      "likes": [
+        "茶",
+        "药品",
+        "御札"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "御札"
+    },
+    "四季映姬·亚玛萨那度": {
+      "style": "含蓄",
+      "likes": [
+        "书籍",
+        "茶",
+        "御守"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "研究笔记"
+    },
+    "小野冢小町": {
+      "style": "主动",
+      "likes": [
+        "食物",
+        "茶",
+        "旅行"
+      ],
+      "dislikes": [
+        "粗劣"
+      ],
+      "need": "茶点"
     }
   },
   "plans": {
@@ -513,6 +645,76 @@
       "hours": 6,
       "resource": "研究笔记",
       "amount": 1
+    },
+    "红美铃": {
+      "title": "门前练拳与修整花坛",
+      "scene": "红魔馆",
+      "hours": 5,
+      "resource": "茶点",
+      "amount": 2
+    },
+    "八云蓝": {
+      "title": "演算结界灵脉式术",
+      "scene": "博丽神社",
+      "hours": 6,
+      "resource": "御札",
+      "amount": 2
+    },
+    "河城荷取": {
+      "title": "调试河童光学机械",
+      "scene": "妖怪之山",
+      "hours": 6,
+      "resource": "研究笔记",
+      "amount": 2
+    },
+    "米斯蒂娅·萝蕾拉": {
+      "title": "筹备夜雀烧烤摊",
+      "scene": "人间之里",
+      "hours": 5,
+      "resource": "茶点",
+      "amount": 2
+    },
+    "村纱水蜜": {
+      "title": "擦拭圣辇船遗锚",
+      "scene": "命莲寺",
+      "hours": 5,
+      "resource": "御札",
+      "amount": 2
+    },
+    "物部布都": {
+      "title": "巡查神灵庙香火",
+      "scene": "神灵庙",
+      "hours": 5,
+      "resource": "御札",
+      "amount": 2
+    },
+    "古明地恋": {
+      "title": "无意识漫步搜集奇物",
+      "scene": "地灵殿",
+      "hours": 6,
+      "resource": "人偶",
+      "amount": 2
+    },
+    "犬走椛": {
+      "title": "巡哨妖怪之山瀑布",
+      "scene": "妖怪之山",
+      "hours": 6,
+      "resource": "药材",
+      "amount": 2
+    },
+    "小野冢小町": {
+      "title": "三途河畔偷闲打盹",
+      "scene": "地狱",
+      "hours": 5,
+      "resource": "茶点",
+      "amount": 2
+    },
+    "二岩猯藏": {
+      "title": "酒肆听风收集传闻",
+      "scene": "人间之里",
+      "hours": 6,
+      "resource": "研究笔记",
+      "amount": 2
     }
   },
   "activities": [
@@ -691,6 +893,13 @@
       "period": 28,
       "title": "月下赏景",
       "scene": "永远亭"
+    },
+    {
+      "id": "winter_hearth",
+      "day": 28,
+      "period": 28,
+      "title": "雪见暖炉会",
+      "scene": "白玉楼"
     }
   ]
 }

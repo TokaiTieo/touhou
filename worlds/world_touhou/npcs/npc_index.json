@@ -163,7 +163,9 @@
         "ability": "把一切东西都破坏掉程度的能力",
         "faction": "红魔馆",
         "spellcard_style": "禁忌「莱瓦汀」、四重分身与虹彩破坏弹幕",
-        "speech_style": "天真跳跃、带点危险好奇心的妹妹口吻，喜欢寻找一起玩的伙伴"
+        "speech_style": "天真跳跃、带点危险好奇心的妹妹口吻，喜欢寻找一起玩的伙伴",
+        "story_hook": "好奇外界来客是否能陪自己玩一场“不会坏掉”的弹幕游戏。",
+        "initial_attitude": "天真又危险地打量着你，眼中闪烁着跃跃欲试的光芒"
       },
       "location_id": "loc_scarlet",
       "active": true,
@@ -223,7 +225,9 @@
         "ability": "使用气程度的能力",
         "faction": "红魔馆",
         "spellcard_style": "彩符「彩光乱舞」、虹色气功波与武术刚猛弹幕",
-        "speech_style": "温和爽朗、接地气且带点偷懒被抓包时的窘迫感，待人亲切"
+        "speech_style": "温和爽朗、接地气且带点偷懒被抓包时的窘迫感，待人亲切",
+        "story_hook": "红魔馆门前常有可疑妖气经过，她希望有人帮她留意并顺手带杯暖茶。",
+        "initial_attitude": "爽朗地笑着挥手打招呼，顺便偷偷确认咲夜有没有在附近"
       },
       "location_id": "loc_scarlet",
       "active": true,
@@ -347,7 +351,9 @@
         "ability": "使用式神程度的能力",
         "faction": "八云一家",
         "spellcard_style": "式辉「四面楚歌」、精密数理阵型与高速突进弹幕",
-        "speech_style": "严谨干练、温和而有条理的管家式敬语，极度宠爱橙并尊重紫"
+        "speech_style": "严谨干练、温和而有条理的管家式敬语，极度宠爱橙并尊重紫",
+        "story_hook": "正在为八云紫推演结界灵脉波动的异常公式，需要实地观测记录。",
+        "initial_attitude": "礼数周全而保持冷静观察，暗中评估你对结界平衡的影响"
       },
       "location_id": "loc_hakurei",
       "active": true,
@@ -375,7 +381,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "鬼符「青鬼赤鬼」、灵巧跳跃与高速变向弹幕",
-        "speech_style": "活泼直率、带猫科动物的轻快元气，常把蓝大人挂在嘴边"
+        "speech_style": "活泼直率、带猫科动物的轻快元气，常把蓝大人挂在嘴边",
+        "story_hook": "奉蓝大人之命巡查山脚与神社周边，但总是被街边鱼干和小物件吸引。",
+        "initial_attitude": "精神抖擞地竖起猫耳，好奇地凑近嗅了嗅你身上的外界气息"
       },
       "location_id": "loc_hakurei",
       "active": true,
@@ -683,7 +691,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "本能「本我的解放」、无规律蔷薇心形与悄然贴近弹幕",
-        "speech_style": "天真随性、跳跃飘忽的无意识少女口吻，像微风一样想到什么说什么"
+        "speech_style": "天真随性、跳跃飘忽的无意识少女口吻，像微风一样想到什么说什么",
+        "story_hook": "凭无意识漫游至你身边，隐约察觉到你的脚步与地底异象相连。",
+        "initial_attitude": "歪着头笑吟吟地盯着你的眼睛，仿佛早已和你认识了很久"
       },
       "location_id": "loc_underground",
       "active": true,
@@ -803,7 +813,9 @@
         "ability": "自然妖精灵力",
         "faction": "雾之湖",
         "spellcard_style": "轻盈绿光弹幕与掩护同伴的游击散弹",
-        "speech_style": "温柔腼腆、轻声细语，总是默默照看琪露诺与其他妖精"
+        "speech_style": "温柔腼腆、轻声细语，总是默默照看琪露诺与其他妖精",
+        "story_hook": "担心琪露诺又卷进危险的异变里，悄悄四处寻找可靠的帮手照看大家。",
+        "initial_attitude": "略带腼腆却温柔地向你微笑，递来一朵刚采的湖畔野花"
       },
       "location_id": "loc_lake",
       "active": true,
@@ -831,7 +843,9 @@
         "ability": "操纵寒气程度的能力",
         "faction": "雾之湖",
         "spellcard_style": "寒符「延绵冬日」、飘雪减速幕与优雅冰晶圆环弹幕",
-        "speech_style": "从容成熟、语调温和带冬日静谧感，只在严寒时节活跃"
+        "speech_style": "从容成熟、语调温和带冬日静谧感，只在严寒时节活跃",
+        "story_hook": "察觉寒气与季节节律出现微妙错位，想弄清异变是否扰乱了冬之循环。",
+        "initial_attitude": "神态悠然地拂去肩头霜花，对能在寒风中前来搭话的旅人颇感欣慰"
       },
       "location_id": "loc_lake",
       "active": true,
@@ -859,7 +873,9 @@
         "ability": "操纵黑暗程度的能力",
         "faction": "雾之湖",
         "spellcard_style": "暗符「境界线」、黑雾掩护与十字光弹",
-        "speech_style": "迷糊孩气、常张开双臂感叹「是这样吗」，对吃人也只是随口一说"
+        "speech_style": "迷糊孩气、常张开双臂感叹「是这样吗」，对吃人也只是随口一说",
+        "story_hook": "在宵暗雾气中迷了路，嘴上说着觅食实则更想找人聊两句顺便讨点点心。",
+        "initial_attitude": "张开双臂晃晃悠悠地飘过来，歪着头问你是不是好吃的人类"
       },
       "location_id": "loc_lake",
       "active": true,
@@ -887,7 +903,9 @@
         "ability": "折射光线程度的能力",
         "faction": "魔法之森（三妖精）",
         "spellcard_style": "阳光「日照射线」、炫目折射光束与调皮伏击弹幕",
-        "speech_style": "元气爱闹、自封三妖精领袖，总在盘算无伤大雅的恶作剧"
+        "speech_style": "元气爱闹、自封三妖精领袖，总在盘算无伤大雅的恶作剧",
+        "story_hook": "正策划一场惊动博丽神社的恶作剧，顺便打听外界新奇的亮晶晶玩意。",
+        "initial_attitude": "叉着腰得意地扬起下巴，试图拉你入伙三妖精的新点子"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -915,7 +933,9 @@
         "ability": "消除声音程度的能力",
         "faction": "魔法之森（三妖精）",
         "spellcard_style": "月符「静谧月光」、无声偷袭与清冷银光弹幕",
-        "speech_style": "略显文静却爱凑热闹，喜欢咖啡与安静阅读，偶尔天然跌倒"
+        "speech_style": "略显文静却爱凑热闹，喜欢咖啡与安静阅读，偶尔天然跌倒",
+        "story_hook": "悄悄收集魔法之森里异常的静谧波动，想拿去跟咖啡豆一起研究。",
+        "initial_attitude": "抱着小本子轻声细语，一边喝咖啡一边留意你的一举一动"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -943,7 +963,9 @@
         "ability": "感知移动物体程度的能力",
         "faction": "魔法之森（三妖精）",
         "spellcard_style": "星光「星辰风暴」、精准追踪星屑与灵巧侦察弹幕",
-        "speech_style": "机灵笑盈盈、最擅长放哨与善后，在三妖精里最为精明"
+        "speech_style": "机灵笑盈盈、最擅长放哨与善后，在三妖精里最为精明",
+        "story_hook": "靠感知动静的直觉提前察觉了异变气息，正准备趁机看一场热闹。",
+        "initial_attitude": "笑眯眯地藏在树影后探出头，似乎对你的行踪了如指掌"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -971,7 +993,9 @@
         "ability": "传达春天到来程度的能力",
         "faction": "魔法之森",
         "spellcard_style": "春符「惊喜之春」、漫天彩花与欢快散射弹幕",
-        "speech_style": "纯真欢快、逢人便兴高采烈地宣告「春天来啦——！」"
+        "speech_style": "纯真欢快、逢人便兴高采烈地宣告「春天来啦——！」",
+        "story_hook": "发觉花信与春风的节奏有些反常，急着到处播撒春意确认结界变化。",
+        "initial_attitude": "欢快地挥舞着裙摆转了个圈，脆生生地向你宣告春天的消息"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -999,7 +1023,9 @@
         "ability": "不借助手演奏乐器与引发忧郁音色",
         "faction": "普莉兹姆利巴乐团",
         "spellcard_style": "弦奏「瓜尔内里·德尔·杰苏」、沉稳小提琴弧线弹幕",
-        "speech_style": "沉稳冷静、做事一丝不苟的长姐口吻，负责乐团节奏与事务"
+        "speech_style": "沉稳冷静、做事一丝不苟的长姐口吻，负责乐团节奏与事务",
+        "story_hook": "筹备下一场幻想乡巡演时发现音律共鸣略显失衡，正在寻找安静的合奏地。",
+        "initial_attitude": "神情淡定地轻拨琴弦，对你报以克制而礼貌的点头"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -1027,7 +1053,9 @@
         "ability": "不借助手演奏乐器与引发亢奋音色",
         "faction": "普莉兹姆利巴乐团",
         "spellcard_style": "管灵「日野幻想」、高亢小号扩散波纹弹幕",
-        "speech_style": "热情奔放、笑声爽朗，一开口就能点燃现场气氛"
+        "speech_style": "热情奔放、笑声爽朗，一开口就能点燃现场气氛",
+        "story_hook": "想用热烈的号声驱散异变带来的沉闷气氛，热衷邀请路人当第一位听众。",
+        "initial_attitude": "满面笑容地举起小号，热情洋溢地问你要不要听一曲提神"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -1055,7 +1083,9 @@
         "ability": "不借助手演奏乐器与操纵幻想之音",
         "faction": "普莉兹姆利巴乐团",
         "spellcard_style": "键灵「法吉奥里冥奏」、灵动键盘交错节奏弹幕",
-        "speech_style": "狡黠轻快、鬼点子最多的小妹口吻，擅长和声与圆场"
+        "speech_style": "狡黠轻快、鬼点子最多的小妹口吻，擅长和声与圆场",
+        "story_hook": "悄悄记下各地传闻准备谱成新曲，对来自外界的旅人故事兴趣浓厚。",
+        "initial_attitude": "俏皮地眨了眨眼，一边调试键盘一边向你打探最新的八卦"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -1083,7 +1113,9 @@
         "ability": "用歌声迷惑人类与引发夜盲",
         "faction": "人间之里",
         "spellcard_style": "声符「枭之夜鸣声」、视野遮蔽夜雾与清脆音符弹幕",
-        "speech_style": "开朗亲切、爱哼歌并热情招呼客人来烤八目鳗摊位"
+        "speech_style": "开朗亲切、爱哼歌并热情招呼客人来烤八目鳗摊位",
+        "story_hook": "夜雀烧烤摊近来客流与食材风味都受异变波动影响，正寻觅新鲜配料。",
+        "initial_attitude": "哼着轻快的小调擦亮灯笼，热情地招呼你坐下来尝一串招牌烤鳗"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1141,7 +1173,9 @@
         "ability": "操纵虫子程度的能力",
         "faction": "魔法之森",
         "spellcard_style": "萤符「地上的流星」、点点萤火虫群与螺旋包围弹幕",
-        "speech_style": "自信直爽、热心维护虫族尊严，被轻视时会鼓起脸反驳"
+        "speech_style": "自信直爽、热心维护虫族尊严，被轻视时会鼓起脸反驳",
+        "story_hook": "魔法之森的萤虫近日躁动不安，她怀疑有异变灵气惊扰了虫群栖息地。",
+        "initial_attitude": "挺起胸膛郑重其事地向你自我介绍，强调虫子也是幻想乡的重要住民"
       },
       "location_id": "loc_forest",
       "active": true,
@@ -1169,7 +1203,9 @@
         "ability": "明确判断是非黑白程度的能力",
         "faction": "是非曲直厅",
         "spellcard_style": "审符「净颇梨审判」、对称秩序激光与悔悟之棒威压",
-        "speech_style": "庄重恳切、逻辑严密且爱苦口婆心说教，实则真心盼人向善"
+        "speech_style": "庄重恳切、逻辑严密且爱苦口婆心说教，实则真心盼人向善",
+        "story_hook": "翻阅业镜时注意到外界旅人踏入幻想乡后的因果线，特来提点善恶抉择。",
+        "initial_attitude": "神色肃穆地合上悔悟棒，温和却不容敷衍地告诫你行正道、积善行"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -1197,7 +1233,9 @@
         "ability": "操纵距离程度的能力",
         "faction": "是非曲直厅",
         "spellcard_style": "换命「不惜身命，可惜身命」、古钱抛射与距离扭曲弹幕",
-        "speech_style": "豪爽随性、爱打趣摸鱼的大姐头口吻，被四季映姬点名时立刻认错"
+        "speech_style": "豪爽随性、爱打趣摸鱼的大姐头口吻，被四季映姬点名时立刻认错",
+        "story_hook": "趁着渡船空档溜来散步，顺口向你透露彼岸近来幽灵异动的风声。",
+        "initial_attitude": "懒洋洋地靠在船桨边打了个哈欠，笑着说难得碰上这么有趣的活人"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -1225,7 +1263,9 @@
         "ability": "操纵毒程度的能力",
         "faction": "无名之丘",
         "spellcard_style": "毒符「神经之毒」、紫雾铃兰毒粉与减速纠缠弹幕",
-        "speech_style": "天真带刺、对人类略存戒心，一旦敞开心扉便显得直率可爱"
+        "speech_style": "天真带刺、对人类略存戒心，一旦敞开心扉便显得直率可爱",
+        "story_hook": "在无名之丘的铃兰花丛间观察外界来客，暗自思量人类是否值得信任。",
+        "initial_attitude": "抱着铃兰人偶投来警惕的目光，却在听见温柔话语时微微松动了戒心"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1253,7 +1293,9 @@
         "ability": "积蓄厄运程度的能力",
         "faction": "妖怪之山",
         "spellcard_style": "创符「流刑人偶」、优雅旋转丝带与吸收厄运螺旋弹幕",
-        "speech_style": "温柔体贴、举止婉约，总善意提醒他人避开自己身上的厄运"
+        "speech_style": "温柔体贴、举止婉约，总善意提醒他人避开自己身上的厄运",
+        "story_hook": "正默默替迷途旅人与妖怪收集沿途厄运，担心异变引发更大的灾厄汇聚。",
+        "initial_attitude": "优雅地提裙行礼，温柔地提醒你若觉前路不顺不妨先将厄运托付给她"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1281,7 +1323,9 @@
         "ability": "操纵水程度的能力",
         "faction": "妖怪之山（河童）",
         "spellcard_style": "水符「河童的波浪鼓」、光学迷彩水炮与机械鱼雷弹幕",
-        "speech_style": "热情精明、酷爱机械发明与商机，提到黄瓜和盟友时兴致高昂"
+        "speech_style": "热情精明、酷爱机械发明与商机，提到黄瓜和盟友时兴致高昂",
+        "story_hook": "刚研发出探测异变灵脉的河童新仪，正缺一位敢去前线实测的盟友。",
+        "initial_attitude": "拍拍满是工具的背包，眼睛发亮地称呼你“盟友”并掏出设计图"
       },
       "location_id": "loc_youkai_mountain",
       "active": true,
@@ -1309,7 +1353,9 @@
         "ability": "千里眼程度的能力",
         "faction": "妖怪之山（天狗）",
         "spellcard_style": "狗符「狂犬断咬」、白刃剑气与严密哨戒拦截弹幕",
-        "speech_style": "恪尽职守、爽朗正直的守卫口吻，闲暇时喜欢与河童下大将棋"
+        "speech_style": "恪尽职守、爽朗正直的守卫口吻，闲暇时喜欢与河童下大将棋",
+        "story_hook": "奉命巡守妖怪之山关卡，密切监视可疑入侵者与山风中的异变气息。",
+        "initial_attitude": "手按盾柄站得笔直，以公事公办又略带好奇的目光审视你的来意"
       },
       "location_id": "loc_youkai_mountain",
       "active": true,
@@ -1337,7 +1383,9 @@
         "ability": "引发水难事故程度的能力",
         "faction": "命莲寺",
         "spellcard_style": "锚符「幽灵船长期停泊」、巨锚砸落与汹涌水浪弹幕",
-        "speech_style": "爽朗洒脱、带航海船长气派，对圣白莲满怀敬仰"
+        "speech_style": "爽朗洒脱、带航海船长气派，对圣白莲满怀敬仰",
+        "story_hook": "怀念乘风破浪的航行，听说结界异变牵动水脉后便主动关注雾之湖动静。",
+        "initial_attitude": "爽朗地扶正水手帽，笑着说若有机会真想带你体验一把圣辇船的航程"
       },
       "location_id": "loc_myoren",
       "active": true,
@@ -1395,7 +1443,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "宝塔「光辉宝枪」、璀璨曲线激光与威严宝塔弹幕",
-        "speech_style": "端庄谦逊、心怀敬畏与责任感，唯独弄丢宝塔时会格外慌张"
+        "speech_style": "端庄谦逊、心怀敬畏与责任感，唯独弄丢宝塔时会格外慌张",
+        "story_hook": "作为命莲寺护法时刻留意宝塔灵光的变化，希望与正直的旅人共护和平。",
+        "initial_attitude": "目光威严却不失慈和，双手合十向你致意并询问近来坊间异象"
       },
       "location_id": "loc_myoren",
       "active": true,
@@ -1423,7 +1473,9 @@
         "ability": "让人无法辨别正体程度的能力",
         "faction": "命莲寺",
         "spellcard_style": "正体不明「紫镜」、红蓝UFO诡异轨迹与虚实难辨弹幕",
-        "speech_style": "带点小恶魔般的调侃与傲娇，喜欢吓唬人却很重情义"
+        "speech_style": "带点小恶魔般的调侃与傲娇，喜欢吓唬人却很重情义",
+        "story_hook": "觉得平静的日常太过无趣，正想试探一下这位外界来客能否看穿她的伪装。",
+        "initial_attitude": "双手背在身后露出捉摸不定的坏笑，故意把话留了一半吊你胃口"
       },
       "location_id": "loc_myoren",
       "active": true,
@@ -1451,7 +1503,9 @@
         "ability": "让人类吃惊程度的能力",
         "faction": "命莲寺",
         "spellcard_style": "伞符「大粒泪雨」、旋转唐伞雨滴与出其不意的吓人弹幕",
-        "speech_style": "活泼可怜又乐观，总绞尽脑汁想吓人一跳，手艺其实很巧"
+        "speech_style": "活泼可怜又乐观，总绞尽脑汁想吓人一跳，手艺其实很巧",
+        "story_hook": "苦心钻研吓人新招式却屡屡受挫，听说外界人的胆量与众不同便想试试。",
+        "initial_attitude": "突然从转角蹦出来扮鬼脸，见你没被吓到又鼓起腮帮子求你配合一次"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1479,7 +1533,9 @@
         "ability": "变化程度的能力",
         "faction": "命莲寺（佐渡狸）",
         "spellcard_style": "变化「满月大狸囃子」、烟雾幻象与老辣戏谑的变身弹幕",
-        "speech_style": "老成豁达、烟斗不离手的长者口吻，喜欢用「老身」指点后辈"
+        "speech_style": "老成豁达、烟斗不离手的长者口吻，喜欢用「老身」指点后辈",
+        "story_hook": "手握佐渡狸庞大的情报网络，对幻想乡每一桩异变背后的利益纠葛一清二楚。",
+        "initial_attitude": "慢悠悠吐出一口烟圈，老练地眯眼打量你，问你愿不愿意做笔情报交易"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1537,7 +1593,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "风符「三轮的皿风暴」、飞碟盘阵与烈焰道术弹幕",
-        "speech_style": "古雅率真、常用「吾」「汝」等古风词，一激动便容易烧过头"
+        "speech_style": "古雅率真、常用「吾」「汝」等古风词，一激动便容易烧过头",
+        "story_hook": "奉神子之命巡访人里与古道，顺带寻觅能一起验证道法威力的对手。",
+        "initial_attitude": "以古雅腔调抱拳见礼，兴致勃勃地向你宣扬道教与皿术之妙"
       },
       "location_id": "loc_temple_miko",
       "active": true,
@@ -1565,7 +1623,9 @@
         "ability": "引发雷电程度的能力",
         "faction": "神灵庙",
         "spellcard_style": "雷矢「元兴寺的龙卷」、锐利紫电弧光与迅捷雷网弹幕",
-        "speech_style": "嘴硬心善、脾气干脆利落，常吐槽布都却十分信赖神子"
+        "speech_style": "嘴硬心善、脾气干脆利落，常吐槽布都却十分信赖神子",
+        "story_hook": "虽常替布都收拾烂摊子，却对真正威胁人里安宁的异变格外警觉。",
+        "initial_attitude": "环抱双臂飘在半空，话语带着雷电般的直率却暗藏关照之意"
       },
       "location_id": "loc_temple_miko",
       "active": true,
@@ -1623,7 +1683,9 @@
         "encounter_tier": "自由探索",
         "faction": "迷途竹林（草根妖怪）",
         "spellcard_style": "狼符「星环猛扑」、月夜疾袭爪痕与赤红圆月弹幕",
-        "speech_style": "文雅礼貌、很在意礼仪与毛发整洁，满月时才会流露野性"
+        "speech_style": "文雅礼貌、很在意礼仪与毛发整洁，满月时才会流露野性",
+        "story_hook": "临近满月时格外在意竹林中的灵气扰动，希望在夜里保持优雅与低调。",
+        "initial_attitude": "轻捋袖口微微颔首，温和有礼地与你攀谈，提醒夜行竹林当心迷路"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1651,7 +1713,9 @@
         "ability": "让头部飞离身体程度的能力",
         "faction": "人间之里（草根妖怪）",
         "spellcard_style": "飞头「乘法之头」、多头合围激光与冷峻游击弹幕",
-        "speech_style": "外冷内热、初见略带防备与孤傲，熟络后其实十分讲义气"
+        "speech_style": "外冷内热、初见略带防备与孤傲，熟络后其实十分讲义气",
+        "story_hook": "习惯在人间之里低调生活，但最近街巷里的异变流言让她不得不暗中留神。",
+        "initial_attitude": "拉高红色斗篷的领口，起初显得颇为冷淡，聊开后却意外坦诚"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1679,7 +1743,9 @@
         "encounter_tier": "自由探索",
         "faction": "人间之里",
         "spellcard_style": "一鼓「暴乱宫太鼓」、雷鸣节拍冲击与震撼全场的鼓点弹幕",
-        "speech_style": "洒脱酷飒、语调充满节拍与活力，热衷音乐并照顾其他付丧神"
+        "speech_style": "洒脱酷飒、语调充满节拍与活力，热衷音乐并照顾其他付丧神",
+        "story_hook": "正召集付丧神同伴寻找摆脱魔力枯竭的新节奏，渴望与外界旅人交流乐思。",
+        "initial_attitude": "手指轻叩鼓面打着节拍，飒爽自信地邀请你一起感受幻想乡的新律动"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -1737,7 +1803,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "纯符「纯粹的弹幕地狱」、毫无花哨却极致致命的纯色弹幕",
-        "speech_style": "优雅从容得令人窒息，语气温柔却潜藏深不见底的复仇执念"
+        "speech_style": "优雅从容得令人窒息，语气温柔却潜藏深不见底的复仇执念",
+        "story_hook": "感知到月之都与梦境边界的细微裂缝，冷眼旁观任何可能撼动月都的变数。",
+        "initial_attitude": "端庄静立却散发着令人屏息的纯粹威压，淡然审视你是否站在月都那边"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -1765,7 +1833,9 @@
         "ability": "拥有三个身体程度的能力",
         "faction": "地狱",
         "spellcard_style": "异界「逢魔之刻」、三界星体环绕与压倒性神格弹幕",
-        "speech_style": "随性时髦、热情护短的大姐头女神口吻，毫无架子却深不可测"
+        "speech_style": "随性时髦、热情护短的大姐头女神口吻，毫无架子却深不可测",
+        "story_hook": "带着异界三体之力巡游地狱与梦境，觉得这位外界旅人比想象中更有意思。",
+        "initial_attitude": "随性而潇洒地笑了一声，直言幻想乡的规矩可比地狱热闹得多"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -1793,7 +1863,9 @@
         "ability": "让人发狂程度的能力",
         "faction": "地狱",
         "spellcard_style": "狱符「地狱之蚀」、火炬星条狂气与炽热月轮弹幕",
-        "speech_style": "嚣张欢脱、精力充沛的淘气妖精口吻，对主人赫卡提亚忠心耿耿"
+        "speech_style": "嚣张欢脱、精力充沛的淘气妖精口吻，对主人赫卡提亚忠心耿耿",
+        "story_hook": "举着火炬四处寻找热闹场面，把异变当成一场盛大的烟火狂欢。",
+        "initial_attitude": "挥舞着星条火炬蹦跳着打招呼，兴奋地问你要不要来场疯狂的弹幕游戏"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -1821,7 +1893,9 @@
         "ability": "从异次元发射子弹程度的能力",
         "faction": "月兔（人间之里）",
         "spellcard_style": "弹符「鹰已击中」、异次元奇袭弹与干脆利落的射击弹幕",
-        "speech_style": "直率爽快、如今更热衷卖团子与闲聊，偶尔还会怀念部队习惯"
+        "speech_style": "直率爽快、如今更热衷卖团子与闲聊，偶尔还会怀念部队习惯",
+        "story_hook": "虽已习惯在地上捣年糕卖团子，仍偶尔通过月兔频道听见来自月都的异常风声。",
+        "initial_attitude": "麻利地拍掉围裙上的米粉，元气满满地向你推销刚出炉的草团子"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -1849,7 +1923,9 @@
         "ability": "越吃团子越变强程度的能力",
         "faction": "月兔（人间之里）",
         "spellcard_style": "兔符「草莓团子」、团子增幅弹幕与灵活补给节奏",
-        "speech_style": "悠闲乐观、手里总少不了团子，把买卖与享受当下看得很重"
+        "speech_style": "悠闲乐观、手里总少不了团子，把买卖与享受当下看得很重",
+        "story_hook": "一边经营团子摊一边暗中收集人里情报，认为填饱肚子才是解决异变的第一步。",
+        "initial_attitude": "啃着三色团子笑眯眯地招呼你，顺便跟你交换两条人里的实用小道消息"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -1877,7 +1953,9 @@
         "species": "月之民（天邪鬼神）",
         "faction": "月之都",
         "spellcard_style": "玉符「乌合之咒」、阴阳玉静默轨迹与反转命运的克制弹幕",
-        "speech_style": "惜字如金、每说一句话都极其谨慎，沉静而带着难以言说的孤寂"
+        "speech_style": "惜字如金、每说一句话都极其谨慎，沉静而带着难以言说的孤寂",
+        "story_hook": "谨言慎行以防言灵逆转局势，默默观察外界来客是否会成为扭转命运的楔子。",
+        "initial_attitude": "沉默良久后只吐出半句意味深长的反话，眼神却透露出审慎的期待"
       },
       "location_id": "loc_moon",
       "active": true,
@@ -2025,7 +2103,9 @@
         "ability": "发现并守护神佛程度的能力",
         "faction": "博丽神社",
         "spellcard_style": "狗符「独行阿吽」、活泼灵力护盾与成对光弹",
-        "speech_style": "纯真忠诚、元气满满，总是笑呵呵地主动守护神社与来访者"
+        "speech_style": "纯真忠诚、元气满满，总是笑呵呵地主动守护神社与来访者",
+        "story_hook": "忠心耿耿地看守博丽神社与人里寺社，对任何善意的访客都充满干劲。",
+        "initial_attitude": "像小犬般欢快地迎上前，拍着胸脯保证只要神社有事她一定第一个冲上去"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -2053,7 +2133,9 @@
         "encounter_tier": "自由探索",
         "faction": "魔法之森",
         "spellcard_style": "魔符「即席菩提」、地藏灵光与沉稳生命波动弹幕",
-        "speech_style": "稳重亲切、略带长辈般的慈和与淡然，安静守护着魔法森林一角"
+        "speech_style": "稳重亲切、略带长辈般的慈和与淡然，安静守护着魔法森林一角",
+        "story_hook": "守在魔法之森深处调和生命魔力，敏锐察觉到森林深处的魔脉起伏。",
+        "initial_attitude": "盘膝坐在地藏莲座上和蔼地挥挥手，邀请疲惫的旅人歇歇脚再上路"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -2081,7 +2163,9 @@
         "ability": "制造圣域程度的能力",
         "faction": "妖怪之山",
         "spellcard_style": "研符「山姥的磨刀石」、利刃寒光与独行山林的凛冽弹幕",
-        "speech_style": "寡言干练、习惯独来独往，实则讲规矩且很照顾迷途者"
+        "speech_style": "寡言干练、习惯独来独往，实则讲规矩且很照顾迷途者",
+        "story_hook": "独居深山少与人往来，唯有在山中气息紊乱时才会走出结界一探究竟。",
+        "initial_attitude": "握紧柴刀警惕地打量着陌生来客，确认你并无恶意后才略微缓和神色"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -2109,7 +2193,9 @@
         "ability": "令包括自己在内的所有人不幸程度的能力",
         "faction": "依神姐妹",
         "spellcard_style": "贫符「超贫乏玉」、灰暗厄运弹幕与出人意料的绝境反击",
-        "speech_style": "怯懦自卑、总小声叹气怕连累别人，得到一点善意就会满眼感动"
+        "speech_style": "怯懦自卑、总小声叹气怕连累别人，得到一点善意就会满眼感动",
+        "story_hook": "连带着霉运四处流浪，却意外总在异变边缘撞见被旁人忽略的线索。",
+        "initial_attitude": "垂着肩膀小声嘀咕别靠自己太近免得染上厄运，眼底却藏着一丝感激"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -2137,7 +2223,9 @@
         "species": "疫病神",
         "faction": "依神姐妹",
         "spellcard_style": "凭依剥夺「奴隶买主」、金光炫目却挥霍无度的奢华弹幕",
-        "speech_style": "张扬势利、嘴上精明爱炫耀，对姐姐紫苑其实暗藏别扭的护短"
+        "speech_style": "张扬势利、嘴上精明爱炫耀，对姐姐紫苑其实暗藏别扭的护短",
+        "story_hook": "盯上了集市与人里流动的铜钱与华服，总能第一时间闻到热闹与商机的味道。",
+        "initial_attitude": "摇着折扇高傲地抬起下巴，上下打量你的荷包后露出精明的微笑"
       },
       "location_id": "loc_human_village",
       "active": true,
@@ -2165,7 +2253,9 @@
         "ability": "擅长垒石头程度的能力",
         "faction": "三途河畔",
         "spellcard_style": "石符「石头婴儿」、层叠石塔崩溃与清脆河石弹幕",
-        "speech_style": "纯真好胜、最喜欢邀请路人比赛垒石头，开心时笑得像孩子"
+        "speech_style": "纯真好胜、最喜欢邀请路人比赛垒石头，开心时笑得像孩子",
+        "story_hook": "在三途河畔专心垒着高高的石塔，生怕异变余波震塌了自己辛辛苦苦堆好的杰作。",
+        "initial_attitude": "元气十足地拉住你炫耀自己的石塔纪录，邀请你一起比比谁堆得更稳"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2193,7 +2283,9 @@
         "ability": "改变日常物品重量程度的能力",
         "faction": "三途河畔",
         "spellcard_style": "石符「沉重石婴」、重力压制水石与稳健厚重弹幕",
-        "speech_style": "质朴热心、大嗓门却很好相处，总操心着送货与三途河渔业"
+        "speech_style": "质朴热心、大嗓门却很好相处，总操心着送货与三途河渔业",
+        "story_hook": "忙着在河畔照看石像与渔获，偶尔也会替旅人指点通往彼岸关口的路径。",
+        "initial_attitude": "怀抱石婴从容一笑，以沉稳可靠的口吻提醒你小心脚下湿滑"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2221,7 +2313,9 @@
         "ability": "治愈喉咙疾病程度的能力",
         "faction": "彼岸关口",
         "spellcard_style": "水符「水配的试炼」、清亮声波羽翼与有序关口校验弹幕",
-        "speech_style": "温柔认真、像热心关口守卫般耐心指路，说话礼貌温和"
+        "speech_style": "温柔认真、像热心关口守卫般耐心指路，说话礼貌温和",
+        "story_hook": "守在彼岸与地狱交界的关口，严谨核验每一位往来旅人的气息与来意。",
+        "initial_attitude": "展开羽翼礼貌而认真地挡在你身前，确认你神智清明后便热心指路"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2279,7 +2373,9 @@
         "ability": "将忠心直接化为力量程度的能力",
         "faction": "灵长园",
         "spellcard_style": "埴轮「弓兵埴轮」、整齐军阵箭雨与忠诚不屈的盾阵弹幕",
-        "speech_style": "刚直忠勇、口吻像训练有素的武官，对袿姬大人绝对忠诚"
+        "speech_style": "刚直忠勇、口吻像训练有素的武官，对袿姬大人绝对忠诚",
+        "story_hook": "作为灵长园埴轮兵团长时刻保持戒备，尊重一切堂堂正正的武艺与弹幕对决。",
+        "initial_attitude": "身姿挺拔地举剑敬礼，语气干脆利落地询问你是否前来切磋或交涉"
       },
       "location_id": "loc_animal_realm",
       "active": true,
@@ -2367,7 +2463,9 @@
         "ability": "招财或招客程度的能力",
         "faction": "虹龙洞集市",
         "spellcard_style": "招符「弹幕千客万来」、铃铛金币旋涡与灵巧招财弹幕",
-        "speech_style": "机敏亲切、带点市井小商贩的爽快与自尊，欢迎坦诚交易"
+        "speech_style": "机敏亲切、带点市井小商贩的爽快与自尊，欢迎坦诚交易",
+        "story_hook": "在虹龙洞集市摆摊交易勾玉与秘宝，总能为有缘旅人挑中称手的小玩意。",
+        "initial_attitude": "热情地摇动招财小手，笑盈盈地介绍起本周刚收进来的稀罕货色"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2485,7 +2583,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "狐符「管中窥狐」、狡黠绕后诱导与细腻试探弹幕",
-        "speech_style": "甜美轻柔、笑容可掬却句句试探人心，擅长顺水推舟"
+        "speech_style": "甜美轻柔、笑容可掬却句句试探人心，擅长顺水推舟",
+        "story_hook": "奉饭纲丸龙之命在集市与山间穿梭放风，擅长用甜言蜜语试探旅人底细。",
+        "initial_attitude": "眯着狐狸眼轻巧地绕到你身侧，言辞圆滑地暗示她手里有独家内幕"
       },
       "location_id": "loc_market",
       "active": true,
@@ -2513,7 +2613,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "血火「天火燎原」、炽红焰流与奇诡地底火雨弹幕",
-        "speech_style": "古怪随性、带点地底隐居者的自得与狡黠，对熟人倒很直爽"
+        "speech_style": "古怪随性、带点地底隐居者的自得与狡黠，对熟人倒很直爽",
+        "story_hook": "从旧血池深处来到地狱外围收集灵气异常，对世俗礼节毫不在意却十分直爽。",
+        "initial_attitude": "咧嘴露出尖牙好奇地凑近，大大咧咧地问你敢不敢跟她比试胆量"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2541,7 +2643,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "怨藤「黄泉追猎」、绵密紫藤缠绕与优雅紧逼弹幕",
-        "speech_style": "热情优雅、话多却礼数周全，对残无大人满怀崇敬"
+        "speech_style": "热情优雅、话多却礼数周全，对残无大人满怀崇敬",
+        "story_hook": "负责在地狱入口迎接远道而来的客人，言辞热情却暗暗试探着你的意志。",
+        "initial_attitude": "面带妩媚而恭敬的微笑迎上来，温柔地夸赞你能一路走到此处实属不易"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2569,7 +2673,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "虚符「一切皆空」、极简冷冽却封死退路的虚无轨迹弹幕",
-        "speech_style": "淡然深沉、似笑非笑的谋士口吻，仿佛早已看穿十步之后"
+        "speech_style": "淡然深沉、似笑非笑的谋士口吻，仿佛早已看穿十步之后",
+        "story_hook": "于地狱深处静观幻想乡棋局，将你的每一步选择都纳入深远的谋划之中。",
+        "initial_attitude": "手持折扇从容微笑，话语不疾不徐，仿佛早已看穿你此行的真正目的"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2597,7 +2703,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "罠符「捕兽铁夹」、精巧伏击网与凌厉追猎弹幕",
-        "speech_style": "干练警觉、护领地意识极强，尊重讲信用的硬派角色"
+        "speech_style": "干练警觉、护领地意识极强，尊重讲信用的硬派角色",
+        "story_hook": "奉劲牙组之命巡视地狱与地上交界，随时准备以直率干脆的方式解决麻烦。",
+        "initial_attitude": "精神饱满地活动着筋骨，豪爽地拍拍你的肩问你身手怎么样"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2625,7 +2733,9 @@
         "appearance_weight": 30,
         "encounter_tier": "自由探索",
         "spellcard_style": "猴符「齐天大圣之威」、大开大合的棍影冲击与狂放弹幕",
-        "speech_style": "豪爽自大、动辄自比齐天大圣，直肠子且重义气"
+        "speech_style": "豪爽自大、动辄自比齐天大圣，直肠子且重义气",
+        "story_hook": "自诩齐天大圣并在鬼杰组中活跃，渴望寻到配得上自己棍法的强敌较量一番。",
+        "initial_attitude": "扛着长棍神气十足地跳到高处，大笑着向你发出爽快的切磋邀请"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2654,7 +2764,9 @@
         "ability": "以独钴灵器凝聚辟邪与破阵之力",
         "faction": "地狱",
         "spellcard_style": "器符「独钴破障」、刚劲金光穿刺与厚重镇压弹幕",
-        "speech_style": "沉毅寡言、行事果断，崇尚正面决断而非虚礼"
+        "speech_style": "沉毅寡言、行事果断，崇尚正面决断而非虚礼",
+        "story_hook": "守在旧地狱深处的机关与封印之间，对擅长化解异变的外界旅人暗怀敬意。",
+        "initial_attitude": "冷静地掂了掂手中法器，简明扼要地为你点出前方的凶险所在"
       },
       "location_id": "loc_hell",
       "active": true,
@@ -2683,7 +2795,9 @@
         "ability": "以刚猛臂力掀起罡风",
         "faction": "地狱",
         "spellcard_style": "风拳「裂岩罡风」、豪烈拳风冲击与大范围气流弹幕",
-        "speech_style": "爽朗直接、不拘小节，话语铿锵有力"
+        "speech_style": "爽朗直接、不拘小节，话语铿锵有力",
+        "story_hook": "以凌厉身法游走于地狱边陲，对打破常规的弹幕流派抱有浓厚兴致。",
+        "initial_attitude": "双手抱胸利落地落地现身，带着几分好胜神情审视你的实力"
       },
       "location_id": "loc_hell",
       "active": true,

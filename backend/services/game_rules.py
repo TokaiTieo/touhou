@@ -23,15 +23,18 @@ DUEL_READ_WORDS = ("识破", "识破弹道", "观察弹幕", "分析弹道", "�
 DUEL_SWITCH_WORDS = ("切卡", "变阵", "切卡变阵", "换卡", "切换符卡")
 DUEL_YIELD_WORDS = ("认输", "宣言认输", "边打边谈", "停手和谈", "休战", "停战撤离", "撤离", "脱离对决", "脱离战斗")
 DUEL_FINAL_WORDS = ("终符", "决胜", "最后一击", "幻想收束")
+DUEL_ASSIST_WORDS = ("盟友援护", "请求援护", "联手援护", "协力援护", "援护")
 DUEL_START_WORDS = ("展开对决", "起手宣言", "符卡对决", "布阵迎敌")
 TACTICAL_DUEL_WORDS = (
-    DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS + DUEL_FINAL_WORDS + DUEL_START_WORDS
+    DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS
+    + DUEL_FINAL_WORDS + DUEL_ASSIST_WORDS + DUEL_START_WORDS
 )
 HIGH_DANGER_SCENES = ("红魔馆", "魔法之森", "迷途竹林", "地灵殿", "旧地狱", "妖怪之山", "梦境世界")
 
 ENEMY_INTENT_ARCHETYPES = (
     {
         "id": "dense_stars",
+        "archetype_family": "dense_stars",
         "label": "高密度星弹幕",
         "recommended_tactic": "graze",
         "recommended_label": "擦弹逼近",
@@ -39,6 +42,7 @@ ENEMY_INTENT_ARCHETYPES = (
     },
     {
         "id": "homing_laser",
+        "archetype_family": "homing_laser",
         "label": "追踪激光阵",
         "recommended_tactic": "read_pattern",
         "recommended_label": "识破弹道",
@@ -46,6 +50,7 @@ ENEMY_INTENT_ARCHETYPES = (
     },
     {
         "id": "barrier_counter",
+        "archetype_family": "barrier_counter",
         "label": "结界防反阵",
         "recommended_tactic": "switch_card",
         "recommended_label": "切卡变阵",
@@ -53,11 +58,183 @@ ENEMY_INTENT_ARCHETYPES = (
     },
 )
 
+SIGNATURE_BOSS_INTENTS = (
+    (
+        ("咲夜", "时停", "时间", "飞刀", "银刃"),
+        {
+            "id": "time_stop_blitz",
+            "archetype_family": "homing_laser",
+            "label": "时停银刃突袭",
+            "recommended_tactic": "read_pattern",
+            "recommended_label": "识破弹道",
+            "hint": "时停残影交错袭来，推荐「识破弹道」预判飞刃落点反制",
+        },
+    ),
+    (
+        ("帕秋莉", "五行", "七曜", "魔法", "图书"),
+        {
+            "id": "five_element_cycle",
+            "archetype_family": "barrier_counter",
+            "label": "七曜五行轮转",
+            "recommended_tactic": "switch_card",
+            "recommended_label": "切卡变阵",
+            "hint": "五行属性循环屏障正在展开，推荐「切卡变阵」打破元素相生节奏",
+        },
+    ),
+    (
+        ("灵梦", "八云紫", "紫", "结界", "博丽", "隙间"),
+        {
+            "id": "boundary_seal",
+            "archetype_family": "barrier_counter",
+            "label": "双重结界封锁",
+            "recommended_tactic": "switch_card",
+            "recommended_label": "切卡变阵",
+            "hint": "空间结界与御札封锁正在合拢，推荐「切卡变阵」突破封锁线",
+        },
+    ),
+    (
+        ("魔理沙", "星", "魔炮", "彗星", "火花"),
+        {
+            "id": "star_barrage_rush",
+            "archetype_family": "dense_stars",
+            "label": "高速星弹魔炮",
+            "recommended_tactic": "graze",
+            "recommended_label": "擦弹逼近",
+            "hint": "星尘弹幕伴随魔炮预热倾泻而下，推荐「擦弹逼近」借势蓄灵突进",
+        },
+    ),
+    (
+        ("蕾米莉亚", "芙兰朵露", "红雾", "命运", "吸血鬼", "冈格尼尔"),
+        {
+            "id": "crimson_fate_spear",
+            "archetype_family": "dense_stars",
+            "label": "绯红命运枪阵",
+            "recommended_tactic": "graze",
+            "recommended_label": "擦弹逼近",
+            "hint": "绯红弹幕与枪影封死外围，推荐「擦弹逼近」切入内圈瓦解威势",
+        },
+    ),
+    (
+        ("妖梦", "幽幽子", "剑", "斩", "冥界", "樱"),
+        {
+            "id": "phantom_blade_flash",
+            "archetype_family": "homing_laser",
+            "label": "冥界楼观一闪",
+            "recommended_tactic": "read_pattern",
+            "recommended_label": "识破弹道",
+            "hint": "极速居合剑气伴随幽蝶直劈而来，推荐「识破弹道」捕捉收刀空隙",
+        },
+    ),
+    (
+        ("铃仙", "辉夜", "永琳", "月", "狂气", "幻觉"),
+        {
+            "id": "illusion_lunar_rain",
+            "archetype_family": "homing_laser",
+            "label": "月华幻影弹雨",
+            "recommended_tactic": "read_pattern",
+            "recommended_label": "识破弹道",
+            "hint": "虚实难辨的月色弹道扰乱视界，推荐「识破弹道」看穿真弹轨迹",
+        },
+    ),
+    (
+        ("早苗", "神奈子", "诹访子", "射命丸文", "文", "风", "奇迹"),
+        {
+            "id": "wind_miracle_vortex",
+            "archetype_family": "dense_stars",
+            "label": "神风奇迹涡旋",
+            "recommended_tactic": "graze",
+            "recommended_label": "擦弹逼近",
+            "hint": "疾风卷动星芒弹幕盘旋压迫，推荐「擦弹逼近」顺风借力反击",
+        },
+    ),
+    (
+        ("古明地", "灵乌路空", "空", "觉", "恋", "地底", "核", "圣白莲", "神子"),
+        {
+            "id": "subterranean_flare",
+            "archetype_family": "barrier_counter",
+            "label": "地底灵核耀斑",
+            "recommended_tactic": "switch_card",
+            "recommended_label": "切卡变阵",
+            "hint": "高热灵压与心象防壁正在叠加，推荐「切卡变阵」错峰打断聚能",
+        },
+    ),
+)
 
-def _build_enemy_intent(opponent: str, phase: int, spellcard_name: str, turn_seed: int = 0) -> Dict[str, str]:
+
+def _build_enemy_intent(
+    opponent: str,
+    phase: int,
+    spellcard_name: str,
+    turn_seed: int = 0,
+    opponent_record: Optional[Dict] = None,
+) -> Dict[str, str]:
+    profile = (opponent_record or {}).get("profile", {}) if isinstance(opponent_record, dict) else {}
+    haystack = " ".join(
+        str(part or "")
+        for part in (
+            opponent,
+            profile.get("ability"),
+            profile.get("spellcard_style"),
+            profile.get("identity"),
+            profile.get("faction"),
+        )
+    )
+    signature_pool = [
+        intent for keywords, intent in SIGNATURE_BOSS_INTENTS
+        if any(kw in haystack for kw in keywords)
+    ]
+    pool = signature_pool + list(ENEMY_INTENT_ARCHETYPES)
     seed = f"intent|{opponent}|{phase}|{spellcard_name}|{turn_seed}"
-    idx = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6], 16) % len(ENEMY_INTENT_ARCHETYPES)
-    return dict(ENEMY_INTENT_ARCHETYPES[idx])
+    idx = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6], 16)
+    if signature_pool and (phase == 1 or idx % 3 != 0):
+        return dict(signature_pool[idx % len(signature_pool)])
+    return dict(pool[idx % len(pool)])
+
+
+def _is_hard_mode(character: Optional[Dict]) -> bool:
+    if not isinstance(character, dict):
+        return False
+    campaign = character.get("campaign_state") or {}
+    incident = character.get("incident_state") or {}
+    return bool(campaign.get("hard_mode") or incident.get("hard_mode"))
+
+
+def _eligible_assist_ally(character: Optional[Dict], scene_npcs: List[Dict], opponent_name: str) -> Optional[str]:
+    if not isinstance(character, dict):
+        return None
+    dynamics = character.get("relationship_dynamics") or {}
+    if not isinstance(dynamics, dict):
+        return None
+    for npc in scene_npcs or []:
+        name = str(npc.get("name") or "").strip() if isinstance(npc, dict) else ""
+        if not name or name == opponent_name:
+            continue
+        state = dynamics.get(name)
+        if not isinstance(state, dict):
+            continue
+        if state.get("bond_archetype") in ("faction_ally", "confidant") and int(_number(state.get("bond_tier"), 0)) >= 1:
+            return name
+    return None
+
+
+def _present_bond_tracks(character: Optional[Dict], scene_npcs: List[Dict]) -> Dict[str, List[str]]:
+    tracks: Dict[str, List[str]] = {"confidant": [], "danmaku_rival": [], "faction_ally": [], "romance": []}
+    if not isinstance(character, dict):
+        return tracks
+    dynamics = character.get("relationship_dynamics") or {}
+    if not isinstance(dynamics, dict):
+        return tracks
+    for npc in scene_npcs or []:
+        name = str(npc.get("name") or "").strip() if isinstance(npc, dict) else ""
+        if not name:
+            continue
+        state = dynamics.get(name)
+        if not isinstance(state, dict):
+            continue
+        arch = state.get("bond_archetype")
+        if arch in tracks and int(_number(state.get("bond_tier"), 0)) >= 1:
+            tracks[arch].append(name)
+    return tracks
 
 
 def _number(value, default=0.0) -> float:
@@ -104,6 +281,8 @@ def _detect_duel_tactic(action_text: str) -> str:
     # Yield / retreat words are honored even when spoken directly in dialogue
     if any(word in text for word in DUEL_YIELD_WORDS) or (not text.strip("（）() ") and any(word in raw for word in DUEL_YIELD_WORDS)):
         return "yield"
+    if any(word in text for word in DUEL_ASSIST_WORDS):
+        return "ally_assist"
     if any(word in text for word in DUEL_FINAL_WORDS):
         return "final"
     if any(word in text for word in DUEL_SWITCH_WORDS):
@@ -154,20 +333,34 @@ def _find_opponent(action_text: str, scene_npcs: List[Dict], explicit_name: str 
     return (scene_npcs or [{}])[0]
 
 
-def _difficulty(npc: Dict) -> float:
+def _difficulty(npc: Dict, character: Optional[Dict] = None) -> float:
     profile = npc.get("profile", {}) if isinstance(npc, dict) else {}
     tier = str(profile.get("encounter_tier") or profile.get("power_level") or "")
     mapping = {
         "日常": 24, "普通": 32, "自由探索": 36, "注意": 44,
         "危险": 58, "高危": 72, "极危": 86, "贤者": 92, "顶级": 94
     }
+    base = None
     for label, score in mapping.items():
         if label in tier:
-            return score
-    identity = str(profile.get("identity") or "")
-    if any(word in identity for word in ("贤者", "神明", "最强", "吸血鬼", "鬼王")):
-        return 88
-    return 48
+            base = float(score)
+            break
+    if base is None:
+        identity = str(profile.get("identity") or "")
+        if any(word in identity for word in ("贤者", "神明", "最强", "吸血鬼", "鬼王")):
+            base = 88.0
+        elif any(word in identity for word in ("巫女", "大妖怪", "天狗", "仙人", "亡灵", "月人", "剑士", "魔女")):
+            base = 56.0
+        elif any(word in identity for word in ("妖精", "人类", "店员", "记者", "乐手", "书商")):
+            base = 34.0
+        else:
+            base = 48.0
+    if isinstance(character, dict):
+        cycle = max(1, int(_number((character.get("campaign_state") or {}).get("cycle"), 1)))
+        base += min(12.0, (cycle - 1) * 4.0)
+        if _is_hard_mode(character):
+            base += 8.0
+    return base
 
 
 def _stable_variance(character: Dict, action_text: str, stable_floor: bool = False) -> int:
@@ -299,6 +492,10 @@ def _update_spellcard_mastery(character: Dict, result: Dict, ruling: Dict, spell
         experience_gained = {"low": 18, "medium": 26, "high": 34}.get(ruling.get("cost_level"), 22)
         if won:
             experience_gained += 8
+        opponent_name_check = str(ruling.get("opponent") or "")
+        rival_dyn = (character.get("relationship_dynamics") or {}).get(opponent_name_check) or {}
+        if isinstance(rival_dyn, dict) and rival_dyn.get("bond_archetype") == "danmaku_rival":
+            experience_gained = round(experience_gained * 1.5, 2)
         entry["experience"] = round(_number(entry.get("experience"), 0) + experience_gained, 2)
         entry["uses"] = int(_number(entry.get("uses"), 0)) + 1
         entry["wins"] = int(_number(entry.get("wins"), 0)) + (1 if won else 0)
@@ -317,7 +514,10 @@ def _update_spellcard_mastery(character: Dict, result: Dict, ruling: Dict, spell
     adaptation["battles"] = int(_number(adaptation.get("battles"), 0)) + 1
     adaptation["player_wins"] = int(_number(adaptation.get("player_wins"), 0)) + (1 if won else 0)
     adaptation["last_outcome"] = outcome
-    adaptation["adaptation_bonus"] = min(12, adaptation["battles"] * 1.5)
+    if _is_hard_mode(character):
+        adaptation["adaptation_bonus"] = min(16, adaptation["battles"] * 2.5)
+    else:
+        adaptation["adaptation_bonus"] = min(12, adaptation["battles"] * 1.5)
     adaptation["updated_at"] = entry["last_used_at"]
 
     progress = {
@@ -347,7 +547,10 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         return {"is_battle": False}
 
     tactic = _detect_duel_tactic(action_text)
-    opponent = _find_opponent(action_text, scene_npcs or [], npc_name, active_duel=active_duel)
+    effective_npc_name = npc_name
+    if not effective_npc_name and tactic == "ally_assist" and active_duel and active_duel.get("opponent"):
+        effective_npc_name = str(active_duel["opponent"])
+    opponent = _find_opponent(action_text, scene_npcs or [], effective_npc_name, active_duel=active_duel)
     opponent_name = opponent.get("name") or npc_name or "当前对手"
     spell_name = _spellcard_name(action_text, None, character)
     if tactic == "switch_card" and active_duel:
@@ -394,8 +597,12 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     current_phase = int((active_duel or {}).get("phase", 0))
     prev_intent = (active_duel or {}).get("enemy_intent") if isinstance((active_duel or {}).get("enemy_intent"), dict) else None
     countered_intent = bool(prev_intent and prev_intent.get("recommended_tactic") == tactic)
+    eligible_ally = _eligible_assist_ally(character, scene_npcs or [], opponent_name)
+    ally_assist_used = bool((active_duel or {}).get("ally_assist_used"))
+    ally_assist_active = bool(tactic == "ally_assist" and eligible_ally and not ally_assist_used)
+
     is_tactical_midphase = (
-        tactic in ("declare", "graze", "read_pattern", "switch_card")
+        tactic in ("declare", "graze", "read_pattern", "switch_card", "ally_assist")
         and current_phase < 2
     )
     if is_tactical_midphase:
@@ -405,12 +612,18 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             next_phase,
             spell_name,
             len(character.get("spellcard_history", [])) + len((active_duel or {}).get("tactics_used", [])),
+            opponent_record=opponent,
         )
         tactic_desc = {
             "declare": f"宣告符卡「{spell_name}」展开弹幕对决",
             "graze": "以擦弹技巧贴近弹幕缝隙积攒灵力与攻势",
             "read_pattern": "沉着识破对手弹幕轨道与间隙，锁定后续破绽",
             "switch_card": f"果断切卡变阵为「{spell_name}」，打乱对手已有的适应节奏",
+            "ally_assist": (
+                f"在场盟友「{eligible_ally}」果断施展弹幕援护，为你化解压力并打乱对手适应节奏"
+                if ally_assist_active
+                else "尝试呼应场边同伴协同压制弹幕节奏"
+            ),
         }[tactic]
         counter_note = f"（完美反制了对手的「{prev_intent['label']}」，积累反制优势！）" if countered_intent else ""
         return {
@@ -419,12 +632,15 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "outcome": "对决进行中",
             "cost_level": "low",
             "spellcard_name": spell_name,
-            "score_margin": 10.0 if countered_intent else 4.0,
+            "score_margin": 10.0 if (countered_intent or ally_assist_active) else 4.0,
             "tactic": tactic,
             "duel_phase": next_phase,
             "duel_continues": True,
             "observed_pattern": bool((active_duel or {}).get("observed_pattern") or tactic == "read_pattern"),
-            "adaptation_reset": bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card"),
+            "adaptation_reset": bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card" or ally_assist_active),
+            "ally_assist_used": bool(ally_assist_used or ally_assist_active),
+            "assist_ally": eligible_ally if ally_assist_active else None,
+            "eligible_ally": None if (ally_assist_used or ally_assist_active) else eligible_ally,
             "countered_intent": countered_intent,
             "enemy_intent": next_intent,
             "instruction": (
@@ -447,9 +663,38 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     mastery_level = min(20, int(_number(mastery.get("level"), 1)))
     active_traits = _mastery_traits(mastery_level)
 
-    adaptation = character.get("opponent_adaptation", {}).get(opponent_name, {}) or {}
-    adaptation_reset = bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card")
-    adaptation_bonus = 0.0 if adaptation_reset else min(12.0, _number(adaptation.get("adaptation_bonus"), 0))
+    # Spellcard trait counter synergy + engraved secondary trait + gentle seasonal weather duel bonus
+    card_trait = ""
+    trait_counter_bonus = 0.0
+    weather_bonus = 0.0
+    engraving_bonus = 0.0
+    engraving_trait = ""
+    try:
+        from backend.services.progression_service import SPELLCARD_TRAITS, spellcard_trait_for
+        from backend.services.world_economy_service import get_season_and_weather
+
+        card_trait = spellcard_trait_for(character, spell_name)
+        trait_meta = SPELLCARD_TRAITS.get(card_trait) or {}
+        enemy_intent_obj = (
+            (active_duel or {}).get("enemy_intent")
+            if isinstance((active_duel or {}).get("enemy_intent"), dict)
+            else {}
+        )
+        enemy_intent_id = enemy_intent_obj.get("id", "")
+        enemy_intent_family = enemy_intent_obj.get("archetype_family", enemy_intent_id)
+        if trait_meta and trait_meta.get("counters_intent") in (enemy_intent_id, enemy_intent_family):
+            trait_counter_bonus = 4.0
+        weather_bonus = float(get_season_and_weather(character).get("duel_bonus", 0) or 0)
+    except Exception:
+        pass
+
+    engravings = character.get("spellcard_engravings") or {}
+    if isinstance(engravings, dict) and isinstance(engravings.get(spell_name), dict):
+        engraving_trait = str(engravings[spell_name].get("trait") or "")
+        if engraving_trait == "破阵":
+            engraving_bonus = 5.0
+        elif engraving_trait == "擦弹增幅":
+            engraving_bonus = min(9.0, int(_number((active_duel or {}).get("graze_stacks"), 0)) * 3.0)
 
     prep_state = character.get("duel_preparation") if isinstance(character.get("duel_preparation"), dict) else {}
     observed_from_prior = bool(
@@ -462,12 +707,44 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
 
     graze_stacks = int(_number((active_duel or {}).get("graze_stacks"), 0)) + (1 if tactic == "graze" else 0)
     graze_bonus = min(15.0, graze_stacks * 5.0)
+
+    final_burst_bonus = 0.0
+    final_burst_triggered = False
     tactic_finale_bonus = 0.0
+    adaptation = character.get("opponent_adaptation", {}).get(opponent_name, {}) or {}
+    adaptation_reset = bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card" or ally_assist_active)
     if active_duel is not None:
         if tactic == "switch_card":
             tactic_finale_bonus += 4.0
+        elif tactic == "ally_assist" and ally_assist_active:
+            tactic_finale_bonus += 8.0
         elif tactic == "final":
-            tactic_finale_bonus += 5.0
+            has_setup = sum(
+                1
+                for flag in (
+                    observed_from_prior,
+                    graze_stacks >= 2,
+                    trait_counter_bonus > 0,
+                    int(_number((active_duel or {}).get("switch_count"), 0)) >= 1,
+                )
+                if flag
+            )
+            if has_setup > 0:
+                final_burst_triggered = True
+                final_burst_bonus = min(15.0, 10.0 + (has_setup - 1) * 2.5 + (2.0 if graze_stacks >= 2 else 0.0))
+                tactic_finale_bonus += final_burst_bonus
+                adaptation_reset = True
+            else:
+                tactic_finale_bonus += 8.0
+
+    raw_adapt_cap = 16.0 if _is_hard_mode(character) else 12.0
+    if adaptation_reset:
+        adaptation_bonus = 0.0
+    elif tactic == "final":
+        adaptation_bonus = min(raw_adapt_cap, _number(adaptation.get("adaptation_bonus"), 0)) * 0.5
+    else:
+        adaptation_bonus = min(raw_adapt_cap, _number(adaptation.get("adaptation_bonus"), 0))
+
     accumulated_counter = float(_number((active_duel or {}).get("counter_bonus"), 0))
     counter_bonus = accumulated_counter + (8.0 if countered_intent else 0.0)
     resonance_bonus = 4.0 if resonance >= 60 else 0.0
@@ -476,7 +753,7 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     overdraft = spirit < 10 and "幻想收束" not in active_traits
     overdraft_penalty = 10.0 if overdraft else 0.0
 
-    difficulty = _difficulty(opponent)
+    difficulty = _difficulty(opponent, character=character)
     if "强敌适应" in active_traits and difficulty >= 65:
         difficulty = 48.0 + (difficulty - 48.0) * 0.5
 
@@ -492,6 +769,9 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         + counter_bonus
         + resonance_bonus
         + final_convergence_bonus
+        + trait_counter_bonus
+        + weather_bonus
+        + engraving_bonus
         - fatigue * 0.32
         - injury * 0.42
         - overdraft_penalty
@@ -499,27 +779,6 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     )
     equipment = equipment_effects(character)
     player_score += equipment["effects"].get("battle_score", 0)
-    # Spellcard trait counter synergy + gentle seasonal weather duel bonus
-    card_trait = ""
-    trait_counter_bonus = 0.0
-    try:
-        from backend.services.progression_service import SPELLCARD_TRAITS, spellcard_trait_for
-        from backend.services.world_economy_service import get_season_and_weather
-
-        card_trait = spellcard_trait_for(character, spell_name)
-        trait_meta = SPELLCARD_TRAITS.get(card_trait) or {}
-        enemy_intent_id = (
-            (active_duel or {}).get("enemy_intent", {}).get("id")
-            if isinstance((active_duel or {}).get("enemy_intent"), dict)
-            else ""
-        )
-        if trait_meta and enemy_intent_id and trait_meta.get("counters_intent") == enemy_intent_id:
-            trait_counter_bonus = 4.0
-            player_score += trait_counter_bonus
-        weather_bonus = float(get_season_and_weather(character).get("duel_bonus", 0) or 0)
-        player_score += weather_bonus
-    except Exception:
-        pass
     margin = player_score + mastery_level * 1.8 - difficulty - adaptation_bonus + variance
 
     if margin >= 28:
@@ -535,6 +794,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
 
     trait_note = f"（触发熟练特性：{'、'.join(active_traits)}）" if active_traits else ""
     counter_note = f"（成功反制对手「{prev_intent['label']}」）" if countered_intent else ""
+    burst_note = f"（终符爆裂消耗前期铺垫，爆发 +{final_burst_bonus:.0f} 并无视对手适应！）" if final_burst_triggered else ""
+    assist_note = f"（在场盟友「{eligible_ally}」协力援护，瓦解对手适应并分担伤势）" if ally_assist_active else ""
     overdraft_note = "（灵力透支导致弹幕密度下滑）" if overdraft else ""
     return {
         "is_battle": True,
@@ -549,14 +810,21 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         "duel_continues": False,
         "observed_pattern": observed_from_prior or inline_prepare,
         "adaptation_reset": adaptation_reset,
+        "final_burst_triggered": final_burst_triggered,
+        "final_burst_bonus": round(final_burst_bonus, 1),
+        "ally_assist_used": bool(ally_assist_used or ally_assist_active),
+        "assist_ally": eligible_ally if ally_assist_active else None,
         "countered_intent": countered_intent,
         "counter_bonus": round(counter_bonus, 1),
         "card_trait": card_trait,
         "trait_counter_bonus": round(trait_counter_bonus, 1),
+        "engraving_trait": engraving_trait,
+        "hard_mode": _is_hard_mode(character),
         "overdraft": overdraft,
         "active_traits": active_traits,
         "instruction": (
-            f"后端确定性裁定：对{opponent_name}的符卡战结果为「{outcome}」{trait_note}{counter_note}{overdraft_note}。"
+            f"后端确定性裁定：对{opponent_name}的符卡战结果为「{outcome}」"
+            f"{trait_note}{counter_note}{burst_note}{assist_note}{overdraft_note}。"
             f"叙事必须遵守该结果，可以丰富弹幕过程但不得反转胜负。"
         ),
     }
@@ -657,15 +925,26 @@ def resolve_turn_rules(
 
     survival_reduction = min(0.5, _number(state.get("生存熟练度"), 0) / 200)
     pollution_extra_fatigue = 2 if (not character.get("gm_mode") and _number(state.get("异变污染"), 0) >= 40) else 0
+    bond_tracks_present = _present_bond_tracks(character, scene_npcs or [])
     if any(word in text for word in REST_WORDS):
         time_cost = max(time_cost, 0.5)
-        add("疲劳", -18)
+        rest_fatigue = -25 if bond_tracks_present["confidant"] else -18
+        add("疲劳", rest_fatigue)
         add("受伤", -8)
         add("灵力", 8, 999999)
         if not character.get("gm_mode") and _number(state.get("异变污染"), 0) > 0:
             add("异变污染", -2)
+        if bond_tracks_present["confidant"]:
+            result.setdefault("bond_perk_notes", []).append(
+                f"知己「{bond_tracks_present['confidant'][0]}」同席品茶，疲劳额外多恢复 40% 并分享了坊间线索。"
+            )
     elif not result.get("activity_resolution"):
         add("疲劳", max(1, round(time_cost * 2.5 * (1 - survival_reduction))) + pollution_extra_fatigue)
+    if bond_tracks_present["romance"] and not character.get("gm_mode"):
+        add("结界共鸣", 3, STAT_SOFT_CAP + 20.0)
+        result.setdefault("bond_perk_notes", []).append(
+            f"恋心羁绊「{bond_tracks_present['romance'][0]}」相伴左右，结界共鸣自然回升。"
+        )
     if any(word in text for word in TRAVEL_WORDS):
         add("疲劳", max(0, round(4 * (1 - survival_reduction)) - effects.get("travel_reduction", 0)))
 
@@ -683,8 +962,13 @@ def resolve_turn_rules(
 
     if ruling.get("is_battle"):
         existing = result.get("spellcard_result") if isinstance(result.get("spellcard_result"), dict) else {}
-        spell_name = _spellcard_name(action_text, result, character)
         tactic = ruling.get("tactic", "clash")
+        ruling_spell = str(ruling.get("spellcard_name") or "").strip()
+        spell_name = (
+            ruling_spell
+            if tactic == "switch_card" and ruling_spell
+            else _spellcard_name(action_text, result, character)
+        )
         duel_continues = bool(ruling.get("duel_continues"))
         active_duel = _active_duel_for(character)
 
@@ -698,6 +982,7 @@ def resolve_turn_rules(
                 "graze_stacks": 0,
                 "switch_count": 0,
                 "adaptation_reset": False,
+                "ally_assist_used": False,
                 "tactics_used": [],
                 "status": "active",
             })
@@ -713,6 +998,14 @@ def resolve_turn_rules(
             elif tactic == "switch_card":
                 duel_state["switch_count"] = int(duel_state.get("switch_count", 0)) + 1
                 duel_state["adaptation_reset"] = True
+            elif tactic == "ally_assist" and ruling.get("assist_ally"):
+                duel_state["ally_assist_used"] = True
+                duel_state["assist_ally"] = ruling["assist_ally"]
+                duel_state["adaptation_reset"] = True
+            if ruling.get("eligible_ally"):
+                duel_state["eligible_ally"] = ruling["eligible_ally"]
+            elif duel_state.get("ally_assist_used"):
+                duel_state["eligible_ally"] = None
             if ruling.get("countered_intent"):
                 duel_state["counter_bonus"] = round(float(_number(duel_state.get("counter_bonus"), 0)) + 6.0, 1)
             if isinstance(ruling.get("enemy_intent"), dict):
@@ -720,7 +1013,7 @@ def resolve_turn_rules(
             duel_state.setdefault("tactics_used", []).append(tactic)
             character["active_duel"] = duel_state
             if not character.get("gm_mode"):
-                add("疲劳", 3)
+                add("疲劳", 2 if ruling.get("assist_ally") else 3)
                 if tactic != "graze":
                     add("灵力", -2, STAT_SOFT_CAP)
                 award_skill("弹幕熟练度", 6)
@@ -736,10 +1029,13 @@ def resolve_turn_rules(
                 "observed_pattern": duel_state["observed_pattern"],
                 "graze_stacks": duel_state["graze_stacks"],
                 "adaptation_reset": duel_state["adaptation_reset"],
+                "ally_assist_used": bool(duel_state.get("ally_assist_used")),
+                "assist_ally": ruling.get("assist_ally"),
+                "eligible_ally": duel_state.get("eligible_ally"),
                 "countered_intent": bool(ruling.get("countered_intent")),
                 "enemy_intent": duel_state.get("enemy_intent"),
                 "summary": existing.get("summary") or ruling.get("instruction", ""),
-                "cost": {"level": "low", "灵力": 4 if tactic == "graze" else -2, "疲劳": 3, "受伤": 0},
+                "cost": {"level": "low", "灵力": 4 if tactic == "graze" else -2, "疲劳": 2 if ruling.get("assist_ally") else 3, "受伤": 0},
                 "metrics": metrics,
                 "rule_source": "deterministic_v2",
             }
@@ -756,7 +1052,8 @@ def resolve_turn_rules(
             mastery_before = character.get("spellcard_mastery", {}).get(spell_name, {}) or {}
             mastery_lvl = int(_number(mastery_before.get("level"), 1))
             cost_reduction = 2 if mastery_lvl >= 5 else 0
-            spirit_cost = max(0, {"none": 0, "low": 3, "medium": 7, "high": 12}.get(ruling.get("cost_level"), 6) - cost_reduction)
+            engraving_spirit_reduction = 3 if ruling.get("engraving_trait") == "回灵" else 0
+            spirit_cost = max(0, {"none": 0, "low": 3, "medium": 7, "high": 12}.get(ruling.get("cost_level"), 6) - cost_reduction - engraving_spirit_reduction)
             if tactic == "graze":
                 spirit_cost = max(0, spirit_cost - 4)
             fatigue_cost = max(0, {"none": 0, "low": 5, "medium": 9, "high": 14}.get(ruling.get("cost_level"), 8) - cost_reduction)
@@ -766,7 +1063,7 @@ def resolve_turn_rules(
             outcome = str(ruling.get("outcome") or "")
             is_yield = tactic == "yield" or outcome in ("体面认输", "边打边谈", "停战撤离")
             if not character.get("gm_mode") and not is_yield and "胜利" not in outcome and outcome != "平局":
-                injury_cost = 8
+                injury_cost = 0 if ruling.get("assist_ally") else 8
             injury_cost = max(0, injury_cost - effects.get("injury_reduction", 0))
             spirit_cost = max(0, spirit_cost - effects.get("spirit_reduction", 0))
             metrics = _battle_metrics(character, ruling, spell_name, duel_state=duel_snapshot)
@@ -779,6 +1076,11 @@ def resolve_turn_rules(
                 "tactic": tactic,
                 "active_traits": ruling.get("active_traits", []),
                 "overdraft": bool(ruling.get("overdraft")),
+                "final_burst_triggered": bool(ruling.get("final_burst_triggered")),
+                "final_burst_bonus": float(ruling.get("final_burst_bonus") or 0.0),
+                "adaptation_reset": bool(ruling.get("adaptation_reset")),
+                "assist_ally": ruling.get("assist_ally"),
+                "hard_mode": bool(ruling.get("hard_mode")),
                 "summary": existing.get("summary") or ruling.get("instruction", ""),
                 "cost": {
                     "level": ruling.get("cost_level"),

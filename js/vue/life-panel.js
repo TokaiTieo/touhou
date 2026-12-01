@@ -147,9 +147,30 @@ export default defineComponent({
                     </div>
                     <div class="th-service-quick">
                         <button v-if="services.shrine_available" type="button" :disabled="disabled || services.shrine_donated_today" @click="worldAction({ action: 'shrine_donate', amount: 10 })">{{ services.shrine_donated_today ? '今日已参拜祈愿' : '投 10 铜钱参拜祈愿 · 抽签净化' }}</button>
-                        <button v-if="services.eientei_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_purify' })">永远亭诊治净化（药材×1+8铜钱 或 16铜钱）</button>
+                        <button v-if="services.eientei_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_purify' })">永远亭诊治净化（药材×1+{{ services.eientei_herb_fee || 8 }}铜钱 或 {{ services.eientei_purify_fee || 16 }}铜钱）</button>
                         <button v-if="services.eientei_brew_available" type="button" :disabled="disabled" @click="worldAction({ action: 'eientei_brew' })">永远亭炼药委托（药材×2 → 恢复药×1）</button>
+                        <button v-if="services.scarlet_tea_available" type="button" :disabled="disabled" @click="worldAction({ action: 'scarlet_tea_service' })">红魔馆下午茶（{{ services.scarlet_tea_fee || 24 }}铜钱 · 减疲回灵）</button>
+                        <button v-if="services.myoren_sutra_available" type="button" :disabled="disabled" @click="worldAction({ action: 'myoren_sutra' })">命莲寺抄经听法（{{ services.myoren_sutra_fee || 15 }}铜钱 · 净污共鸣）</button>
+                        <button v-if="services.kappa_workshop_available" type="button" :disabled="disabled" @click="worldAction({ action: 'kappa_workshop' })">河童工坊保养（{{ services.kappa_workshop_fee || 25 }}铜钱 · 弹幕精进）</button>
+                        <button type="button" :disabled="disabled" @click="worldAction({ action: 'host_tea_banquet' })">设席宴请茶会（{{ services.tea_banquet_fee || 60 }}铜钱 · 款待在场友人）</button>
+                        <button v-if="target" type="button" :disabled="disabled" @click="worldAction({ action: 'custom_gift', npc_name: target })">定制赠礼给{{ target }}（{{ services.custom_gift_fee || 90 }}铜钱）</button>
                     </div>
+                    <template v-if="services.engrave_available">
+                        <h4>符卡灵力铭刻 <small>{{ services.engrave_fee || 80 }} 铜钱</small></h4>
+                        <div class="th-service-quick">
+                            <button v-for="tr in (services.engrave_traits || [])" :key="tr.id" type="button" :disabled="disabled" :title="tr.desc" @click="worldAction({ action: 'engrave_spellcard', trait: tr.id })">铭刻【{{ tr.id }}】</button>
+                        </div>
+                    </template>
+                    <template v-if="services.ability_cards?.length">
+                        <h4>虹龙洞能力卡轮换集市 <small>每7日换货</small></h4>
+                        <ul class="th-life-list">
+                            <li v-for="card in services.ability_cards" :key="card.id">
+                                <strong>{{ card.name }}</strong>
+                                <small>{{ card.desc }} · <s v-if="card.discounted">{{ card.original_price }}</s> {{ card.price }} 铜钱</small>
+                                <button type="button" :disabled="disabled" @click="worldAction({ action: 'buy_ability_card', item_id: card.id })">购入</button>
+                            </li>
+                        </ul>
+                    </template>
                     <ul v-if="services.shop_items?.length" class="th-life-list">
                         <li v-for="item in services.shop_items" :key="item.id">
                             <strong>{{ item.name }} <span v-if="item.discounted" class="th-discount-badge">{{ item.discount_label || '节庆 8 折' }}</span></strong>

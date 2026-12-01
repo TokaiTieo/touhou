@@ -17,7 +17,7 @@ BUNDLED_NPC_BACKFILL_FIELDS = (
     "story_hook",
     "initial_attitude",
 )
-BUNDLED_NPC_BACKFILL_VERSION = 3
+BUNDLED_NPC_BACKFILL_VERSION = 4
 
 
 def _patch_fields(record, fields):
