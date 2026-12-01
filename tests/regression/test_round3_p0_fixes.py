@@ -260,17 +260,18 @@ class Round3EP02OffscreenSimulationAndNewsTests(unittest.TestCase):
         events = (char.get("npc_simulation") or {}).get("events") or []
         self.assertGreater(len(events), 0, "perform_travel must advance offscreen NPC simulation across 6h tick")
 
-        # Aya News must format and include real offscreen NPC events from npc_simulation["events"]
+        # Aya News must format and include real offscreen NPC events cleanly (no duplicate NPC prefix or raw loc_ IDs)
         edition = ensure_aya_news_edition(char, force=True)
         self.assertIsNotNone(edition)
-        expected_snippets = {
-            f"{ev['npc_name']}在{ev['location']}{ev['activity']}"
-            for ev in events[-2:]
-        }
+        npc_names = {str(ev.get("npc_name") or "") for ev in events[-2:] if ev.get("npc_name")}
         self.assertTrue(
-            any(snippet in edition["briefs"] for snippet in expected_snippets),
-            f"Expected one of {expected_snippets} in {edition['briefs']}",
+            any(any(name in brief for name in npc_names) for brief in edition["briefs"]),
+            f"Expected one of {npc_names} in {edition['briefs']}",
         )
+        for brief in edition["briefs"]:
+            self.assertNotIn("loc_", brief, f"Raw location ID leaked into Aya News: {brief}")
+            for name in npc_names:
+                self.assertNotIn(f"{name}：", brief, f"Duplicate NPC prefix leaked into Aya News: {brief}")
 
         # Defeat recovery advances 6.0 hours -> must generate new offscreen events
         count_before = len(events)
@@ -830,6 +831,371 @@ class Round3GP02NPCDialogueParityTests(unittest.TestCase):
                 self.assertTrue(fatal_resp.json().get("is_dead"))
                 saved_dead = json.loads((characters_dir / "r3-gp02.json").read_text(encoding="utf-8"))
                 self.assertTrue(saved_dead["status"]["is_dead"])
+
+
+class Round3P0AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
+    """Explicit regression tests for all 5 independent audit defects + advisories."""
+
+    def test_audit_fix1_dialogue_scene_sync_no_double_travel_and_dead_guard(self):
+        dialogue_js = (REPO_ROOT / "js" / "ghost" / "modules" / "dialogue.js").read_text(encoding="utf-8")
+        location_js = (REPO_ROOT / "js" / "ghost" / "modules" / "location.js").read_text(encoding="utf-8")
+        chat_js = (REPO_ROOT / "js" / "ghost" / "modules" / "chat.js").read_text(encoding="utf-8")
+
+        # 1. dialogue.js captures NPC name before any scene switch/exit, guards newLoc with !data.is_dead,
+        #    passes { alreadyMoved: true } so it never re-POSTs /travel, and never dereferences null currentDialogueNPC.
+        self.assertIn("const dialogueNpcName = state.currentDialogueNPC?.name || '';", dialogue_js)
+        self.assertIn("if (newLoc && !data.is_dead && newLoc !== state.currentSession.currentScene)", dialogue_js)
+        self.assertIn("await switchScene(newLoc, { alreadyMoved: true });", dialogue_js)
+        exit_block = dialogue_js.split("if (exitDialogue && !data.is_dead)", 1)[1].split("} else {", 1)[0]
+        self.assertNotIn("state.currentDialogueNPC.name", exit_block)
+        self.assertIn("exitTargetLabel", exit_block)
+
+        # 2. location.js supports { alreadyMoved: true } bypassing travelToLocation
+        self.assertIn("export async function switchScene(newScene, options = {})", location_js)
+        already_moved_block = location_js.split("if (alreadyMoved)", 1)[1].split("showLoading(", 1)[0]
+        self.assertNotIn("travelToLocation(", already_moved_block)
+        self.assertIn("await refreshNPCList();", already_moved_block)
+
+        # 3. chat.js also guards !isDead and uses alreadyMoved: true
+        self.assertIn("if (!isDead && newLocation && newLocation !== state.currentSession.currentScene)", chat_js)
+        self.assertIn("await switchScene(newLocation, { alreadyMoved: true });", chat_js)
+
+        # 4. Backend defense-in-depth: perform_travel refuses dead characters
+        dead_char = {
+            "character_id": "dead-guard",
+            "status": {"current_scene": "博丽神社", "is_dead": True},
+            "time": {"current_day": 1, "current_hour": 10.0},
+            "player_state": {"体力": 0, "疲劳": 100},
+        }
+        with self.assertRaises(ValueError):
+            perform_travel(dead_char, "人间之里")
+
+    def test_audit_fix2_host_narration_accepts_null_task_updates_and_string_location(self):
+        parsed = HostNarration.model_validate({
+            "description": "神社檐下风声渐缓，你决定先移步红魔馆继续查访。",
+            "cited_event_ids": None,
+            "task_updates": None,
+            "new_location": "红魔馆",
+            "open_event": None,
+        })
+        self.assertEqual(parsed.task_updates, [])
+        self.assertEqual(parsed.cited_event_ids, [])
+        self.assertEqual(parsed.new_location, {"name": "红魔馆", "type": "existing"})
+
+        schema = compact_host_schema(["ev_1"])
+        self.assertEqual(schema["properties"]["task_updates"]["type"], ["array", "null"])
+        self.assertLess(
+            len(json.dumps(schema, ensure_ascii=False)),
+            len(json.dumps(HostNarration.model_json_schema(), ensure_ascii=False)),
+        )
+
+    def test_audit_fix3_turn_workflow_timeouts_scale_with_outer_timeout(self):
+        recorded = {}
+
+        def fake_task(**kwargs):
+            def decorator(fn):
+                recorded[kwargs.get("name")] = kwargs.get("timeout")
+                return fn
+            return decorator
+
+        def fake_entrypoint(**kwargs):
+            def decorator(fn):
+                recorded["entrypoint"] = kwargs.get("timeout")
+                return fn
+            return decorator
+
+        deps = {
+            "task": fake_task,
+            "entrypoint": fake_entrypoint,
+            "RetryPolicy": lambda **_kw: None,
+        }
+        for attempts in (1, 2, 3, 4):
+            recorded.clear()
+            with (
+                patch.dict(os.environ, {"TOUHOU_AI_MAX_ATTEMPTS": str(attempts)}),
+                patch.object(ai_module, "AI_TIMEOUT", 60),
+                patch.object(ai_module.ai_service, "_available_models", ["deepseek-chat", "deepseek-reasoner"]),
+            ):
+                outer = ai_module.get_outer_timeout(single_attempt=False)
+                turn_workflow._build_workflow(None, "environment", deps)
+                gen_timeout = recorded["generate_turn_response"]
+                entry_timeout = recorded["entrypoint"]
+                self.assertGreaterEqual(
+                    gen_timeout,
+                    outer + 20,
+                    f"gen_timeout ({gen_timeout}) must exceed outer_timeout ({outer}) + 20 for max_attempts={attempts}",
+                )
+                self.assertGreaterEqual(entry_timeout, gen_timeout + 20)
+
+    async def test_audit_fix4_async_httpx_defaults_race_close_and_pending_task_refs(self):
+        service = AIService.__new__(AIService)
+        service._initialized = True
+        service._client_lock = threading.RLock()
+        service._async_clients = {}
+        service._api_key = "sk-audit-test"
+        service._has_key = True
+        service._base_url = "https://api.deepseek.com"
+        service._available_models = ["deepseek-chat"]
+        service._model = "deepseek-chat"
+
+        # 1. AsyncOpenAI httpx client preserves follow_redirects=True and explicit connect/read timeout
+        client = service._make_async_client()
+        self.assertIsInstance(client, AsyncOpenAI)
+        try:
+            http_client = getattr(client, "_client", None)
+            self.assertIsNotNone(http_client)
+            self.assertTrue(getattr(http_client, "follow_redirects", False))
+            self.assertEqual(http_client.timeout.connect, 10.0)
+            self.assertEqual(http_client.timeout.read, float(ai_module.AI_TIMEOUT))
+        finally:
+            await client.close()
+
+        # 2. Cold-start concurrent race closes losing client cleanly instead of leaking sockets
+        winner = service._make_async_client()
+        loser = service._make_async_client()
+        loser_closed = asyncio.Event()
+        orig_loser_close = loser.close
+
+        async def tracked_loser_close():
+            await orig_loser_close()
+            loser_closed.set()
+
+        loser.close = tracked_loser_close
+        loop = asyncio.get_running_loop()
+        key = (service._base_url, service._api_key, id(loop))
+
+        def racing_make():
+            # Simulate another coroutine inserting winner before loser acquires the lock
+            service._async_clients[key] = (ai_module.weakref.ref(loop), winner)
+            return loser
+
+        with patch.object(service, "_make_async_client", side_effect=racing_make):
+            returned, pooled = service._get_async_client()
+            self.assertIs(returned, winner)
+            self.assertTrue(pooled)
+            await asyncio.wait_for(loser_closed.wait(), timeout=2.0)
+
+        # 3. _invalidate_async_clients retains strong reference in _PENDING_CLOSE_TASKS until close completes
+        close_gate = asyncio.Event()
+        close_started = asyncio.Event()
+        orig_winner_close = winner.close
+
+        async def gated_winner_close():
+            close_started.set()
+            await close_gate.wait()
+            await orig_winner_close()
+
+        winner.close = gated_winner_close
+        service._invalidate_async_clients()
+        await asyncio.wait_for(close_started.wait(), timeout=2.0)
+        self.assertGreater(len(ai_module._PENDING_CLOSE_TASKS), 0)
+        close_gate.set()
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(ai_module._PENDING_CLOSE_TASKS), 0)
+
+    def test_audit_fix5_aya_news_strips_duplicate_npc_prefix_and_resolves_loc_ids(self):
+        char = {
+            "character_id": "r3-aya-clean",
+            "status": {"current_scene": "博丽神社", "is_dead": False},
+            "time": {"current_day": 1, "current_hour": 12.0},
+            "npc_simulation": {
+                "events": [
+                    {
+                        "npc_name": "封兽鵺",
+                        "location": "命莲寺",
+                        "activity": "封兽鵺：处理自己的日常计划",
+                    },
+                    {
+                        "npc_name": "庭渡久侘歌",
+                        "location": "loc_market",
+                        "activity": "庭渡久侘歌：处理自己的日常计划",
+                    },
+                ],
+            },
+        }
+        ensure_incident_state(char)
+        edition = ensure_aya_news_edition(char, force=True)
+        self.assertIsNotNone(edition)
+        self.assertIn("封兽鵺在命莲寺处理自己的日常计划", edition["briefs"])
+        self.assertIn("庭渡久侘歌在虹龙洞集市处理自己的日常计划", edition["briefs"])
+        for brief in edition["briefs"]:
+            self.assertNotIn("loc_", brief)
+            self.assertNotIn("封兽鵺：", brief)
+            self.assertNotIn("庭渡久侘歌：", brief)
+
+        # Unknown loc_* ID must degrade to clean Chinese fallback, never raw ID
+        char["npc_simulation"]["events"] = [
+            {"npc_name": "射命丸文", "location": "loc_nonexistent_999", "activity": "射命丸文:四处取材"}
+        ]
+        edition2 = ensure_aya_news_edition(char, force=True)
+        self.assertIn("射命丸文在幻想乡各地四处取材", edition2["briefs"])
+        self.assertTrue(all("loc_" not in b for b in edition2["briefs"]))
+
+    async def test_audit_adv1_streaming_buffers_leading_whitespace_before_fallback(self):
+        # 1. Async native streaming path
+        service = AIService.__new__(AIService)
+        service._initialized = True
+        service._client_lock = threading.RLock()
+        service._async_clients = {}
+        service._api_key = "sk-stream-test"
+        service._has_key = True
+        service._base_url = "https://api.deepseek.com"
+        service._available_models = ["deepseek-chat", "deepseek-reasoner"]
+        service._model = "deepseek-chat"
+
+        async def ws_only_stream():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="   "))], usage=None)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="\n\n"))], usage=None)
+
+        async def real_stream():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=" "))], usage=None)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content='{"description":"ok"}'))], usage=None)
+
+        call_count = 0
+
+        class FakeAsyncCompletions:
+            async def create(self, **kwargs):
+                nonlocal call_count
+                call_count += 1
+                if call_count == 1:
+                    return ws_only_stream()
+                return real_stream()
+
+        fake_async_client = SimpleNamespace(
+            chat=SimpleNamespace(completions=FakeAsyncCompletions()),
+            close=AsyncMock(),
+        )
+        emitted = []
+        with (
+            patch.dict(os.environ, {"TOUHOU_AI_MAX_ATTEMPTS": "1"}),
+            patch.object(service, "_get_async_client", return_value=(fake_async_client, False)),
+        ):
+            text, _usage, error, runtime = await service._acall_native_capture(
+                "测试",
+                on_chunk=emitted.append,
+            )
+        self.assertEqual(error, {})
+        self.assertEqual(text, ' {"description":"ok"}')
+        # Zero whitespace leaked from attempt 1; attempt 2 flushed its own single leading space + token
+        self.assertEqual("".join(emitted), ' {"description":"ok"}')
+        self.assertEqual(runtime["used_model"], "deepseek-reasoner")
+
+        # 2. Sync stream() path
+        sync_calls = 0
+
+        class FakeSyncCompletions:
+            def create(self, **kwargs):
+                nonlocal sync_calls
+                sync_calls += 1
+                if sync_calls == 1:
+                    return iter([
+                        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="  \t"))], usage=None),
+                    ])
+                return iter([
+                    SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=" "))], usage=None),
+                    SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="有效回应"))], usage=None),
+                ])
+
+        service.client = SimpleNamespace(chat=SimpleNamespace(completions=FakeSyncCompletions()))
+        with patch.dict(os.environ, {"TOUHOU_AI_MAX_ATTEMPTS": "1"}):
+            chunks = list(service.stream("测试"))
+        self.assertEqual("".join(chunks), " 有效回应")
+
+    def test_audit_adv2_build_messages_accounts_for_system_prompt_budget(self):
+        sys_prompt = "规则前缀" * 600  # 2400 chars
+        user_prompt = "动态记录行\n" * 1500  # 9000 chars
+        with patch.dict(os.environ, {"TOUHOU_MAX_PROMPT_CHARS": "8000"}):
+            messages, diag = _build_messages(user_prompt, system_prompt=sys_prompt)
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(diag["compressed"])
+        self.assertEqual(diag["system_prompt_chars"], len(sys_prompt))
+        self.assertEqual(diag["total_prompt_chars"], len(sys_prompt) + diag["prompt_chars"])
+        self.assertLessEqual(diag["total_prompt_chars"], 8000)
+
+    async def test_audit_adv4_collaborative_host_resolution_generates_aya_news(self):
+        with tempfile.TemporaryDirectory() as root:
+            db_path = Path(root) / "adv4.db"
+            char = {
+                "character_id": "r3-adv4-collab",
+                "profile": {"name": "测试旅人"},
+                "status": {"current_scene": "博丽神社", "is_dead": False, "health": 100},
+                "time": {"current_day": 1, "current_hour": 14.0, "chapter_time_remaining": 72},
+                "player_state": {"灵力": 80, "体力": 90, "疲劳": 10, "受伤": 0},
+                "inventory_state": {"items": [], "currency": 100, "equipped": []},
+                "relationships_map": {"博丽灵梦": {"level": "友好", "affinity": 60}},
+                "conversation_history": [],
+                "unlocked_locations": {"博丽神社": {"status": "entered"}},
+                "agent_state": default_agent_state(),
+            }
+            ensure_incident_state(char)
+            tasks = {
+                "active_tasks": [{
+                    "id": "main_touhou_rift_01",
+                    "name": "调查结界裂隙",
+                    "description": "修复博丽神社结界裂隙",
+                    "priority": 10,
+                }],
+                "completed_tasks": [],
+            }
+            records = {
+                "npc_reimu": {
+                    "id": "npc_reimu",
+                    "name": "博丽灵梦",
+                    "profile": {
+                        "identity": "博丽神社巫女",
+                        "species": "人类",
+                        "ability": "在空中飞翔程度的能力",
+                        "speech_style": "慵懒直率",
+                        "faction": "博丽神社",
+                    },
+                }
+            }
+            turn = TurnInput(
+                character_id="r3-adv4-collab",
+                kind="environment",
+                scene="博丽神社",
+                player_name="测试旅人",
+                action_text="与灵梦联手完成博丽大结界裂隙封印",
+                scene_npcs=[records["npc_reimu"]],
+                turn_id="adv4-host-res",
+            )
+            ctx = TurnContext(turn=turn, character=char, tasks=tasks, base_character_revision=0, base_tasks_revision=0)
+
+            async def fake_generate(prompt, temperature):
+                if "独立的人物" in prompt:
+                    return json.dumps({
+                        "commands": [{"kind": "speak", "text": "封印成了，这下终于能松口气。", "target_id": "@player"}]
+                    }, ensure_ascii=False)
+                return json.dumps({
+                    "description": "在众人的配合下，大结界裂隙彻底合拢。",
+                    "cited_event_ids": [],
+                    "task_updates": [{
+                        "action": "complete",
+                        "task_id": "main_touhou_rift_01",
+                        "info": "异变彻底平息",
+                    }],
+                    "new_location": None,
+                    "open_event": None,
+                }, ensure_ascii=False)
+
+            with patch.object(turn_workflow, "CHECKPOINT_PATH", db_path):
+                runtime = NPCRuntime("adv4-collab", AgentLimits(max_tokens=500000, max_requests=10), path=db_path, generate=fake_generate)
+                try:
+                    result, _candidate = await agent_scheduler.run_agent_turn(
+                        ctx,
+                        runtime=runtime,
+                        records=records,
+                        present_ids=["npc_reimu"],
+                        world_entries=[],
+                        persist=False,
+                    )
+                finally:
+                    await turn_workflow.close_workflow_runtime(db_path)
+
+            self.assertIn("incident_resolution", result)
+            self.assertIn("new_aya_news", result)
+            self.assertTrue(result["new_aya_news"]["headline"].startswith("【号外】"))
+            self.assertTrue(result["new_aya_news"]["trigger_key"].startswith("resolved:"))
 
 
 if __name__ == "__main__":

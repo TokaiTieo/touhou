@@ -77,6 +77,21 @@ class HostNarration(BaseModel):
     new_location: dict[str, Any] | None = None
     open_event: dict[str, Any] | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def coerce_nullable_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        normalized = dict(data)
+        if normalized.get("task_updates") is None and "task_updates" in normalized:
+            normalized["task_updates"] = []
+        if normalized.get("cited_event_ids") is None and "cited_event_ids" in normalized:
+            normalized["cited_event_ids"] = []
+        if isinstance(normalized.get("new_location"), str):
+            loc_name = normalized["new_location"].strip()
+            normalized["new_location"] = {"name": loc_name, "type": "existing"} if loc_name else None
+        return normalized
+
 
 def proposal_schema():
     """Expose the domain-field validator to the model instead of a loose union."""
@@ -133,7 +148,7 @@ def compact_host_schema(allowed_event_ids: list[str]) -> dict:
         "properties": {
             "description": {"type": "string"},
             "cited_event_ids": cited_prop,
-            "task_updates": {"type": "array"},
+            "task_updates": {"type": ["array", "null"]},
             "new_location": {"type": ["object", "null"]},
             "open_event": {"type": ["object", "null"]},
         },

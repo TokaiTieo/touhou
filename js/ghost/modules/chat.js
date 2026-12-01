@@ -319,9 +319,9 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             updateInputsDisabled(true);
         }
         
-        // 处理场景切换
-        if (newLocation && newLocation !== state.currentSession.currentScene) {
-            await switchScene(newLocation);
+        // 处理场景切换（后端回合已结算位移，前端仅同步场景视图与在场人物，不重复调用 /travel）
+        if (!isDead && newLocation && newLocation !== state.currentSession.currentScene) {
+            await switchScene(newLocation, { alreadyMoved: true });
         } else {
             renderChatHistory();
             scrollChatToBottom();

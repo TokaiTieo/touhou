@@ -751,6 +751,8 @@ def perform_travel(
     if not target:
         raise ValueError("目标地点不能为空")
     status = character.setdefault("status", {})
+    if status.get("is_dead"):
+        raise ValueError("角色当前处于昏迷/死亡状态，请先执行救护休养或回溯历史后再行旅")
     origin = str(status.get("current_scene") or "博丽神社")
     if origin == target:
         time_info = character.setdefault("time", {})
@@ -1010,6 +1012,7 @@ def ensure_aya_news_edition(character: Dict, force: bool = False) -> Optional[Di
             briefs.append(f"据闻{npc_name}近日备下了不少{res_text}，有兴趣的旅人不妨登门互惠交换。")
     npc_sim = character.get("npc_simulation") or {}
     offscreen_log = npc_sim.get("events") or npc_sim.get("recent_events") or []
+    location_manager = None
     for ev in offscreen_log[-2:]:
         if not isinstance(ev, dict):
             continue
@@ -1018,6 +1021,27 @@ def ensure_aya_news_edition(character: Dict, force: bool = False) -> Optional[Di
             npc_name = str(ev.get("npc_name") or "").strip()
             location = str(ev.get("location") or "").strip()
             activity = str(ev.get("activity") or "").strip()
+            if npc_name and activity:
+                for sep in ("：", ":"):
+                    prefix = f"{npc_name}{sep}"
+                    if activity.startswith(prefix):
+                        activity = activity[len(prefix):].strip()
+                        break
+            if location.startswith(("loc_", "region_")):
+                try:
+                    if location_manager is None:
+                        from backend.location_manager import get_location_manager
+                        from backend.world_manager import get_locations_dir
+                        location_manager = get_location_manager(get_locations_dir())
+                    resolved_loc = location_manager.get_location(location)
+                    if resolved_loc is not None:
+                        location = str(
+                            resolved_loc.name if hasattr(resolved_loc, "name") else resolved_loc.get("name", "")
+                        ).strip()
+                except Exception:
+                    logger.debug("Failed to resolve location id %s for Aya News", location, exc_info=True)
+                if not location or location.startswith(("loc_", "region_")):
+                    location = "幻想乡各地"
             if npc_name and activity:
                 summary = f"{npc_name}在{location}{activity}" if location else f"{npc_name}{activity}"
         if summary:

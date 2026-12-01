@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import json
 import logging
+import math
 import os
 import time
 from pathlib import Path
@@ -114,13 +115,14 @@ def _load_runtime_dependencies() -> Dict[str, Any]:
 
 
 def _build_workflow(saver: Any, kind: str, dependencies: Dict[str, Any]):
-    from backend.services.ai_service import AI_TIMEOUT
+    from backend.services.ai_service import get_outer_timeout
 
     task = dependencies["task"]
     entrypoint = dependencies["entrypoint"]
     RetryPolicy = dependencies["RetryPolicy"]
-    gen_timeout = max(150, int(AI_TIMEOUT * 2 + 30))
-    entry_timeout = max(165, gen_timeout + 15)
+    outer_timeout = get_outer_timeout(single_attempt=False)
+    gen_timeout = min(360, max(165, int(math.ceil(outer_timeout)) + 20))
+    entry_timeout = min(390, gen_timeout + 20)
 
     @task(
         name="generate_turn_response",

@@ -128,7 +128,34 @@ function buildTreeFromLocations(locationsData) {
 }
 
 // 切换场景（无阻塞快速移动，带轻耗时、昼夜与满月风物提示）
-export async function switchScene(newScene) {
+export async function switchScene(newScene, options = {}) {
+    const alreadyMoved = Boolean(options && options.alreadyMoved);
+    if (alreadyMoved) {
+        try {
+            if (state.isInDialogue && !options.keepDialogue) {
+                state.isInDialogue = false;
+                state.currentDialogueNPC = null;
+            }
+            state.currentSession.currentScene = newScene;
+            if (!state.currentSession.unlockedLocations) {
+                state.currentSession.unlockedLocations = {};
+            }
+            if (!state.currentSession.unlockedLocations[newScene]) {
+                state.currentSession.unlockedLocations[newScene] = { status: 'entered' };
+            }
+            playSfx('clack');
+            syncSceneBgm(newScene, Boolean(state.currentSession.activeDuel));
+            renderCharacterInfo();
+            updateTimeDisplay();
+            await renderSidebarLocations();
+            await refreshNPCList();
+            showToast(`已移步至 ${newScene}`, 2000);
+        } catch (err) {
+            console.error('同步场景失败:', err);
+        }
+        return;
+    }
+
     showLoading(`正在前往 ${newScene}...`);
     
     try {

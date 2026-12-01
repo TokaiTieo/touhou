@@ -552,8 +552,8 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                   "NPC 的发言和决定由本人产生并会单独原文展示；不得替他们同意、拒绝、改口或新增行动。\n"
                   "规则结果已结算，不能更改时间、资源、奖励和人物决定；待处理互动明确尚未处理。\n"
                   "不重复转述整段人物发言，着重描写环境与已验证效果。引用只选 npc_decisions 的完整 id，不确定可返回空列表。\n"
-                  "若本回合推进了 active_tasks 中的异变线索或委托，可在 task_updates 返回精确 task_id 与 action(update/complete) 与 info。\n"
-                  "若玩家明确移步到新场景或触发自由探索发现，可分别在 new_location 与 open_event 返回；无变化则省略或返回 null/[]。\n"
+                  "若本回合推进了 active_tasks 中的异变线索或委托，可在 task_updates 返回精确 task_id 与 action(update/complete) 与 info（无变化返回 []）。\n"
+                  "若玩家明确移步到新场景或触发自由探索发现，可分别在 new_location 与 open_event 返回（无变化省略或返回 null）。\n"
                   + gm_directive +
                   "尊重玩家自由探索和交往，保持角色设定。只输出 schema 规定的 JSON。\n" +
                   json.dumps({"publication": publication, "schema": schema}, ensure_ascii=False))
@@ -593,6 +593,11 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
             turn_orchestrator._apply_tasks(candidate.character, candidate.tasks, result, host_turn)
             sync_completed_events(candidate.character, candidate.tasks)
             finalize_incident_history(candidate.character, result)
+            if result.get("incident_resolution") and not result.get("new_aya_news"):
+                from backend.services.world_economy_service import ensure_aya_news_edition
+                news = ensure_aya_news_edition(candidate.character)
+                if news:
+                    result["new_aya_news"] = news
         raw_new_loc = host_payload.get("new_location")
         if isinstance(raw_new_loc, dict) and not result.get("new_location"):
             try:

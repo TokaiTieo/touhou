@@ -386,6 +386,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         assistantMsg.conversationIndex = savedMessage.message_index;
         assistantMsg.rewriteCandidates = savedMessage.rewrite_candidates || [];
         assistantMsg.activeRewrite = -1;
+        const dialogueNpcName = state.currentDialogueNPC?.name || '';
 
         if (data.is_dead === true) {
             assistantMsg.isDead = true;
@@ -401,15 +402,16 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         const newLoc = data.new_location
             ? (typeof data.new_location === 'string' ? data.new_location : data.new_location.name)
             : '';
-        if (newLoc && newLoc !== state.currentSession.currentScene) {
-            await switchScene(newLoc);
+        if (newLoc && !data.is_dead && newLoc !== state.currentSession.currentScene) {
+            await switchScene(newLoc, { alreadyMoved: true });
         }
 
         if (exitDialogue && !data.is_dead) {
+            const exitTargetLabel = dialogueNpcName || '对方';
             const exitMsg = {
                 role: 'system',
                 speaker: '系统',
-                content: `⚠️ 由于事态升级，你被迫结束了与 ${state.currentDialogueNPC.name} 的对话。`,
+                content: `⚠️ 由于事态升级，你被迫结束了与 ${exitTargetLabel} 的对话。`,
                 timestamp: Date.now(),
                 isDead: false
             };
@@ -418,7 +420,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             await appendToConversationHistory(
                 state.currentSession.characterId,
                 '系统',
-                `⚠️ 由于事态升级，你被迫结束了与 ${state.currentDialogueNPC.name} 的对话。`,
+                `⚠️ 由于事态升级，你被迫结束了与 ${exitTargetLabel} 的对话。`,
                 state.currentSession.currentScene,
                 false
             );

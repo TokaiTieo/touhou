@@ -15,6 +15,10 @@ from typing import Callable, Optional
 import weakref
 from openai import AsyncOpenAI, OpenAI
 try:
+    from openai import DefaultAsyncHttpxClient
+except ImportError:  # pragma: no cover
+    DefaultAsyncHttpxClient = None
+try:
     import httpx
 except ImportError:  # pragma: no cover
     httpx = None
@@ -70,6 +74,37 @@ _service_usage_var = contextvars.ContextVar("ai_service_last_usage", default=Non
 _service_error_var = contextvars.ContextVar("ai_service_last_error", default=None)
 _service_runtime_var = contextvars.ContextVar("ai_service_last_runtime", default=None)
 _RETRYABLE_ERROR_CODES = ("rate_limit", "timeout", "network", "unknown")
+_PENDING_CLOSE_TASKS: set = set()
+
+
+def _schedule_client_close(client, loop=None) -> None:
+    """Schedule async client.close() with a strong task reference to prevent GC leaks."""
+    closer = getattr(client, "close", None)
+    if not callable(closer):
+        return
+    try:
+        target_loop = loop
+        if target_loop is None:
+            try:
+                target_loop = asyncio.get_running_loop()
+            except RuntimeError:
+                target_loop = None
+        if target_loop is None or target_loop.is_closed() or not target_loop.is_running():
+            return
+
+        def _spawn_close() -> None:
+            try:
+                res = closer()
+                if asyncio.iscoroutine(res):
+                    task = asyncio.create_task(res)
+                    _PENDING_CLOSE_TASKS.add(task)
+                    task.add_done_callback(_PENDING_CLOSE_TASKS.discard)
+            except Exception:
+                logger.debug("Deferred async OpenAI client close failed", exc_info=True)
+
+        target_loop.call_soon_threadsafe(_spawn_close)
+    except Exception:
+        logger.debug("Failed to schedule async OpenAI client close", exc_info=True)
 
 
 def _normalize_usage(usage=None) -> dict:
@@ -127,9 +162,11 @@ def compress_prompt(prompt: str, max_chars: int = None):
 
 def _build_messages(prompt: str, system_prompt: Optional[str] = None) -> tuple[list[dict], dict]:
     """Build OpenAI-compatible messages keeping static system prefix stable for KV cache."""
-    compacted, compression = compress_prompt(prompt)
     sys_text = str(system_prompt or "").strip()
     if sys_text:
+        total_limit = max(4000, int(os.environ.get("TOUHOU_MAX_PROMPT_CHARS", "48000") or 48000))
+        user_limit = max(4000, total_limit - len(sys_text))
+        compacted, compression = compress_prompt(prompt, max_chars=user_limit)
         messages = [
             {"role": "system", "content": sys_text},
             {"role": "user", "content": compacted},
@@ -137,9 +174,15 @@ def _build_messages(prompt: str, system_prompt: Optional[str] = None) -> tuple[l
         compression = {
             **compression,
             "system_prompt_chars": len(sys_text),
+            "total_prompt_chars": len(sys_text) + int(compression.get("prompt_chars", 0)),
             "prefix_cache_split": True,
         }
         return messages, compression
+    compacted, compression = compress_prompt(prompt)
+    compression = {
+        **compression,
+        "total_prompt_chars": int(compression.get("prompt_chars", 0)),
+    }
     return [{"role": "user", "content": compacted}], compression
 
 
@@ -159,6 +202,23 @@ def _outer_timeout_seconds(single_attempt: bool, model_count: int, max_attempts:
     per_attempt = _per_attempt_timeout(False, model_count)
     margin = min(15.0, max(0.1, base * 0.25))
     return max(base * 2.0 + margin, per_attempt * (max(1, int(max_attempts)) + 1) + margin)
+
+
+def get_outer_timeout(
+    single_attempt: bool = False,
+    model_count: Optional[int] = None,
+    max_attempts: Optional[int] = None,
+) -> float:
+    """Return the outer asyncio timeout budget for the active model/retry configuration."""
+    if model_count is None:
+        resolved_models = max(1, len(getattr(ai_service, "available_models", AVAILABLE_MODELS) or AVAILABLE_MODELS))
+    else:
+        resolved_models = max(1, int(model_count))
+    if max_attempts is None:
+        resolved_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
+    else:
+        resolved_attempts = max(1, min(4, int(max_attempts)))
+    return _outer_timeout_seconds(single_attempt, resolved_models, max_attempts=resolved_attempts)
 
 
 def _mock_response(prompt: str) -> str:
@@ -285,12 +345,15 @@ class AIService:
             "max_retries": 0,
         }
         if httpx is not None:
-            kwargs["http_client"] = httpx.AsyncClient(
+            http_client_cls = DefaultAsyncHttpxClient or httpx.AsyncClient
+            kwargs["http_client"] = http_client_cls(
+                follow_redirects=True,
+                timeout=httpx.Timeout(float(AI_TIMEOUT), connect=10.0),
                 limits=httpx.Limits(
                     max_connections=max(8, AI_MAX_CONCURRENT * 2),
                     max_keepalive_connections=max(4, AI_MAX_CONCURRENT),
                     keepalive_expiry=30.0,
-                )
+                ),
             )
         return AsyncOpenAI(**kwargs)
 
@@ -322,12 +385,18 @@ class AIService:
         if client is None:
             return None, False
         if isinstance(client, AsyncOpenAI):
+            lost_race = False
             with self._client_lock:
                 existing = pool.get(key)
                 if existing is not None and existing[0]() is loop and not loop.is_closed():
-                    return existing[1], True
-                pool[key] = (weakref.ref(loop), client)
-            return client, True
+                    winner = existing[1]
+                    lost_race = True
+                else:
+                    pool[key] = (weakref.ref(loop), client)
+                    winner = client
+            if lost_race:
+                _schedule_client_close(client, loop)
+            return winner, True
         return client, False
 
     def _invalidate_async_clients(self) -> None:
@@ -339,14 +408,7 @@ class AIService:
             pool.clear()
         for loop_ref, client in entries:
             loop = loop_ref()
-            closer = getattr(client, "close", None)
-            if not callable(closer):
-                continue
-            try:
-                if loop is not None and not loop.is_closed() and loop.is_running():
-                    loop.call_soon_threadsafe(lambda c=client: asyncio.create_task(c.close()))
-            except Exception:
-                logger.debug("Deferred async OpenAI client close during credential swap", exc_info=True)
+            _schedule_client_close(client, loop)
 
     async def close_async_clients(self) -> None:
         """Close pooled AsyncOpenAI clients cleanly on application shutdown."""
@@ -453,6 +515,7 @@ class AIService:
                     try:
                         if on_chunk is not None:
                             parts = []
+                            leading_ws = []
                             captured_usage = {}
                             request_options = {
                                 "model": model_name,
@@ -488,10 +551,17 @@ class AIService:
                                 delta = getattr(choices[0], "delta", None) if choices else None
                                 text = getattr(delta, "content", None) if delta is not None else None
                                 if text:
-                                    if text.strip():
-                                        emitted_non_ws = True
                                     parts.append(text)
-                                    on_chunk(text)
+                                    if emitted_non_ws:
+                                        on_chunk(text)
+                                    elif text.strip():
+                                        emitted_non_ws = True
+                                        for ws in leading_ws:
+                                            on_chunk(ws)
+                                        leading_ws.clear()
+                                        on_chunk(text)
+                                    else:
+                                        leading_ws.append(text)
                             if cancelled and cancelled.is_set():
                                 last_error = classify_ai_error("timeout")
                                 partial_output = emitted_non_ws
@@ -902,6 +972,7 @@ class AIService:
                         if "stream_options" not in str(exc).lower():
                             raise
                         response = active_client.chat.completions.create(**request_options)
+                    leading_ws = []
                     for chunk in response:
                         if cancelled and cancelled.is_set():
                             closer = getattr(response, "close", None)
@@ -917,9 +988,15 @@ class AIService:
                         delta_obj = getattr(choices[0], "delta", None) if choices else None
                         delta = getattr(delta_obj, "content", None) if delta_obj is not None else ""
                         if delta:
-                            if delta.strip():
+                            if emitted_non_ws:
+                                yield delta
+                            elif delta.strip():
                                 emitted_non_ws = True
-                            yield delta
+                                yield from leading_ws
+                                leading_ws.clear()
+                                yield delta
+                            else:
+                                leading_ws.append(delta)
                     if cancelled and cancelled.is_set():
                         error = classify_ai_error("timeout")
                         partial_output = emitted_non_ws
@@ -1040,12 +1117,7 @@ async def call_ai_async(
     started_at = time.perf_counter()
     stream_context = _stream_context.get()
     call_cancel = Event()
-    max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
-    outer_timeout = _outer_timeout_seconds(
-        bool(single_attempt),
-        len(getattr(ai_service, "available_models", []) or [ai_service.model]),
-        max_attempts=max_attempts,
-    )
+    outer_timeout = get_outer_timeout(single_attempt=bool(single_attempt))
 
     if stream_context and (
         allow_stream or (max_output_tokens is None and not single_attempt and not structured)
