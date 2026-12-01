@@ -652,7 +652,15 @@ async def list_characters_endpoint():
             "created_at": char_data.get("created_at", ""),
             "last_played": char_data.get("last_played", ""),
             "current_scene": char_data.get("current_scene", "unknown"),
-            "gm_mode": char_data.get("gm_mode", False)
+            "gm_mode": char_data.get("gm_mode", False),
+            "chapter_index": char_data.get("chapter_index", 1),
+            "incident_title": char_data.get("incident_title", "结界裂隙异变"),
+            "incident_status": char_data.get("incident_status", "active"),
+            "current_day": char_data.get("current_day", 1),
+            "cycle": char_data.get("cycle", 1),
+            "currency": char_data.get("currency", 0),
+            "peace_mode": bool(char_data.get("peace_mode", False)),
+            "hard_mode": bool(char_data.get("hard_mode", False)),
         })
     return {"characters": result}
 

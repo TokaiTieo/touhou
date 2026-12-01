@@ -179,7 +179,7 @@ export const CharacterSelection = defineComponent({
             <div class="world-info touhou-world-info">
                 <span class="world-info-label">当前舞台</span>
                 <span class="world-info-name">{{ world.name || '幻想乡 - 东方Project' }}</span>
-                <span class="world-info-note">第一章：结界裂隙异变</span>
+                <span class="world-info-note">十二章异变自由探索 · {{ characters.length }} 份记录</span>
             </div>
 
             <div v-if="!characters.length" class="empty-character-state">尚无异变记录。创建角色后，你会在博丽神社醒来。</div>
@@ -190,7 +190,12 @@ export const CharacterSelection = defineComponent({
                     <div class="character-card-info">
                         <strong>{{ character.profile?.name || '未命名' }}</strong>
                         <span>{{ character.profile?.identity || '旅行者' }}</span>
-                        <small>地点 · {{ character.current_scene || '未知' }}</small>
+                        <small class="character-card-progress">
+                            <template v-if="character.peace_mode">和平日常模式</template>
+                            <template v-else>第{{ character.chapter_index || 1 }}章 · {{ character.incident_title || '结界裂隙异变' }}{{ character.incident_status === 'resolved' ? '（已平息）' : '' }}</template>
+                            <template v-if="character.hard_mode"> · 高难</template>
+                        </small>
+                        <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
                     </div>
                     <div class="character-card-actions">
                         <button class="character-play-btn" :disabled="busyId === character.character_id" @click="play(character)">继续异变<span class="title-icon icon-arrow" aria-hidden="true"></span></button>

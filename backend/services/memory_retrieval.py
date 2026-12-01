@@ -148,6 +148,43 @@ def _number(value, default=0.0) -> float:
         return float(default)
 
 
+EMOTIONAL_PIVOT_EMOTIONS = frozenset({"亲近", "负面", "隐秘"})
+EMOTIONAL_PIVOT_WORDS = (
+    "关系变化", "好感", "热恋", "亲密", "背叛", "告白", "和解",
+    "争吵", "信任", "心结", "承诺", "约定", "仇恨", "决裂",
+)
+
+
+def is_emotional_pivot_memory(item: Dict, max_age_days: float = 7.0) -> bool:
+    """Return True when a memory captures a recent emotional or relationship turning point."""
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("truth_status") or "accepted") == "superseded":
+        return False
+    emotion = str(item.get("emotion") or "").strip()
+    source = str(item.get("source") or "").strip()
+    tags_text = " ".join(str(t) for t in (item.get("tags") or []))
+    summary = str(item.get("summary") or "")
+    combined = f"{summary} {tags_text}"
+    has_signal = (
+        emotion in EMOTIONAL_PIVOT_EMOTIONS
+        or source.startswith("auto_relationship")
+        or any(word in combined for word in EMOTIONAL_PIVOT_WORDS)
+    )
+    if not has_signal:
+        return False
+    raw = item.get("created_at")
+    if not raw:
+        return True
+    try:
+        timestamp = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        now = datetime.now(timestamp.tzinfo) if timestamp.tzinfo else datetime.now()
+        age_days = max(0.0, (now - timestamp).total_seconds() / 86400)
+        return age_days <= max_age_days
+    except (TypeError, ValueError):
+        return True
+
+
 def rank_memories(
     items: List[Dict],
     query: str,
@@ -155,11 +192,14 @@ def rank_memories(
     semantic_index: Dict = None,
     index_meta: Dict = None,
     diagnostics: List[Dict] = None,
+    min_relevance: float = 0.0,
+    protected_emotional_slots: int = 0,
 ) -> List[Dict]:
-    """Hybrid rank with relevance, importance, use history, recency and diversity."""
-    if not items:
+    """Hybrid rank with relevance, importance, recency, diversity, and protected pivot slots."""
+    if not items or limit <= 0:
         return []
-    query_vector = local_embedding(query)
+    query_text = str(query or "").strip()
+    query_vector = local_embedding(query_text)
     dense_query = None
     semantic_index = semantic_index if isinstance(semantic_index, dict) else {}
     valid_keys = {
@@ -169,7 +209,7 @@ def rank_memories(
     for key in list(semantic_index):
         if key not in valid_keys:
             semantic_index.pop(key, None)
-    if query and _dense_provider() is not None:
+    if query_text and _dense_provider() is not None:
         missing = []
         missing_keys = []
         for item in items:
@@ -177,7 +217,7 @@ def rank_memories(
             if not isinstance(semantic_index.get(key), list):
                 missing.append(str(item.get("summary") or ""))
                 missing_keys.append(key)
-        vectors = _dense_vectors([query] + missing)
+        vectors = _dense_vectors([query_text] + missing)
         if vectors:
             dense_query = vectors[0]
             for key, vector in zip(missing_keys, vectors[1:], strict=False):
@@ -192,30 +232,30 @@ def rank_memories(
     if dense_query is None and isinstance(index_meta, dict):
         index_meta.update({**semantic_backend_status(), "vector_count": len(semantic_index)})
     scored = []
+    protected_pool = []
     for index, item in enumerate(items):
         summary = str(item.get("summary") or "")
         summary_embedding = local_embedding(summary)
-        vector_score = cosine_similarity(query_vector, summary_embedding) if query else 0.0
+        vector_score = cosine_similarity(query_vector, summary_embedding) if query_text else 0.0
         key = str(item.get("id") or hashlib_key(summary))
         dense_score = _dense_cosine(dense_query, semantic_index.get(key, [])) if dense_query else 0.0
-        keyword_score = _keyword_overlap(summary, query)
+        keyword_score = _keyword_overlap(summary, query_text) if query_text else 0.0
         importance = max(1.0, min(10.0, _number(item.get("importance"), 5)))
-        used_count = min(10.0, _number(item.get("used_count"), 0))
         confidence = max(0.0, min(1.0, _number(item.get("confidence"), 0.85)))
         truth_adjustment = {"accepted": 1.5, "disputed": -2.0, "superseded": -8.0}.get(
             str(item.get("truth_status") or "accepted"), 0.0
         )
+        recency = _recency_score(item)
         score = (
             vector_score * 24
             + dense_score * 18
             + keyword_score * 3.5
             + importance * 1.6
-            + used_count * 0.35
-            + _recency_score(item)
+            + recency
             + confidence * 2.0
             + truth_adjustment
         )
-        if not query:
+        if not query_text:
             score += index / max(len(items), 1) * 4
         reasons = []
         if keyword_score > 0:
@@ -226,16 +266,30 @@ def rank_memories(
             reasons.append("向量语义")
         if importance >= 8:
             reasons.append("高重要度")
-        if _recency_score(item) >= 2:
+        if recency >= 2:
             reasons.append("近期")
-        scored.append({
+        emotional_pivot = is_emotional_pivot_memory(item)
+        entry = {
             "item": item,
             "score": score,
             "embedding": summary_embedding,
             "reasons": reasons or ["基础相关度"],
             "memory_id": key,
             "max_sim": 0.0,
-        })
+            "emotional_pivot": emotional_pivot,
+            "index": index,
+        }
+        if emotional_pivot and protected_emotional_slots > 0:
+            protected_pool.append(entry)
+        if (
+            query_text
+            and min_relevance > 0
+            and keyword_score <= 0
+            and vector_score < min_relevance
+            and dense_score < min_relevance
+        ):
+            continue
+        scored.append(entry)
 
     selected = []
     while scored and len(selected) < limit:
@@ -250,12 +304,42 @@ def rank_memories(
             sim = cosine_similarity(entry["embedding"], best_emb)
             if sim > entry["max_sim"]:
                 entry["max_sim"] = sim
+
+    if protected_emotional_slots > 0 and protected_pool:
+        selected_ids = {entry["memory_id"] for entry in selected}
+        existing_pivots = sum(1 for entry in selected if entry["emotional_pivot"])
+        needed = min(protected_emotional_slots, limit) - existing_pivots
+        if needed > 0:
+            candidates = [
+                entry for entry in protected_pool if entry["memory_id"] not in selected_ids
+            ]
+            candidates.sort(
+                key=lambda entry: (_recency_score(entry["item"]), entry["score"], entry["index"]),
+                reverse=True,
+            )
+            for pivot in candidates[:needed]:
+                pivot_entry = dict(pivot)
+                pivot_entry["reasons"] = list(pivot["reasons"]) + ["情绪转折保护"]
+                pivot_entry["protected_slot"] = True
+                if len(selected) >= limit:
+                    # Evict the last non-protected item rather than exceeding limit
+                    evict_idx = next(
+                        (i for i in range(len(selected) - 1, -1, -1) if not selected[i]["emotional_pivot"]),
+                        None,
+                    )
+                    if evict_idx is None:
+                        break
+                    selected.pop(evict_idx)
+                selected.append(pivot_entry)
+                selected_ids.add(pivot_entry["memory_id"])
+
     if diagnostics is not None:
         diagnostics.extend({
             "memory_id": entry["memory_id"],
             "score": round(entry["score"], 3),
             "reasons": entry["reasons"],
             "chars": len(str(entry["item"].get("summary") or "")),
+            "protected_slot": bool(entry.get("protected_slot") or entry.get("emotional_pivot")),
         } for entry in selected)
     return [entry["item"] for entry in selected]
 

@@ -17,6 +17,7 @@ import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
 import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, speakText } from './accessibility.js';
+import { appUi, openAppModal } from './app-store.js';
 import { useConditionalModalA11y } from './modal-a11y.js';
 import {
     fillComposer,
@@ -428,6 +429,7 @@ const GameToolbar = defineComponent({
                 <strong>{{ snapshot.time }}</strong><span>{{ snapshot.energy }}</span><small>{{ snapshot.node }}</small>
             </div>
             <div class="th-toolbar-actions">
+                <button type="button" class="th-palette-btn" title="快捷行动面板 (Ctrl/⌘+K)" aria-label="快捷行动面板" @click="gameUi.quickPaletteOpen = !gameUi.quickPaletteOpen">快</button>
                 <button type="button" class="th-news-btn" title="阅读《文文。新闻》" @click="openNews">
                     报<span v-if="snapshot.unreadNews" class="th-news-badge">{{ snapshot.unreadNews }}</span>
                 </button>
@@ -506,6 +508,20 @@ const GameToolbar = defineComponent({
                                 <span>符卡收藏 <strong>{{ codexData.stats?.spellcards_collected || 0 }}</strong></span>
                                 <span>羁绊里程碑 <strong>{{ codexData.stats?.bond_milestones_count || 0 }}</strong></span>
                                 <span>结识人物 <strong>{{ codexData.stats?.met_npcs_count || 0 }}</strong></span>
+                                <span>结局收集 <strong>{{ codexData.stats?.endings_count || 0 }}/{{ codexData.stats?.total_endings || 6 }}</strong></span>
+                            </div>
+                            <div v-if="codexData.ending_catalog && Object.keys(codexData.ending_catalog).length" class="th-codex-block">
+                                <h4>结局陈列柜</h4>
+                                <div v-for="(meta, eid) in codexData.ending_catalog" :key="eid" class="th-codex-item" :class="{ 'is-locked': !(codexData.endings || []).includes(eid) }">
+                                    <template v-if="(codexData.endings || []).includes(eid)">
+                                        <strong>{{ meta.title }} <small>[{{ meta.category }}]</small></strong>
+                                        <small>{{ meta.subtitle }}</small>
+                                    </template>
+                                    <template v-else>
+                                        <strong>??? · {{ meta.category }}</strong>
+                                        <small>尚未解锁</small>
+                                    </template>
+                                </div>
                             </div>
                             <div v-if="Object.keys(codexData.solved_incidents || {}).length" class="th-codex-block">
                                 <h4>已平息异变与解决路线</h4>
@@ -783,6 +799,10 @@ export const GameScreen = defineComponent({
         const actionRef = ref(null);
         const speechRef = ref(null);
         const sendRef = ref(null);
+        const paletteDialogRef = ref(null);
+        const paletteInputRef = ref(null);
+        const paletteQuery = ref('');
+        const paletteIndex = ref(0);
         const incidentBusy = ref(false);
         const session = computed(() => {
             return {
@@ -880,8 +900,99 @@ export const GameScreen = defineComponent({
             () => gameUi.focusNonce,
             () => nextTick(() => actionRef.value?.focus())
         );
+        function closePalette() {
+            gameUi.quickPaletteOpen = false;
+            paletteQuery.value = '';
+            paletteIndex.value = 0;
+        }
+        useConditionalModalA11y(() => Boolean(gameUi.quickPaletteOpen), paletteDialogRef, closePalette);
+        watch(() => gameUi.quickPaletteOpen, open => {
+            if (open) {
+                paletteQuery.value = '';
+                paletteIndex.value = 0;
+                nextTick(() => paletteInputRef.value?.focus());
+            }
+        });
+        const paletteItems = computed(() => {
+            const q = paletteQuery.value.trim().toLowerCase();
+            const items = [];
+            (suggestions.value || []).forEach((s, idx) => {
+                items.push({
+                    id: `sug:${idx}`,
+                    group: activeDuel.value ? '对决战术' : '快捷建议',
+                    label: s.label,
+                    hint: `Alt+${['Q', 'W', 'E', 'R'][idx] || ''}`,
+                    run: () => { selectSuggestion(s); closePalette(); actionRef.value?.focus(); }
+                });
+            });
+            (npcs.value || []).forEach(npc => {
+                if (!npc?.name) return;
+                items.push({
+                    id: `talk:${npc.id || npc.name}`,
+                    group: '与在场人物对话',
+                    label: `与 ${npc.name} 对话`,
+                    hint: npc.profile?.identity || '对话',
+                    run: () => { closePalette(); npcAction('talk', npc); }
+                });
+            });
+            const currentScene = session.value.currentScene || '';
+            (locations.value || []).forEach(region => {
+                (region?.locations || []).forEach(loc => {
+                    if (!loc?.name || loc.name === currentScene) return;
+                    items.push({
+                        id: `loc:${loc.id || loc.name}`,
+                        group: `前往 · ${region.name || '幻想乡'}`,
+                        label: `前往 ${loc.name}`,
+                        hint: loc.description?.slice(0, 18) || '移动',
+                        run: () => { closePalette(); travel(loc); }
+                    });
+                });
+            });
+            items.push(
+                { id: 'cmd:journal', group: '档案与系统', label: '打开完整玩家档案（4 分页）', hint: '档案', run: () => { closePalette(); journal(); } },
+                { id: 'cmd:relationships', group: '档案与系统', label: '打开缘分录', hint: '关系', run: () => { closePalette(); relationships(); } },
+                { id: 'cmd:helper', group: '档案与系统', label: '打开系统助手', hint: '助手', run: () => { closePalette(); helper(); } },
+                { id: 'cmd:settings', group: '档案与系统', label: '打开设置与快捷键说明', hint: '设置', run: () => { closePalette(); openAppModal('settings'); } },
+                { id: 'cmd:tab:encounter', group: '切换侧栏', label: '切换至：人物遭遇', hint: 'Alt+1', run: () => { gameUi.sidebarTab = 'encounter'; gameUi.mobileSidebarOpen = true; closePalette(); } },
+                { id: 'cmd:tab:map', group: '切换侧栏', label: '切换至：幻想乡地图', hint: 'Alt+2', run: () => { gameUi.sidebarTab = 'map'; gameUi.mobileSidebarOpen = true; closePalette(); } },
+                { id: 'cmd:tab:tasks', group: '切换侧栏', label: '切换至：开放线索板', hint: 'Alt+3', run: () => { gameUi.sidebarTab = 'tasks'; gameUi.mobileSidebarOpen = true; closePalette(); } },
+                { id: 'cmd:tab:life', group: '切换侧栏', label: '切换至：幻想乡日常', hint: 'Alt+4', run: () => { gameUi.sidebarTab = 'life'; gameUi.mobileSidebarOpen = true; closePalette(); } },
+                { id: 'cmd:tab:status', group: '切换侧栏', label: '切换至：异变与状态', hint: 'Alt+5', run: () => { gameUi.sidebarTab = 'status'; gameUi.mobileSidebarOpen = true; closePalette(); } }
+            );
+            if (!q) return items.slice(0, 24);
+            return items.filter(item =>
+                item.label.toLowerCase().includes(q)
+                || item.group.toLowerCase().includes(q)
+                || (item.hint || '').toLowerCase().includes(q)
+            ).slice(0, 24);
+        });
+        watch(paletteItems, list => {
+            if (paletteIndex.value >= list.length) paletteIndex.value = 0;
+        });
+        function executePaletteItem(item) {
+            if (item && typeof item.run === 'function') item.run();
+        }
+        function onPaletteKeydown(event) {
+            const list = paletteItems.value;
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                if (list.length) paletteIndex.value = (paletteIndex.value + 1) % list.length;
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (list.length) paletteIndex.value = (paletteIndex.value - 1 + list.length) % list.length;
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                if (list[paletteIndex.value]) executePaletteItem(list[paletteIndex.value]);
+            }
+        }
         function onGlobalShortcut(event) {
             if (event.isComposing || event.keyCode === 229) return;
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && String(event.key || '').toLowerCase() === 'k') {
+                event.preventDefault();
+                gameUi.quickPaletteOpen = !gameUi.quickPaletteOpen;
+                return;
+            }
+            if (gameUi.quickPaletteOpen || appUi.modal) return;
             const tag = (event.target?.tagName || '').toLowerCase();
             const isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable;
             if (event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -891,13 +1002,30 @@ export const GameScreen = defineComponent({
                     gameUi.sidebarTab = tabMap[event.key];
                     return;
                 }
+                const sugKeyMap = { q: 0, w: 1, e: 2, r: 3 };
+                const sugIdx = sugKeyMap[String(event.key || '').toLowerCase()];
+                if (sugIdx !== undefined && suggestions.value[sugIdx]) {
+                    event.preventDefault();
+                    selectSuggestion(suggestions.value[sugIdx]);
+                    return;
+                }
             }
-            if (!isEditable && event.key === '[') {
-                event.preventDefault();
-                gameUi.mobileSidebarOpen = !gameUi.mobileSidebarOpen;
-            } else if (!isEditable && event.key === ']') {
-                event.preventDefault();
-                actionRef.value?.focus();
+            if (!isEditable && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                if (event.key >= '1' && event.key <= '4') {
+                    const idx = Number(event.key) - 1;
+                    if (suggestions.value[idx]) {
+                        event.preventDefault();
+                        selectSuggestion(suggestions.value[idx]);
+                        return;
+                    }
+                }
+                if (event.key === '[') {
+                    event.preventDefault();
+                    gameUi.mobileSidebarOpen = !gameUi.mobileSidebarOpen;
+                } else if (event.key === ']') {
+                    event.preventDefault();
+                    actionRef.value?.focus();
+                }
             }
         }
         onMounted(() => {
@@ -1154,9 +1282,10 @@ export const GameScreen = defineComponent({
         function selectSuggestion(item) { fillComposer(item.action, item.speech); }
 
         return {
-            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll,
+            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
+            paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
             playerState, quickCastSpellcard, recoverDefeat, relationships, reroll, retreatFromDuel, selectSuggestion, send, sendRef, session, showLoadoutPills,
             speechRecognitionSupported, speechRef, spellcardLoadout, suggestions, testAi,
             travel, triggerIncidentAction, turnAnnouncement, voice
@@ -1269,6 +1398,41 @@ export const GameScreen = defineComponent({
                 </div>
             </aside>
             <button type="button" class="th-mobile-side-toggle" @click="gameUi.mobileSidebarOpen = !gameUi.mobileSidebarOpen">{{ gameUi.mobileSidebarOpen ? '收起' : '人物与地图' }}</button>
+            <div v-if="gameUi.quickPaletteOpen" class="vue-modal-backdrop th-palette-backdrop" @click.self="closePalette">
+                <section ref="paletteDialogRef" class="record-dialog th-quick-palette" role="dialog" aria-modal="true" aria-label="快捷行动面板">
+                    <header class="record-dialog__header">
+                        <div><small>Ctrl/⌘+K · 幻想乡快捷指令</small><strong>快捷行动面板</strong></div>
+                        <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="closePalette">×</button>
+                    </header>
+                    <div class="th-palette-body">
+                        <input
+                            ref="paletteInputRef"
+                            v-model="paletteQuery"
+                            class="th-palette-search"
+                            type="search"
+                            placeholder="搜索地点移动、在场人物对话、推荐行动或档案命令..."
+                            aria-label="搜索快捷行动"
+                            @keydown="onPaletteKeydown"
+                        >
+                        <div v-if="!paletteItems.length" class="th-empty">没有匹配的快捷行动</div>
+                        <ul v-else class="th-palette-list" role="listbox" aria-label="快捷行动列表">
+                            <li
+                                v-for="(item, idx) in paletteItems"
+                                :key="item.id"
+                                role="option"
+                                :aria-selected="paletteIndex === idx"
+                                :class="{ active: paletteIndex === idx }"
+                                @mouseenter="paletteIndex = idx"
+                                @click="executePaletteItem(item)"
+                            >
+                                <span class="th-palette-group">{{ item.group }}</span>
+                                <strong class="th-palette-label">{{ item.label }}</strong>
+                                <small class="th-palette-hint">{{ item.hint }}</small>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
         </div>
     `
 });

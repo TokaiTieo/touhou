@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Dict, Iterable
+from backend.services.history_context_service import content_in_history_window, history_window_signatures
 from backend.services.npc_identity_service import canonical_npc_name
 from backend.services.npc_attribution_service import interaction_targets, npc_label
 
@@ -168,22 +169,31 @@ def record_player_interaction(
 
 
 def format_npc_agency_context(
-    character: Dict, names: Iterable[str], scene: str = "", limit: int = 6
+    character: Dict, names: Iterable[str], scene: str = "", limit: int = 6, exclude_history=None
 ) -> str:
     agency = ensure_npc_agency(character)
     requested = list(dict.fromkeys(canonical_npc_name(str(name)) for name in names if name))
+    _message_ids, turn_ids, contents = (
+        history_window_signatures(exclude_history) if exclude_history else (set(), set(), ())
+    )
     lines = ["人物只知道其亲历、记忆和下列已接收的消息；远方世界回响不能自动视为本人已经知晓。"]
     for name in requested[:limit]:
         state = agency["npcs"].get(name, {})
         line = f"- {npc_label(name)}当前目标：{state.get('current_goal') or _goal(name, scene, character.get('incident_state', {}) or {})}"
-        if state.get("last_player_interaction"):
+        last_interaction = state.get("last_player_interaction")
+        interaction_in_window = bool(exclude_history) and (
+            (state.get("last_turn_id") and str(state.get("last_turn_id")) in turn_ids)
+            or content_in_history_window(last_interaction, contents)
+        )
+        if last_interaction and not interaction_in_window:
             label = "玩家向此人表达（非结果证明）" if state.get("interaction_attribution") == "explicit_target" else "旧互动归属未核实"
-            line += f"；{label}：{state['last_player_interaction']}"
+            line += f"；{label}：{last_interaction}"
         if state.get("last_rumor"):
             line += f"；最近听闻（来自{state.get('last_rumor_source', '旧日见闻')}，可信度{state.get('last_rumor_confidence', 0.5)}）：{state['last_rumor']}"
         line += f"；计划进度：{state.get('plan_progress', 0)}/3"
-        if state.get("last_shared_milestone"):
-            line += f"；互动原文（不证明已共同完成）：{state['last_shared_milestone']}"
+        milestone = state.get("last_shared_milestone")
+        if milestone and not (exclude_history and content_in_history_window(milestone, contents)):
+            line += f"；互动原文（不证明已共同完成）：{milestone}"
         lines.append(line)
     requested_set = set(requested)
     for edge in (agency.get("social_graph", {}) or {}).values():

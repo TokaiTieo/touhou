@@ -365,6 +365,16 @@ export const SettingsDialog = defineComponent({
                         <label class="accessibility-toggle"><input v-model="highContrast" type="checkbox" @change="saveAccessibility"><span><strong>高对比度</strong><small>增强文字、边线和焦点可见度。</small></span></label>
                         <label class="accessibility-toggle"><input v-model="reduceMotion" type="checkbox" @change="saveAccessibility"><span><strong>减少动态效果</strong><small>关闭非必要过渡和动效。</small></span></label>
                         <label class="field-stack" for="vueSendKey"><span>发送快捷键</span><select id="vueSendKey" v-model="sendKey" @change="saveAccessibility"><option value="enter">Enter 发送，Shift+Enter 换行</option><option value="ctrl-enter">Ctrl+Enter 发送，Enter 换行</option></select></label>
+                        <div class="th-shortcut-cheatsheet" aria-label="快捷键速查">
+                            <strong>键盘快捷键速查</strong>
+                            <ul>
+                                <li><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> — 打开快捷行动面板</li>
+                                <li><kbd>Alt</kbd> + <kbd>1~5</kbd> — 切换侧栏（人物 / 地图 / 线索 / 日常 / 状态）</li>
+                                <li><kbd>Alt</kbd> + <kbd>Q/W/E/R</kbd> 或非输入态 <kbd>1~4</kbd> — 填入 4 个推荐行动 / 对决战术</li>
+                                <li><kbd>[</kbd> / <kbd>]</kbd> — 展开侧栏 / 聚焦行动输入框</li>
+                                <li><kbd>Esc</kbd> — 关闭当前弹窗或面板</li>
+                            </ul>
+                        </div>
                         <p>设置仅保存在本机浏览器中，朗读文本不会发送到额外服务。</p>
                     </section>
                     <section class="usage-diagnostics" aria-label="AI 运行概况">

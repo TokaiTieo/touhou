@@ -15,6 +15,80 @@ from typing import Any, Dict, Optional
 
 _CODEX_LOCK = threading.RLock()
 
+ENDING_CATALOG: Dict[str, Dict[str, str]] = {
+    "ending_true_harmony": {
+        "title": "幻想乡和鸣",
+        "subtitle": "以调停善意与深厚羁绊平息十二章异变",
+        "category": "真结局",
+    },
+    "ending_danmaku_master": {
+        "title": "弹幕大宗师",
+        "subtitle": "以凌厉华丽的符卡对决通关十二章异变",
+        "category": "武斗结局",
+    },
+    "ending_sage_investigator": {
+        "title": "境界真理探寻者",
+        "subtitle": "凭借缜密推理与仪轨揭开十二章异变真相",
+        "category": "智略结局",
+    },
+    "ending_shrine_guardian": {
+        "title": "博丽结界守护者",
+        "subtitle": "走完十二章异变并守护幻想乡的安宁",
+        "category": "常驻结局",
+    },
+    "ending_hard_cycle": {
+        "title": "异变征服者·极",
+        "subtitle": "在高难二周目下征服全部十二章异变",
+        "category": "挑战结局",
+    },
+    "ending_peaceful_days": {
+        "title": "四季茶烟·和平日常",
+        "subtitle": "异变落幕后选择留在幻想乡享受静谧日常",
+        "category": "余韵结局",
+    },
+}
+
+
+def resolve_final_ending_id(character: Dict, incident: Optional[Dict] = None) -> str:
+    """Derive a canonical ending ID from the save's final-chapter playstyle and mode."""
+    inc = incident if isinstance(incident, dict) else (character.get("incident_state") or {})
+    campaign = character.get("campaign_state") or {}
+    if bool(inc.get("hard_mode") or campaign.get("hard_mode")):
+        return "ending_hard_cycle"
+    history = [item for item in (character.get("incident_history") or []) if isinstance(item, dict)]
+    paths = [str(item.get("path") or "").lower() for item in history]
+    cur_path = str(inc.get("resolution_path") or "").lower()
+    if cur_path:
+        paths.append(cur_path)
+    spellcard_hits = sum(1 for p in paths if "spell" in p or "battle" in p or "duel" in p)
+    diplomacy_hits = sum(1 for p in paths if any(w in p for w in ("negoti", "diplom", "peace", "social")))
+    invest_hits = sum(1 for p in paths if "invest" in p or "ritual" in p)
+    deep_bonds = sum(
+        1 for dims in (character.get("relationship_dimensions") or {}).values()
+        if isinstance(dims, dict) and dims.get("bond_archetype")
+    )
+    if spellcard_hits >= max(3, diplomacy_hits, invest_hits) and spellcard_hits > 0:
+        return "ending_danmaku_master"
+    if diplomacy_hits >= max(2, invest_hits) or deep_bonds >= 3:
+        return "ending_true_harmony"
+    if invest_hits >= 2:
+        return "ending_sage_investigator"
+    return "ending_shrine_guardian"
+
+
+def record_ending_unlock(ending_id: str, *, data_dir: Path = None) -> Dict[str, Any]:
+    clean = str(ending_id or "").strip()
+    if not clean:
+        return load_codex(data_dir)
+
+    def _mutate(codex: Dict[str, Any]) -> bool:
+        if clean in codex["endings"]:
+            return False
+        codex["endings"].append(clean)
+        return True
+
+    return _update_codex(_mutate, data_dir)
+
 
 def _codex_path(data_dir: Path = None) -> Path:
     if data_dir is not None:
@@ -239,6 +313,24 @@ def sync_character_to_codex(character: Dict, *, data_dir: Path = None) -> Dict[s
                 if track not in tracks:
                     tracks.append(track)
                     changed = True
+
+        # Endings (from unlocked_endings, final chapter resolution, peace mode)
+        discovered_endings = []
+        for raw_end in (character.get("unlocked_endings") or []):
+            clean_end = str(raw_end or "").strip()
+            if clean_end:
+                discovered_endings.append(clean_end)
+        if campaign.get("peace_mode") or (isinstance(current_inc, dict) and current_inc.get("peace_mode")):
+            discovered_endings.append("ending_peaceful_days")
+        if isinstance(current_inc, dict) and current_inc.get("final_chapter") and current_inc.get("status") == "resolved":
+            end_id = str(current_inc.get("ending_id") or "").strip() or resolve_final_ending_id(character, current_inc)
+            discovered_endings.append(end_id)
+            if bool(current_inc.get("hard_mode") or campaign.get("hard_mode")):
+                discovered_endings.append("ending_hard_cycle")
+        for end_id in discovered_endings:
+            if end_id and end_id not in codex["endings"]:
+                codex["endings"].append(end_id)
+                changed = True
         return changed
 
     return _update_codex(_mutate, data_dir)
@@ -249,8 +341,19 @@ def codex_summary(data_dir: Path = None) -> Dict[str, Any]:
     total_incidents = 12
     solved_count = len(codex["solved_incidents"])
     total_routes = sum(len(v.get("routes") or []) for v in codex["solved_incidents"].values())
+    endings_details = [
+        {
+            "id": eid,
+            "title": ENDING_CATALOG.get(eid, {}).get("title", eid),
+            "subtitle": ENDING_CATALOG.get(eid, {}).get("subtitle", ""),
+            "category": ENDING_CATALOG.get(eid, {}).get("category", "特别结局"),
+        }
+        for eid in codex["endings"]
+    ]
     return {
         **codex,
+        "ending_catalog": ENDING_CATALOG,
+        "endings_details": endings_details,
         "stats": {
             "solved_incidents_count": solved_count,
             "total_incidents": total_incidents,
@@ -260,5 +363,6 @@ def codex_summary(data_dir: Path = None) -> Dict[str, Any]:
             "bond_milestones_count": sum(len(v) for v in codex["bond_milestones"].values()),
             "met_npcs_count": len(codex["met_npcs"]),
             "endings_count": len(codex["endings"]),
+            "total_endings": len(ENDING_CATALOG),
         },
     }

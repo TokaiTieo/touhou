@@ -15,7 +15,7 @@ from backend.utils.logging_config import safe_error_detail
 
 logger = logging.getLogger(__name__)
 from backend.services.npc_identity_service import canonical_npc_id, canonical_npc_name, load_npc_document, resolve_npc
-from backend.services.history_context_service import select_history
+from backend.services.history_context_service import select_history, select_recent_history
 from backend.services.npc_attribution_service import interaction_targets, validate_scene_npcs
 from typing import List, Dict, Optional
 
@@ -80,6 +80,7 @@ from backend.security import consume_gm_grant, gm_env_enabled, matches_gm_keywor
 from backend.services.character_commands import serialize_character_access
 
 router = APIRouter()
+PROMPT_MEMORY_MIN_RELEVANCE = 0.08
 
 
 # ========== Pydantic 模型 ==========
@@ -625,8 +626,9 @@ async def environment_interact(request: EnvironmentInteractRequest):
             character, npc_profiles.keys(), npc_profiles
         )
         history = character.get("conversation_history", [])
-        history_text = format_history_for_ai(select_history(history, request.history))
-        story_summary_text = format_story_summary_for_ai(character)
+        recent_history = select_recent_history(select_history(history, request.history))
+        history_text = format_history_for_ai(recent_history)
+        story_summary_text = format_story_summary_for_ai(character, exclude_history=recent_history)
         story_director_text = format_story_director_for_ai(character)
         world_info = get_world_info_context(
             f"{user_input_text} " + " ".join(npc.get("name", "") for npc in scene_npcs),
@@ -653,7 +655,13 @@ async def environment_interact(request: EnvironmentInteractRequest):
         energy_state = time_info.get("energy_state", "精力充沛")
         time_remaining = time_info.get("chapter_time_remaining", 72)
         current_relationships = get_current_relationships(character)
-        npc_memories = memory_runtime.get_npc_memory_text(character, query=user_input_text)
+        npc_memories = memory_runtime.get_npc_memory_text(
+            character,
+            query=user_input_text,
+            exclude_history=recent_history,
+            min_relevance=PROMPT_MEMORY_MIN_RELEVANCE,
+            present_npcs=[npc.get("name") for npc in scene_npcs if npc.get("name")],
+        )
         player_state_text = format_player_state_for_ai(character)
         progression_context = format_progression_for_ai(character)
         player_background = (
@@ -690,7 +698,10 @@ async def environment_interact(request: EnvironmentInteractRequest):
             "consequences": format_consequence_context(character),
             "npc_simulation": format_npc_simulation_context(character, request.scene),
             "npc_agency": format_npc_agency_context(
-                character, [npc.get("name") for npc in scene_npcs], request.scene
+                character,
+                [npc.get("name") for npc in scene_npcs],
+                request.scene,
+                exclude_history=recent_history,
             ),
             "relationship_policy": relationship_policy_context,
         }, protected=("rule_context", "player_background"))
@@ -823,8 +834,9 @@ async def npc_dialogue(request: NPCDialogueRequest):
     character["_last_context_injection"] = world_info
     dynamic_world_info = world_info["text"] or "（当前无额外触发词条）"
     history = character.get("conversation_history", [])
-    history_text = format_history_for_ai(select_history(history, request.history))
-    story_summary_text = format_story_summary_for_ai(character)
+    recent_history = select_recent_history(select_history(history, request.history))
+    history_text = format_history_for_ai(recent_history)
+    story_summary_text = format_story_summary_for_ai(character, exclude_history=recent_history)
     story_director_text = format_story_director_for_ai(character)
     
     # 获取 NPC 数据（优先全局名册，回退当前存档私有 custom_npcs）
@@ -869,7 +881,14 @@ async def npc_dialogue(request: NPCDialogueRequest):
     progression_context = format_progression_for_ai(character)
     scene_npcs_info = format_npcs_for_ai(request.scene_npcs, character) if request.scene_npcs else "（没有其他人在场）"
     current_relationships = get_current_relationships(character)
-    npc_memories = memory_runtime.get_npc_memory_text(character, request.npc_name, query=request.user_input)
+    npc_memories = memory_runtime.get_npc_memory_text(
+        character,
+        request.npc_name,
+        query=request.user_input,
+        exclude_history=recent_history,
+        min_relevance=PROMPT_MEMORY_MIN_RELEVANCE,
+        present_npcs=[request.npc_name] + [npc.get("name") for npc in request.scene_npcs if npc.get("name")],
+    )
     
     # 格式化任务信息供 AI 使用
     active_tasks_text = ""
@@ -949,6 +968,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
             character,
             [request.npc_name] + [npc.get("name") for npc in request.scene_npcs],
             request.scene,
+            exclude_history=recent_history,
         ),
         "relationship_policy": relationship_policy_context,
     }, protected=("rule_context", "player_info", "npc_info"))

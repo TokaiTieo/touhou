@@ -100,6 +100,7 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
             str(entry.get("id") or ""),
             str(entry.get("title") or ""),
             str(entry.get("path_title") or entry.get("path") or "自由解决"),
+            ending_id=str(incident.get("ending_id") or ""),
         )
     except Exception as exc:
         from backend.utils.runtime_diagnostics import record_suppressed_error
@@ -203,8 +204,18 @@ def enter_peace_mode(character: Dict) -> Dict:
         "anomaly_state": "waiting",
         "chapter_node_name": "和平日常 · 幻想乡漫游",
     })
+    unlocked_endings = character.setdefault("unlocked_endings", [])
+    if isinstance(unlocked_endings, list) and "ending_peaceful_days" not in unlocked_endings:
+        unlocked_endings.append("ending_peaceful_days")
+    try:
+        from backend.services.codex_service import record_ending_unlock
+        record_ending_unlock("ending_peaceful_days")
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("campaign_service.codex_peace_ending", exc)
     return {
         "peace_mode": True,
+        "ending_id": "ending_peaceful_days",
         "cycle": campaign.get("cycle", 1),
         "summary": "已进入「和平日常模式」。幻想乡恢复了宁静，你可以自由走访各地、品茶赏花、结交羁绊；随时也可在异变面板开启二周目（NG+）。",
     }

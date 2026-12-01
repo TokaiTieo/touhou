@@ -53,12 +53,34 @@ def _truncate(text: str, limit: int, *, tail: bool = False) -> str:
     return text[:keep] + marker
 
 
+PROTECTED_RECORD_MARKERS = ("[保护槽位", "情绪转折保护")
+
+
 def _truncate_records(text: str, limit: int, *, tail: bool = False) -> str:
     if len(text) <= limit:
         return text
-    lines, selected, used = text.splitlines(), [], 0
-    for line in reversed(lines) if tail else lines:
-        cost = len(line) + bool(selected)
+    lines = text.splitlines()
+    protected_indices = {
+        idx for idx, line in enumerate(lines)
+        if any(marker in line for marker in PROTECTED_RECORD_MARKERS)
+    }
+    selected_map: Dict[int, str] = {}
+    used = 0
+
+    # Reserve protected emotional-pivot & active-promise slot lines first so pruning never evicts them.
+    for idx in (reversed(sorted(protected_indices)) if tail else sorted(protected_indices)):
+        line = lines[idx]
+        cost = len(line) + bool(selected_map)
+        if used + cost <= limit:
+            selected_map[idx] = line
+            used += cost
+
+    order = list(range(len(lines) - 1, -1, -1)) if tail else list(range(len(lines)))
+    for idx in order:
+        if idx in selected_map:
+            continue
+        line = lines[idx]
+        cost = len(line) + bool(selected_map)
         if used + cost > limit:
             try:
                 record = json.loads(line)
@@ -68,18 +90,18 @@ def _truncate_records(text: str, limit: int, *, tail: bool = False) -> str:
                 continue
             content = str(record["content"])
             record["content"] = "…（正文按预算截断，归属保留）"
-            remaining = limit - used - bool(selected) - len(json.dumps(record, ensure_ascii=False))
+            remaining = limit - used - bool(selected_map) - len(json.dumps(record, ensure_ascii=False))
             if remaining < 1:
                 continue
             record["content"] = content[:remaining] + record["content"]
             line = json.dumps(record, ensure_ascii=False)
-            while len(line) + used + bool(selected) > limit:
+            while len(line) + used + bool(selected_map) > limit:
                 record["content"] = record["content"][:-1]
                 line = json.dumps(record, ensure_ascii=False)
-            cost = len(line) + bool(selected)
-        selected.append(line)
+            cost = len(line) + bool(selected_map)
+        selected_map[idx] = line
         used += cost
-    return "\n".join(reversed(selected) if tail else selected)
+    return "\n".join(selected_map[idx] for idx in sorted(selected_map))
 
 
 def budget_context_sections(

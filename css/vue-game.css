@@ -1658,3 +1658,112 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     }
 }
 
+/* Round 3 P2: 4-Tab Archive, Quick-Action Palette, Codex Endings & Shortcuts */
+.th-archive-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(139, 108, 76, 0.22);
+}
+.th-archive-tabs button[role="tab"] {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(139, 108, 76, 0.28);
+    background: rgba(255, 252, 245, 0.72);
+    color: inherit;
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+.th-archive-tabs button[role="tab"].active {
+    background: #a6343c;
+    border-color: #a6343c;
+    color: #fff;
+    font-weight: 600;
+}
+.th-codex-item.is-locked {
+    opacity: 0.58;
+    border: 1px dashed rgba(139, 108, 76, 0.28);
+}
+.th-quick-palette {
+    max-width: 560px;
+    width: min(92vw, 560px);
+}
+.th-palette-body {
+    padding: 12px 16px 16px;
+    display: grid;
+    gap: 10px;
+}
+.th-palette-search {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(139, 108, 76, 0.35);
+    background: rgba(255, 255, 255, 0.88);
+    font-size: 0.92rem;
+}
+.th-palette-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 360px;
+    overflow-y: auto;
+    display: grid;
+    gap: 4px;
+}
+.th-palette-list li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.55);
+}
+.th-palette-list li.active,
+.th-palette-list li:hover {
+    background: rgba(166, 52, 60, 0.14);
+}
+.th-palette-group {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(139, 108, 76, 0.14);
+    white-space: nowrap;
+}
+.th-palette-label {
+    font-size: 0.88rem;
+}
+.th-palette-hint {
+    font-size: 0.74rem;
+    opacity: 0.72;
+}
+.th-shortcut-cheatsheet {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(139, 108, 76, 0.08);
+    font-size: 0.82rem;
+}
+.th-shortcut-cheatsheet ul {
+    margin: 6px 0 0;
+    padding-left: 16px;
+    display: grid;
+    gap: 4px;
+}
+.th-shortcut-cheatsheet kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid rgba(139, 108, 76, 0.35);
+    background: rgba(255, 255, 255, 0.85);
+    font-size: 0.76rem;
+}
+.character-card-progress {
+    color: #9e2a39;
+    font-weight: 600;
+}
+
+

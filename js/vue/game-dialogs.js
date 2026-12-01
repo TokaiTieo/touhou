@@ -1,4 +1,4 @@
-import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, ref, watch } from '../vendor/vue.esm-browser.prod.js';
 import {
     addNPC,
     getLocationByName,
@@ -34,8 +34,24 @@ export const DetailDialog = defineComponent({
         const dialogRef = ref(null);
         useModalA11y(dialogRef, closeAppModal);
         const detail = computed(() => appUi.modalPayload || {});
+        const journalTabs = [
+            { id: 'overview', label: '概览与状态' },
+            { id: 'inventory', label: '行囊与装备' },
+            { id: 'spellcards', label: '符卡与工坊' },
+            { id: 'bonds', label: '羁绊、约定与纪要' }
+        ];
+        const activeTab = ref('overview');
+        watch(() => appUi.modalPayload, () => { activeTab.value = 'overview'; });
+        function onTabKeydown(event, idx) {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+            event.preventDefault();
+            const delta = event.key === 'ArrowRight' ? 1 : -1;
+            const next = (idx + delta + journalTabs.length) % journalTabs.length;
+            activeTab.value = journalTabs[next].id;
+        }
         const rows = computed(() => (detail.value.rows || [])
             .filter(row => row.value !== undefined && row.value !== null && row.value !== '')
+            .filter(row => !detail.value.tabbedJournal || (row.tab || 'overview') === activeTab.value)
             .map(row => ({ ...row, display: displayValue(row.value) })));
         const selectedSpellcards = ref([...(appUi.modalPayload?.spellcardLoadout || [])]);
         const loadoutBusy = ref(false);
@@ -209,10 +225,10 @@ export const DetailDialog = defineComponent({
             }
         }
         return {
-            allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
+            activeTab, allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
             customNpcBusy, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
-            giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, learnedSpellcards, loadoutBusy,
-            loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, pickBondTrack,
+            giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, journalTabs, learnedSpellcards, loadoutBusy,
+            loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack,
             promiseAction, promiseBusy, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
     },
@@ -227,7 +243,20 @@ export const DetailDialog = defineComponent({
                     <div v-if="detail.name" class="record-subject">
                         <strong>{{ detail.name }}</strong><span>{{ detail.subtitle }}</span>
                     </div>
-                    <dl class="record-rows">
+                    <nav v-if="detail.tabbedJournal" class="th-archive-tabs" role="tablist" aria-label="玩家档案分类">
+                        <button
+                            v-for="(tab, idx) in journalTabs"
+                            :key="tab.id"
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeTab === tab.id"
+                            :tabindex="activeTab === tab.id ? 0 : -1"
+                            :class="{ active: activeTab === tab.id }"
+                            @click="activeTab = tab.id"
+                            @keydown="onTabKeydown($event, idx)"
+                        >{{ tab.label }}</button>
+                    </nav>
+                    <dl v-if="rows.length" class="record-rows">
                         <template v-for="row in rows" :key="row.label">
                             <dt>{{ row.label }}</dt>
                             <dd>
@@ -238,7 +267,7 @@ export const DetailDialog = defineComponent({
                             </dd>
                         </template>
                     </dl>
-                    <section v-if="detail.inventoryEditor" class="inventory-action-editor">
+                    <section v-if="detail.inventoryEditor && (!detail.tabbedJournal || activeTab === 'inventory')" class="inventory-action-editor">
                         <div class="spellcard-loadout-heading"><strong>行囊操作</strong><span>{{ inventoryItems.length }} 件</span></div>
                         <div v-if="detail.giftTargets?.length" class="inventory-gift-target">
                             <label for="inventoryGiftTarget">赠送对象</label>
@@ -259,7 +288,7 @@ export const DetailDialog = defineComponent({
                         <div v-else class="dialog-empty">行囊里暂时没有可操作的物品。</div>
                         <p v-if="inventoryMessage" class="dialog-status">{{ inventoryMessage }}</p>
                     </section>
-                    <section v-if="detail.spellcardEditor" class="spellcard-loadout-editor">
+                    <section v-if="detail.spellcardEditor && (!detail.tabbedJournal || activeTab === 'spellcards')" class="spellcard-loadout-editor">
                         <div class="spellcard-loadout-heading"><strong>配置常用符卡与自创工坊</strong><span>{{ selectedSpellcards.length }}/6</span></div>
                         <p>仅影响叙事与快捷栏参考，不限制临场宣言其他符卡；自创符卡特性可在对决中反制对手意图。</p>
                         <div v-if="allSpellcardChoices.length" class="spellcard-loadout-options">
@@ -295,7 +324,7 @@ export const DetailDialog = defineComponent({
                         </div>
                         <p v-if="loadoutMessage" class="dialog-status">{{ loadoutMessage }}</p>
                     </section>
-                    <section v-if="detail.promisesEditor" class="spellcard-loadout-editor">
+                    <section v-if="detail.promisesEditor && (!detail.tabbedJournal || activeTab === 'bonds')" class="spellcard-loadout-editor">
                         <div class="spellcard-loadout-heading"><strong>约定与伏笔清单</strong><span>{{ promisesLedger.filter(p => p.status === 'active').length }} 项待兑现</span></div>
                         <div class="th-inline-form">
                             <input v-model="newPromiseNpc" maxlength="24" placeholder="人物（可选）" style="max-width:110px">
@@ -313,7 +342,7 @@ export const DetailDialog = defineComponent({
                         </div>
                         <div v-else class="dialog-empty">尚无待兑现约定；对话中的承诺也会自动收录于此。</div>
                     </section>
-                    <section v-if="detail.bondEditor && Object.keys(bondTracks).length" class="spellcard-loadout-editor">
+                    <section v-if="detail.bondEditor && Object.keys(bondTracks).length && (!detail.tabbedJournal || activeTab === 'bonds')" class="spellcard-loadout-editor">
                         <div class="spellcard-loadout-heading"><strong>多轨羁绊路线</strong><span>好感 ≥ 45 可定向</span></div>
                         <div class="th-workshop-list">
                             <div v-for="(info, npcName) in bondTracks" :key="npcName">
@@ -327,7 +356,7 @@ export const DetailDialog = defineComponent({
                         </div>
                         <p v-if="bondMessage" class="dialog-status">{{ bondMessage }}</p>
                     </section>
-                    <section v-if="detail.customNpcEditor && customNpcs.length" class="spellcard-loadout-editor">
+                    <section v-if="detail.customNpcEditor && customNpcs.length && (!detail.tabbedJournal || activeTab === 'bonds')" class="spellcard-loadout-editor">
                         <div class="spellcard-loadout-heading">
                             <strong>本存档专属人物</strong>
                             <button type="button" class="text-command" @click="exportCustomNpcs">导出 JSON</button>

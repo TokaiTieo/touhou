@@ -313,7 +313,7 @@ def run_multi_turn_evaluation(turns: int = 6) -> Dict[str, Any]:
     """Run an offline deterministic multi-turn trajectory evaluation without live API keys."""
     from backend.services.character_fields_service import ensure_character_fields
     from backend.services.game_rules import format_ruling_for_prompt, preview_turn_ruling, resolve_turn_rules
-    from backend.services.history_context_service import format_history_for_ai
+    from backend.services.history_context_service import format_history_for_ai, select_recent_history
     from backend.services.npc_agency_service import format_npc_agency_context, record_player_interaction
     from backend.services.npc_memory_service import (
         build_auto_memory_updates,
@@ -372,10 +372,18 @@ def run_multi_turn_evaluation(turns: int = 6) -> Dict[str, Any]:
         director_ctx = format_story_director_for_ai(character)
         guidance_ctx = format_narrative_guidance(character)
 
-        history_ctx = format_history_for_ai(character["conversation_history"])
-        summary_ctx = format_story_summary_for_ai(character)
-        agency_ctx = format_npc_agency_context(character, [npc_name], scene)
-        memory_ctx = get_npc_memory_text(character, npc_name, query=action_text)
+        recent_history = select_recent_history(character["conversation_history"])
+        history_ctx = format_history_for_ai(recent_history)
+        summary_ctx = format_story_summary_for_ai(character, exclude_history=recent_history)
+        agency_ctx = format_npc_agency_context(character, [npc_name], scene, exclude_history=recent_history)
+        memory_ctx = get_npc_memory_text(
+            character,
+            npc_name,
+            query=action_text,
+            exclude_history=recent_history,
+            min_relevance=0.08,
+            present_npcs=[npc_name],
+        )
 
         if prompt_template:
             sys_part, _user_part = render_prompt_parts(

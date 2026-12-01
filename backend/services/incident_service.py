@@ -338,22 +338,31 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
             reward_delta = _apply_resolution_reward(character, incident)
         if is_final:
             incident["chronicle"] = build_chronicle_summary(character)
-            if bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode")):
+            is_hard = bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode"))
+            if is_hard:
                 titles = character.setdefault("titles", [])
                 if isinstance(titles, list) and "异变征服者·极" not in titles:
                     titles.append("异变征服者·极")
                 incident["hard_mode_title"] = "异变征服者·极"
-                try:
-                    from backend.services.codex_service import record_incident_clear
-                    record_incident_clear(
-                        incident.get("id", ""),
-                        incident.get("title", ""),
-                        route=incident.get("resolution_path_title") or "高难通关",
-                        ending_id="ending_hard_cycle",
-                    )
-                except Exception as exc:
-                    from backend.utils.runtime_diagnostics import record_suppressed_error
-                    record_suppressed_error("incident_service.codex_hard_cycle", exc)
+            try:
+                from backend.services.codex_service import (
+                    record_incident_clear,
+                    resolve_final_ending_id,
+                )
+                ending_id = resolve_final_ending_id(character, incident)
+                incident["ending_id"] = ending_id
+                unlocked_endings = character.setdefault("unlocked_endings", [])
+                if isinstance(unlocked_endings, list) and ending_id not in unlocked_endings:
+                    unlocked_endings.append(ending_id)
+                record_incident_clear(
+                    incident.get("id", ""),
+                    incident.get("title", ""),
+                    route=incident.get("resolution_path_title") or ("高难通关" if is_hard else "自由解决"),
+                    ending_id=ending_id,
+                )
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("incident_service.codex_final_ending", exc)
     _sync_legacy_time(character, incident)
     if result is not None:
         result["incident_state"] = dict(incident)

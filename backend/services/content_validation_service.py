@@ -552,8 +552,10 @@ def validate_world_content(
     for npc_name, periods in schedules.items():
         if npc_name not in valid_npcs:
             errors.append(f"schedule npc does not exist: {npc_name}")
+        if not isinstance(periods, dict):
+            continue
         for period, scene in periods.items():
-            if scene not in valid_scenes:
+            if not isinstance(scene, str) or scene not in valid_scenes:
                 errors.append(f"schedule scene does not exist: {npc_name}.{period} -> {scene}")
     life_activity_ids = {
         item.get("id")

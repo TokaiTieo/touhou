@@ -8,9 +8,12 @@ import uuid
 from datetime import datetime
 from typing import Dict, List
 
-from backend.services.memory_retrieval import rank_memories
+from backend.services.history_context_service import content_in_history_window, history_window_signatures
+from backend.services.memory_retrieval import is_emotional_pivot_memory, rank_memories
 from backend.services.npc_identity_service import canonical_npc_name
 from backend.services.npc_attribution_service import interaction_targets, npc_identity, npc_label
+
+AUTO_MEMORY_QUOTE_PREFIX = re.compile(r"^玩家向.+?表达的行动/话语（不证明结果已发生）：")
 
 
 def _number(value, default=0):
@@ -199,15 +202,85 @@ def commit_memory_usage(character: Dict, accesses) -> None:
                     item["last_used_at"] = now
 
 
-def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, query: str = "") -> str:
+def _memory_in_history(item: Dict, turn_ids, contents) -> bool:
+    source_turn_id = item.get("source_turn_id")
+    if source_turn_id and str(source_turn_id) in turn_ids:
+        return True
+    if item.get("evidence_text") and content_in_history_window(item.get("evidence_text"), contents):
+        return True
+    summary = AUTO_MEMORY_QUOTE_PREFIX.sub("", str(item.get("summary") or "")).strip()
+    return content_in_history_window(summary, contents)
+
+
+def _protected_promise_lines(
+    character: Dict,
+    *,
+    npc_name: str = None,
+    present_npcs=None,
+    contents=(),
+    exclude_history=None,
+    limit: int = 2,
+) -> List[str]:
+    summary = character.get("story_summary") or {}
+    raw_ledger = summary.get("promises_ledger") or character.get("promises_ledger") or []
+    if not isinstance(raw_ledger, list):
+        return []
+    targets = set()
+    if npc_name:
+        targets.add(canonical_npc_name(npc_name))
+    for name in present_npcs or ():
+        if name:
+            targets.add(canonical_npc_name(str(name)))
+    matched = []
+    for entry in reversed(raw_ledger):
+        if not isinstance(entry, dict) or entry.get("resolved") or entry.get("status") == "fulfilled":
+            continue
+        text = str(entry.get("text") or "").strip()
+        if not text:
+            continue
+        if exclude_history and content_in_history_window(text, contents):
+            continue
+        entry_npc = canonical_npc_name(str(entry.get("npc") or entry.get("npc_name") or "").strip())
+        is_pinned = bool(entry.get("pinned"))
+        if targets and not is_pinned and entry_npc and entry_npc not in targets and not any(t in text for t in targets):
+            continue
+        matched.append((is_pinned, entry_npc, text))
+    matched.sort(key=lambda row: row[0], reverse=True)
+    lines = []
+    for is_pinned, entry_npc, text in matched[:limit]:
+        holder = npc_label(entry_npc) if entry_npc else "约定账本"
+        pin_mark = "置顶·" if is_pinned else ""
+        lines.append(f"[保护槽位·{pin_mark}有效约定] 记忆持有人 {holder}：{json.dumps(text, ensure_ascii=False)}")
+    return lines
+
+
+def get_npc_memory_text(
+    character: Dict,
+    npc_name: str = None,
+    limit: int = 8,
+    query: str = "",
+    exclude_history=None,
+    min_relevance: float = 0.0,
+    present_npcs=None,
+    protect_slots: bool = True,
+) -> str:
     npc_name = canonical_npc_name(npc_name)
     memories = character.setdefault("npc_memories", {})
     archives = character.setdefault("npc_memory_archive", {})
     upgrade_npc_memory_metadata(character)
     summaries = character.setdefault("npc_memory_summaries", {})
     legacy = character.get("npc_memory_legacy_summaries", {})
+    _message_ids, turn_ids, contents = (
+        history_window_signatures(exclude_history) if exclude_history else (set(), set(), ())
+    )
+    emotional_slots = 1 if protect_slots else 0
+
     def candidates(name):
-        items = [item for item in archives.get(name, []) + memories.get(name, []) if _recalled(character, name, item)]
+        items = [
+            item for item in archives.get(name, []) + memories.get(name, [])
+            if _recalled(character, name, item)
+            and not (exclude_history and _memory_in_history(item, turn_ids, contents))
+        ]
         old_summary = legacy.get(name) or (summaries.get(name) if not character.get("npc_memory_layers", {}).get(name) else "")
         if old_summary and not character.get("npc_memory_corrections", {}).get(name):
             items = items + [{"id": f"legacy-summary:{name}", "summary": old_summary,
@@ -224,6 +297,22 @@ def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, q
             item["last_used_at"] = now
             item["used_count"] = _number(item.get("used_count"), 0) + 1
 
+    def format_line(owner_name, item, diag=None):
+        prefix = "[保护槽位·情绪转折] " if (diag and diag.get("protected_slot") and "情绪转折保护" in (diag.get("reasons") or [])) else ""
+        return f"{prefix}记忆持有人 {npc_label(owner_name)}（不等于事实主语）：{_memory_line(item)}"
+
+    promise_lines = (
+        _protected_promise_lines(
+            character,
+            npc_name=npc_name,
+            present_npcs=present_npcs,
+            contents=contents,
+            exclude_history=exclude_history,
+        )
+        if protect_slots
+        else []
+    )
+
     if npc_name:
         selected = rank_memories(
             candidates(npc_name),
@@ -232,17 +321,25 @@ def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, q
             index_root.setdefault(npc_name, {}),
             meta_root.setdefault(npc_name, {}),
             retrieval_diagnostics,
+            min_relevance=min_relevance,
+            protected_emotional_slots=emotional_slots,
         )
         for item in retrieval_diagnostics:
             item["npc_name"] = npc_name
         character["_last_memory_retrieval"] = retrieval_diagnostics
         touch(selected)
-        lines = [f"记忆持有人 {npc_label(npc_name)}（不等于事实主语）：{_memory_line(item)}" for item in selected]
+        lines = [
+            format_line(npc_name, item, diag)
+            for item, diag in zip(selected, retrieval_diagnostics, strict=False)
+        ]
+        lines.extend(promise_lines)
         return "\n".join(lines) if lines else f"{npc_label(npc_name)}: 暂无已确认关键记忆"
     ranked = []
+    present_set = {canonical_npc_name(str(n)) for n in (present_npcs or ()) if n}
     for name in sorted(set([*archives, *memories, *legacy, *summaries])):
         items = candidates(name)
         diagnostics = []
+        npc_emotional_slots = emotional_slots if (not present_set or name in present_set) else 0
         selected = rank_memories(
             items,
             query,
@@ -250,6 +347,8 @@ def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, q
             index_root.setdefault(name, {}),
             meta_root.setdefault(name, {}),
             diagnostics,
+            min_relevance=min_relevance,
+            protected_emotional_slots=npc_emotional_slots,
         )
         for item, diagnostic in zip(selected, diagnostics, strict=False):
             diagnostic["npc_name"] = name
@@ -259,9 +358,19 @@ def get_npc_memory_text(character: Dict, npc_name: str = None, limit: int = 8, q
             ranked.append((diagnostic["score"], name, diagnostic["memory_id"], item, diagnostic))
     ranked.sort(key=lambda entry: (-entry[0], entry[1], entry[2]))
     chosen = ranked[:max(0, limit)]
+    if emotional_slots > 0 and limit > 0:
+        has_pivot = any(entry[4].get("protected_slot") for entry in chosen)
+        if not has_pivot:
+            pivot_entry = next((entry for entry in ranked[len(chosen):] if entry[4].get("protected_slot")), None)
+            if pivot_entry is not None:
+                if len(chosen) >= limit:
+                    chosen[-1] = pivot_entry
+                else:
+                    chosen.append(pivot_entry)
     touch([entry[3] for entry in chosen])
     character["_last_memory_retrieval"] = [entry[4] for entry in chosen]
-    lines = [f"记忆持有人 {npc_label(name)}（不等于事实主语）：{_memory_line(item)}" for _, name, _, item, _ in chosen]
+    lines = [format_line(name, item, diag) for _, name, _, item, diag in chosen]
+    lines.extend(promise_lines)
     return "\n".join(lines) if lines else "暂无关键NPC记忆"
 
 
@@ -333,6 +442,26 @@ def compress_npc_memory_bucket(character: Dict, npc_name: str, keep_recent: int 
         old_items, recent = bucket, bucket[-min(len(bucket), keep_recent):]
     if not old_items:
         return False
+    # Protect recent emotional pivots & promise memories from hot-bucket eviction
+    recent_ids = {memory_identity(item) for item in recent if isinstance(item, dict)}
+    protected_from_old = [
+        item for item in reversed(old_items)
+        if isinstance(item, dict)
+        and memory_identity(item) not in recent_ids
+        and (
+            is_emotional_pivot_memory(item)
+            or any(w in str(item.get("summary") or "") for w in ("约定", "承诺", "保证", "答应"))
+        )
+    ][:2]
+    if protected_from_old:
+        protected_set = {memory_identity(item) for item in protected_from_old}
+        unprotected_recent = [
+            item for item in recent
+            if not (isinstance(item, dict) and memory_identity(item) in protected_set)
+        ]
+        keep_unprotected = max(0, keep_recent - len(protected_from_old))
+        tail_unprotected = unprotected_recent[-keep_unprotected:] if keep_unprotected else []
+        recent = list(reversed(protected_from_old)) + tail_unprotected
     summaries = character.setdefault("npc_memory_summaries", {})
     legacy = character.setdefault("npc_memory_legacy_summaries", {})
     legacy.setdefault(npc_name, summaries.get(npc_name, ""))

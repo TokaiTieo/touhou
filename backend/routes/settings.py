@@ -164,7 +164,11 @@ async def set_provider(request: SetProviderRequest):
 @router.get("/diagnostics")
 async def diagnostics(character_id: str = ""):
     if not character_id:
-        return {"usage": None, "message": "进入角色后将显示本存档的 AI 用量。"}
+        return {
+            "usage": None,
+            "message": "进入角色后将显示本存档的 AI 用量。",
+            "suppressed_errors": get_diagnostics_snapshot(),
+        }
     character = load_character(character_id)
     if not character:
         raise HTTPException(status_code=404, detail="角色不存在")

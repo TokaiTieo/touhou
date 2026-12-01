@@ -1,9 +1,14 @@
 """Deterministic long-term player story summaries without an extra AI request."""
 
+import json
 from datetime import datetime
 from typing import Dict, Iterable, List
 from backend.services.conversation_archive_service import history_count
-from backend.services.history_context_service import format_history_record
+from backend.services.history_context_service import (
+    content_in_history_window,
+    format_history_record,
+    history_window_signatures,
+)
 
 
 SUMMARY_INTERVAL = 12
@@ -406,7 +411,23 @@ def rebuild_story_summary(character: Dict, tasks_data: Dict = None, force: bool 
     return True
 
 
-def format_story_summary_for_ai(character: Dict) -> str:
+def _entry_in_history(entry: str, message_ids, contents) -> bool:
+    raw = str(entry or "").strip()
+    if not raw:
+        return False
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        parsed = None
+    if isinstance(parsed, dict):
+        message_id = parsed.get("message_id")
+        if message_id and str(message_id) in message_ids:
+            return True
+        return content_in_history_window(parsed.get("content", ""), contents)
+    return content_in_history_window(raw, contents)
+
+
+def format_story_summary_for_ai(character: Dict, exclude_history=None) -> str:
     summary = character.get("story_summary") or {}
     active_promises = [
         item for item in (summary.get("promises_ledger") or [])
@@ -414,7 +435,10 @@ def format_story_summary_for_ai(character: Dict) -> str:
     ]
     if not summary.get("recent_arc") and not summary.get("key_events") and not active_promises:
         return "暂无长期剧情摘要"
-    sections = ["摘要是历史摘录，不是独立事实核验；归属未知或旧代词不得绑定当前人物，亦不代表所有 NPC 知情。"]
+    message_ids, _turn_ids, contents = (
+        history_window_signatures(exclude_history) if exclude_history else (set(), set(), ())
+    )
+    sections = []
     if active_promises:
         promise_lines = [
             f"{'[置顶] ' if item.get('pinned') else ''}{item.get('text')}"
@@ -424,14 +448,27 @@ def format_story_summary_for_ai(character: Dict) -> str:
     if summary.get("key_events"):
         sections.append("重要经历：\n- " + "\n- ".join(summary["key_events"][-12:]))
     if summary.get("player_choices"):
-        sections.append("玩家近期选择：\n- " + "\n- ".join(summary["player_choices"][-6:]))
+        choices = [
+            line for line in summary["player_choices"][-6:]
+            if not (exclude_history and _entry_in_history(line, message_ids, contents))
+        ]
+        if choices:
+            sections.append("玩家近期选择：\n- " + "\n- ".join(choices))
     if summary.get("unresolved_threads"):
         sections.append("尚未解决：\n- " + "\n- ".join(summary["unresolved_threads"][-8:]))
     if summary.get("relationship_highlights"):
         sections.append("关系要点：\n- " + "\n- ".join(summary["relationship_highlights"][-8:]))
     if summary.get("recent_arc"):
-        sections.append("近期故事弧：\n" + summary["recent_arc"])
-    return "\n\n".join(sections)
+        arc_lines = [
+            line for line in str(summary["recent_arc"]).splitlines()
+            if line.strip() and not (exclude_history and _entry_in_history(line, message_ids, contents))
+        ]
+        if arc_lines:
+            sections.append("近期故事弧：\n" + "\n".join(arc_lines))
+    if not sections:
+        return "暂无长期剧情摘要"
+    header = "摘要是历史摘录，不是独立事实核验；归属未知或旧代词不得绑定当前人物，亦不代表所有 NPC 知情。"
+    return "\n\n".join([header, *sections])
 
 
 # The director is stored beside the deterministic summary because both are

@@ -971,6 +971,28 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                 profile_is_dict = isinstance(data.get("profile"), dict)
                 
                 if has_char_id and has_world_id and has_profile and profile_is_dict:
+                    incident_state = data.get("incident_state") if isinstance(data.get("incident_state"), dict) else {}
+                    campaign_state = data.get("campaign_state") if isinstance(data.get("campaign_state"), dict) else {}
+                    time_state = data.get("time") if isinstance(data.get("time"), dict) else {}
+                    inv_state = data.get("inventory_state") if isinstance(data.get("inventory_state"), dict) else {}
+                    resources = data.get("resources") if isinstance(data.get("resources"), dict) else {}
+                    try:
+                        seq_idx = max(0, int(incident_state.get("sequence_index", 0) or 0))
+                    except (TypeError, ValueError):
+                        seq_idx = 0
+                    try:
+                        current_day = max(1, int(time_state.get("current_day", 1) or 1))
+                    except (TypeError, ValueError):
+                        current_day = 1
+                    try:
+                        cycle = max(1, int(campaign_state.get("cycle", 1) or 1))
+                    except (TypeError, ValueError):
+                        cycle = 1
+                    raw_currency = inv_state.get("currency") if inv_state.get("currency") is not None else resources.get("currency", 0)
+                    try:
+                        currency = float(raw_currency or 0)
+                    except (TypeError, ValueError):
+                        currency = 0.0
                     chars.append({
                         "character_id": data.get("character_id"),
                         "profile": data.get("profile", {}),
@@ -980,6 +1002,14 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                         "last_played": data.get("last_played"),
                         "unlocked_locations": data.get("unlocked_locations", {}),
                         "gm_mode": bool(data.get("gm_mode", False)),
+                        "chapter_index": seq_idx + 1,
+                        "incident_title": str(incident_state.get("title") or time_state.get("chapter_node_name") or "结界裂隙异变"),
+                        "incident_status": str(incident_state.get("status") or time_state.get("chapter_status") or "active"),
+                        "current_day": current_day,
+                        "cycle": cycle,
+                        "currency": currency,
+                        "peace_mode": bool(campaign_state.get("peace_mode") or incident_state.get("peace_mode")),
+                        "hard_mode": bool(campaign_state.get("hard_mode") or incident_state.get("hard_mode")),
                     })
             except Exception as e:
                 logger.warning(f"❌ 读取文件失败 {filename}: {e}")
