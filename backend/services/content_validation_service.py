@@ -191,10 +191,10 @@ def validate_editable_content(
     normalized = str(relative or "").replace("\\", "/").strip("/")
     if any(part in excluded_runtime_dirs for part in Path(normalized).parts):
         raise ValueError("该内容路径属于运行期目录，禁止预览或编辑")
-    _editable_path(world_root, relative)
+    _editable_path(world_root, normalized)
     if not isinstance(document, dict):
         return {"valid": False, "errors": ["JSON 顶层必须是对象"], "counts": {}}
-    if relative not in {**SCHEMA_FILES, **OPTIONAL_SCHEMA_FILES}:
+    if normalized not in {**SCHEMA_FILES, **OPTIONAL_SCHEMA_FILES}:
         return {"valid": True, "errors": [], "counts": {}, "mode": "object"}
     result = validate_world_content(
         world_root,
@@ -218,12 +218,13 @@ def save_editable_content(
     import tempfile
     from datetime import datetime
 
-    path = _editable_path(world_root, relative)
-    validation = validate_editable_content(world_root, relative, document, schemas_root)
+    normalized = str(relative or "").replace("\\", "/").strip("/")
+    path = _editable_path(world_root, normalized)
+    validation = validate_editable_content(world_root, normalized, document, schemas_root)
     if not validation.get("valid"):
         return {"saved": False, "validation": validation, "backup": None}
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    safe_name = relative.replace("/", "__")
+    safe_name = normalized.replace("/", "__")
     backup_path = Path(backup_root) / f"{timestamp}__{safe_name}"
     backup_path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():

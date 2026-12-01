@@ -9,6 +9,9 @@ const FOCUSABLE_SELECTOR = [
     '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 
+const modalStack = [];
+let globalKeydownBound = false;
+
 function getFocusableElements(container) {
     if (!container || typeof container.querySelectorAll !== 'function') return [];
     return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el => {
@@ -19,12 +22,79 @@ function getFocusableElements(container) {
     });
 }
 
+function onGlobalModalKeydown(event) {
+    if (!modalStack.length) return;
+    if (event.isComposing || event.keyCode === 229) return;
+    const top = modalStack[modalStack.length - 1];
+    if (!top || !top.active) return;
+    const container = top.getContainer();
+    if (!container) return;
+
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        if (typeof top.onClose === 'function') top.onClose();
+        return;
+    }
+
+    if (event.key !== 'Tab') return;
+    const focusables = getFocusableElements(container);
+    if (!focusables.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        container.focus?.();
+        return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const current = document.activeElement;
+    if (event.shiftKey) {
+        if (current === first || !container.contains(current)) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            last.focus();
+        }
+    } else if (current === last || !container.contains(current)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        first.focus();
+    }
+}
+
+function syncGlobalListener() {
+    if (typeof window === 'undefined') return;
+    if (modalStack.length > 0 && !globalKeydownBound) {
+        window.addEventListener('keydown', onGlobalModalKeydown, true);
+        globalKeydownBound = true;
+    } else if (modalStack.length === 0 && globalKeydownBound) {
+        window.removeEventListener('keydown', onGlobalModalKeydown, true);
+        globalKeydownBound = false;
+    }
+}
+
+/**
+ * Return true when any modal managed by modal-a11y is currently open.
+ */
+export function hasOpenModal() {
+    return modalStack.length > 0;
+}
+
 function attachModalA11y(getContainer, onClose) {
-    let previousFocus = typeof document !== 'undefined' ? document.activeElement : null;
-    let active = true;
+    const entry = {
+        active: true,
+        getContainer,
+        onClose,
+        previousFocus: typeof document !== 'undefined' ? document.activeElement : null
+    };
+    modalStack.push(entry);
+    syncGlobalListener();
 
     function focusInitial() {
-        if (!active) return;
+        if (!entry.active) return;
         const container = getContainer();
         if (!container) return;
         if (!container.hasAttribute('tabindex')) {
@@ -41,55 +111,23 @@ function attachModalA11y(getContainer, onClose) {
         }
     }
 
-    function onKeydown(event) {
-        if (!active) return;
-        if (event.isComposing || event.keyCode === 229) return;
-        const container = getContainer();
-        if (!container) return;
-
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            if (typeof onClose === 'function') onClose();
-            return;
-        }
-
-        if (event.key !== 'Tab') return;
-        const focusables = getFocusableElements(container);
-        if (!focusables.length) {
-            event.preventDefault();
-            container.focus?.();
-            return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const current = document.activeElement;
-        if (event.shiftKey) {
-            if (current === first || !container.contains(current)) {
-                event.preventDefault();
-                last.focus();
-            }
-        } else if (current === last || !container.contains(current)) {
-            event.preventDefault();
-            first.focus();
-        }
-    }
-
-    window.addEventListener('keydown', onKeydown, true);
     nextTick(focusInitial);
 
     return function detach() {
-        if (!active) return;
-        active = false;
-        window.removeEventListener('keydown', onKeydown, true);
-        if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+        if (!entry.active) return;
+        entry.active = false;
+        const idx = modalStack.lastIndexOf(entry);
+        if (idx >= 0) modalStack.splice(idx, 1);
+        syncGlobalListener();
+        const prev = entry.previousFocus;
+        entry.previousFocus = null;
+        if (prev && typeof prev.focus === 'function' && prev.isConnected) {
             try {
-                previousFocus.focus({ preventScroll: true });
+                prev.focus({ preventScroll: true });
             } catch {
-                previousFocus.focus();
+                prev.focus();
             }
         }
-        previousFocus = null;
     };
 }
 

@@ -18,7 +18,7 @@ import { showToast } from '../ghost/ui/components.js';
 import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, speakText } from './accessibility.js';
 import { appUi, openAppModal } from './app-store.js';
-import { useConditionalModalA11y } from './modal-a11y.js';
+import { hasOpenModal, useConditionalModalA11y } from './modal-a11y.js';
 import {
     fillComposer,
     gameUi,
@@ -395,11 +395,8 @@ const GameToolbar = defineComponent({
             }
         }
         function onEscKey(event) {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && menuOpen.value && !hasOpenModal()) {
                 menuOpen.value = false;
-                newsOpen.value = false;
-                snapshotsOpen.value = false;
-                codexOpen.value = false;
             }
         }
         onMounted(() => window.addEventListener('keydown', onEscKey));
@@ -973,6 +970,7 @@ export const GameScreen = defineComponent({
             if (item && typeof item.run === 'function') item.run();
         }
         function onPaletteKeydown(event) {
+            if (event.isComposing || event.keyCode === 229) return;
             const list = paletteItems.value;
             if (event.key === 'ArrowDown') {
                 event.preventDefault();
@@ -988,11 +986,12 @@ export const GameScreen = defineComponent({
         function onGlobalShortcut(event) {
             if (event.isComposing || event.keyCode === 229) return;
             if ((event.ctrlKey || event.metaKey) && !event.altKey && String(event.key || '').toLowerCase() === 'k') {
+                if (!gameUi.quickPaletteOpen && (appUi.modal || hasOpenModal())) return;
                 event.preventDefault();
                 gameUi.quickPaletteOpen = !gameUi.quickPaletteOpen;
                 return;
             }
-            if (gameUi.quickPaletteOpen || appUi.modal) return;
+            if (gameUi.quickPaletteOpen || appUi.modal || hasOpenModal()) return;
             const tag = (event.target?.tagName || '').toLowerCase();
             const isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable;
             if (event.altKey && !event.ctrlKey && !event.metaKey) {

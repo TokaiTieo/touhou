@@ -70,10 +70,17 @@ def _truncate_records(text: str, limit: int, *, tail: bool = False) -> str:
     # Reserve protected emotional-pivot & active-promise slot lines first so pruning never evicts them.
     for idx in (reversed(sorted(protected_indices)) if tail else sorted(protected_indices)):
         line = lines[idx]
-        cost = len(line) + bool(selected_map)
+        sep = int(bool(selected_map))
+        cost = len(line) + sep
         if used + cost <= limit:
             selected_map[idx] = line
             used += cost
+        else:
+            available = limit - used - sep
+            if available >= 12:
+                clipped = line[: available - 1] + "…"
+                selected_map[idx] = clipped
+                used += len(clipped) + sep
 
     order = list(range(len(lines) - 1, -1, -1)) if tail else list(range(len(lines)))
     for idx in order:

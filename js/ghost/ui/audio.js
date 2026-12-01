@@ -167,9 +167,16 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
         return;
     }
     const tracks = await loadBgmManifest();
-    const slug = isDuel ? 'duel' : (SCENE_BGM_MAP[scene] || 'gensokyo');
+    const slug = isDuel ? 'duel' : (SCENE_BGM_MAP[lastBgmScene] || 'gensokyo');
     const url = tracks[slug] || tracks.gensokyo || '';
-    if (!url || missingBgmUrls.has(url) || audioState.currentTrack === url) return;
+    if (!url || missingBgmUrls.has(url)) return;
+    if (audioState.currentTrack === url && bgmAudio) {
+        bgmAudio.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
+        if (bgmAudio.paused) {
+            bgmAudio.play().catch(() => {});
+        }
+        return;
+    }
     try {
         if (bgmAudio) {
             bgmAudio.pause();
@@ -229,11 +236,11 @@ export function toggleMute() {
         bgmAudio.pause();
     } else if (!audioState.muted) {
         playSfx('chime');
-        if (bgmAudio) {
+        if (lastBgmScene || lastBgmIsDuel) {
+            syncSceneBgm(lastBgmScene, lastBgmIsDuel);
+        } else if (bgmAudio) {
             bgmAudio.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
             bgmAudio.play().catch(() => {});
-        } else if (lastBgmScene || lastBgmIsDuel) {
-            syncSceneBgm(lastBgmScene, lastBgmIsDuel);
         }
     }
     return audioState.muted;

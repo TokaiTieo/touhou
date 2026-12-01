@@ -484,5 +484,127 @@ class TestRound3P2Gameplay(unittest.TestCase):
         self.assertIn("键盘快捷键速查", settings_src)
 
 
+class TestRound3P2AuditFixes(unittest.TestCase):
+    """Targeted regression coverage for all 6 Stage 3 audit defects and 2 fixed advisories."""
+
+    def test_audit_defect1_lifo_modal_stack_and_has_open_modal_guard(self):
+        a11y_src = (REPO_ROOT / "js" / "vue" / "modal-a11y.js").read_text(encoding="utf-8")
+        self.assertIn("const modalStack = []", a11y_src)
+        self.assertIn("export function hasOpenModal", a11y_src)
+        self.assertIn("modalStack[modalStack.length - 1]", a11y_src)
+        self.assertIn("event.stopImmediatePropagation()", a11y_src)
+
+        screen_src = (REPO_ROOT / "js" / "vue" / "game-screen.js").read_text(encoding="utf-8")
+        self.assertIn("import { hasOpenModal, useConditionalModalA11y } from './modal-a11y.js'", screen_src)
+        self.assertIn("if (!gameUi.quickPaletteOpen && (appUi.modal || hasOpenModal())) return;", screen_src)
+        self.assertIn("if (gameUi.quickPaletteOpen || appUi.modal || hasOpenModal()) return;", screen_src)
+
+    def test_audit_defect2_audio_unmute_routes_through_sync_scene_bgm(self):
+        audio_src = (REPO_ROOT / "js" / "ghost" / "ui" / "audio.js").read_text(encoding="utf-8")
+        # syncSceneBgm resumes paused matching track when unmuted
+        self.assertIn("if (audioState.currentTrack === url && bgmAudio)", audio_src)
+        self.assertIn("if (bgmAudio.paused)", audio_src)
+        # toggleMute prefers syncSceneBgm(lastBgmScene, lastBgmIsDuel) over stale bgmAudio.play()
+        toggle_section = audio_src[audio_src.index("export function toggleMute"):]
+        sync_pos = toggle_section.index("syncSceneBgm(lastBgmScene, lastBgmIsDuel)")
+        fallback_pos = toggle_section.index("else if (bgmAudio)")
+        self.assertLess(sync_pos, fallback_pos)
+
+    def test_audit_defect3_high_relevance_emotional_pivot_survives_tight_tail_budget(self):
+        now_iso = datetime.now().isoformat()
+        char = ensure_character_fields({
+            "character_id": "char_audit_d3",
+            "profile": {"name": "旅人", "age": 20, "identity": "外来者"},
+            "status": {"current_scene": "博丽神社"},
+        })
+        record_npc_memories(
+            char,
+            [
+                {
+                    "id": "mem_top_pivot",
+                    "npc_name": "博丽灵梦",
+                    "summary": "灵梦在结界石阶下与你推心置腹并确立深厚信任与托付",
+                    "emotion": "亲近",
+                    "importance": 10,
+                    "source": "auto_relationship",
+                    "created_at": now_iso,
+                },
+                *[
+                    {
+                        "id": f"mem_patrol_{i}",
+                        "npc_name": "博丽灵梦",
+                        "summary": f"博丽神社日常巡逻结界石阶记录第{i}号：风平浪静毫无异状",
+                        "emotion": "中性",
+                        "importance": 3,
+                        "source": "producer_console",
+                        "created_at": now_iso,
+                    }
+                    for i in range(6)
+                ],
+            ],
+            source="producer_console",
+        )
+        # Query directly matches BOTH the high-relevance emotional pivot (line 0) and ordinary patrol lines
+        mem_text = get_npc_memory_text(
+            char,
+            "博丽灵梦",
+            limit=7,
+            query="结界石阶信任与巡逻",
+            min_relevance=0.08,
+            present_npcs=["博丽灵梦"],
+        )
+        self.assertIn("[保护槽位·情绪转折]", mem_text)
+        # Under tight budget (350 chars) with TAIL_SECTIONS tail=True, line-0 pivot must NOT be evicted
+        allocated, _diag = budget_context_sections(
+            {"npc_memories": mem_text}, total_chars=350, limits={"npc_memories": 350}
+        )
+        self.assertIn("确立深厚信任与托付", allocated["npc_memories"])
+
+    def test_audit_defect4_and_defect5_tab_roving_focus_and_palette_ime_guard(self):
+        dialogs_src = (REPO_ROOT / "js" / "vue" / "game-dialogs.js").read_text(encoding="utf-8")
+        self.assertIn("else if (event.key === 'Home') next = 0;", dialogs_src)
+        self.assertIn("else if (event.key === 'End') next = journalTabs.length - 1;", dialogs_src)
+        self.assertIn("tablist?.querySelectorAll?.('[role=\"tab\"]')?.[next]?.focus?.()", dialogs_src)
+
+        screen_src = (REPO_ROOT / "js" / "vue" / "game-screen.js").read_text(encoding="utf-8")
+        palette_idx = screen_src.index("function onPaletteKeydown(event)")
+        palette_body = screen_src[palette_idx : palette_idx + 220]
+        self.assertIn("if (event.isComposing || event.keyCode === 229) return;", palette_body)
+
+    def test_audit_defect6_editable_content_normalizes_backslash_and_leading_slash(self):
+        res_backslash = validate_editable_content(
+            WORLDS_DIR, "locations\\location_base.json", {"broken": True}
+        )
+        self.assertFalse(res_backslash["valid"])
+        self.assertEqual(res_backslash.get("mode"), "schema_and_references")
+
+        res_leading = validate_editable_content(
+            WORLDS_DIR, "/locations/location_base.json", {"broken": True}
+        )
+        self.assertFalse(res_leading["valid"])
+        self.assertEqual(res_leading.get("mode"), "schema_and_references")
+
+    def test_audit_advisories_oversized_protected_line_and_diagnostics_key_cap(self):
+        # Adv-2: single oversized protected line is clipped to fit instead of dropped
+        long_protected = "[保护槽位·置顶·有效约定] " + ("博丽神社茶约详情" * 40)
+        allocated, _diag = budget_context_sections(
+            {"npc_memories": long_protected}, total_chars=80, limits={"npc_memories": 80}
+        )
+        self.assertIn("[保护槽位·置顶·有效约定]", allocated["npc_memories"])
+        self.assertLessEqual(len(allocated["npc_memories"]), 80)
+
+        # Adv-3: runtime_diagnostics enforces bounded distinct-key ceiling with overflow bucket
+        from backend.utils.runtime_diagnostics import MAX_DIAGNOSTIC_KEYS, OVERFLOW_KEY
+
+        reset_diagnostics()
+        for i in range(MAX_DIAGNOSTIC_KEYS + 15):
+            record_suppressed_error(f"dyn.comp_{i}", ValueError("e"))
+        snap = get_diagnostics_snapshot()
+        self.assertEqual(snap["total_suppressed"], MAX_DIAGNOSTIC_KEYS + 15)
+        self.assertLessEqual(len(snap["counts"]), MAX_DIAGNOSTIC_KEYS + 1)
+        self.assertEqual(snap["counts"].get(OVERFLOW_KEY), 15)
+        reset_diagnostics()
+
+
 if __name__ == "__main__":
     unittest.main()

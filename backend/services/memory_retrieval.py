@@ -306,9 +306,19 @@ def rank_memories(
                 entry["max_sim"] = sim
 
     if protected_emotional_slots > 0 and protected_pool:
+        slot_cap = min(protected_emotional_slots, limit)
+        # Ensure naturally selected high-relevance emotional pivots ALSO carry the protected tag
+        # so context_budget_service._truncate_records(..., tail=True) never evicts them.
+        tagged_count = 0
+        for entry in selected:
+            if entry["emotional_pivot"] and tagged_count < slot_cap:
+                if "情绪转折保护" not in entry["reasons"]:
+                    entry["reasons"] = list(entry["reasons"]) + ["情绪转折保护"]
+                entry["protected_slot"] = True
+                tagged_count += 1
+
         selected_ids = {entry["memory_id"] for entry in selected}
-        existing_pivots = sum(1 for entry in selected if entry["emotional_pivot"])
-        needed = min(protected_emotional_slots, limit) - existing_pivots
+        needed = slot_cap - tagged_count
         if needed > 0:
             candidates = [
                 entry for entry in protected_pool if entry["memory_id"] not in selected_ids
@@ -319,7 +329,8 @@ def rank_memories(
             )
             for pivot in candidates[:needed]:
                 pivot_entry = dict(pivot)
-                pivot_entry["reasons"] = list(pivot["reasons"]) + ["情绪转折保护"]
+                if "情绪转折保护" not in pivot_entry["reasons"]:
+                    pivot_entry["reasons"] = list(pivot_entry["reasons"]) + ["情绪转折保护"]
                 pivot_entry["protected_slot"] = True
                 if len(selected) >= limit:
                     # Evict the last non-protected item rather than exceeding limit

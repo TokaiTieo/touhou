@@ -1,4 +1,4 @@
-import { computed, defineComponent, ref, watch } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, nextTick, ref, watch } from '../vendor/vue.esm-browser.prod.js';
 import {
     addNPC,
     getLocationByName,
@@ -43,11 +43,18 @@ export const DetailDialog = defineComponent({
         const activeTab = ref('overview');
         watch(() => appUi.modalPayload, () => { activeTab.value = 'overview'; });
         function onTabKeydown(event, idx) {
-            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+            let next = -1;
+            if (event.key === 'ArrowRight') next = (idx + 1) % journalTabs.length;
+            else if (event.key === 'ArrowLeft') next = (idx - 1 + journalTabs.length) % journalTabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = journalTabs.length - 1;
+            if (next < 0) return;
             event.preventDefault();
-            const delta = event.key === 'ArrowRight' ? 1 : -1;
-            const next = (idx + delta + journalTabs.length) % journalTabs.length;
             activeTab.value = journalTabs[next].id;
+            const tablist = event.currentTarget?.parentElement;
+            nextTick(() => {
+                tablist?.querySelectorAll?.('[role="tab"]')?.[next]?.focus?.();
+            });
         }
         const rows = computed(() => (detail.value.rows || [])
             .filter(row => row.value !== undefined && row.value !== null && row.value !== '')

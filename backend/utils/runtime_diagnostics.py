@@ -9,6 +9,8 @@ from typing import Any, Dict
 logger = logging.getLogger(__name__)
 
 _LOCK = threading.RLock()
+MAX_DIAGNOSTIC_KEYS = 256
+OVERFLOW_KEY = "__overflow__"
 _COUNTS: Counter[str] = Counter()
 _RECENT: deque[Dict[str, Any]] = deque(maxlen=40)
 
@@ -22,7 +24,10 @@ def record_suppressed_error(
     """Record a non-fatal suppressed exception with structured counter + debug log."""
     key = f"{str(component or 'unknown').strip()}:{type(exc).__name__}"
     with _LOCK:
-        _COUNTS[key] += 1
+        if key not in _COUNTS and len(_COUNTS) >= MAX_DIAGNOSTIC_KEYS:
+            _COUNTS[OVERFLOW_KEY] += 1
+        else:
+            _COUNTS[key] += 1
         _RECENT.append({
             "component": str(component or "unknown").strip(),
             "error_type": type(exc).__name__,
