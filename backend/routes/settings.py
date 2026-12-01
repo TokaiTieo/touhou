@@ -16,6 +16,12 @@ from backend.config import (
     ENV_PATH,
     SECRET_PATH,
 )
+from backend.models.requests import (
+    SetModelRequest,
+    SetProviderRequest,
+    TestAiWithKeyRequest,
+    UpdateApiKeyRequest,
+)
 from backend.services.ai_service import ai_service
 from backend.services.ai_provider_service import provider_descriptor
 from backend.services.ai_diagnostics_service import public_usage_summary
@@ -135,10 +141,10 @@ async def get_provider():
 
 
 @router.post("/provider")
-async def set_provider(request: dict):
-    base_url = str(request.get("base_url") or "").strip()
-    models = request.get("models") or []
-    model = str(request.get("model") or "").strip()
+async def set_provider(request: SetProviderRequest):
+    base_url = str(request.base_url or "").strip()
+    models = request.models or []
+    model = str(request.model or "").strip()
     try:
         descriptor = provider_descriptor(base_url, models, model)
         ai_service.set_provider(
@@ -187,8 +193,8 @@ async def clear_turn_recovery():
 
 
 @router.post("/set_model")
-async def set_model(request: dict):
-    model_name = request.get("model")
+async def set_model(request: SetModelRequest):
+    model_name = request.model
     if not model_name:
         raise HTTPException(status_code=400, detail="缺少 model 参数")
     if model_name not in ai_service.available_models:
@@ -200,21 +206,22 @@ async def set_model(request: dict):
 
 
 @router.post("/test_ai_with_key")
-async def test_ai_with_key(request: dict):
-    api_key = str(request.get("api_key") or "").strip()
-    model = request.get("model", ai_service.model)
-    base_url = str(request.get("base_url") or ai_service.base_url).strip()
-    requested_models = request.get("models") or [model]
+async def test_ai_with_key(request: TestAiWithKeyRequest):
+    api_key = str(request.api_key or "").strip()
+    model = request.model or ai_service.model
+    base_url = str(request.base_url or ai_service.base_url).strip()
+    requested_models = request.models or [model]
     if not api_key:
         return {"success": False, "message": "未提供 API Key"}
     try:
         descriptor = provider_descriptor(base_url, requested_models, model)
+        resolved_model = descriptor["current_model"]
 
         def _probe():
             client = OpenAI(api_key=api_key, base_url=descriptor["base_url"], timeout=30, max_retries=1)
             try:
                 response = client.chat.completions.create(
-                    model=model,
+                    model=resolved_model,
                     messages=[{"role": "user", "content": "请回复：OK"}],
                     temperature=0.2
                 )
@@ -230,7 +237,7 @@ async def test_ai_with_key(request: dict):
                         pass
 
         success = await asyncio.to_thread(_probe)
-        return {"success": success, "message": "连接成功" if success else "API 返回异常", "model": model}
+        return {"success": success, "message": "连接成功" if success else "API 返回异常", "model": resolved_model}
     except Exception as exc:
         logger.warning("API Key connection test failed: %s", type(exc).__name__)
         return {"success": False, "message": "连接失败，请检查 Key、网络与模型设置"}
@@ -261,8 +268,8 @@ async def get_api_key():
 
 
 @router.post("/update_api_key")
-async def update_api_key(request: dict):
-    new_api_key = str(request.get("api_key") or "").strip()
+async def update_api_key(request: UpdateApiKeyRequest):
+    new_api_key = str(request.api_key or "").strip()
     if not new_api_key:
         raise HTTPException(status_code=400, detail="缺少 API Key")
     save_secret(SECRET_PATH, new_api_key)

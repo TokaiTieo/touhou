@@ -1,7 +1,7 @@
 """Strict Pydantic request models for Phase 1/2 and Round 2 API endpoints."""
 
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class WorldServiceActionRequest(BaseModel):
@@ -52,7 +52,7 @@ class TravelRequest(BaseModel):
 class AddNpcRequest(BaseModel):
     npc: Dict[str, Any]
     character_id: Optional[str] = Field(default=None, max_length=128)
-    scope: Literal["save", "global"] = "save"
+    scope: Optional[Literal["save", "global"]] = None
 
 
 class CustomNpcManageRequest(BaseModel):
@@ -109,3 +109,94 @@ class BondTrackRequest(BaseModel):
     npc_name: str = Field(..., min_length=1, max_length=64)
     archetype: Literal["confidant", "danmaku_rival", "faction_ally", "romance"]
     operation_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class SetProviderRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    base_url: Optional[str] = Field(default="", max_length=512)
+    models: List[str] = Field(default_factory=list)
+    model: Optional[str] = Field(default="", max_length=128)
+
+
+class SetModelRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    model: Optional[str] = Field(default=None, max_length=128)
+
+
+class TestAiWithKeyRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    api_key: Optional[str] = Field(default="", max_length=512)
+    model: Optional[str] = Field(default=None, max_length=128)
+    base_url: Optional[str] = Field(default=None, max_length=512)
+    models: Optional[List[str]] = None
+
+
+class UpdateApiKeyRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    api_key: Optional[str] = Field(default="", max_length=512)
+
+
+class AddTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    task: Dict[str, Any] = Field(default_factory=dict)
+    operation_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class DeleteTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    task_id: Optional[str] = Field(default=None, max_length=128)
+    operation_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class RepairSaveRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class ImportCharacterRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_data: Any = None
+
+
+class ArchiveCharacterRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class EndSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    operation_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class UpdateSceneRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    scene: Optional[str] = Field(default=None, max_length=128)
+
+
+class SelectWorldRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    world_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class ValidateCharacterRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    user_input: Optional[str] = Field(default="", max_length=8000)
+
+
+class ConvertToNpcRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    npc_name: Optional[str] = Field(default=None, max_length=64)
+    target_character_id: Optional[str] = Field(default=None, max_length=128)
+
+
+class ObserveNpcRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    character_id: Optional[str] = Field(default=None, max_length=128)
+    npc_id: Optional[str] = Field(default=None, max_length=128)
+    npc_name: Optional[str] = Field(default=None, max_length=128)
+    scene: Optional[str] = Field(default=None, max_length=128)

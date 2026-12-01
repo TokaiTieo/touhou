@@ -6,7 +6,7 @@ build_info = runpy.run_path(str(Path(SPECPATH) / 'build_identity.py'))['write_bu
 
 
 a = Analysis(
-    ['backend\\api.py'],
+    [str(Path(SPECPATH) / 'backend' / 'api.py')],
     pathex=[],
     binaries=[],
     datas=[
@@ -17,7 +17,7 @@ a = Analysis(
         ('css', 'css'),
         ('static', 'static'),
         ('avatars', 'avatars'),
-        ('release\\build_worlds_clean', 'worlds'),
+        (str(Path(SPECPATH) / 'release' / 'build_worlds_clean'), 'worlds'),
         ('prompts', 'prompts'),
         ('content_schemas', 'content_schemas'),
     ],
@@ -55,7 +55,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

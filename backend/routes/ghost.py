@@ -155,12 +155,18 @@ class SystemHelperRequest(BaseModel):
 
 
 class JsonDescriptionExtractor:
-    """Incrementally extracts the JSON description string from model chunks."""
+    """Incrementally extracts the top-level JSON description string from model chunks."""
 
     def __init__(self, emit):
         self.emit = emit
         self.state = "search"
-        self.search_tail = ""
+        self.brace_depth = 0
+        self.in_string = False
+        self.str_escape = False
+        self.key_chars = []
+        self.key_overflow = False
+        self.awaiting_colon = False
+        self.awaiting_value_quote = False
         self.escape = False
         self.unicode_digits = ""
 
@@ -170,11 +176,64 @@ class JsonDescriptionExtractor:
             if self.state == "done":
                 break
             if self.state == "search":
-                self.search_tail = (self.search_tail + char)[-48:]
-                if re.search(r'"description"\s*:\s*"$', self.search_tail):
-                    self.state = "string"
-                    self.search_tail = ""
+                if self.in_string:
+                    if self.str_escape:
+                        self.str_escape = False
+                        if self.brace_depth == 1 and not self.key_overflow:
+                            if len(self.key_chars) < 24:
+                                self.key_chars.append(char)
+                            else:
+                                self.key_overflow = True
+                        continue
+                    if char == "\\":
+                        self.str_escape = True
+                        continue
+                    if char == '"':
+                        self.in_string = False
+                        if self.brace_depth == 1 and not self.key_overflow and "".join(self.key_chars) == "description":
+                            self.awaiting_colon = True
+                        else:
+                            self.awaiting_colon = False
+                            self.awaiting_value_quote = False
+                        self.key_chars = []
+                        self.key_overflow = False
+                        continue
+                    if self.brace_depth == 1 and not self.key_overflow:
+                        if len(self.key_chars) < 24:
+                            self.key_chars.append(char)
+                        else:
+                            self.key_overflow = True
+                    continue
+
+                if self.awaiting_value_quote:
+                    if char in " \t\r\n":
+                        continue
+                    self.awaiting_value_quote = False
+                    if char == '"':
+                        self.state = "string"
+                        continue
+                    # Value is not a string (e.g. null, object, array); fall through to track structure
+
+                if self.awaiting_colon:
+                    if char in " \t\r\n":
+                        continue
+                    self.awaiting_colon = False
+                    if char == ":":
+                        self.awaiting_value_quote = True
+                        continue
+
+                if char == '"':
+                    self.in_string = True
+                    self.str_escape = False
+                    self.key_chars = []
+                    self.key_overflow = False
+                elif char == "{":
+                    self.brace_depth += 1
+                elif char == "}":
+                    if self.brace_depth > 0:
+                        self.brace_depth -= 1
                 continue
+
             if self.unicode_digits:
                 self.unicode_digits += char
                 if len(self.unicode_digits) == 5:
@@ -206,20 +265,32 @@ def _sse_message(event: str, payload: Dict) -> str:
 
 
 async def _stream_endpoint(request, handler):
-    queue = asyncio.Queue()
     client_disconnected = Event()
     turn_id = turn_coordinator.ensure_turn_id(getattr(request, "turn_id", None))
     request.turn_id = turn_id
     turn_cancelled = turn_coordinator.get_cancel_event(request.character_id, turn_id)
     loop = asyncio.get_running_loop()
+    queue, buffered_events = turn_coordinator.subscribe_stream(request.character_id, turn_id)
 
     def emit_text(text: str):
-        if text and not client_disconnected.is_set() and not turn_cancelled.is_set():
-            loop.call_soon_threadsafe(queue.put_nowait, ("token", {"text": text}))
+        if text and not turn_cancelled.is_set():
+            turn_coordinator.publish_stream(
+                request.character_id,
+                turn_id,
+                "token",
+                {"text": text},
+                loop=loop,
+            )
 
     def emit_event(event: str, payload: dict):
-        if event and not client_disconnected.is_set() and not turn_cancelled.is_set():
-            loop.call_soon_threadsafe(queue.put_nowait, (str(event), dict(payload or {})))
+        if event and not turn_cancelled.is_set():
+            turn_coordinator.publish_stream(
+                request.character_id,
+                turn_id,
+                str(event),
+                dict(payload or {}),
+                loop=loop,
+            )
 
     extractor = JsonDescriptionExtractor(emit_text)
 
@@ -247,6 +318,8 @@ async def _stream_endpoint(request, handler):
 
     async def event_stream():
         yield _sse_message("ready", {"status": "streaming"})
+        for buffered_event, buffered_payload in buffered_events:
+            yield _sse_message(buffered_event, buffered_payload)
         try:
             while True:
                 try:
@@ -267,6 +340,7 @@ async def _stream_endpoint(request, handler):
             raise
         finally:
             client_disconnected.set()
+            turn_coordinator.unsubscribe_stream(request.character_id, turn_id, queue)
             if not producer.done():
                 producer.cancel()
 
@@ -1029,7 +1103,11 @@ async def test_ai_stream(prompt: str = "请用一句话问候玩家。"):
     return await run_test_ai_stream(prompt=prompt, call_fn=call_ai_async)
 
 
+from backend.models.requests import ObserveNpcRequest
+
+
 @router.post("/observe_npc")
-async def observe_npc(request: dict):
+async def observe_npc(request: ObserveNpcRequest):
     """静默观察NPC - 不触发NPC反应"""
-    return await run_observe_npc(request, deps=sys.modules[__name__])
+    payload = request if isinstance(request, dict) else request.model_dump()
+    return await run_observe_npc(payload, deps=sys.modules[__name__])

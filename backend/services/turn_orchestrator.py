@@ -353,16 +353,20 @@ class TurnOrchestrator:
 
         manager = get_location_manager(get_locations_dir())
         existing = manager.get_location_by_name(name)
+        custom_locations = character.setdefault("custom_locations", [])
+        existing_custom = next(
+            (item for item in custom_locations if isinstance(item, dict) and item.get("name") == name),
+            None,
+        )
         location_id = None
-        if not existing and location_data.get("type", "existing") == "new":
+        if not existing and not existing_custom and location_data.get("type", "existing") == "new":
             parent_id = location_data.get("parent_id")
             if parent_id:
                 parent = manager.get_location(parent_id) or manager.get_location_by_name(parent_id)
                 parent_id = parent.id if parent and hasattr(parent, "id") else None
             identity_seed = f"{turn.character_id}:{turn.turn_id}:{name}"
             location_id = f"dynamic_{hashlib.sha256(identity_seed.encode('utf-8')).hexdigest()[:16]}"
-            pending = context.pending_world_changes.setdefault("dynamic_locations", [])
-            pending.append({
+            custom_locations.append({
                 "id": location_id,
                 "name": name,
                 "parent": parent_id,
@@ -380,6 +384,8 @@ class TurnOrchestrator:
             })
         elif existing:
             location_id = existing.id if hasattr(existing, "id") else existing.get("id")
+        elif existing_custom:
+            location_id = existing_custom.get("id") or name
         else:
             location_id = name
 

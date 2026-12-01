@@ -206,15 +206,6 @@ export async function switchScene(newScene, options = {}) {
         };
         state.addChatMessage(systemMsg);
         
-        const { appendToConversationHistory } = await import('../../api.js');
-        await appendToConversationHistory(
-            state.currentSession.characterId,
-            '系统',
-            content,
-            newScene,
-            false
-        );
-        
         hideLoading();
         showToast(travel.danger_note ? `已抵达 ${newScene} · ${travel.danger_note}` : `已抵达 ${newScene}`, 2000);
         // 快速抵达模式：不再每次切换地点强制触发耗时 AI 回合；玩家可直接点击「环顾四周（AI 描写）」或立即行动/对话

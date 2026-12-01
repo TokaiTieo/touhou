@@ -383,6 +383,12 @@ export const NpcCreationDialog = defineComponent({
         const busy = ref(false);
         const message = ref('');
         const importOnly = computed(() => appUi.modalPayload?.importOnly === true);
+        const activeCharacterId = computed(() => state.currentSession.characterId || '');
+        const availableCharacters = computed(() => appUi.characters || []);
+        const targetCharacterId = ref(
+            state.currentSession.characterId || (appUi.characters?.[0]?.character_id || '')
+        );
+        const writeGlobal = ref(false);
 
         async function generate() {
             if (!description.value.trim()) {
@@ -429,6 +435,12 @@ export const NpcCreationDialog = defineComponent({
 
         async function save() {
             if (!profile.value?.name || !location.value.trim()) return;
+            const resolvedCharId = activeCharacterId.value || (writeGlobal.value ? null : targetCharacterId.value);
+            const scope = writeGlobal.value && !activeCharacterId.value ? 'global' : 'save';
+            if (scope === 'save' && !resolvedCharId) {
+                message.value = '请先选择一个目标存档，或勾选「写入全局世界名册」。';
+                return;
+            }
             busy.value = true;
             message.value = '';
             try {
@@ -459,12 +471,19 @@ export const NpcCreationDialog = defineComponent({
                     location_id: locationId,
                     active: true,
                     dead: false
-                }, state.currentSession.characterId || null, 'save');
-                await refreshNpcAvatarMap(state.currentSession.characterId);
-                await refreshNPCList();
+                }, resolvedCharId || null, scope);
+                if (activeCharacterId.value) {
+                    await refreshNpcAvatarMap(activeCharacterId.value);
+                    await refreshNPCList();
+                }
                 closeAppModal();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
-                    detail: { message: `人物「${profile.value.name}」已加入当前存档名册`, type: 'success' }
+                    detail: {
+                        message: scope === 'global'
+                            ? `人物「${profile.value.name}」已写入全局世界名册`
+                            : `人物「${profile.value.name}」已加入目标存档名册`,
+                        type: 'success'
+                    }
                 }));
             } catch (error) {
                 message.value = error.message || '人物保存失败';
@@ -474,8 +493,9 @@ export const NpcCreationDialog = defineComponent({
         }
 
         return {
-            busy, closeAppModal, description, generate, importFile, importOnly,
-            location, message, profile, save, sourceName
+            activeCharacterId, availableCharacters, busy, closeAppModal, description, generate,
+            importFile, importOnly, location, message, profile, save, sourceName,
+            targetCharacterId, writeGlobal
         };
     },
     template: `
@@ -496,6 +516,20 @@ export const NpcCreationDialog = defineComponent({
                             <p>{{ profile.appearance || profile.description }}</p><p>{{ profile.personality }}</p>
                         </div>
                         <label class="field-stack"><span>出现地点</span><input v-model="location" placeholder="任意地点名称"></label>
+                        <template v-if="!activeCharacterId">
+                            <label v-if="!writeGlobal && availableCharacters.length" class="field-stack">
+                                <span>归属存档（隔离保存，不污染其他存档）</span>
+                                <select v-model="targetCharacterId">
+                                    <option v-for="char in availableCharacters" :key="char.character_id" :value="char.character_id">
+                                        {{ char.profile?.name || char.character_id }}（{{ char.current_scene || '幻想乡' }}）
+                                    </option>
+                                </select>
+                            </label>
+                            <label class="checkbox-inline" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0;">
+                                <input type="checkbox" v-model="writeGlobal">
+                                <span>显式写入全局世界名册（所有存档可见）</span>
+                            </label>
+                        </template>
                         <div class="dialog-command-row">
                             <button class="primary-command" type="button" :disabled="busy" @click="save">{{ busy ? '正在写入...' : '加入人物名册' }}</button>
                             <button type="button" :disabled="busy" @click="profile = null">重新选择</button>

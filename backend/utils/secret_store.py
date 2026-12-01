@@ -10,6 +10,7 @@ import ctypes
 import logging
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 if os.name == "nt":
@@ -111,17 +112,31 @@ def load_secret(path: Path) -> str:
 
 def save_secret(path: Path, value: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
     protected = protect_secret(value)
-    temp.write_bytes(protected)
-    if os.name != "nt":
+    fd, tmp_name = tempfile.mkstemp(prefix=".secret_", suffix=".tmp", dir=str(path.parent))
+    temp = Path(tmp_name)
+    try:
+        if os.name != "nt":
+            try:
+                os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
+            except OSError:
+                pass
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(protected)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except OSError:
+                pass
+        os.replace(temp, path)
+        if os.name != "nt":
+            try:
+                os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+            except OSError:
+                pass
+    except BaseException:
         try:
-            os.chmod(temp, stat.S_IRUSR | stat.S_IWUSR)
+            temp.unlink(missing_ok=True)
         except OSError:
             pass
-    os.replace(temp, path)
-    if os.name != "nt":
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-        except OSError:
-            pass
+        raise

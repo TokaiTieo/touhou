@@ -28,6 +28,7 @@ from backend.services.relationship_policy_service import profile_age
 from backend.services.onboarding_service import default_onboarding, public_onboarding
 from backend.version import CONTENT_SCHEMA_VERSION, SAVE_SCHEMA_VERSION
 
+from backend.models.requests import ConvertToNpcRequest, ValidateCharacterRequest
 from backend.services.character_commands import serialize_character_access
 from backend.services.conversation_archive_service import all_history, history_page, history_count, portable_character
 from backend.services.character_view_service import character_state
@@ -143,10 +144,33 @@ def _infer_initial_player_state(profile: Dict[str, Any], gm_mode: bool = False) 
     return state
 
 
-def _sync_anomaly_state_from_tasks(character_id: str, character: Dict[str, Any]):
+def _sync_anomaly_state_from_tasks(character_id: str, character: Dict[str, Any]) -> bool:
     tasks_data = load_tasks(character_id)
+    before = json.dumps(
+        {
+            "incident_state": character.get("incident_state"),
+            "time": character.get("time"),
+            "campaign_state": character.get("campaign_state"),
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
     sync_incident_from_tasks(character, tasks_data)
-    save_character(character_id, character)
+    after = json.dumps(
+        {
+            "incident_state": character.get("incident_state"),
+            "time": character.get("time"),
+            "campaign_state": character.get("campaign_state"),
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
+    if after != before:
+        save_character(character_id, character)
+        return True
+    return False
 
 
 def _build_touhou_initial_tasks() -> Dict[str, Any]:
@@ -233,9 +257,11 @@ def _validate_character_description_locally(user_input: str) -> tuple[bool, str]
 
 
 @router.post("/validate_character")
-async def validate_character(request: dict):
+async def validate_character(request: ValidateCharacterRequest):
     """验证角色设定：本地确定性预检 + 单次 LLM 世界观适配生成"""
-    user_input = str(request.get("user_input", "") or "").strip()
+    if isinstance(request, dict):
+        request = ValidateCharacterRequest.model_validate(request)
+    user_input = str(request.user_input or "").strip()
 
     is_valid, val_message = _validate_character_description_locally(user_input)
     if not is_valid:
@@ -648,7 +674,22 @@ async def delete_character_endpoint(character_id: str):
     snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
     if snapshots_dir.exists():
         shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_{timestamp}"))
-    
+
+    for sub in ("_transactions", "_upgrades"):
+        sub_dir = contained_path(characters_dir, sub)
+        if sub_dir.exists():
+            for candidate in list(sub_dir.glob(f"{character_id}*")):
+                try:
+                    if candidate.is_dir():
+                        shutil.rmtree(candidate, ignore_errors=True)
+                    else:
+                        candidate.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    from backend.services.conversation_archive_service import gc_orphan_history_chunks
+    gc_orphan_history_chunks(characters_dir)
+
     return {"status": "ok", "message": "角色已删除"}
 
 
@@ -692,10 +733,10 @@ async def get_character_endpoint(character_id: str, view: str = "full"):
 
 @router.post("/convert_to_npc")
 @serialize_character_access
-async def convert_to_npc_endpoint(request: dict):
+async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
     """将角色转换为NPC"""
-    character_id = request.get("character_id")
-    npc_name = request.get("npc_name")
+    character_id = request.character_id
+    npc_name = request.npc_name
     
     if not character_id:
         raise HTTPException(status_code=400, detail="需要提供 character_id")
@@ -736,10 +777,10 @@ async def convert_to_npc_endpoint(request: dict):
         "location_id": scene,
         "active": True,
         "dead": False,
-        "custom_scope": "save" if request.get("target_character_id") else "global",
+        "custom_scope": "save" if request.target_character_id else "global",
     }
 
-    target_character_id = str(request.get("target_character_id") or "").strip()
+    target_character_id = str(request.target_character_id or "").strip()
     if target_character_id:
         target_char = load_character(target_character_id)
         if not target_char:

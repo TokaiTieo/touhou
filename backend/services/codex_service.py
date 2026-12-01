@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 _CODEX_LOCK = threading.RLock()
 
@@ -134,10 +134,24 @@ def record_spellcard_unlock(
     return _update_codex(_mutate, data_dir)
 
 
-def record_bond_milestone(npc_name: str, archetype: str, *, data_dir: Path = None) -> Dict[str, Any]:
+def record_bond_milestone(
+    npc_name: str,
+    archetype: str,
+    *,
+    character: Optional[Dict] = None,
+    custom_npc_names: Optional[set] = None,
+    data_dir: Path = None,
+) -> Dict[str, Any]:
     npc = str(npc_name or "").strip()
     track = str(archetype or "").strip()
     if not npc or not track:
+        return load_codex(data_dir)
+    excluded = set(custom_npc_names or ())
+    if isinstance(character, dict):
+        for item in (character.get("custom_npcs") or []):
+            if isinstance(item, dict) and item.get("name"):
+                excluded.add(str(item["name"]).strip())
+    if npc in excluded:
         return load_codex(data_dir)
 
     def _mutate(codex: Dict[str, Any]) -> bool:

@@ -47,7 +47,93 @@ class TurnCoordinator:
         self._inflight: Dict[Tuple[int, str, str], asyncio.Task] = {}
         self._statuses: Dict[Tuple[str, str], TurnStatus] = {}
         self._cancel_events: Dict[Tuple[str, str], threading.Event] = {}
+        self._stream_channels: Dict[Tuple[int, str, str], Dict[str, Any]] = {}
         self.lock_timeout = max(10.0, min(600.0, float(os.environ.get("TOUHOU_TURN_LOCK_TIMEOUT", "120") or 120)))
+
+    def _get_or_create_channel(self, loop_id: int, character_id: str, turn_id: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> Dict[str, Any]:
+        key = (loop_id, str(character_id), str(turn_id))
+        channel = self._stream_channels.get(key)
+        if channel is None:
+            channel = {
+                "loop": loop or asyncio.get_running_loop(),
+                "history": [],
+                "history_chars": 0,
+                "subscribers": set(),
+            }
+            self._stream_channels[key] = channel
+        return channel
+
+    def subscribe_stream(self, character_id: str, turn_id: str) -> Tuple[asyncio.Queue, list]:
+        """Register an SSE subscriber for (character_id, turn_id) and return (queue, buffered_events)."""
+        loop = asyncio.get_running_loop()
+        channel = self._get_or_create_channel(id(loop), character_id, turn_id, loop=loop)
+        queue: asyncio.Queue = asyncio.Queue()
+        channel["subscribers"].add(queue)
+        return queue, list(channel["history"])
+
+    def unsubscribe_stream(self, character_id: str, turn_id: str, queue: asyncio.Queue) -> None:
+        """Detach an SSE subscriber queue without affecting the underlying turn."""
+        try:
+            loop_id = self._loop_id()
+        except RuntimeError:
+            return
+        key = (loop_id, str(character_id), str(turn_id))
+        channel = self._stream_channels.get(key)
+        if channel is None:
+            return
+        channel["subscribers"].discard(queue)
+        if not channel["subscribers"] and key not in self._inflight:
+            self._stream_channels.pop(key, None)
+
+    def publish_stream(self, character_id: str, turn_id: str, event: str, payload: Dict[str, Any], *, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+        """Broadcast a streaming event to all live subscribers and append to the replay buffer."""
+        if not event:
+            return
+        target_loop = loop
+        if target_loop is None:
+            try:
+                target_loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+        if target_loop.is_closed():
+            return
+        key = (id(target_loop), str(character_id), str(turn_id))
+        item = (str(event), dict(payload or {}))
+
+        def _deliver() -> None:
+            channel = self._stream_channels.get(key)
+            if channel is None:
+                channel = {
+                    "loop": target_loop,
+                    "history": [],
+                    "history_chars": 0,
+                    "subscribers": set(),
+                }
+                self._stream_channels[key] = channel
+            if item[0] == "token":
+                text = str(item[1].get("text") or "")
+                if channel["history_chars"] + len(text) <= 65536 and len(channel["history"]) < 4096:
+                    channel["history"].append(item)
+                    channel["history_chars"] += len(text)
+            elif item[0] == "status" and len(channel["history"]) < 4096:
+                channel["history"].append(item)
+            for subscriber in list(channel["subscribers"]):
+                try:
+                    subscriber.put_nowait(item)
+                except Exception:
+                    channel["subscribers"].discard(subscriber)
+
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is target_loop:
+            _deliver()
+        else:
+            try:
+                target_loop.call_soon_threadsafe(_deliver)
+            except RuntimeError:
+                pass
 
     def get_cancel_event(self, character_id: str, turn_id: str) -> threading.Event:
         key = (str(character_id), str(turn_id))
@@ -163,6 +249,9 @@ class TurnCoordinator:
         if not any(item[:2] == key[:2] for item in self._inflight):
             self._character_locks.pop(key[:2], None)
         self._cancel_events.pop((key[1], key[2]), None)
+        channel = self._stream_channels.get(key)
+        if channel is not None and not channel["subscribers"]:
+            self._stream_channels.pop(key, None)
         if not task.cancelled():
             task.exception()
         self._prune_statuses()

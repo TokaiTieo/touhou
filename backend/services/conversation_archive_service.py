@@ -144,3 +144,50 @@ def _scan_history_page(character, before_id=None, limit=80, query="", root=None)
     start = matches[0][0] if matches else 0
     return {"messages": [message for _, message in matches], "indices": [index for index, _ in matches],
             "start": start, "total": total, "has_more": start > 0}
+
+
+def gc_orphan_history_chunks(root=None) -> int:
+    """Delete unreferenced _history/*.json chunks via reference counting across active, snapshot, and archived saves."""
+    root = _root(root)
+    history_dir = contained_path(root, "_history")
+    if not history_dir.exists():
+        return 0
+    referenced: set[str] = set()
+
+    def _collect_from_json(path) -> None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return
+        if not isinstance(data, dict):
+            return
+        # Handle both character save files and snapshot envelope files
+        sources = [data]
+        if isinstance(data.get("character"), dict):
+            sources.append(data["character"])
+        for obj in sources:
+            archive = obj.get("conversation_archive")
+            if isinstance(archive, dict):
+                for chunk in archive.get("chunks") or []:
+                    if isinstance(chunk, dict) and isinstance(chunk.get("id"), str):
+                        referenced.add(chunk["id"])
+
+    for char_file in root.glob("*.json"):
+        if not char_file.stem.endswith("_tasks"):
+            _collect_from_json(char_file)
+    for subdir_name in ("_snapshots", "_archived"):
+        subdir = root / subdir_name
+        if subdir.exists():
+            for snap_file in subdir.rglob("*.json"):
+                _collect_from_json(snap_file)
+
+    removed = 0
+    with _chunk_lock:
+        for chunk_file in list(history_dir.glob("*.json")):
+            if chunk_file.stem not in referenced:
+                try:
+                    chunk_file.unlink(missing_ok=True)
+                    removed += 1
+                except OSError:
+                    pass
+    return removed

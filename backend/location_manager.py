@@ -4,6 +4,7 @@ import logging
 import json
 import os
 import tempfile
+import threading
 import uuid
 import time
 from pathlib import Path
@@ -115,11 +116,15 @@ class LocationManager:
     
     def _save_base_file(self):
         """保存基础地点文件"""
-        self._save_file(self.base_file, self._base_locations, is_base=True)
+        with _LOCATION_CACHE_LOCK:
+            self._save_file(self.base_file, self._base_locations, is_base=True)
+            _invalidate_location_cache(self.locations_dir)
     
     def _save_dynamic_file(self):
         """保存动态地点文件"""
-        self._save_file(self.dynamic_file, self._dynamic_locations, is_base=False)
+        with _LOCATION_CACHE_LOCK:
+            self._save_file(self.dynamic_file, self._dynamic_locations, is_base=False)
+            _invalidate_location_cache(self.locations_dir)
     
     def _save_file(self, file_path: Path, locations: Dict[str, Location], is_base: bool):
         """保存地点到文件"""
@@ -303,12 +308,41 @@ class LocationManager:
                 self._save_dynamic_file()
 
 
-# ========== 全局实例 ==========
+# ========== 全局实例（按路径 + 文件 mtime 缓存，消除高频磁盘重读） ==========
 _location_manager = None
+_LOCATION_CACHE_LOCK = threading.RLock()
+_LOCATION_MANAGER_CACHE: Dict[str, tuple[tuple[int, int], LocationManager]] = {}
+
+
+def _dir_mtime_signature(locations_dir: Path) -> tuple[int, int]:
+    base_file = locations_dir / "location_base.json"
+    dynamic_file = locations_dir / "location_dynamic.json"
+    base_mtime = base_file.stat().st_mtime_ns if base_file.exists() else -1
+    dyn_mtime = dynamic_file.stat().st_mtime_ns if dynamic_file.exists() else -1
+    return (base_mtime, dyn_mtime)
+
+
+def _invalidate_location_cache(locations_dir: Optional[Path] = None) -> None:
+    with _LOCATION_CACHE_LOCK:
+        if locations_dir is None:
+            _LOCATION_MANAGER_CACHE.clear()
+        else:
+            _LOCATION_MANAGER_CACHE.pop(str(Path(locations_dir).resolve()), None)
 
 
 def get_location_manager(locations_dir: Path) -> LocationManager:
-    """获取地点管理器实例"""
+    """获取地点管理器实例（命中文件 mtime 缓存时直接复用，不重复读盘）"""
     global _location_manager
-    _location_manager = LocationManager(locations_dir)
-    return _location_manager
+    resolved = Path(locations_dir).resolve()
+    key = str(resolved)
+    sig = _dir_mtime_signature(resolved)
+    with _LOCATION_CACHE_LOCK:
+        cached = _LOCATION_MANAGER_CACHE.get(key)
+        if cached is not None and cached[0] == sig:
+            _location_manager = cached[1]
+            return cached[1]
+        manager = LocationManager(resolved)
+        sig_after = _dir_mtime_signature(resolved)
+        _LOCATION_MANAGER_CACHE[key] = (sig_after, manager)
+        _location_manager = manager
+        return manager

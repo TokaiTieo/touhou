@@ -106,7 +106,7 @@ def set_bond_archetype(character, npc_name, archetype):
         state["status"] = archetype
     try:
         from backend.services.codex_service import record_bond_milestone
-        record_bond_milestone(name, f"{archetype}:tier{tier}")
+        record_bond_milestone(name, f"{archetype}:tier{tier}", character=character)
     except Exception:
         pass
     return {
@@ -252,7 +252,7 @@ def respond_relationship(character, proposal_id, choice):
                 state["status"] = track
             try:
                 from backend.services.codex_service import record_bond_milestone
-                record_bond_milestone(name, track)
+                record_bond_milestone(name, track, character=character)
             except Exception:
                 pass
         elif proposal["kind"] in ("confession", "deepen"):
@@ -264,7 +264,7 @@ def respond_relationship(character, proposal_id, choice):
             character.setdefault("relationship_progress", {}).setdefault(name, {}).update(stage=label, attitude=label)
             try:
                 from backend.services.codex_service import record_bond_milestone
-                record_bond_milestone(name, "romance:" + state["status"])
+                record_bond_milestone(name, "romance:" + state["status"], character=character)
             except Exception:
                 pass
     else:

@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 
 from backend.config import DEFAULT_WORLD_ID
+from backend.models.requests import SelectWorldRequest
 from backend.world_manager import (
     ensure_worlds_available,
     get_current_world_path,
@@ -58,8 +59,8 @@ async def initialize_world():
 
 
 @router.post("/world/select")
-async def select_world(request: dict):
-    world_id = request.get("world_id") or DEFAULT_WORLD_ID
+async def select_world(request: SelectWorldRequest):
+    world_id = request.world_id or DEFAULT_WORLD_ID
     if world_id != DEFAULT_WORLD_ID:
         raise HTTPException(status_code=400, detail="正式版仅支持 TouHou 世界")
     set_current_world(DEFAULT_WORLD_ID)

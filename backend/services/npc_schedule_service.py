@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Tuple
 from backend.services.npc_identity_service import canonical_npc_name, normalize_npcs
@@ -24,23 +25,30 @@ LOCATION_ALIASES = {
 }
 
 
+@lru_cache(maxsize=16)
+def _load_schedules_cached(path_str: str, mtime_ns: int) -> dict:
+    with open(path_str, encoding="utf-8-sig") as handle:
+        data = json.load(handle)
+    schedules = data.get("schedules", {})
+    if not isinstance(schedules, dict) or not schedules:
+        return FALLBACK_SCHEDULES
+    canonical = {key: value for key, value in schedules.items() if canonical_npc_name(key) == key}
+    for key, value in schedules.items():
+        canonical.setdefault(canonical_npc_name(key), value)
+    return canonical
+
+
 def load_schedules(path: Path = None) -> dict:
     if path is None:
         try:
             from backend.config import WORLDS_DIR, DEFAULT_WORLD_ID
             path = WORLDS_DIR / DEFAULT_WORLD_ID / "npc_schedules.json"
         except ImportError:
-            path = None
+            path = Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "npc_schedules.json"
     try:
-        with open(path, encoding="utf-8-sig") as handle:
-            data = json.load(handle)
-        schedules = data.get("schedules", {})
-        if not isinstance(schedules, dict) or not schedules:
-            return FALLBACK_SCHEDULES
-        canonical = {key: value for key, value in schedules.items() if canonical_npc_name(key) == key}
-        for key, value in schedules.items():
-            canonical.setdefault(canonical_npc_name(key), value)
-        return canonical
+        resolved = Path(path).resolve()
+        stat_result = resolved.stat()
+        return _load_schedules_cached(str(resolved), stat_result.st_mtime_ns)
     except (OSError, TypeError, json.JSONDecodeError, AttributeError):
         return FALLBACK_SCHEDULES
 

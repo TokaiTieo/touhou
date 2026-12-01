@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -147,6 +148,8 @@ def _wait_for_server(host: str, port: int, timeout: float = DEFAULT_STARTUP_TIME
 
 
 def _acquire_single_instance(runtime_path: Path):
+    if sys.platform != "win32" or not hasattr(ctypes, "windll"):
+        return object()
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.CreateMutexW(None, False, "TouHou_DongfangYibianlu_Instance")
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
@@ -188,6 +191,8 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
         nonlocal mutex_closed
         if not mutex_closed and mutex is not None:
             mutex_closed = True
+            if sys.platform != "win32" or not hasattr(ctypes, "windll") or not isinstance(mutex, int):
+                return
             try:
                 ctypes.windll.kernel32.CloseHandle(mutex)
             except Exception:

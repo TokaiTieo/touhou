@@ -95,6 +95,9 @@ def _atomic_text_write(path: Path, content: str):
         raise
 
 
+_DYNAMIC_LOCATION_LOCK = threading.RLock()
+
+
 def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
     """Apply idempotent world-file additions recorded in a turn journal."""
     if not isinstance(world_changes, dict):
@@ -102,47 +105,48 @@ def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
     additions = world_changes.get("dynamic_locations")
     if not isinstance(additions, list) or not additions:
         return
-    dynamic_path = get_locations_dir(world_id) / "location_dynamic.json"
-    data = {
-        "version": 1,
-        "last_updated": datetime.now().isoformat(),
-        "regions": [],
-        "locations": [],
-    }
-    if dynamic_path.exists():
-        try:
-            with open(dynamic_path, encoding="utf-8-sig") as handle:
-                loaded = json.load(handle)
-            if isinstance(loaded, dict):
-                data.update(loaded)
-        except (OSError, json.JSONDecodeError):
-            pass
-    locations = data.setdefault("locations", [])
-    known_ids = {
-        str(item.get("id"))
-        for item in locations
-        if isinstance(item, dict) and item.get("id")
-    }
-    known_names = {
-        str(item.get("name"))
-        for item in locations
-        if isinstance(item, dict) and item.get("name")
-    }
-    changed = False
-    for addition in additions:
-        if not isinstance(addition, dict):
-            continue
-        identity = str(addition.get("id") or "")
-        name = str(addition.get("name") or "")
-        if not identity or not name or identity in known_ids or name in known_names:
-            continue
-        locations.append(addition)
-        known_ids.add(identity)
-        known_names.add(name)
-        changed = True
-    if changed:
-        data["last_updated"] = datetime.now().isoformat()
-        _atomic_json_write(dynamic_path, data)
+    with _DYNAMIC_LOCATION_LOCK:
+        dynamic_path = get_locations_dir(world_id) / "location_dynamic.json"
+        data = {
+            "version": 1,
+            "last_updated": datetime.now().isoformat(),
+            "regions": [],
+            "locations": [],
+        }
+        if dynamic_path.exists():
+            try:
+                with open(dynamic_path, encoding="utf-8-sig") as handle:
+                    loaded = json.load(handle)
+                if isinstance(loaded, dict):
+                    data.update(loaded)
+            except (OSError, json.JSONDecodeError):
+                pass
+        locations = data.setdefault("locations", [])
+        known_ids = {
+            str(item.get("id"))
+            for item in locations
+            if isinstance(item, dict) and item.get("id")
+        }
+        known_names = {
+            str(item.get("name"))
+            for item in locations
+            if isinstance(item, dict) and item.get("name")
+        }
+        changed = False
+        for addition in additions:
+            if not isinstance(addition, dict):
+                continue
+            identity = str(addition.get("id") or "")
+            name = str(addition.get("name") or "")
+            if not identity or not name or identity in known_ids or name in known_names:
+                continue
+            locations.append(addition)
+            known_ids.add(identity)
+            known_names.add(name)
+            changed = True
+        if changed:
+            data["last_updated"] = datetime.now().isoformat()
+            _atomic_json_write(dynamic_path, data)
 
 
 def get_character_snapshots_dir(character_id: str, world_id: str = None) -> Path:
@@ -184,45 +188,46 @@ def inspect_character_snapshots(character_id: str, world_id: str = None) -> List
 
 
 def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool = False, branch_name: str = None, world_id: str = None) -> Dict:
-    payload = load_snapshot(get_character_snapshots_dir(character_id, world_id), snapshot_id)
-    current_path = contained_path(get_characters_dir(world_id), f"{character_id}.json")
-    memory_corrections = {}
-    if current_path.exists():
-        try:
-            current = json.loads(current_path.read_text(encoding="utf-8"))
-            require_supported_save(current)
-            memory_corrections = current.get("npc_memory_corrections", {})
-        except json.JSONDecodeError:
-            pass
-    restored = prepare_restore_payload(
-        character_id,
-        payload,
-        ensure_character_fields,
-        get_default_tasks,
-        branch=branch,
-        branch_name=branch_name,
-        snapshot_id=snapshot_id,
-        memory_corrections=memory_corrections,
-    )
-    target_id = restored["target_id"]
-    character = restored["character"]
-    tasks = restored["tasks"]
-    from backend.services.conversation_archive_service import all_history
-    all_history(character, get_characters_dir(world_id))
-    if not branch:
+    with character_write_lock(character_id, world_id):
+        payload = load_snapshot(get_character_snapshots_dir(character_id, world_id), snapshot_id)
         current_path = contained_path(get_characters_dir(world_id), f"{character_id}.json")
+        memory_corrections = {}
         if current_path.exists():
             try:
                 current = json.loads(current_path.read_text(encoding="utf-8"))
                 require_supported_save(current)
-                create_character_snapshot(character_id, current, world_id, label="恢复前备份", force=True)
+                memory_corrections = current.get("npc_memory_corrections", {})
             except json.JSONDecodeError:
-                backup = contained_path(get_characters_dir(world_id), "_recovery", f"{character_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
-                backup.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(current_path, backup)
-    save_turn_bundle(target_id, character, tasks, world_id, recover_corrupt=not branch)
-    create_character_snapshot(target_id, character, world_id, label="分支起点" if branch else "恢复点", force=True)
-    return {"character_id": target_id, "branched": branch, "profile": character.get("profile", {})}
+                pass
+        restored = prepare_restore_payload(
+            character_id,
+            payload,
+            ensure_character_fields,
+            get_default_tasks,
+            branch=branch,
+            branch_name=branch_name,
+            snapshot_id=snapshot_id,
+            memory_corrections=memory_corrections,
+        )
+        target_id = restored["target_id"]
+        character = restored["character"]
+        tasks = restored["tasks"]
+        from backend.services.conversation_archive_service import all_history
+        all_history(character, get_characters_dir(world_id))
+        if not branch:
+            current_path = contained_path(get_characters_dir(world_id), f"{character_id}.json")
+            if current_path.exists():
+                try:
+                    current = json.loads(current_path.read_text(encoding="utf-8"))
+                    require_supported_save(current)
+                    create_character_snapshot(character_id, current, world_id, label="恢复前备份", force=True)
+                except json.JSONDecodeError:
+                    backup = contained_path(get_characters_dir(world_id), "_recovery", f"{character_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
+                    backup.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(current_path, backup)
+        save_turn_bundle(target_id, character, tasks, world_id, recover_corrupt=not branch, create_snapshot=False)
+        create_character_snapshot(target_id, character, world_id, label="分支起点" if branch else "恢复点", force=True)
+        return {"character_id": target_id, "branched": branch, "profile": character.get("profile", {})}
 
 
 # ========== 世界数据结构 ==========
@@ -975,6 +980,7 @@ def save_turn_bundle(
     expected_tasks_revision: int = None,
     world_changes: Dict = None,
     recover_corrupt: bool = False,
+    create_snapshot: bool = True,
 ):
     """Commit character and task state as a recoverable two-file transaction."""
     require_identifier(character_id)
@@ -1038,7 +1044,8 @@ def save_turn_bundle(
         _atomic_json_write(char_path, character)
         _atomic_json_write(tasks_path, tasks)
         transaction_path.unlink(missing_ok=True)
-        create_character_snapshot(character_id, character, world_id)
+        if create_snapshot:
+            create_character_snapshot(character_id, character, world_id)
 
 
 def get_turn_receipt(character: Dict, turn_id: str):

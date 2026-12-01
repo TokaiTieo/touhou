@@ -57,6 +57,14 @@ from backend.world_manager import (
     save_turn_bundle,
 )
 
+from backend.models.requests import (
+    AddTaskRequest,
+    ArchiveCharacterRequest,
+    DeleteTaskRequest,
+    EndSessionRequest,
+    ImportCharacterRequest,
+    RepairSaveRequest,
+)
 from backend.services.character_commands import serialize_character_access
 
 router = APIRouter()
@@ -291,10 +299,13 @@ async def get_tasks(character_id: str):
 
 
 @router.post("/add_task")
-async def add_task(request: dict):
+async def add_task(request: AddTaskRequest):
+    if isinstance(request, dict):
+        request = AddTaskRequest.model_validate(request)
+    req_dict = request.model_dump()
     async def change(character, tasks):
-        character_id = request.get("character_id")
-        task_info = request.get("task", {})
+        character_id = request.character_id
+        task_info = request.task or {}
         if not character_id or not task_info:
             raise HTTPException(status_code=400, detail="缺少必要参数")
         tasks_data = tasks
@@ -319,16 +330,19 @@ async def add_task(request: dict):
         active_tasks.sort(key=lambda item: item.get("priority", 100))
         tasks_data["active_tasks"] = active_tasks
         return {"status": "ok", "task": new_task}
-    payload = {key: value for key, value in request.items() if key != "operation_id"}
-    return await execute_character_command(request.get("character_id"), request.get("operation_id"),
+    payload = {key: value for key, value in req_dict.items() if key != "operation_id"}
+    return await execute_character_command(request.character_id, request.operation_id,
         {"command": "add_task", **payload}, change)
 
 
 @router.post("/delete_task")
-async def delete_task(request: dict):
+async def delete_task(request: DeleteTaskRequest):
+    if isinstance(request, dict):
+        request = DeleteTaskRequest.model_validate(request)
+    req_dict = request.model_dump()
     async def change(character, tasks):
-        character_id = request.get("character_id")
-        task_id = request.get("task_id")
+        character_id = request.character_id
+        task_id = request.task_id
         if not character_id or not task_id:
             raise HTTPException(status_code=400, detail="缺少必要参数")
         tasks_data = tasks
@@ -344,8 +358,8 @@ async def delete_task(request: dict):
         tasks_data["active_tasks"] = active_tasks
         tasks_data["removed_tasks"] = removed_tasks
         return {"status": "ok", "message": "任务已删除"}
-    payload = {key: value for key, value in request.items() if key != "operation_id"}
-    return await execute_character_command(request.get("character_id"), request.get("operation_id"),
+    payload = {key: value for key, value in req_dict.items() if key != "operation_id"}
+    return await execute_character_command(request.character_id, request.operation_id,
         {"command": "delete_task", **payload}, change)
 
 
@@ -575,8 +589,8 @@ async def get_save_health(character_id: str):
 
 @router.post("/save_health/repair")
 @serialize_character_access
-async def repair_save(request: dict):
-    character_id = str(request.get("character_id") or "").strip()
+async def repair_save(request: RepairSaveRequest):
+    character_id = str(request.character_id or "").strip()
     if not character_id:
         raise HTTPException(status_code=400, detail="缺少 character_id")
     characters_dir = get_characters_dir()
@@ -616,8 +630,10 @@ async def export_character(character_id: str):
 
 
 @router.post("/import_character")
-async def import_character(request: dict):
-    payload = request.get("character_data")
+async def import_character(request: ImportCharacterRequest):
+    if isinstance(request, dict):
+        request = ImportCharacterRequest.model_validate(request)
+    payload = request.character_data
     report = inspect_character_payload(payload)
     if report.get("status") == "critical":
         raise HTTPException(status_code=422, detail={
@@ -663,10 +679,10 @@ async def storage_info():
 
 @router.post("/archive_character")
 @serialize_character_access
-async def archive_character(request: dict):
+async def archive_character(request: ArchiveCharacterRequest):
     import shutil
 
-    character_id = str(request.get("character_id") or "").strip()
+    character_id = str(request.character_id or "").strip()
     _require_character(character_id)
     characters_dir = get_characters_dir()
     archive_dir = contained_path(characters_dir, "_archived", f"{character_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}")
@@ -682,6 +698,19 @@ async def archive_character(request: dict):
         destination = archive_dir / "_snapshots"
         shutil.move(str(snapshots_dir), str(destination))
         moved.append("_snapshots")
+    for sub in ("_transactions", "_upgrades"):
+        sub_dir = contained_path(characters_dir, sub)
+        if sub_dir.exists():
+            for candidate in list(sub_dir.glob(f"{character_id}*")):
+                try:
+                    if candidate.is_dir():
+                        shutil.rmtree(candidate, ignore_errors=True)
+                    else:
+                        candidate.unlink(missing_ok=True)
+                except OSError:
+                    pass
+    from backend.services.conversation_archive_service import gc_orphan_history_chunks
+    gc_orphan_history_chunks(characters_dir)
     return {"status": "ok", "archived_files": moved}
 
 
@@ -968,6 +997,7 @@ async def world_service_action(request: WorldServiceActionRequest):
             "amount": request.amount,
         },
         change,
+        create_snapshot=False,
     )
 
 
@@ -1097,15 +1127,18 @@ async def mark_aya_news_read(request: AyaNewsReadRequest):
 
 
 @router.post("/end_session")
-async def end_session(request: dict):
+async def end_session(request: EndSessionRequest):
+    if isinstance(request, dict):
+        request = EndSessionRequest.model_validate(request)
+    req_dict = request.model_dump()
     async def change(character, tasks):
-        character_id = request.get("character_id")
+        character_id = request.character_id
         if not character_id:
             raise HTTPException(status_code=400, detail="缺少 character_id")
         character["last_played"] = datetime.now().isoformat()
         return {"status": "ok", "message": "会话已结束，数据已保存"}
-    payload = {key: value for key, value in request.items() if key != "operation_id"}
-    return await execute_character_command(request.get("character_id"), request.get("operation_id"),
+    payload = {key: value for key, value in req_dict.items() if key != "operation_id"}
+    return await execute_character_command(request.character_id, request.operation_id,
         {"command": "end_session", **payload}, change)
 
 

@@ -660,6 +660,7 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
         turn_runner.mark(context, "committed")
         return result, candidate
 
+    runtime.ledger.enable_session()
     try:
         async with asyncio.timeout(runtime.limits.timeout_seconds):
             return await workflow()
@@ -669,6 +670,8 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
     except BaseException:
         await ledger_io(runtime.ledger.set_status, "interrupted")
         raise
+    finally:
+        await ledger_io(runtime.ledger.close)
 
 
 async def run_retrieval_turn(context):

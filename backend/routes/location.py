@@ -61,6 +61,24 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
             "danger_note": getattr(loc, "metadata", {}).get("danger_note", "") if hasattr(loc, "metadata") else loc.get("danger_note", ""),
             "main_rewards": getattr(loc, "metadata", {}).get("main_rewards", "") if hasattr(loc, "metadata") else loc.get("main_rewards", "")
         }
+
+    # 合并当前存档私有的动态探索地点（不污染其他存档与全局 location_dynamic.json）
+    for custom in (character.get("custom_locations") or [] if isinstance(character, dict) else []):
+        if not isinstance(custom, dict):
+            continue
+        cname = str(custom.get("name") or "").strip()
+        if not cname or cname in location_info:
+            continue
+        location_info[cname] = {
+            "id": str(custom.get("id") or cname),
+            "type": "scene",
+            "parent": custom.get("parent"),
+            "icon": custom.get("icon", "📍"),
+            "description": custom.get("description", ""),
+            "danger_level": custom.get("danger_level", "未知"),
+            "danger_note": custom.get("danger_note", ""),
+            "main_rewards": custom.get("main_rewards", ""),
+        }
     
     regions = {}
     for name, info in location_info.items():
@@ -71,6 +89,7 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
         regions = {"可探索区域": {"id": "default", "icon": "📍"}}
     
     tree = []
+    placed_scenes = set()
     for region_name, region_info in regions.items():
         region_tree = {
             "id": region_info.get("id"),
@@ -97,9 +116,33 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
                     "visited": loc_name in unlocked_locations,
                     "unlock_status": visit_record.get("status", "open")
                 })
+                placed_scenes.add(loc_name)
         
         if region_tree["locations"]:
             tree.append(region_tree)
+
+    orphan_locations = []
+    for loc_name, loc_info in location_info.items():
+        if loc_info["type"] == "scene" and loc_name not in placed_scenes:
+            visit_record = unlocked_locations.get(loc_name, {})
+            orphan_locations.append({
+                "id": loc_info["id"],
+                "name": loc_name,
+                "description": loc_info.get("description", ""),
+                "icon": loc_info.get("icon", "📍"),
+                "danger_level": loc_info.get("danger_level", "未知"),
+                "danger_note": loc_info.get("danger_note", ""),
+                "main_rewards": loc_info.get("main_rewards", ""),
+                "visited": loc_name in unlocked_locations,
+                "unlock_status": visit_record.get("status", "open"),
+            })
+    if orphan_locations:
+        tree.append({
+            "id": "custom_discovered",
+            "name": "探索发现",
+            "icon": "🧭",
+            "locations": orphan_locations,
+        })
     
     logger.info(f"📍 返回地点树: {len(tree)} 个区域")
     return {"tree": tree}
@@ -189,7 +232,7 @@ async def get_location_by_name(location_name: str):
     }
 
 
-from backend.models.requests import AddNpcRequest, CustomNpcManageRequest, TravelRequest
+from backend.models.requests import AddNpcRequest, CustomNpcManageRequest, TravelRequest, UpdateSceneRequest
 
 
 def _normalize_custom_npc_entry(raw_npc: dict, *, scope: str = "save") -> dict:
@@ -254,6 +297,9 @@ async def travel_to_location(request: TravelRequest):
     target_scene = str(request.target_scene or "").strip()
 
     def change(character, tasks):
+        from datetime import datetime
+        import uuid
+
         try:
             travel_result = perform_travel(
                 character,
@@ -263,6 +309,22 @@ async def travel_to_location(request: TravelRequest):
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if travel_result.get("moved"):
+            travel_lines = [travel_result.get("travel_note") or f"〔足迹〕行至：{target_scene}"]
+            sw = travel_result.get("season_weather") or {}
+            if sw.get("weather"):
+                travel_lines.append(f"时令天象：{sw.get('season', '')} · {sw.get('weather', '')}（{sw.get('note', '')}）")
+            if travel_result.get("danger_note"):
+                travel_lines.append(str(travel_result["danger_note"]))
+            character.setdefault("conversation_history", []).append({
+                "message_id": uuid.uuid4().hex,
+                "role": "system",
+                "speaker": "系统",
+                "content": "\n".join(travel_lines),
+                "scene": target_scene,
+                "timestamp": datetime.now().isoformat(),
+                "is_dead": False,
+            })
         return {"status": "ok", "travel": travel_result, "character": character}
 
     return await execute_character_command(
@@ -270,6 +332,7 @@ async def travel_to_location(request: TravelRequest):
         request.operation_id,
         {"command": "travel", "character_id": character_id, "target_scene": target_scene},
         change,
+        create_snapshot=False,
     )
 
 
@@ -300,8 +363,13 @@ async def get_all_npcs(character_id: str = None):
 
 @router.post("/add_npc")
 async def add_npc_endpoint(request: AddNpcRequest):
-    """添加自定义 NPC：提供 character_id 时默认写入存档私有 custom_npcs，防止污染其他存档"""
-    use_save_scope = bool(request.character_id and request.scope != "global")
+    """添加自定义 NPC：提供 character_id 时写入存档私有 custom_npcs；显式请求 save 且缺 character_id 时拒绝，禁止静默污染全局名册"""
+    if request.scope == "save" and not (request.character_id or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="保存为存档专属人物前请先选择目标存档，或显式选择写入全局世界名册",
+        )
+    use_save_scope = bool((request.character_id or "").strip() and request.scope != "global")
     new_npc = _normalize_custom_npc_entry(request.npc, scope="save" if use_save_scope else "global")
 
     if use_save_scope:
@@ -478,13 +546,13 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
 
 @router.post("/update_scene")  # 移除 /ghost 前缀
 @serialize_character_access
-async def update_scene(request: dict):
+async def update_scene(request: UpdateSceneRequest):
     """更新角色场景"""
     from backend.routes.character import load_character, save_character
     from datetime import datetime
     
-    character_id = request.get("character_id")
-    scene = request.get("scene")
+    character_id = request.character_id
+    scene = request.scene
     
     if not character_id or not scene:
         raise HTTPException(status_code=400, detail="需要提供 character_id 和 scene")

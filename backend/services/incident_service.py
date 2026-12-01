@@ -33,7 +33,7 @@ def load_incident_definitions(path: Optional[Path] = None) -> list:
             from backend.config import WORLDS_DIR, DEFAULT_WORLD_ID
             path = WORLDS_DIR / DEFAULT_WORLD_ID / "incidents.json"
         except ImportError:
-            path = None
+            path = Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "incidents.json"
     try:
         with open(path, encoding="utf-8-sig") as handle:
             incidents = json.load(handle).get("incidents", [])

@@ -26,7 +26,7 @@ def serialize_character_access(handler):
     return wrapped
 
 
-async def execute_character_command(character_id, operation_id, payload, change):
+async def execute_character_command(character_id, operation_id, payload, change, *, create_snapshot: bool = True):
     require_identifier(character_id)
     from backend import world_manager as storage
 
@@ -56,7 +56,8 @@ async def execute_character_command(character_id, operation_id, payload, change)
         try:
             storage.save_turn_bundle(character_id, character, tasks,
                                      expected_character_revision=char_revision,
-                                     expected_tasks_revision=task_revision)
+                                     expected_tasks_revision=task_revision,
+                                     create_snapshot=create_snapshot)
         except storage.StaleTurnError as exc:
             raise HTTPException(409, "存档已更新，本次操作未覆盖新状态，请刷新后重试") from exc
         return result

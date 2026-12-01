@@ -315,7 +315,7 @@ async def _garbage_collect(runtime: Dict[str, Any], *, force: bool = False) -> N
 
 async def _prune_agent_tables(connection, cutoff: float) -> bool:
     cursor = await connection.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('agent_turns', 'agent_jobs', 'agent_calls', 'wiki_pins')"
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('agent_turns', 'agent_jobs', 'agent_calls', 'wiki_pins', 'checkpoints', 'writes')"
     )
     existing_tables = {row[0] for row in await cursor.fetchall()}
     if "agent_turns" not in existing_tables:
@@ -342,6 +342,49 @@ async def _prune_agent_tables(connection, cutoff: float) -> bool:
     if not scopes_to_remove:
         return False
     placeholders = ",".join("?" for _ in scopes_to_remove)
+    job_ids: set[str] = set()
+    if "agent_jobs" in existing_tables:
+        col_cur = await connection.execute("PRAGMA table_info(agent_jobs)")
+        job_cols = {row[1] for row in await col_cur.fetchall()}
+        if "job" in job_cols:
+            cursor = await connection.execute(
+                f"SELECT job FROM agent_jobs WHERE scope IN ({placeholders})",
+                tuple(scopes_to_remove),
+            )
+            for row in await cursor.fetchall():
+                if row and row[0]:
+                    job_ids.add(str(row[0]))
+    turn_col_cur = await connection.execute("PRAGMA table_info(agent_turns)")
+    turn_cols = {row[1] for row in await turn_col_cur.fetchall()}
+    if "jobs" in turn_cols:
+        cursor = await connection.execute(
+            f"SELECT jobs FROM agent_turns WHERE scope IN ({placeholders})",
+            tuple(scopes_to_remove),
+        )
+        for row in await cursor.fetchall():
+            if not row or not row[0]:
+                continue
+            try:
+                parsed = json.loads(row[0])
+                if isinstance(parsed, list):
+                    for item in parsed:
+                        if item:
+                            job_ids.add(str(item))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+
+    if job_ids:
+        thread_ids = [f"agent-v1:{job}" for job in sorted(job_ids)]
+        for i in range(0, len(thread_ids), 400):
+            batch = thread_ids[i:i + 400]
+            batch_ph = ",".join("?" for _ in batch)
+            for ckpt_table in ("checkpoints", "writes"):
+                if ckpt_table in existing_tables:
+                    await connection.execute(
+                        f"DELETE FROM {ckpt_table} WHERE thread_id IN ({batch_ph})",
+                        tuple(batch),
+                    )
+
     for table in ("agent_jobs", "agent_calls", "wiki_pins", "agent_turns"):
         if table in existing_tables:
             await connection.execute(
@@ -592,7 +635,9 @@ async def get_persisted_turn_status(character_id: str, turn_id: str, timeline_ep
     if not CHECKPOINT_PATH.exists():
         return {"state": "unknown"}
     from backend.services.npc_agent_runtime import persisted_agent_status
-    agent_status = persisted_agent_status(CHECKPOINT_PATH, character_id, turn_id, timeline_epoch)
+    agent_status = await asyncio.to_thread(
+        persisted_agent_status, CHECKPOINT_PATH, character_id, turn_id, timeline_epoch
+    )
     if agent_status:
         return agent_status
     try:

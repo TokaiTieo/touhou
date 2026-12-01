@@ -55,10 +55,11 @@ app = FastAPI(
 )
 app.middleware("http")(require_local_session_token)
 
-# CORS 配置：默认仅允许同源，可通过 TOUHOU_CORS_ORIGINS 显式扩展白名单
+# CORS 配置：默认允许任意本机回环端口（适配桌面端动态端口），仍受 X-Touhou-Token 严格鉴权保护
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_cors_origins(),
+    allow_origin_regex=r"^http://(127\.0\.0\.1|localhost)(:\d+)?$",
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
