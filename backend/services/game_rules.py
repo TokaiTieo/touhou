@@ -27,7 +27,7 @@ DUEL_ASSIST_WORDS = ("盟友援护", "请求援护", "联手援护", "协力援�
 DUEL_START_WORDS = ("展开对决", "起手宣言", "符卡对决", "布阵迎敌")
 TACTICAL_DUEL_WORDS = (
     DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS
-    + DUEL_FINAL_WORDS + DUEL_ASSIST_WORDS + DUEL_START_WORDS
+    + DUEL_FINAL_WORDS + ("盟友援护",) + DUEL_START_WORDS
 )
 HIGH_DANGER_SCENES = ("红魔馆", "魔法之森", "迷途竹林", "地灵殿", "旧地狱", "妖怪之山", "梦境世界")
 
@@ -305,6 +305,8 @@ def is_battle_action(action_text: str, result: Optional[Dict] = None, character:
         return True
     active_duel = _active_duel_for(character)
     if active_duel is not None:
+        if any(word in text for word in DUEL_ASSIST_WORDS):
+            return True
         # Pure speech without action (e.g. '"等等，聊聊"' or '【语言】别打') does NOT force battle,
         # unless the player explicitly declares yield/retreat in speech.
         if not text.strip("（）() "):

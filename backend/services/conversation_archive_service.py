@@ -146,8 +146,10 @@ def _scan_history_page(character, before_id=None, limit=80, query="", root=None)
             "start": start, "total": total, "has_more": start > 0}
 
 
-def gc_orphan_history_chunks(root=None) -> int:
-    """Delete unreferenced _history/*.json chunks via reference counting across active, snapshot, and archived saves."""
+def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int:
+    """Delete unreferenced _history/*.json chunks via reference counting across active and backup saves."""
+    import time
+
     root = _root(root)
     history_dir = contained_path(root, "_history")
     if not history_dir.exists():
@@ -175,19 +177,24 @@ def gc_orphan_history_chunks(root=None) -> int:
     for char_file in root.glob("*.json"):
         if not char_file.stem.endswith("_tasks"):
             _collect_from_json(char_file)
-    for subdir_name in ("_snapshots", "_archived"):
+    for subdir_name in ("_snapshots", "_archived", "_deleted", "_recovery", "_migrations"):
         subdir = root / subdir_name
         if subdir.exists():
             for snap_file in subdir.rglob("*.json"):
                 _collect_from_json(snap_file)
 
+    now = time.time()
+    grace = max(0.0, float(min_age_seconds or 0.0))
     removed = 0
     with _chunk_lock:
         for chunk_file in list(history_dir.glob("*.json")):
-            if chunk_file.stem not in referenced:
-                try:
-                    chunk_file.unlink(missing_ok=True)
-                    removed += 1
-                except OSError:
-                    pass
+            if chunk_file.stem in referenced:
+                continue
+            try:
+                if grace > 0.0 and (now - chunk_file.stat().st_mtime) < grace:
+                    continue
+                chunk_file.unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                pass
     return removed

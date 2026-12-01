@@ -675,17 +675,25 @@ async def delete_character_endpoint(character_id: str):
     if snapshots_dir.exists():
         shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_{timestamp}"))
 
-    for sub in ("_transactions", "_upgrades"):
-        sub_dir = contained_path(characters_dir, sub)
-        if sub_dir.exists():
-            for candidate in list(sub_dir.glob(f"{character_id}*")):
-                try:
-                    if candidate.is_dir():
-                        shutil.rmtree(candidate, ignore_errors=True)
-                    else:
-                        candidate.unlink(missing_ok=True)
-                except OSError:
-                    pass
+    tx_file = contained_path(characters_dir, "_transactions", f"{character_id}.json")
+    try:
+        tx_file.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+    migrations_dir = contained_path(characters_dir, "_migrations", character_id)
+    if migrations_dir.exists():
+        shutil.move(str(migrations_dir), str(deleted_dir / f"{character_id}_migrations_{timestamp}"))
+
+    legacy_upgrades = contained_path(characters_dir, "_upgrades", character_id)
+    if legacy_upgrades.exists():
+        try:
+            if legacy_upgrades.is_dir():
+                shutil.rmtree(legacy_upgrades, ignore_errors=True)
+            else:
+                legacy_upgrades.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     from backend.services.conversation_archive_service import gc_orphan_history_chunks
     gc_orphan_history_chunks(characters_dir)

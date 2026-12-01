@@ -48,6 +48,7 @@ class TurnCoordinator:
         self._statuses: Dict[Tuple[str, str], TurnStatus] = {}
         self._cancel_events: Dict[Tuple[str, str], threading.Event] = {}
         self._stream_channels: Dict[Tuple[int, str, str], Dict[str, Any]] = {}
+        self._closed_streams: Dict[Tuple[int, str, str], float] = {}
         self.lock_timeout = max(10.0, min(600.0, float(os.environ.get("TOUHOU_TURN_LOCK_TIMEOUT", "120") or 120)))
 
     def _get_or_create_channel(self, loop_id: int, character_id: str, turn_id: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> Dict[str, Any]:
@@ -103,6 +104,8 @@ class TurnCoordinator:
         def _deliver() -> None:
             channel = self._stream_channels.get(key)
             if channel is None:
+                if key in self._closed_streams:
+                    return
                 channel = {
                     "loop": target_loop,
                     "history": [],
@@ -172,6 +175,7 @@ class TurnCoordinator:
         async with self._guard():
             task = self._inflight.get(inflight_key)
             if task is None:
+                self._closed_streams.pop(inflight_key, None)
                 now = time.time()
                 status = TurnStatus(
                     character_id=character_id,
@@ -249,6 +253,7 @@ class TurnCoordinator:
         if not any(item[:2] == key[:2] for item in self._inflight):
             self._character_locks.pop(key[:2], None)
         self._cancel_events.pop((key[1], key[2]), None)
+        self._closed_streams[key] = time.time()
         channel = self._stream_channels.get(key)
         if channel is not None and not channel["subscribers"]:
             self._stream_channels.pop(key, None)
@@ -257,6 +262,10 @@ class TurnCoordinator:
         self._prune_statuses()
 
     def _prune_statuses(self, *, max_entries: int = 300) -> None:
+        if len(self._closed_streams) > max_entries:
+            oldest = sorted(self._closed_streams.items(), key=lambda item: item[1])
+            for key, _ in oldest[:max(0, len(self._closed_streams) - max_entries)]:
+                self._closed_streams.pop(key, None)
         if len(self._statuses) <= max_entries:
             return
         active = {(owner, identity) for (_, owner, identity), task in self._inflight.items() if not task.done()}

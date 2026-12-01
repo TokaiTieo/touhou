@@ -11,7 +11,14 @@
 - **符卡三幕终符爆发、9 系 Boss 专属意图、难度梯度与盟友援护（G-P1-1）**：第三幕宣言「终符」消耗前两幕铺垫（识破/擦弹≥2/特性反制/切卡）触发 `+10..+15` 爆发加成并无视对手适应；修复 `switch_card` 决胜回合熟练度与战报误记原符卡名的缺陷；扩展 9 系角色/风格专属 Boss 意图池（咲夜时停、帕秋莉五行、灵梦/紫结界封锁、魔理沙星弹魔炮等）并保留特性反制协同；`_difficulty` 与对手适应度随 `cycle` 与 `hard_mode` 梯度成长；新增每场限 1 次的在场 `faction_ally`/`confidant`「盟友援护」机制（重置适应、+8 协同分并免伤）与前端快捷按钮。
 - **7 处新阵营商铺、4 轨羁绊全部兑现、12 章天气映射与 NG+ 高难/和平模式守卫（G-P1-2）**：新增红魔馆、妖怪之山、地灵殿、命莲寺、虹龙洞集市、白玉楼、月之都 7 处特色商铺与 3 项地点特色服务（红魔下午茶/命莲寺抄经/河童工坊），全线统一应用 `faction_shop_multiplier` 折扣（含永远亭诊治费）；完整兑现 4 条深层羁绊机械收益（知己休息疲劳多恢复 40%、宿敌符卡熟练度 ×1.5、盟友调查进度 +4 与援护、恋心结界共鸣回复与上限提升）；按 `incident_id` 映射全 12 章特色天象（修复第 4 章「反季樱花异变」稳定触发「寒雪」）；修复 NG+ `hard_mode` 跨第 2–12 章继承（0.85x 时限、威胁加速 15%、通关赠「异变征服者·极」与专属结局图鉴），并加固 `peace_mode` 守卫防止日常提及「传闻」意外退出和平模式。
 - **5 大区域架构、铜钱中后期消耗出口与世界内容全量补完（G-P1-3）**：将 `location_base.json` 升级为 5 大幻想乡区域并保留全部 20 处地点 ID/名称，同步重构 `REGION_GROUPS` 覆盖全 20 处真实地点且零幽灵地名；新增 3 类中后期铜钱消耗出口（符卡灵力铭刻「破阵/回灵/擦弹增幅」、幻想乡宴请茶会、NPC 定制赠礼）与虹龙洞 7 日轮换稀有能力卡集市（前后端面板同步）；补全剩余 57 名 NPC 的 `story_hook` 与 `initial_attitude`（94/94 满覆盖），扩充 `npc_schedules.json` 至 80 名 NPC，为全部 15 条 `ambient_events` 绑定有效 `activity_id`，新增第 28 日冬季「雪见暖炉会」节庆，并确保既有桌面端旧安装无损回填（不覆盖自定义修改）。
-- **专项回归验证**：新增 `tests/regression/test_round3_p1_fixes.py`（18 组全面覆盖 `E-P1-1..5` 与 `G-P1-1..3` 的单元测试、FastAPI `TestClient` 与异步测试）。
+- **专项回归验证**：新增 `tests/regression/test_round3_p1_fixes.py`（全面覆盖 `E-P1-1..5`、`G-P1-1..3` 及 Stage 2 独立审计全部 7 项缺陷与 3 项建议的单元测试、FastAPI `TestClient` 与异步并发测试）。
+- **Stage 2 独立审计加固（7 项必改缺陷 + 3 项建议全清）**：
+  - `e2e/gameplay-loops.spec.mjs` 替换为 Vue 3 真实选择器（`.th-composer textarea` / `.th-send` / `.th-message`）并对齐健康角色 `/recover_defeat` 400 守卫。
+  - `BudgetLedger` 改为 `threading.RLock()` 守护的单一 `check_same_thread=False` 会话连接，消除跨 `asyncio.to_thread` 线程池 `close()` 导致的 `sqlite3.ProgrammingError` 句柄泄漏，保留 `sqlite_master` 表结构校验。
+  - `gc_orphan_history_chunks` 纳入 `_deleted/`、`_recovery/`、`_migrations/` 引用扫描并新增 60s `min_age_seconds` 宽限窗口，防止误删软删/恢复备份或正在并发提交的在途分块。
+  - `GET /api/ghost/locations/all` 支持可选 `character_id` 并合并存档私有 `custom_locations`（含「探索发现」兜底分区），前端 `game-controller.js` 与 `location.js` 同步传入 `character_id`。
+  - `delete_character_endpoint` 与 `archive_character` 改用精确路径 `_transactions/{character_id}.json` 与 `_migrations/{character_id}` 清理/迁移，彻底杜绝前缀通配符误删同名兄弟存档。
+  - `TurnCoordinator` 记录 `_closed_streams` 防止迟到 `publish_stream()` 回调复活孤立频道；`world_service_action` 幂等指纹纳入 `spellcard_name` 与 `trait`；`js/api.js:addNPC` 在 `characterId` 为空时仍保留显式 `scope`；`game_rules.py` 限定裸「援护」仅在对决内触发；`secret_store.py` 在 `os.fdopen` 前异常时先关闭原始 `fd`；`location_manager._dir_mtime_signature` 纳入 `st_size`。
 
 ### Round 3 P0：核心互动契约对齐、离屏生态与新闻闭环、KV 前缀缓存与连接池、多模式 12 章主线解封与 1v1 对话完整元数据
 - **4 个核心互动路由响应契约补齐与前端防连点（E-P0-1）**：为 `POST /api/ghost/travel`、`POST /api/ghost/world_service_action`、`POST /api/ghost/recover_defeat` 与 `POST /api/ghost/incident_command`（全部 4 个分支：庆功宴 / 开启下一章 / 二周目 NG+ / 和平日常）统一返回经 `character_view_service.character_state()` 裁剪的有界 `character` 视图；同步补齐 `js/vue/life-panel.js` 对 `character.time` 的回写及 `js/vue/game-screen.js` `TaskPanel` 后日谈/NG+ 按钮的 `:disabled="busy"` 防连点绑定。

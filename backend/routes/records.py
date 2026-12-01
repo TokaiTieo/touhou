@@ -698,17 +698,25 @@ async def archive_character(request: ArchiveCharacterRequest):
         destination = archive_dir / "_snapshots"
         shutil.move(str(snapshots_dir), str(destination))
         moved.append("_snapshots")
-    for sub in ("_transactions", "_upgrades"):
-        sub_dir = contained_path(characters_dir, sub)
-        if sub_dir.exists():
-            for candidate in list(sub_dir.glob(f"{character_id}*")):
-                try:
-                    if candidate.is_dir():
-                        shutil.rmtree(candidate, ignore_errors=True)
-                    else:
-                        candidate.unlink(missing_ok=True)
-                except OSError:
-                    pass
+    tx_file = contained_path(characters_dir, "_transactions", f"{character_id}.json")
+    try:
+        tx_file.unlink(missing_ok=True)
+    except OSError:
+        pass
+    migrations_dir = contained_path(characters_dir, "_migrations", character_id)
+    if migrations_dir.exists():
+        destination = archive_dir / "_migrations"
+        shutil.move(str(migrations_dir), str(destination))
+        moved.append("_migrations")
+    legacy_upgrades = contained_path(characters_dir, "_upgrades", character_id)
+    if legacy_upgrades.exists():
+        try:
+            if legacy_upgrades.is_dir():
+                shutil.rmtree(legacy_upgrades, ignore_errors=True)
+            else:
+                legacy_upgrades.unlink(missing_ok=True)
+        except OSError:
+            pass
     from backend.services.conversation_archive_service import gc_orphan_history_chunks
     gc_orphan_history_chunks(characters_dir)
     return {"status": "ok", "archived_files": moved}
@@ -997,6 +1005,8 @@ async def world_service_action(request: WorldServiceActionRequest):
             "item_id": request.item_id,
             "npc_name": request.npc_name,
             "amount": request.amount,
+            "spellcard_name": request.spellcard_name.strip(),
+            "trait": request.trait.strip(),
         },
         change,
         create_snapshot=False,

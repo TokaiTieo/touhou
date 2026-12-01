@@ -11,7 +11,9 @@ import { playSfx, syncSceneBgm } from '../ui/audio.js';
 // 构建地点树
 export async function buildLocationTree() {
     try {
-        const response = await fetch('/api/ghost/locations/all');
+        const cid = state.currentSession.characterId;
+        const query = cid ? `?character_id=${encodeURIComponent(cid)}` : '';
+        const response = await fetch(`/api/ghost/locations/all${query}`);
         if (response.ok) {
             const data = await response.json();
             return buildTreeFromLocations(data);

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import threading
+from typing import Optional
 from fastapi import APIRouter, HTTPException
 from backend.world_manager import (
     _atomic_json_write,
@@ -149,14 +150,16 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
 
 
 @router.get("/locations/all")  # 移除 /ghost 前缀
-async def get_all_locations_endpoint():
-    """获取所有地点（用于前端构建地点树）"""
+async def get_all_locations_endpoint(character_id: Optional[str] = None):
+    """获取所有地点（用于前端构建地点树；传入 character_id 时合并存档私有探索地点）"""
     lm = get_location_manager(get_locations_dir())
     all_locations = lm.get_all_locations()
-    
+
     regions = []
     scenes = []
-    
+    region_ids = set()
+    scene_names = set()
+
     for loc_id, loc in all_locations.items():
         if hasattr(loc, 'type'):
             loc_type = loc.type
@@ -170,8 +173,9 @@ async def get_all_locations_endpoint():
             parent = loc.get('parent')
             icon = loc.get('icon', '📍')
             description = loc.get('description', '')
-        
+
         if loc_type == 'region':
+            region_ids.add(loc_id)
             regions.append({
                 "id": loc_id,
                 "name": name,
@@ -179,6 +183,7 @@ async def get_all_locations_endpoint():
                 "description": description
             })
         else:
+            scene_names.add(name)
             scenes.append({
                 "id": loc_id,
                 "name": name,
@@ -189,7 +194,41 @@ async def get_all_locations_endpoint():
                 "danger_note": loc.metadata.get("danger_note", "") if hasattr(loc, "metadata") else loc.get("danger_note", ""),
                 "main_rewards": loc.metadata.get("main_rewards", "") if hasattr(loc, "metadata") else loc.get("main_rewards", "")
             })
-    
+
+    if character_id:
+        from backend.routes.character import load_character
+        character = load_character(character_id)
+        custom_list = (character.get("custom_locations") or []) if isinstance(character, dict) else []
+        added_orphan = False
+        for custom in custom_list:
+            if not isinstance(custom, dict):
+                continue
+            cname = str(custom.get("name") or "").strip()
+            if not cname or cname in scene_names:
+                continue
+            parent_id = custom.get("parent")
+            if not parent_id or parent_id not in region_ids:
+                parent_id = "custom_discovered"
+                added_orphan = True
+            scene_names.add(cname)
+            scenes.append({
+                "id": str(custom.get("id") or cname),
+                "name": cname,
+                "parent": parent_id,
+                "icon": custom.get("icon", "📍"),
+                "description": custom.get("description", ""),
+                "danger_level": custom.get("danger_level", "未知"),
+                "danger_note": custom.get("danger_note", ""),
+                "main_rewards": custom.get("main_rewards", ""),
+            })
+        if added_orphan and "custom_discovered" not in region_ids:
+            regions.append({
+                "id": "custom_discovered",
+                "name": "探索发现",
+                "icon": "🧭",
+                "description": "探索途中发现的隐秘去处",
+            })
+
     return {"regions": regions, "locations": scenes}
 
 

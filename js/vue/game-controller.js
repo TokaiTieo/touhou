@@ -89,7 +89,9 @@ export function renderActionSuggestions() {
 
 export async function renderSidebarLocations() {
     try {
-        const response = await fetch('/api/ghost/locations/all');
+        const cid = state.currentSession.characterId;
+        const query = cid ? `?character_id=${encodeURIComponent(cid)}` : '';
+        const response = await fetch(`/api/ghost/locations/all${query}`);
         state.locationTree = response.ok
             ? buildTreeFromLocations(await response.json())
             : await fallbackLocationTree();

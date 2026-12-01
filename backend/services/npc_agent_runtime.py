@@ -71,9 +71,8 @@ class BudgetLedger:
     def __init__(self, path, scope, token_limit, request_limit):
         self.path, self.scope = Path(path), scope
         self.token_limit, self.request_limit = int(token_limit), int(request_limit)
-        self._conn_lock = __import__("threading").Lock()
-        self._thread_local = __import__("threading").local()
-        self._open_conns = []
+        self._conn_lock = __import__("threading").RLock()
+        self._session_conn = None
         self._persistent = False
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.ensure_schema()
@@ -106,26 +105,22 @@ class BudgetLedger:
             """)
 
     def enable_session(self) -> None:
-        """Reuse one thread-local SQLite connection across operations until close() is called."""
-        self._persistent = True
+        """Reuse one locked SQLite session connection across worker threads until close() is called."""
+        with self._conn_lock:
+            self._persistent = True
 
     def close(self):
-        """Deterministically close all pooled connections opened by this ledger."""
-        self._persistent = False
+        """Deterministically close the pooled session connection from any thread without leaking handles."""
         with self._conn_lock:
-            conns = list(self._open_conns)
-            self._open_conns.clear()
-        if hasattr(self._thread_local, "conn"):
-            self._thread_local.conn = None
-        for conn in conns:
-            try:
+            self._persistent = False
+            conn = self._session_conn
+            self._session_conn = None
+            if conn is not None:
                 conn.close()
-            except sqlite3.Error:
-                pass
         return None
 
     def _get_pooled_connection(self):
-        conn = getattr(self._thread_local, "conn", None)
+        conn = self._session_conn
         if conn is not None:
             try:
                 conn.execute("SELECT 1")
@@ -135,28 +130,27 @@ class BudgetLedger:
                     conn.close()
                 except sqlite3.Error:
                     pass
-                self._thread_local.conn = None
-        conn = sqlite3.connect(self.path, timeout=5)
+                self._session_conn = None
+        conn = sqlite3.connect(self.path, timeout=5, check_same_thread=False)
         conn.execute("PRAGMA busy_timeout=5000")
-        self._thread_local.conn = conn
-        with self._conn_lock:
-            self._open_conns.append(conn)
+        self._session_conn = conn
         return conn
 
     @contextmanager
     def connect(self):
-        if self._persistent:
-            connection = self._get_pooled_connection()
-            try:
-                with connection:
-                    yield connection
-            except BaseException:
+        with self._conn_lock:
+            if self._persistent:
+                connection = self._get_pooled_connection()
                 try:
-                    connection.rollback()
-                except sqlite3.Error:
-                    pass
-                raise
-            return
+                    with connection:
+                        yield connection
+                except BaseException:
+                    try:
+                        connection.rollback()
+                    except sqlite3.Error:
+                        pass
+                    raise
+                return
         connection = sqlite3.connect(self.path, timeout=5)
         try:
             connection.execute("PRAGMA busy_timeout=5000")

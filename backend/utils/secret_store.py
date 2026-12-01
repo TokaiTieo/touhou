@@ -115,12 +115,14 @@ def save_secret(path: Path, value: str) -> None:
     protected = protect_secret(value)
     fd, tmp_name = tempfile.mkstemp(prefix=".secret_", suffix=".tmp", dir=str(path.parent))
     temp = Path(tmp_name)
+    fd_wrapped = False
     try:
         if os.name != "nt":
             try:
                 os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
             except OSError:
                 pass
+        fd_wrapped = True
         with os.fdopen(fd, "wb") as handle:
             handle.write(protected)
             handle.flush()
@@ -135,6 +137,11 @@ def save_secret(path: Path, value: str) -> None:
             except OSError:
                 pass
     except BaseException:
+        if not fd_wrapped:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         try:
             temp.unlink(missing_ok=True)
         except OSError:

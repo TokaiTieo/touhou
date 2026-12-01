@@ -653,6 +653,8 @@ async function addNPC(npcData, characterId = null, scope = 'save') {
     const body = { npc: npcData };
     if (characterId) {
         body.character_id = characterId;
+    }
+    if (scope) {
         body.scope = scope;
     }
     return await apiCall('/ghost/add_npc', {

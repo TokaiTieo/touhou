@@ -156,10 +156,38 @@ class TestEP12StorageCachingAndIsolation(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            removed = gc_orphan_history_chunks(root)
+            # Test both backup directories (_deleted, _recovery, _migrations) and mtime grace window
+            deleted_chunk = chunks_dir / "deleted_001.json"
+            recovery_chunk = chunks_dir / "recovery_001.json"
+            migration_chunk = chunks_dir / "migration_001.json"
+            fresh_chunk = chunks_dir / "fresh_inflight.json"
+            for p in (deleted_chunk, recovery_chunk, migration_chunk, fresh_chunk):
+                p.write_text("[]", encoding="utf-8")
+
+            for sub_name, cid_ref in (
+                ("_deleted", "deleted_001"),
+                ("_recovery", "recovery_001"),
+                ("_migrations", "migration_001"),
+            ):
+                d = root / sub_name
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "backup.json").write_text(
+                    json.dumps({"conversation_archive": {"chunks": [{"id": cid_ref}]}}),
+                    encoding="utf-8",
+                )
+
+            # Backdate orphan_chunk so it's past the 60s grace window while fresh_chunk stays inside it
+            old_ts = os.path.getmtime(orphan_chunk) - 120.0
+            os.utime(orphan_chunk, (old_ts, old_ts))
+
+            removed = gc_orphan_history_chunks(root, min_age_seconds=60.0)
             self.assertEqual(removed, 1)
             self.assertTrue(keep_chunk.exists())
             self.assertTrue(snap_chunk.exists())
+            self.assertTrue(deleted_chunk.exists())
+            self.assertTrue(recovery_chunk.exists())
+            self.assertTrue(migration_chunk.exists())
+            self.assertTrue(fresh_chunk.exists())
             self.assertFalse(orphan_chunk.exists())
 
 
@@ -689,6 +717,218 @@ class TestGP13RegionsCopperSinksAndContentEnrichment(unittest.TestCase):
             self.assertEqual(by_id["loc_hakurei"]["description"], "自定义描述")
             self.assertEqual(by_id["loc_custom_user"]["parent"], "custom_reg")
             self.assertEqual(len(upgraded["regions"]), 5)
+
+
+class TestRound3P1AuditFixes(unittest.TestCase):
+    """Targeted regression tests for all 7 Stage 2 audit defects and 3 advisories."""
+
+    def test_defect1_e2e_gameplay_loops_uses_vue3_selectors(self):
+        spec = (REPO_ROOT / "e2e" / "gameplay-loops.spec.mjs").read_text(encoding="utf-8")
+        self.assertIn(".th-composer textarea", spec)
+        self.assertIn(".th-send", spec)
+        self.assertIn(".th-message", spec)
+        self.assertNotIn("#chatInput", spec)
+        self.assertNotIn("#sendBtn", spec)
+        self.assertNotIn(".chat-message", spec)
+
+    def test_defect2_budget_ledger_cross_thread_session_closes_cleanly(self):
+        import concurrent.futures
+        from backend.services.npc_agent_runtime import BudgetLedger
+
+        async def scenario():
+            with tempfile.TemporaryDirectory() as tmp:
+                db_path = Path(tmp) / "cross_thread_budget.db"
+                ledger = BudgetLedger(db_path, scope="scope_x", token_limit=5000, request_limit=20)
+                ledger.enable_session()
+                try:
+                    # Run operations across distinct worker threads via ThreadPoolExecutor
+                    loop = asyncio.get_running_loop()
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                        t1 = await loop.run_in_executor(pool, lambda: (ledger.reserve({"j1": 50}), os.getpid()))
+                        self.assertIsNotNone(t1)
+                        conn_ref = ledger._session_conn
+                        self.assertIsNotNone(conn_ref)
+                        # Close from a different worker thread — must NOT raise ProgrammingError
+                        await loop.run_in_executor(pool, ledger.close)
+                        self.assertIsNone(ledger._session_conn)
+                        # Confirm underlying connection is genuinely closed
+                        import sqlite3
+                        with self.assertRaises(sqlite3.ProgrammingError):
+                            conn_ref.execute("SELECT 1")
+                finally:
+                    ledger.close()
+
+        asyncio.run(scenario())
+
+    def test_defect4_locations_all_merges_save_private_custom_locations(self):
+        from backend.routes.location import get_all_locations_endpoint
+        from backend import world_manager
+
+        with tempfile.TemporaryDirectory() as tmp:
+            loc_dir = Path(tmp) / "locations"
+            loc_dir.mkdir(parents=True)
+            base_src = REPO_ROOT / "worlds" / "world_touhou" / "locations" / "location_base.json"
+            (loc_dir / "location_base.json").write_text(base_src.read_text(encoding="utf-8"), encoding="utf-8")
+
+            char_a = {
+                "character_id": "char_a",
+                "custom_locations": [
+                    {"id": "dyn_1", "name": "隐秘星台", "parent": None, "description": "仅A可见"}
+                ],
+            }
+            char_b = {"character_id": "char_b", "custom_locations": []}
+
+            with mock.patch.object(world_manager, "get_locations_dir", return_value=loc_dir), \
+                 mock.patch("backend.routes.location.get_locations_dir", return_value=loc_dir), \
+                 mock.patch("backend.routes.character.load_character", side_effect=lambda cid: char_a if cid == "char_a" else char_b):
+                data_a = asyncio.run(get_all_locations_endpoint(character_id="char_a"))
+                data_b = asyncio.run(get_all_locations_endpoint(character_id="char_b"))
+                data_none = asyncio.run(get_all_locations_endpoint())
+
+            self.assertTrue(any(loc["name"] == "隐秘星台" for loc in data_a["locations"]))
+            self.assertTrue(any(reg["id"] == "custom_discovered" for reg in data_a["regions"]))
+            self.assertFalse(any(loc["name"] == "隐秘星台" for loc in data_b["locations"]))
+            self.assertFalse(any(loc["name"] == "隐秘星台" for loc in data_none["locations"]))
+
+        # Verify frontend callers forward character_id to /api/ghost/locations/all
+        ctrl = (REPO_ROOT / "js" / "vue" / "game-controller.js").read_text(encoding="utf-8")
+        loc_mod = (REPO_ROOT / "js" / "ghost" / "modules" / "location.js").read_text(encoding="utf-8")
+        self.assertIn("locations/all${query}", ctrl)
+        self.assertIn("locations/all${query}", loc_mod)
+
+    def test_defect5_delete_and_archive_never_touch_sibling_character_prefix(self):
+        from backend.routes.character import delete_character_endpoint
+        from backend.routes.records import archive_character
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chars = Path(tmp)
+            for cid in ("alice", "alice_2"):
+                (chars / f"{cid}.json").write_text(json.dumps({"character_id": cid}), encoding="utf-8")
+                (chars / "_transactions").mkdir(exist_ok=True)
+                (chars / "_transactions" / f"{cid}.json").write_text("{}", encoding="utf-8")
+                (chars / "_migrations" / cid).mkdir(parents=True, exist_ok=True)
+                (chars / "_migrations" / cid / "m.json").write_text("{}", encoding="utf-8")
+
+            with mock.patch("backend.routes.character.get_characters_dir", return_value=chars):
+                asyncio.run(delete_character_endpoint("alice"))
+
+            self.assertFalse((chars / "_transactions" / "alice.json").exists())
+            self.assertFalse((chars / "_migrations" / "alice").exists())
+            # Sibling alice_2 MUST remain 100% intact!
+            self.assertTrue((chars / "_transactions" / "alice_2.json").exists())
+            self.assertTrue((chars / "_migrations" / "alice_2" / "m.json").exists())
+
+            # Now test archive_character on bob vs bob_2
+            for cid in ("bob", "bob_2"):
+                (chars / f"{cid}.json").write_text(json.dumps({"character_id": cid}), encoding="utf-8")
+                (chars / "_transactions" / f"{cid}.json").write_text("{}", encoding="utf-8")
+                (chars / "_migrations" / cid).mkdir(parents=True, exist_ok=True)
+                (chars / "_migrations" / cid / "m.json").write_text("{}", encoding="utf-8")
+
+            from backend.models.requests import ArchiveCharacterRequest
+            with mock.patch("backend.routes.records.get_characters_dir", return_value=chars), \
+                 mock.patch("backend.routes.records._require_character", return_value={"character_id": "bob"}):
+                asyncio.run(archive_character(ArchiveCharacterRequest(character_id="bob")))
+
+            self.assertFalse((chars / "_transactions" / "bob.json").exists())
+            self.assertFalse((chars / "_migrations" / "bob").exists())
+            self.assertTrue((chars / "_transactions" / "bob_2.json").exists())
+            self.assertTrue((chars / "_migrations" / "bob_2" / "m.json").exists())
+
+    def test_defect6_late_publish_stream_does_not_resurrect_closed_channel(self):
+        from backend.services.turn_coordinator import TurnCoordinator
+
+        async def scenario():
+            coord = TurnCoordinator()
+
+            async def op():
+                coord.publish_stream("c_late", "t_late", "token", {"text": "ok"})
+                return {"done": True}
+
+            res = await coord.execute(character_id="c_late", turn_id="t_late", kind="environment", operation=op)
+            self.assertEqual(res, {"done": True})
+            await asyncio.sleep(0)
+            self.assertEqual(len(coord._stream_channels), 0)
+
+            # Late publish after _finish_inflight MUST be dropped without recreating an orphan channel
+            coord.publish_stream("c_late", "t_late", "token", {"text": "late_orphan"})
+            await asyncio.sleep(0)
+            self.assertEqual(len(coord._stream_channels), 0)
+
+        asyncio.run(scenario())
+
+    def test_defect7_world_service_action_idempotency_includes_spellcard_and_trait_and_js_scope(self):
+        from backend.routes.records import world_service_action
+        from backend.models.requests import WorldServiceActionRequest
+
+        captured_payloads = []
+
+        async def fake_exec(character_id, op_id, payload, fn, create_snapshot=True):
+            captured_payloads.append(dict(payload))
+            return {"status": "ok"}
+
+        with mock.patch("backend.routes.records.execute_character_command", side_effect=fake_exec):
+            asyncio.run(
+                world_service_action(
+                    WorldServiceActionRequest(
+                        character_id="c1",
+                        action="engrave_spellcard",
+                        spellcard_name="星符「星辰射线」",
+                        trait="破阵",
+                        operation_id="op_eng_1",
+                    )
+                )
+            )
+        self.assertEqual(captured_payloads[0]["spellcard_name"], "星符「星辰射线」")
+        self.assertEqual(captured_payloads[0]["trait"], "破阵")
+
+        # Verify js/api.js:addNPC always attaches explicit scope even when characterId is null
+        api_js = (REPO_ROOT / "js" / "api.js").read_text(encoding="utf-8")
+        self.assertIn("if (scope) {\n        body.scope = scope;\n    }", api_js)
+
+    def test_advisory1_bare_assist_word_does_not_hijack_non_duel_dialogue(self):
+        from backend.services.game_rules import is_battle_action
+
+        non_duel_char = {"character_id": "c_peace", "active_duel": None}
+        self.assertFalse(is_battle_action("向博丽灵梦请求援护帮忙搬运塞钱箱", character=non_duel_char))
+
+        duel_char = {"character_id": "c_duel", "active_duel": {"status": "active", "opponent": "十六夜咲夜", "phase": 1}}
+        self.assertTrue(is_battle_action("向博丽灵梦请求援护", character=duel_char))
+
+    def test_advisory2_secret_store_closes_raw_fd_on_early_fchmod_failure(self):
+        from backend.utils import secret_store
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "sec.bin"
+            closed_fds = []
+            real_close = os.close
+
+            def spy_close(fd):
+                closed_fds.append(fd)
+                return real_close(fd)
+
+            with mock.patch("os.fchmod", side_effect=RuntimeError("fchmod boom")), \
+                 mock.patch("os.close", side_effect=spy_close):
+                with self.assertRaises(RuntimeError):
+                    secret_store.save_secret(target, "secret_val")
+            self.assertTrue(len(closed_fds) >= 1)
+            self.assertEqual(list(Path(tmp).glob(".secret_*.tmp")), [])
+
+    def test_advisory3_location_manager_signature_includes_file_size(self):
+        from backend.location_manager import _dir_mtime_signature
+
+        with tempfile.TemporaryDirectory() as tmp:
+            loc_dir = Path(tmp)
+            base = loc_dir / "location_base.json"
+            base.write_text('{"regions":[],"locations":[]}', encoding="utf-8")
+            sig1 = _dir_mtime_signature(loc_dir)
+            self.assertEqual(len(sig1), 4)
+            st = base.stat()
+            base.write_text('{"regions":[],"locations":[{"id":"a","name":"A"}]}', encoding="utf-8")
+            # Force identical mtime_ns to prove st_size alone busts the signature
+            os.utime(base, ns=(st.st_atime_ns, st.st_mtime_ns))
+            sig2 = _dir_mtime_signature(loc_dir)
+            self.assertNotEqual(sig1, sig2)
 
 
 if __name__ == "__main__":

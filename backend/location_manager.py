@@ -311,15 +311,23 @@ class LocationManager:
 # ========== 全局实例（按路径 + 文件 mtime 缓存，消除高频磁盘重读） ==========
 _location_manager = None
 _LOCATION_CACHE_LOCK = threading.RLock()
-_LOCATION_MANAGER_CACHE: Dict[str, tuple[tuple[int, int], LocationManager]] = {}
+_LOCATION_MANAGER_CACHE: Dict[str, tuple[tuple[int, int, int, int], LocationManager]] = {}
 
 
-def _dir_mtime_signature(locations_dir: Path) -> tuple[int, int]:
+def _dir_mtime_signature(locations_dir: Path) -> tuple[int, int, int, int]:
     base_file = locations_dir / "location_base.json"
     dynamic_file = locations_dir / "location_dynamic.json"
-    base_mtime = base_file.stat().st_mtime_ns if base_file.exists() else -1
-    dyn_mtime = dynamic_file.stat().st_mtime_ns if dynamic_file.exists() else -1
-    return (base_mtime, dyn_mtime)
+    if base_file.exists():
+        st_b = base_file.stat()
+        base_mtime, base_size = st_b.st_mtime_ns, st_b.st_size
+    else:
+        base_mtime, base_size = -1, -1
+    if dynamic_file.exists():
+        st_d = dynamic_file.stat()
+        dyn_mtime, dyn_size = st_d.st_mtime_ns, st_d.st_size
+    else:
+        dyn_mtime, dyn_size = -1, -1
+    return (base_mtime, base_size, dyn_mtime, dyn_size)
 
 
 def _invalidate_location_cache(locations_dir: Optional[Path] = None) -> None:
