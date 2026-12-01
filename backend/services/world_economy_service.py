@@ -556,8 +556,9 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
             cloc = str(custom_npc.get("location_name") or custom_npc.get("location_id") or "").strip()
             if cname and cloc in scene_aliases:
                 present.add(cname)
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("world_economy.present_npc_names", exc)
     return present
 
 

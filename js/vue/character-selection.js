@@ -1,6 +1,7 @@
 import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
 import { convertToNPC as apiConvertToNPC, deleteCharacter, listCharacters, listSnapshots, restoreSnapshot } from '../api.js';
 import { appUi, openAppModal } from './app-store.js';
+import { useConditionalModalA11y } from './modal-a11y.js';
 
 export const CharacterSelection = defineComponent({
     name: 'CharacterSelection',
@@ -13,9 +14,11 @@ export const CharacterSelection = defineComponent({
         const characters = computed(() => appUi.characters);
         const busyId = ref('');
         const snapshotCharacter = ref(null);
+        const snapshotDialogRef = ref(null);
         const snapshots = ref([]);
         const snapshotLoading = ref(false);
         const branchName = ref('');
+        useConditionalModalA11y(() => Boolean(snapshotCharacter.value), snapshotDialogRef, closeSnapshots);
 
         async function refresh() {
             const result = await listCharacters(props.world.id || 'world_touhou');
@@ -158,6 +161,7 @@ export const CharacterSelection = defineComponent({
             removeCharacter,
             restore,
             snapshotCharacter,
+            snapshotDialogRef,
             snapshotLoading,
             snapshots
         };
@@ -200,7 +204,7 @@ export const CharacterSelection = defineComponent({
 
             <Teleport to="body">
                 <div v-if="snapshotCharacter" class="vue-modal-backdrop" @click.self="closeSnapshots">
-                    <section class="vue-snapshot-dialog" role="dialog" aria-modal="true" aria-labelledby="snapshotTitle">
+                    <section ref="snapshotDialogRef" class="vue-snapshot-dialog" role="dialog" aria-modal="true" aria-labelledby="snapshotTitle">
                         <header>
                             <div><small>角色时序</small><strong id="snapshotTitle">{{ snapshotCharacter.profile?.name }}</strong></div>
                             <button class="icon-button" title="关闭" aria-label="关闭" @click="closeSnapshots">×</button>

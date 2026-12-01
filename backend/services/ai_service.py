@@ -272,8 +272,9 @@ def emit_stream_event(event: str, payload: dict) -> None:
     if ctx and callable(ctx.on_event) and not ctx.cancelled.is_set():
         try:
             ctx.on_event(event, payload)
-        except Exception:
-            pass
+        except Exception as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("ai_service.emit_stream_event", exc, context=event)
 
 
 def reset_stream_context(token):

@@ -176,7 +176,12 @@ export async function switchScene(newScene, options = {}) {
         if ('active_duel' in character) state.currentSession.activeDuel = character.active_duel || null;
         else if (travel.duel_retreated) state.currentSession.activeDuel = null;
         if (Array.isArray(character.aya_news)) state.currentSession.ayaNews = character.aya_news;
-        if (travel.season_weather) state.currentSession.seasonWeather = travel.season_weather;
+        if (travel.season_weather || character.season_weather) {
+            state.currentSession.seasonWeather = travel.season_weather || character.season_weather;
+        }
+        if ('active_festival' in character) {
+            state.currentSession.activeFestival = character.active_festival || null;
+        }
 
         const travelLines = [travel.travel_note || `〔足迹〕行至：${newScene}`];
         if (travel.season_weather?.weather) {

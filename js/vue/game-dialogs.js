@@ -1,8 +1,6 @@
 import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
 import {
     addNPC,
-    getAllLocations,
-    getAllNPCs,
     getLocationByName,
     manageCustomNpc,
     manageCustomSpellcard,
@@ -20,6 +18,7 @@ import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
 import { refreshNpcAvatarMap } from '../ghost/core/session.js';
 import { appUi, closeAppModal } from './app-store.js';
 import { readPngCharacterData } from './character-dialogs.js';
+import { useModalA11y } from './modal-a11y.js';
 
 function displayValue(value) {
     if (Array.isArray(value)) return value.map(displayValue);
@@ -32,6 +31,8 @@ function displayValue(value) {
 export const DetailDialog = defineComponent({
     name: 'DetailDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const detail = computed(() => appUi.modalPayload || {});
         const rows = computed(() => (detail.value.rows || [])
             .filter(row => row.value !== undefined && row.value !== null && row.value !== '')
@@ -209,7 +210,7 @@ export const DetailDialog = defineComponent({
         }
         return {
             allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
-            customNpcBusy, customNpcs, customSpellcards, deleteCustomNpc, detail, equippedItems, exportCustomNpcs,
+            customNpcBusy, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
             giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, learnedSpellcards, loadoutBusy,
             loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, pickBondTrack,
             promiseAction, promiseBusy, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
@@ -217,7 +218,7 @@ export const DetailDialog = defineComponent({
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog detail-record-dialog" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="record-dialog detail-record-dialog" role="dialog" aria-modal="true" :aria-label="detail.title || '详情'">
                 <header class="record-dialog__header">
                     <div><small>{{ detail.kicker || '幻想乡记录' }}</small><strong>{{ detail.title || '详情' }}</strong></div>
                     <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="closeAppModal">×</button>
@@ -348,13 +349,15 @@ export const DetailDialog = defineComponent({
 export const RelationshipsDialog = defineComponent({
     name: 'RelationshipsDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const payload = computed(() => appUi.modalPayload || {});
         const relationships = computed(() => Object.entries(payload.value.relationships || {}));
-        return { closeAppModal, payload, relationships };
+        return { closeAppModal, dialogRef, payload, relationships };
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog compact-dialog relationship-record-dialog" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="record-dialog compact-dialog relationship-record-dialog" role="dialog" aria-modal="true" aria-label="缘分录">
                 <header class="record-dialog__header"><div><small>人物关系</small><strong>缘分录</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
                     <p class="record-note">记录幻想乡住民对你的当前态度，只作叙事参考，不限制行动与探索。</p>
@@ -376,6 +379,8 @@ function profileFromImported(data) {
 export const NpcCreationDialog = defineComponent({
     name: 'NpcCreationDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const description = ref('');
         const profile = ref(null);
         const location = ref(state.currentSession.currentScene || '博丽神社');
@@ -493,14 +498,14 @@ export const NpcCreationDialog = defineComponent({
         }
 
         return {
-            activeCharacterId, availableCharacters, busy, closeAppModal, description, generate,
+            activeCharacterId, availableCharacters, busy, closeAppModal, description, dialogRef, generate,
             importFile, importOnly, location, message, profile, save, sourceName,
             targetCharacterId, writeGlobal
         };
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog npc-record-dialog" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="record-dialog npc-record-dialog" role="dialog" aria-modal="true" aria-label="添加自定义角色">
                 <header class="record-dialog__header"><div><small>自由人物</small><strong>添加自定义角色</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
                     <template v-if="!profile">
@@ -545,6 +550,8 @@ export const NpcCreationDialog = defineComponent({
 export const HelperDialog = defineComponent({
     name: 'HelperDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const query = ref('');
         const answer = ref('');
         const pendingTask = ref(null);
@@ -566,10 +573,10 @@ export const HelperDialog = defineComponent({
             message.value = '';
             pendingTask.value = null;
             try {
-                const [locations, npcs] = await Promise.all([
-                    getAllLocations(),
-                    getAllNPCs(state.currentSession.characterId || null)
-                ]);
+                const knownLocations = (state.locationTree || [])
+                    .flatMap(region => region.locations || [])
+                    .map(item => item.name)
+                    .filter(Boolean);
                 const result = await systemHelper(
                     state.currentSession.characterId,
                     query.value.trim(),
@@ -578,11 +585,11 @@ export const HelperDialog = defineComponent({
                     state.currentSession.currentScene,
                     state.currentSession.resources || {},
                     state.currentSession.reputation || {},
-                    (locations.locations || []).map(item => item.name),
+                    knownLocations,
                     state.currentSession.currentGoals || [],
                     state.tasks.active || [],
                     state.chatHistory.slice(-8),
-                    { npcs: npcs.npcs || [], worldview: '东方Project幻想乡' }
+                    { worldview: '东方Project幻想乡' }
                 );
                 answer.value = renderMarkdownLite(result.description || '手札暂时没有新的记录。');
                 pendingTask.value = result.task_generated ? (result.task_data || result.task) : null;
@@ -630,12 +637,12 @@ export const HelperDialog = defineComponent({
 
         return {
             acceptTask, answer, ask, busy, chooseCommand, closeAppModal,
-            commands, message, pendingTask, query
+            commands, dialogRef, message, pendingTask, query
         };
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog helper-record-dialog" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="record-dialog helper-record-dialog" role="dialog" aria-modal="true" aria-label="异变手札">
                 <header class="record-dialog__header"><div><small>调查辅助</small><strong>异变手札</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
                     <div class="helper-command-strip"><button v-for="item in commands" :key="item[0]" type="button" @click="chooseCommand(item)">{{ item[0] }}</button></div>

@@ -25,7 +25,9 @@ export const GhostState = reactive({
         inventoryState: { items: [], currency: 0, equipped: [] },
         spellcardLoadout: [],
         activeDuel: null,
-        ayaNews: []
+        ayaNews: [],
+        seasonWeather: null,
+        activeFestival: null
     },
     
     // 聊天历史
@@ -76,7 +78,9 @@ export const GhostState = reactive({
             inventoryState: { items: [], currency: 0, equipped: [] },
             spellcardLoadout: [],
             activeDuel: null,
-            ayaNews: []
+            ayaNews: [],
+            seasonWeather: null,
+            activeFestival: null
         };
         this.chatHistory = [];
         this.historyStart = 0;

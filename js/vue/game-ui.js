@@ -11,21 +11,36 @@ export const gameUi = reactive({
     lifeData: null,
     completedOpen: false,
     mobileSidebarOpen: false,
+    relationshipPulse: false,
+    quickPaletteOpen: false,
     focusNonce: 0,
     scrollNonce: 0
 });
+
+let relationshipPulseTimer = null;
+
+export function pulseRelationshipsUi(durationMs = 5000) {
+    gameUi.relationshipPulse = true;
+    clearTimeout(relationshipPulseTimer);
+    relationshipPulseTimer = setTimeout(() => {
+        gameUi.relationshipPulse = false;
+    }, durationMs);
+}
 
 export function activateGameUi() {
     gameUi.active = true;
 }
 
 export function deactivateGameUi() {
+    clearTimeout(relationshipPulseTimer);
     gameUi.active = false;
     gameUi.inputDisabled = false;
     gameUi.allowCancel = false;
     gameUi.actionDraft = '';
     gameUi.speechDraft = '';
     gameUi.mobileSidebarOpen = false;
+    gameUi.relationshipPulse = false;
+    gameUi.quickPaletteOpen = false;
     gameUi.lifeData = null;
 }
 

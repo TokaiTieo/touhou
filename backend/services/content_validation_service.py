@@ -1,9 +1,13 @@
 """Dependency-free JSON Schema subset and cross-reference validation."""
 
+import ast
 import json
+import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+from backend.utils.runtime_diagnostics import record_suppressed_error
 
 
 SCHEMA_FILES = {
@@ -175,33 +179,29 @@ def _editor_descriptor(world_root: Path, document: Dict) -> Dict:
         ]
         npcs = _load(world_root / "npcs" / "npc_index.json")
         references["npcs"] = [item.get("name") for item in npcs.get("npcs", []) if item.get("name")]
-    except (OSError, json.JSONDecodeError, AttributeError):
-        pass
+    except (OSError, json.JSONDecodeError, AttributeError) as exc:
+        record_suppressed_error("content_validation.editor_descriptor", exc)
     return {"collections": collections, "references": references}
 
 
 def validate_editable_content(
     world_root: Path, relative: str, document: Dict, schemas_root: Path = None
 ) -> Dict:
-    import shutil
-    import tempfile
-
+    excluded_runtime_dirs = ("sessions", "wiki", "_content_backups", ".git")
+    normalized = str(relative or "").replace("\\", "/").strip("/")
+    if any(part in excluded_runtime_dirs for part in Path(normalized).parts):
+        raise ValueError("该内容路径属于运行期目录，禁止预览或编辑")
     _editable_path(world_root, relative)
     if not isinstance(document, dict):
         return {"valid": False, "errors": ["JSON 顶层必须是对象"], "counts": {}}
     if relative not in {**SCHEMA_FILES, **OPTIONAL_SCHEMA_FILES}:
         return {"valid": True, "errors": [], "counts": {}, "mode": "object"}
-    with tempfile.TemporaryDirectory(prefix="touhou-content-preview-") as temp_dir:
-        preview_root = Path(temp_dir) / "world_touhou"
-        shutil.copytree(
-            world_root,
-            preview_root,
-            ignore=shutil.ignore_patterns("sessions", "wiki", "_content_backups", ".git"),
-        )
-        target = preview_root / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-        result = validate_world_content(preview_root, schemas_root)
+    result = validate_world_content(
+        world_root,
+        schemas_root,
+        overrides={normalized: document},
+        check_code_tables=False,
+    )
     result["mode"] = "schema_and_references"
     return result
 
@@ -245,8 +245,8 @@ def save_editable_content(
     try:
         from backend.world_manager import invalidate_world_sync_cache
         invalidate_world_sync_cache()
-    except Exception:
-        pass
+    except Exception as exc:
+        record_suppressed_error("content_validation.invalidate_sync_cache", exc)
     return {
         "saved": True,
         "validation": validation,
@@ -320,20 +320,162 @@ def _resolve_repo_asset_file(project_root: Path, url_path: str) -> Path | None:
     return None
 
 
-def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
+def _extract_python_literal_constants(source_path: Path, names: tuple[str, ...]) -> Dict[str, Any]:
+    """Safely extract top-level literal constants via AST without importing runtime deps."""
+    if not source_path.is_file():
+        return {}
+    tree = ast.parse(source_path.read_text(encoding="utf-8-sig"), filename=str(source_path))
+    wanted = set(names)
+    extracted: Dict[str, Any] = {}
+    for node in tree.body:
+        target_name = None
+        value_node = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target_name = node.targets[0].id
+            value_node = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            target_name = node.target.id
+            value_node = node.value
+        if target_name in wanted and value_node is not None:
+            extracted[target_name] = ast.literal_eval(value_node)
+    return extracted
+
+
+def _extract_js_bgm_map(audio_js_path: Path) -> Dict[str, str]:
+    """Extract SCENE_BGM_MAP entries from js/ghost/ui/audio.js using stdlib regex."""
+    if not audio_js_path.is_file():
+        return {}
+    text = audio_js_path.read_text(encoding="utf-8-sig")
+    match = re.search(r"const\s+SCENE_BGM_MAP\s*=\s*\{(?P<body>[^}]*)\}", text, re.DOTALL)
+    if not match:
+        return {}
+    entries: Dict[str, str] = {}
+    for pair in re.finditer(r"['\"]([^'\"]+)['\"]\s*:\s*['\"]([^'\"]+)['\"]", match.group("body")):
+        entries[pair.group(1)] = pair.group(2)
+    return entries
+
+
+def _validate_cross_tables(
+    project_root: Path,
+    location_items: List[Dict],
+    incident_items: List[Dict],
+    errors: List[str],
+) -> Dict[str, int]:
+    """Cross-validate code-side location/incident/audio tables against canonical world JSON."""
+    location_names = {item.get("name") for item in location_items if item.get("name")}
+    location_parents = {
+        item.get("name"): item.get("parent")
+        for item in location_items
+        if item.get("name")
+    }
+    incident_ids = {item.get("id") for item in incident_items if item.get("id")}
+
+    counts = {
+        "region_group_locations": 0,
+        "shop_locations": 0,
+        "bgm_mapped_locations": 0,
+    }
+
+    economy_path = project_root / "backend" / "services" / "world_economy_service.py"
+    if economy_path.is_file():
+        try:
+            constants = _extract_python_literal_constants(
+                economy_path,
+                (
+                    "REGION_GROUPS",
+                    "SHOP_CATALOGS",
+                    "ENGRAVING_SCENES",
+                    "HIGH_DANGER_SCENES",
+                    "INCIDENT_WEATHER_MAP",
+                    "ORIGIN_PRESETS",
+                ),
+            )
+        except (OSError, SyntaxError, ValueError) as exc:
+            errors.append(f"cross-table: unable to parse world_economy_service.py ({exc})")
+            constants = {}
+
+        region_groups = constants.get("REGION_GROUPS") or {}
+        if isinstance(region_groups, dict):
+            counts["region_group_locations"] = len(region_groups)
+            for loc_name, region_id in region_groups.items():
+                if loc_name not in location_names:
+                    errors.append(f"cross-table REGION_GROUPS unknown location: {loc_name}")
+                elif location_parents.get(loc_name) != region_id:
+                    errors.append(
+                        f"cross-table REGION_GROUPS region mismatch for {loc_name}: "
+                        f"{region_id} != {location_parents.get(loc_name)}"
+                    )
+            for loc_name in sorted(location_names - set(region_groups)):
+                errors.append(f"cross-table REGION_GROUPS missing canonical location: {loc_name}")
+
+        shop_catalogs = constants.get("SHOP_CATALOGS") or {}
+        if isinstance(shop_catalogs, dict):
+            counts["shop_locations"] = len(shop_catalogs)
+            for loc_name in shop_catalogs:
+                if loc_name not in location_names:
+                    errors.append(f"cross-table SHOP_CATALOGS unknown location: {loc_name}")
+
+        for scene in constants.get("ENGRAVING_SCENES") or ():
+            if scene not in location_names:
+                errors.append(f"cross-table ENGRAVING_SCENES unknown location: {scene}")
+
+        for scene in constants.get("HIGH_DANGER_SCENES") or ():
+            if scene not in location_names:
+                errors.append(f"cross-table HIGH_DANGER_SCENES unknown location: {scene}")
+
+        for preset in constants.get("ORIGIN_PRESETS") or ():
+            if isinstance(preset, dict):
+                start_loc = preset.get("starting_location")
+                if start_loc and start_loc not in location_names:
+                    errors.append(
+                        f"cross-table ORIGIN_PRESETS unknown starting_location: "
+                        f"{preset.get('id')} -> {start_loc}"
+                    )
+
+        weather_map = constants.get("INCIDENT_WEATHER_MAP") or {}
+        if isinstance(weather_map, dict):
+            for inc_id in weather_map:
+                if inc_id not in incident_ids:
+                    errors.append(f"cross-table INCIDENT_WEATHER_MAP unknown incident: {inc_id}")
+            for inc_id in sorted(incident_ids - set(weather_map)):
+                errors.append(f"cross-table INCIDENT_WEATHER_MAP missing incident: {inc_id}")
+
+    audio_js_path = project_root / "js" / "ghost" / "ui" / "audio.js"
+    if audio_js_path.is_file():
+        bgm_map = _extract_js_bgm_map(audio_js_path)
+        mapped_canonical = location_names & set(bgm_map)
+        counts["bgm_mapped_locations"] = len(mapped_canonical)
+        for loc_name in sorted(location_names - mapped_canonical):
+            errors.append(f"cross-table SCENE_BGM_MAP missing canonical location: {loc_name}")
+
+    return counts
+
+
+def validate_world_content(
+    world_root: Path,
+    schemas_root: Path = None,
+    *,
+    overrides: Optional[Dict[str, Dict]] = None,
+    check_code_tables: Optional[bool] = None,
+) -> Dict:
     world_root = Path(world_root)
     schemas_root = schemas_root or Path(__file__).resolve().parents[2] / "content_schemas"
     project_root = Path(__file__).resolve().parents[2]
     errors: List[str] = []
     documents: Dict[str, Dict] = {}
+    override_map = {
+        str(k).replace("\\", "/").strip("/"): v
+        for k, v in (overrides or {}).items()
+    }
 
     for relative, schema_name in {**SCHEMA_FILES, **OPTIONAL_SCHEMA_FILES}.items():
         content_path = world_root / relative
-        if relative in OPTIONAL_SCHEMA_FILES and not content_path.exists():
+        has_override = relative in override_map
+        if relative in OPTIONAL_SCHEMA_FILES and not has_override and not content_path.exists():
             continue
         schema_path = schemas_root / schema_name
         try:
-            document = _load(content_path)
+            document = override_map[relative] if has_override else _load(content_path)
             schema = _load(schema_path)
             documents[relative] = document
             _validate_schema(document, schema, schema, relative, errors)
@@ -413,6 +555,11 @@ def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
         for period, scene in periods.items():
             if scene not in valid_scenes:
                 errors.append(f"schedule scene does not exist: {npc_name}.{period} -> {scene}")
+    life_activity_ids = {
+        item.get("id")
+        for item in (life.get("activities") or [])
+        if isinstance(item, dict) and item.get("id")
+    }
     for kind in ("personal_events", "ambient_events"):
         for event in events_document.get(kind, []):
             if event.get("npc") and event.get("npc") not in valid_npcs:
@@ -420,6 +567,9 @@ def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
             for scene in event.get("scenes", []):
                 if scene not in valid_scenes:
                     errors.append(f"event scene does not exist: {event.get('id')} -> {scene}")
+            activity_id = event.get("activity_id")
+            if activity_id and life_activity_ids and activity_id not in life_activity_ids:
+                errors.append(f"event activity_id does not exist in life_content.json: {event.get('id')} -> {activity_id}")
     for incident in incidents:
         for npc_name in incident.get("related_npcs", []):
             if npc_name not in valid_npcs:
@@ -445,6 +595,14 @@ def validate_world_content(world_root: Path, schemas_root: Path = None) -> Dict:
         "incidents": len(incidents),
         "world_info_entries": len(world_info),
     }
+    default_world_root = (project_root / "worlds" / "world_touhou").resolve()
+    should_check_code = (
+        check_code_tables
+        if check_code_tables is not None
+        else (world_root.resolve() == default_world_root)
+    )
+    if should_check_code:
+        counts.update(_validate_cross_tables(project_root, location_items, incidents, errors))
     pointer = world_root / "wiki" / "published.json"
     if pointer.exists():
         from backend.services.wiki_store import Store, INVALID

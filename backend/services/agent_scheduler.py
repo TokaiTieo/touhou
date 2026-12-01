@@ -604,8 +604,9 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                 loc_obj = LocationChange.model_validate(raw_new_loc).model_dump()
                 result["new_location"] = loc_obj
                 turn_orchestrator._apply_location(candidate, result, candidate.turn)
-            except Exception:
-                pass
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("agent_scheduler.host_new_location", exc)
         raw_open_event = host_payload.get("open_event")
         if isinstance(raw_open_event, dict) and (raw_open_event.get("title") or raw_open_event.get("description")):
             result["open_event"] = raw_open_event

@@ -1,6 +1,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
 import { openAppModal } from './app-store.js';
+import { useModalA11y } from './modal-a11y.js';
 import EvaluationReview from './evaluation-review.js';
 import {
     apiCall,
@@ -46,6 +47,8 @@ export const ProducerConsole = defineComponent({
     components: { EvaluationReview },
     props: { onClose: { type: Function, required: true } },
     setup(props) {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, () => props.onClose());
         const data = ref({});
         const busy = ref(false);
         const scene = ref(state.currentSession.currentScene || '');
@@ -536,12 +539,12 @@ export const ProducerConsole = defineComponent({
             runEvaluation, runMemoryMaintenance, runtime, saveContent, scene, setAnomaly,
             setPlayerState, setRelationship, setResource, stateKey, stateValue, structuredCollections,
             structuredFields, structuredRecord, switchContentMode, teleport, turnDiagnostics,
-            turnRuntime, updateStructuredField, upsertMemory, validateContent, workflow
+            turnRuntime, updateStructuredField, upsertMemory, validateContent, workflow, dialogRef
         };
     },
     template: `
         <div class="vue-modal-backdrop producer-console-backdrop" @click.self="onClose">
-            <section class="producer-console-dialog vue-producer-console" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="producer-console-dialog vue-producer-console" role="dialog" aria-modal="true" aria-label="高权限用户控制台">
                 <header class="dialog-header"><strong>高权限用户控制台</strong><button class="icon-button" @click="onClose">×</button></header>
                 <div class="dialog-content producer-console-content">
                     <div class="producer-console-note">所有操作直接写入当前存档，但不会限制地点或探索方式。</div>

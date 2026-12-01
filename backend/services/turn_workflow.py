@@ -237,8 +237,9 @@ async def _open_runtime(kind: str, *, retry_corrupt: bool = True) -> Dict[str, A
         if connection is not None:
             try:
                 await connection.close()
-            except Exception:
-                pass
+            except Exception as close_exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("turn_workflow.close_connection", close_exc)
         message = str(exc).lower()
         corrupt = any(
             marker in message
@@ -370,8 +371,9 @@ async def _prune_agent_tables(connection, cutoff: float) -> bool:
                     for item in parsed:
                         if item:
                             job_ids.add(str(item))
-            except (TypeError, ValueError, json.JSONDecodeError):
-                pass
+            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("turn_workflow.prune_jobs_json", exc)
 
     if job_ids:
         thread_ids = [f"agent-v1:{job}" for job in sorted(job_ids)]
@@ -590,8 +592,9 @@ async def clear_all_turn_checkpoints() -> Dict[str, Any]:
             "SELECT DISTINCT thread_id FROM checkpoints"
         )
         thread_ids.extend(row[0] for row in await cursor.fetchall())
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("turn_workflow.clear_checkpoints_query", exc)
     thread_ids = list(dict.fromkeys(thread_ids))
     for thread_id in thread_ids:
         await runtime["saver"].adelete_thread(thread_id)

@@ -12,9 +12,21 @@ STATE_FIELDS = (
 )
 
 
+def _derived_hud_fields(character):
+    from backend.services.life_simulation_service import active_festival_for_day
+    from backend.services.world_economy_service import get_season_and_weather
+
+    day = max(1, int((character.get("time") or {}).get("current_day", 1) or 1))
+    return {
+        "season_weather": get_season_and_weather(character),
+        "active_festival": active_festival_for_day(day),
+    }
+
+
 def character_state(character):
     result = {key: copy.deepcopy(character[key]) for key in STATE_FIELDS if key in character}
     result.update(response_version=1, history_total=history_count(character))
+    result.update(_derived_hud_fields(character))
     return result
 
 

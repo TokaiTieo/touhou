@@ -420,8 +420,9 @@ class TurnOrchestrator:
                 inner = json.loads(description)
                 description = inner.get("description", description)
                 exit_dialogue = inner.get("exit_dialogue", exit_dialogue)
-            except (TypeError, ValueError):
-                pass
+            except (TypeError, ValueError) as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("turn_orchestrator.nested_description_json", exc)
         return {
             "description": description,
             "exit_dialogue": exit_dialogue,

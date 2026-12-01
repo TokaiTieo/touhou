@@ -10,12 +10,15 @@ import {
 import { openAppModal } from './app-store.js';
 import { apiCall, loadCharacterJournal, updateNarrativePreferences } from '../api.js';
 import { audioState, playSfx, setBgmVolume, setSfxVolume } from '../ghost/ui/audio.js';
+import { useModalA11y } from './modal-a11y.js';
 
 
 export const SettingsDialog = defineComponent({
     name: 'SettingsDialog',
     props: { onClose: { type: Function, required: true } },
     setup(props) {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, () => props.onClose());
         const apiKey = ref('');
         const maskedKey = ref('');
         const keySource = ref('none');
@@ -269,7 +272,7 @@ export const SettingsDialog = defineComponent({
         }
 
         return {
-            agentMode, hasCharacter, saveAgentMode, gameStateWaiting,
+            agentMode, dialogRef, hasCharacter, saveAgentMode, gameStateWaiting,
             apiKey, busy, clearRecovery, costText, diagnosticsMessage, formatNumber, hasKey,
             bgmVolume, fontScale, highContrast, keySourceText, maskedKey, model, models, narrativeInitiative, narrativeLength, narrativeStyle, onBgmVolume, onSfxVolume, providerBaseUrl, providerName,
             recovery, reduceMotion, repairSave, resetAccessibility, saveAccessibility, saveAndTest, saveHealth, saveNarrativePrefs,
@@ -278,7 +281,7 @@ export const SettingsDialog = defineComponent({
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="onClose">
-            <section class="api-key-dialog vue-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <section ref="dialogRef" class="api-key-dialog vue-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
                 <header class="dialog-header">
                     <div><small>本地安全配置</small><strong id="settingsTitle">AI 服务设置</strong></div>
                     <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="onClose">×</button>

@@ -107,8 +107,9 @@ def set_bond_archetype(character, npc_name, archetype):
     try:
         from backend.services.codex_service import record_bond_milestone
         record_bond_milestone(name, f"{archetype}:tier{tier}", character=character)
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("relationship_dynamics.codex_bond", exc)
     return {
         "npc_name": name,
         "bond_archetype": archetype,
@@ -253,8 +254,9 @@ def respond_relationship(character, proposal_id, choice):
             try:
                 from backend.services.codex_service import record_bond_milestone
                 record_bond_milestone(name, track, character=character)
-            except Exception:
-                pass
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("relationship_dynamics.codex_invite", exc)
         elif proposal["kind"] in ("confession", "deepen"):
             state["status"] = "partner" if proposal["kind"] == "deepen" else "lover"
             state["bond_archetype"] = "romance"
@@ -265,8 +267,9 @@ def respond_relationship(character, proposal_id, choice):
             try:
                 from backend.services.codex_service import record_bond_milestone
                 record_bond_milestone(name, "romance:" + state["status"], character=character)
-            except Exception:
-                pass
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("relationship_dynamics.codex_romance", exc)
     else:
         boundary.update(cooldown_until_hour=absolute_hour(character) + 24, last_signal="refusal")
         if choice == "friendship":

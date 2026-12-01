@@ -17,6 +17,7 @@ import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
 import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, speakText } from './accessibility.js';
+import { useConditionalModalA11y } from './modal-a11y.js';
 import {
     fillComposer,
     gameUi,
@@ -220,14 +221,20 @@ const GameToolbar = defineComponent({
     name: 'GameToolbar',
     setup() {
         const newsOpen = ref(false);
+        const newsDialogRef = ref(null);
         const menuOpen = ref(false);
         const snapshotsOpen = ref(false);
+        const snapshotsDialogRef = ref(null);
         const snapshotsList = ref([]);
         const snapshotLabel = ref('');
         const snapshotBusy = ref(false);
         const codexOpen = ref(false);
+        const codexDialogRef = ref(null);
         const codexData = ref(null);
         const codexLoading = ref(false);
+        useConditionalModalA11y(() => newsOpen.value, newsDialogRef, () => { newsOpen.value = false; });
+        useConditionalModalA11y(() => snapshotsOpen.value, snapshotsDialogRef, () => { snapshotsOpen.value = false; });
+        useConditionalModalA11y(() => codexOpen.value, codexDialogRef, () => { codexOpen.value = false; });
 
         const snapshot = computed(() => {
             const session = state.currentSession;
@@ -241,7 +248,7 @@ const GameToolbar = defineComponent({
             const news = Array.isArray(session.ayaNews) ? session.ayaNews : [];
             const unreadNews = news.filter(item => item && !item.read).length;
             const fullMoon = (((Math.max(1, day) - 1) % 28) + 1) === 15;
-            const festival = gameUi.lifeData?.active_festival || null;
+            const festival = session.activeFestival || gameUi.lifeData?.active_festival || null;
             const weather = session.seasonWeather || gameUi.lifeData?.season_weather || null;
             return {
                 name: session.profile?.name || '未知',
@@ -398,9 +405,9 @@ const GameToolbar = defineComponent({
         onBeforeUnmount(() => window.removeEventListener('keydown', onEscKey));
 
         return {
-            applySnapshot, audioState, closeNews, codexData, codexLoading, codexOpen, exitGame, exportFeedback,
-            gameUi, menuOpen, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
-            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsList, snapshotsOpen, testAi
+            applySnapshot, audioState, closeNews, codexData, codexDialogRef, codexLoading, codexOpen, exitGame, exportFeedback,
+            gameUi, menuOpen, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
+            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, snapshotsList, snapshotsOpen, testAi
         };
     },
     template: `
@@ -438,7 +445,7 @@ const GameToolbar = defineComponent({
                 </div>
             </div>
             <div v-if="newsOpen" class="vue-modal-backdrop th-news-backdrop" @click.self="closeNews">
-                <section class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="文文新闻">
+                <section ref="newsDialogRef" class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="文文新闻">
                     <header class="record-dialog__header">
                         <div><small>幻想乡第一速报 · 射命丸文主编</small><strong>《文文。新闻》</strong></div>
                         <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="closeNews">×</button>
@@ -460,7 +467,7 @@ const GameToolbar = defineComponent({
                 </section>
             </div>
             <div v-if="snapshotsOpen" class="vue-modal-backdrop th-news-backdrop" @click.self="snapshotsOpen = false">
-                <section class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="时序分支快照">
+                <section ref="snapshotsDialogRef" class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="时序分支快照">
                     <header class="record-dialog__header">
                         <div><small>多路线探索 · 随时回溯或分叉</small><strong>时序分支快照</strong></div>
                         <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="snapshotsOpen = false">×</button>
@@ -485,7 +492,7 @@ const GameToolbar = defineComponent({
                 </section>
             </div>
             <div v-if="codexOpen" class="vue-modal-backdrop th-news-backdrop" @click.self="codexOpen = false">
-                <section class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="幻想乡图鉴">
+                <section ref="codexDialogRef" class="record-dialog th-aya-news-modal" role="dialog" aria-modal="true" aria-label="幻想乡图鉴">
                     <header class="record-dialog__header">
                         <div><small>跨存档永久成就</small><strong>幻想乡图鉴</strong></div>
                         <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="codexOpen = false">×</button>
@@ -959,6 +966,8 @@ export const GameScreen = defineComponent({
                     if (res.character.time) state.currentSession.time = res.character.time;
                     if (res.character.inventory_state) state.currentSession.inventoryState = res.character.inventory_state;
                     if (Array.isArray(res.character.aya_news)) state.currentSession.ayaNews = res.character.aya_news;
+                    if (res.character.season_weather) state.currentSession.seasonWeather = res.character.season_weather;
+                    if ('active_festival' in res.character) state.currentSession.activeFestival = res.character.active_festival || null;
                 }
                 if (res?.current_scene) {
                     state.currentSession.currentScene = res.current_scene;
@@ -1006,6 +1015,8 @@ export const GameScreen = defineComponent({
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.time) state.currentSession.time = character.time;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
+                if (character.season_weather) state.currentSession.seasonWeather = character.season_weather;
+                if ('active_festival' in character) state.currentSession.activeFestival = character.active_festival || null;
                 state.currentSession.activeDuel = null;
                 gameUi.inputDisabled = false;
                 const rescueText = recovery.narration || recovery.summary;
@@ -1253,7 +1264,7 @@ export const GameScreen = defineComponent({
                             </div>
                         </div>
                         <div class="th-state-list"><div v-if="!playerState.length" class="th-empty">状态尚未记录</div><div v-for="entry in playerState" :key="entry[0]"><span>{{ entry[0] }}<small v-if="!session.gmMode && (entry[0] === '灵力' || entry[0] === '结界共鸣')" class="th-cap-hint"> /160</small></span><strong>{{ entry[1] }}</strong></div></div>
-                        <div class="th-record-actions"><button type="button" @click="journal">完整档案</button><button type="button" @click="relationships">缘分录</button></div>
+                        <div class="th-record-actions"><button type="button" @click="journal">完整档案</button><button type="button" :class="{ 'relationship-updated': gameUi.relationshipPulse }" @click="relationships">缘分录</button></div>
                     </section>
                 </div>
             </aside>

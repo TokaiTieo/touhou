@@ -351,8 +351,9 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                         route=incident.get("resolution_path_title") or "高难通关",
                         ending_id="ending_hard_cycle",
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    from backend.utils.runtime_diagnostics import record_suppressed_error
+                    record_suppressed_error("incident_service.codex_hard_cycle", exc)
     _sync_legacy_time(character, incident)
     if result is not None:
         result["incident_state"] = dict(incident)

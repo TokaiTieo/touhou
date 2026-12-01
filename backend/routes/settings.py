@@ -25,6 +25,7 @@ from backend.models.requests import (
 from backend.services.ai_service import ai_service
 from backend.services.ai_provider_service import provider_descriptor
 from backend.services.ai_diagnostics_service import public_usage_summary
+from backend.utils.runtime_diagnostics import get_diagnostics_snapshot
 from backend.services.memory_retrieval import semantic_backend_status
 from backend.services.turn_workflow import (
     clear_all_turn_checkpoints,
@@ -170,6 +171,7 @@ async def diagnostics(character_id: str = ""):
     result = {
         "usage": public_usage_summary(character),
         "message": "费用仅在开发者配置本地计费单价后估算。",
+        "suppressed_errors": get_diagnostics_snapshot(),
     }
     if character.get("gm_mode") is True:
         result["memory_backend"] = semantic_backend_status()

@@ -14,6 +14,7 @@ import { appendAgentDecisions } from '../../vue/agent-results.js';
 import {
     clearComposer,
     gameUi,
+    pulseRelationshipsUi,
     scrollGameChatToBottom as scrollChatToBottom,
     setComposerDisabled as updateInputsDisabled
 } from '../../vue/game-ui.js';
@@ -389,10 +390,7 @@ async function streamMessageContent(message, text) {
 }
 
 function pulseRelationshipsButton() {
-    const btn = document.getElementById('relationshipsBtn');
-    if (!btn) return;
-    btn.classList.add('relationship-updated');
-    setTimeout(() => btn.classList.remove('relationship-updated'), 5000);
+    pulseRelationshipsUi(5000);
 }
 
 function buildTurnSummary(response, userInput) {

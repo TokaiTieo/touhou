@@ -101,8 +101,9 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
             str(entry.get("title") or ""),
             str(entry.get("path_title") or entry.get("path") or "自由解决"),
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("campaign_service.codex_incident_clear", exc)
     return entry
 
 

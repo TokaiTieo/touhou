@@ -135,8 +135,9 @@ class TurnCoordinator:
         else:
             try:
                 target_loop.call_soon_threadsafe(_deliver)
-            except RuntimeError:
-                pass
+            except RuntimeError as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("turn_coordinator.publish_stream_loop", exc)
 
     def get_cancel_event(self, character_id: str, turn_id: str) -> threading.Event:
         key = (str(character_id), str(turn_id))

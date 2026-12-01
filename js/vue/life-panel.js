@@ -49,6 +49,8 @@ export default defineComponent({
                 agent.value = agentResult;
                 services.value = servicesResult;
                 gameUi.lifeData = result;
+                if (result?.season_weather) state.currentSession.seasonWeather = result.season_weather;
+                if ('active_festival' in (result || {})) state.currentSession.activeFestival = result.active_festival || null;
                 if (servicesResult && typeof servicesResult.currency === 'number') {
                     state.currentSession.inventoryState = {
                         ...(state.currentSession.inventoryState || {}),
@@ -121,6 +123,8 @@ export default defineComponent({
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
                 if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+                if (character.season_weather) state.currentSession.seasonWeather = character.season_weather;
+                if ('active_festival' in character) state.currentSession.activeFestival = character.active_festival || null;
                 if (res.onboarding) state.currentSession.onboarding = res.onboarding;
                 playSfx('bell');
                 updateTimeDisplay();

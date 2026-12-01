@@ -109,8 +109,9 @@ def history_page(character, before_id=None, limit=80, query="", root=None):
     if character.get("conversation_archive", {}).get("chunks") and (before_id or query.strip()):
         try:
             return indexed_history_page(character, root, before_id, limit, query)
-        except (sqlite3.DatabaseError, OSError):
-            pass
+        except (sqlite3.DatabaseError, OSError) as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("conversation_archive.indexed_history_page", exc)
     return _scan_history_page(character, before_id, limit, query, root)
 
 
@@ -195,6 +196,7 @@ def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int
                     continue
                 chunk_file.unlink(missing_ok=True)
                 removed += 1
-            except OSError:
-                pass
+            except OSError as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("conversation_archive.gc_unlink", exc, context=chunk_file.name)
     return removed

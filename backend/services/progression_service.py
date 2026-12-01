@@ -441,8 +441,9 @@ def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str
     try:
         from backend.services.codex_service import record_spellcard_unlock
         record_spellcard_unlock(card["name"], source=card["source"], trait=card["trait"])
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("progression.record_spellcard_unlock", exc)
     return card
 
 

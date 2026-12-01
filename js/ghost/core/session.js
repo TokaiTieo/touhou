@@ -64,6 +64,8 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             spellcardLoadout: Array.isArray(result.spellcard_loadout) ? result.spellcard_loadout : [],
             activeDuel: result.active_duel || null,
             ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
+            seasonWeather: result.season_weather || null,
+            activeFestival: result.active_festival || null,
             incidentState: result.incident_state || {},
             campaignState: result.campaign_state || {},
             onboarding: result.onboarding || {},
@@ -208,6 +210,8 @@ export async function refreshCharacterTime() {
             if (Array.isArray(result.spellcard_loadout)) state.currentSession.spellcardLoadout = result.spellcard_loadout;
             if ('active_duel' in result) state.currentSession.activeDuel = result.active_duel;
             if (Array.isArray(result.aya_news)) state.currentSession.ayaNews = result.aya_news;
+            if (result.season_weather) state.currentSession.seasonWeather = result.season_weather;
+            if ('active_festival' in result) state.currentSession.activeFestival = result.active_festival || null;
             events.emit(Events.TIME_UPDATED);
         }
     } catch (err) {

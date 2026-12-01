@@ -604,6 +604,10 @@ async def load_character_endpoint(request: LoadCharacterRequest):
         
         save_character(request.character_id, character)
     
+    from backend.services.life_simulation_service import active_festival_for_day
+    from backend.services.world_economy_service import get_season_and_weather
+
+    current_day = max(1, int((character.get("time") or {}).get("current_day", 1) or 1))
     return {
         "character_id": request.character_id,
         "save_version": character.get("save_version", SAVE_SCHEMA_VERSION),
@@ -618,8 +622,14 @@ async def load_character_endpoint(request: LoadCharacterRequest):
         "history_total": history_count(character),
         "unlocked_locations": character.get("unlocked_locations", {}),
         "time": character.get("time", {}),
+        "season_weather": get_season_and_weather(character),
+        "active_festival": active_festival_for_day(current_day),
         "incident_state": character.get("incident_state", {}),
         "player_state": character.get("player_state", {}),
+        "inventory_state": character.get("inventory_state", {"items": [], "currency": 0, "equipped": []}),
+        "spellcard_loadout": character.get("spellcard_loadout", []),
+        "active_duel": character.get("active_duel"),
+        "aya_news": character.get("aya_news", []),
         "resources": character.get("resources", {}),
         "reputation": character.get("reputation", {}),
         "current_goals": character.get("current_goals", []),

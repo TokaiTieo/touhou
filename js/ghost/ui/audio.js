@@ -34,6 +34,8 @@ export const audioState = reactive({
 
 let audioCtx = null;
 let bgmAudio = null;
+let lastBgmScene = '';
+let lastBgmIsDuel = false;
 const missingBgmUrls = new Set();
 
 function getContext() {
@@ -126,7 +128,12 @@ const SCENE_BGM_MAP = {
     '地灵殿': 'chireiden',
     '旧地狱': 'chireiden',
     '辉针城': 'castle',
-    '梦境世界': 'dream'
+    '梦境世界': 'dream',
+    '月之都': 'lunar',
+    '地狱': 'hell',
+    '后户之国': 'backdoor',
+    '畜生界': 'animal_realm',
+    '虹龙洞集市': 'market'
 };
 
 let bgmManifestPromise = null;
@@ -150,6 +157,8 @@ async function loadBgmManifest() {
 }
 
 export async function syncSceneBgm(scene = '', isDuel = false) {
+    lastBgmScene = scene || lastBgmScene;
+    lastBgmIsDuel = Boolean(isDuel);
     if (typeof Audio === 'undefined') return;
     if (audioState.muted) {
         if (bgmAudio) {
@@ -220,6 +229,12 @@ export function toggleMute() {
         bgmAudio.pause();
     } else if (!audioState.muted) {
         playSfx('chime');
+        if (bgmAudio) {
+            bgmAudio.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
+            bgmAudio.play().catch(() => {});
+        } else if (lastBgmScene || lastBgmIsDuel) {
+            syncSceneBgm(lastBgmScene, lastBgmIsDuel);
+        }
     }
     return audioState.muted;
 }

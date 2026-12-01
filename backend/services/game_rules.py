@@ -687,8 +687,9 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         if trait_meta and trait_meta.get("counters_intent") in (enemy_intent_id, enemy_intent_family):
             trait_counter_bonus = 4.0
         weather_bonus = float(get_season_and_weather(character).get("duel_bonus", 0) or 0)
-    except Exception:
-        pass
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("game_rules.duel_bonus", exc)
 
     engravings = character.get("spellcard_engravings") or {}
     if isinstance(engravings, dict) and isinstance(engravings.get(spell_name), dict):
@@ -1114,8 +1115,9 @@ def resolve_turn_rules(
                 learned_card = maybe_learn_boss_spellcard(character, str(ruling.get("opponent") or ""), outcome)
                 if learned_card:
                     result["spellcard_result"]["learned_spellcard"] = learned_card
-            except Exception:
-                pass
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("game_rules.learn_boss_spellcard", exc)
             result["active_duel"] = None
 
     if result.get("is_dead") is True and not character.get("gm_mode"):

@@ -10,6 +10,7 @@ import {
 import { state } from '../ghost/core/state.js';
 import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { appUi, closeAppModal } from './app-store.js';
+import { useModalA11y } from './modal-a11y.js';
 
 const FALLBACK_ORIGIN_PRESETS = [
     {
@@ -112,6 +113,8 @@ function producerTemplate() {
 export const CharacterCreationDialog = defineComponent({
     name: 'CharacterCreationDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const phase = ref('describe');
         const description = ref('');
         const selectedPresetId = ref('');
@@ -248,6 +251,7 @@ export const CharacterCreationDialog = defineComponent({
             closeAppModal,
             create,
             description,
+            dialogRef,
             manual,
             message,
             originPresets,
@@ -260,7 +264,7 @@ export const CharacterCreationDialog = defineComponent({
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog character-creation-dialog" role="dialog" aria-modal="true" aria-labelledby="createCharacterTitle">
+            <section ref="dialogRef" class="record-dialog character-creation-dialog" role="dialog" aria-modal="true" aria-labelledby="createCharacterTitle">
                 <header class="record-dialog__header">
                     <div><small>新异变记录</small><strong id="createCharacterTitle">创建角色</strong></div>
                     <button class="icon-button" type="button" title="关闭" aria-label="关闭" @click="closeAppModal">×</button>
@@ -343,6 +347,8 @@ export async function readPngCharacterData(file) {
 export const CharacterImportDialog = defineComponent({
     name: 'CharacterImportDialog',
     setup() {
+        const dialogRef = ref(null);
+        useModalA11y(dialogRef, closeAppModal);
         const busy = ref(false);
         const message = ref('');
         const fileName = ref('');
@@ -384,11 +390,11 @@ export const CharacterImportDialog = defineComponent({
         }
 
         const profile = computed(() => payload.value?.profile || payload.value || {});
-        return { busy, choose, closeAppModal, confirmImport, fileName, message, payload, profile };
+        return { busy, choose, closeAppModal, confirmImport, dialogRef, fileName, message, payload, profile };
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
-            <section class="record-dialog compact-dialog" role="dialog" aria-modal="true">
+            <section ref="dialogRef" class="record-dialog compact-dialog" role="dialog" aria-modal="true" aria-label="导入角色">
                 <header class="record-dialog__header"><div><small>外部记录</small><strong>导入角色</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
                     <label class="file-drop">

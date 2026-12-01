@@ -240,6 +240,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         const assistantMsg = state.addChatMessage({
             role: 'assistant',
             speaker: state.currentDialogueNPC.name,
+            npcId: state.currentDialogueNPC.id || null,
             content: '',
             timestamp: Date.now(),
             isDead: false,
@@ -384,6 +385,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         );
         assistantMsg.messageId = savedMessage.message_id;
         assistantMsg.conversationIndex = savedMessage.message_index;
+        assistantMsg.npcId = savedMessage.npc_id || assistantMsg.npcId || requestBody.npc_id || null;
         assistantMsg.rewriteCandidates = savedMessage.rewrite_candidates || [];
         assistantMsg.activeRewrite = -1;
         const dialogueNpcName = state.currentDialogueNPC?.name || '';
