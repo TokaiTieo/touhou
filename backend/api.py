@@ -12,7 +12,11 @@ import logging
 from backend.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, DEBUG
 from backend.routes import register_routes
 from backend.routes.system import mount_static_files
-from backend.security import inject_session_token, require_local_session_token
+from backend.security import (
+    CONTENT_SECURITY_POLICY,
+    inject_session_token,
+    require_local_session_token,
+)
 from backend.utils.logging_config import configure_logging
 from backend.version import APP_VERSION
 from backend.services.storage_paths import InvalidStoragePath, FutureSaveVersion
@@ -90,7 +94,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "Cache-Control": "no-store",
             "X-Frame-Options": "DENY",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "frame-ancestors 'none'",
+            "Content-Security-Policy": CONTENT_SECURITY_POLICY,
         },
     )
 
@@ -113,7 +117,6 @@ async def serve_index():
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "DENY",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "frame-ancestors 'none'",
             },
         )
     return {"message": "touhou API is running"}

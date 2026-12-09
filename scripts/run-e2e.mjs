@@ -23,7 +23,8 @@ const server = spawn(
             DEBUG: 'False',
             PRIVATE_DEBUG: 'False',
             TOUHOU_DATA_DIR: dataDir,
-            TOUHOU_E2E_MOCK_AI: '1'
+            TOUHOU_E2E_MOCK_AI: '1',
+            DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || 'sk-e2e-mock-key'
         },
         stdio: ['ignore', 'pipe', 'pipe']
     }

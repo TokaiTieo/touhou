@@ -13,6 +13,11 @@
   - `js/ghost/ui/audio.js` 修复静音期间切场景或进入符卡战后再取消静音的 BGM 恢复逻辑：取消静音统一经 `syncSceneBgm(lastBgmScene, lastBgmIsDuel)` 比对并切换曲目（同曲目暂停时则续播）。
   - `backend/services/memory_retrieval.py` 为主 MMR 正常命中的高相关近期情绪转折记忆同样打标 `情绪转折保护`（输出 `[保护槽位·情绪转折]`），并在 `context_budget_service.py` 中对超长保护行做裁切保留而非整行丢弃，彻底避免紧预算下尾截断误驱逐；`runtime_diagnostics.py` 增设 `MAX_DIAGNOSTIC_KEYS = 256` 键数上限与 `__overflow__` 桶。
   - `js/vue/game-dialogs.js` 在 4 分页档案 `onTabKeydown` 补齐 `Home`/`End` 与 `nextTick` 焦点转移，确保键盘方向键顺畅遍历全部 4 页；`js/vue/game-screen.js` 在 `onPaletteKeydown` 顶部新增 `isComposing`/`keyCode === 229` 守卫防止中文输入法回车误触发行动；`content_validation_service.py` 的 `validate_editable_content`/`save_editable_content` 统一使用归一化路径 `normalized` 查表校验，封堵反斜杠/前导斜杠绕过。
+- **实机 FastAPI + 真实 Chrome Playwright E2E 回归修复（4 项真实缺陷 + 4 项 E2E 对齐）**：
+  - `backend/api.py` 与 `backend/security.py` 导出并统一应用完整 `CONTENT_SECURITY_POLICY`（移除首页 HTML 与异常处理器上遮蔽 `setdefault` 的裸 `"frame-ancestors 'none'"` 覆写），确保 `GET /` 真实下发 `script-src 'self' 'unsafe-eval'` + `frame-ancestors 'none'` 加固策略。
+  - `js/ghost/modules/dialogue.js` 将 `let shouldTriggerEnvFollowup = false` 提升至 `try` 块之前，根治 NPC 对话结束时抛出 `ReferenceError: shouldTriggerEnvFollowup is not defined` 的运行期回归，并全量静态扫描确认 `js/` 无其他 `try` 块作用域泄漏。
+  - `css/vue-game.css` 全部 5 条天象氛围规则（`fog`/`sakura`/`rain`/`snow`/`scarlet_sky`）改为将渐变叠合在 `var(--scene-wash), var(--scene-background, ...)` 之上并显式对齐 3 层 `background-size: auto, auto, cover`，修复非晴天（含首日绯想天）场景插画被覆盖消失的视觉回归；同时为顶栏状态徽章（`.th-weather-pill`/`.th-currency-pill`/`.th-festival-pill`/`.th-moon-pill`）补齐 `white-space: nowrap` 与窄屏折叠规则，修复 390px/320px 移动端顶栏换行遮挡 `.th-mobile-side-toggle` 按钮的交互回归。
+  - 修正 `e2e/gameplay-loops.spec.mjs` 传入有效初始铜钱预设 `origin_preset: 'outsider_shrine'`，同步对齐 `e2e/app.spec.mjs`（接受透明 WebP 回退、`⋯` 菜单返回按钮与 `version.save_schema` 迁移断言）、`e2e/life.spec.mjs`（去除 `今日闲事` `.first()` 脆弱顺序耦合）、`e2e/visual.spec.mjs`（对齐上下文建议按钮）及 `scripts/run-e2e.mjs`（默认注入占位 `DEEPSEEK_API_KEY` 避免干净环境 800ms 弹出设置弹窗），并新增 `tests/regression/test_round3_live_regressions.py` 回归测试。
 
 ### Round 3 P1：流式解析与重连加固、存储/GC/缓存优化、SQLite 修剪与连接池、跨存档安全隔离与打包脚本、符卡终符爆发/经济羁绊全线兑现与世界内容深化
 - **流式解析深度感知与 SSE 断线重连广播（E-P1-1）**：`JsonDescriptionExtractor` 升级为带括号深度（`brace_depth == 1`）与字符串/转义跟踪的状态机，彻底杜绝嵌套对象 `"description"` 串入主叙事流；`TurnCoordinator` 新增按 `turn_id` 维度的有界事件重放缓存与实时订阅通道（`subscribe_stream`/`publish_stream`/`unsubscribe_stream`），客户端重连同一在途回合可直接回放并续接实时流，结束后零泄漏清理。

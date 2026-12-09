@@ -19,7 +19,7 @@ async function openLife(page, name) {
         gameUi.sidebarTab = 'life';
         gameUi.mobileSidebarOpen = true;
     });
-    await expect(page.locator('.th-life-panel h3').first()).toHaveText('今日闲事');
+    await expect(page.locator('.th-life-panel h3').filter({ hasText: '今日闲事' })).toBeVisible();
     return created.character_id;
 }
 

@@ -107,7 +107,7 @@ test('loads a distinct widescreen scene for every base location', async ({ page 
 
     expect(new Set(result.urls).size).toBe(20);
     expect(result.statuses.every(status => status === 200)).toBeTruthy();
-    expect(result.contentTypes.every(type => type === 'image/png')).toBeTruthy();
+    expect(result.contentTypes.every(type => type === 'image/png' || type === 'image/webp')).toBeTruthy();
     expect(result.appliedBackground).toContain('scene-animal-realm-v1.png');
 });
 
@@ -234,7 +234,8 @@ test('completes the playable loop, compares a rewrite, branches, and reloads the
     await expect(page.locator('.th-message.is-dialogue').last()).toContainText('这次做得不错');
     await page.locator('.th-end-dialogue').click();
 
-    await page.getByTitle('返回异变记录').click();
+    await page.locator('.th-menu-trigger').click();
+    await page.getByRole('menuitem', { name: '返回异变记录' }).click();
     await expect(page.locator('.vue-character-selection')).toBeVisible();
     const returnedCard = page.locator('.character-card').filter({ hasText: 'E2E异变测试者' });
     await returnedCard.getByRole('button', { name: '时序' }).click();
@@ -255,5 +256,5 @@ test('completes the playable loop, compares a rewrite, branches, and reloads the
     });
     expect(save.save_version).toBe(version.save_schema);
     expect(save.story_summary).toBeTruthy();
-    expect(save.migration_history.some(item => item.version === 8)).toBeTruthy();
+    expect(save.migration_history.some(item => item.version === version.save_schema)).toBeTruthy();
 });

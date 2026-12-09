@@ -1082,6 +1082,8 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 .th-moon-pill {
     display: inline-flex;
     align-items: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
     padding: 2px 8px;
     border-radius: 999px;
     font-size: 0.74rem;
@@ -1443,12 +1445,28 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 .th-weather-pill {
     display: inline-flex;
     align-items: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
     padding: 2px 7px;
     border-radius: 999px;
     background: rgba(62, 117, 159, 0.14);
     color: #2f5b7c;
     font-size: 0.74rem;
     font-weight: 600;
+}
+
+@media (max-width: 820px) {
+    .th-weather-pill,
+    .th-festival-pill,
+    .th-moon-pill {
+        display: none;
+    }
+}
+
+@media (max-width: 560px) {
+    .th-currency-pill {
+        display: none;
+    }
 }
 
 .th-toolbar-menu-wrap {
@@ -1634,21 +1652,29 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     font-weight: 700;
 }
 
-/* Subtle seasonal weather atmosphere tints */
+/* Subtle seasonal weather atmosphere tints (layered over --scene-background) */
+.th-game[data-weather="fog"] .th-scene-heading,
+.th-game[data-weather="sakura"] .th-scene-heading,
+.th-game[data-weather="rain"] .th-scene-heading,
+.th-game[data-weather="snow"] .th-scene-heading,
+.th-game[data-weather="scarlet_sky"] .th-scene-heading {
+    background-size: auto, auto, cover;
+    background-position: center, center, center;
+}
 .th-game[data-weather="fog"] .th-scene-heading {
-    background-image: linear-gradient(120deg, rgba(210, 222, 232, 0.28), transparent 70%);
+    background-image: linear-gradient(120deg, rgba(210, 222, 232, 0.28), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 .th-game[data-weather="sakura"] .th-scene-heading {
-    background-image: linear-gradient(120deg, rgba(244, 188, 204, 0.24), transparent 70%);
+    background-image: linear-gradient(120deg, rgba(244, 188, 204, 0.24), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 .th-game[data-weather="rain"] .th-scene-heading {
-    background-image: linear-gradient(120deg, rgba(130, 168, 202, 0.24), transparent 70%);
+    background-image: linear-gradient(120deg, rgba(130, 168, 202, 0.24), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 .th-game[data-weather="snow"] .th-scene-heading {
-    background-image: linear-gradient(120deg, rgba(226, 238, 248, 0.34), transparent 70%);
+    background-image: linear-gradient(120deg, rgba(226, 238, 248, 0.34), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 .th-game[data-weather="scarlet_sky"] .th-scene-heading {
-    background-image: linear-gradient(120deg, rgba(199, 58, 77, 0.22), transparent 70%);
+    background-image: linear-gradient(120deg, rgba(199, 58, 77, 0.22), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 
 @media (prefers-reduced-motion: reduce) {

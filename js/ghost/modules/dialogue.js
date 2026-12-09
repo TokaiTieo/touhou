@@ -203,7 +203,8 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
     });
     
     const loadingIndicator = showLoadingIndicator();
-    
+    let shouldTriggerEnvFollowup = false;
+
     try {
         const historyForAI = []; // Committed history and attribution come from the server.
         
@@ -264,7 +265,6 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         ];
 
         let data;
-        let shouldTriggerEnvFollowup = false;
         rememberTurn('npc_dialogue', { ...requestBody, record_history: true, turn_id: turnId });
         let hasStreamedText = false;
         try {

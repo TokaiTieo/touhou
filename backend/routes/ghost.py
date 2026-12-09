@@ -230,9 +230,8 @@ class JsonDescriptionExtractor:
                     self.key_overflow = False
                 elif char == "{":
                     self.brace_depth += 1
-                elif char == "}":
-                    if self.brace_depth > 0:
-                        self.brace_depth -= 1
+                elif char == "}" and self.brace_depth > 0:
+                    self.brace_depth -= 1
                 continue
 
             if self.unicode_digits:

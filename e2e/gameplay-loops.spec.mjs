@@ -25,7 +25,8 @@ async function createAndEnterCharacter(page, name) {
                     appearance: '黑色斗篷',
                     personality: '冷静好奇',
                     background: '调查博丽大结界异变',
-                    starting_location: '博丽神社'
+                    starting_location: '博丽神社',
+                    origin_preset: 'outsider_shrine'
                 }
             })
         });
