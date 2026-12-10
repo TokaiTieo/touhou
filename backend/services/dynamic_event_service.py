@@ -122,12 +122,19 @@ def select_npc_initiative(character: Dict, events_path: Path, scene: str, scene_
     now_hour = _absolute_hour(character)
     if now_hour - float(runtime.get("last_trigger_hour", -999)) < 8:
         return None
+    from backend.services.life_simulation_service import ensure_life_state
+    lifecycle = ensure_life_state(character)["events"]
     present = {npc.get("name") for npc in (scene_npcs or []) if isinstance(npc, dict)}
     candidates = []
     related = set((character.get("incident_state", {}) or {}).get("related_npcs", []) or [])
     progress = character.get("relationship_progress", {}) or {}
     for event in data.get("personal_events", []) or []:
         if not isinstance(event, dict) or event.get("id") in runtime.get("seen", {}):
+            continue
+        if not _chain_ready(event, lifecycle):
+            continue
+        existing = lifecycle.get(event.get("id"))
+        if isinstance(existing, dict) and existing.get("status") == "completed":
             continue
         npc = event.get("npc")
         relationship = progress.get(npc, {}) if isinstance(progress.get(npc), dict) else {}

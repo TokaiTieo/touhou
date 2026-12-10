@@ -114,10 +114,17 @@ def register_event(character, event):
     state["events"].setdefault(event["id"], {**deepcopy(event), "status": "discovered", "discovered_hour": absolute_hour(character)})
 
 
+def _events_json_path():
+    from backend.config import BASE_DIR, DEFAULT_WORLD_ID, WORLDS_DIR
+    primary = WORLDS_DIR / DEFAULT_WORLD_ID / "events.json"
+    if primary.is_file():
+        return primary
+    return BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "events.json"
+
+
 def upgrade_legacy_discoveries(character):
-    from backend.config import BASE_DIR, DEFAULT_WORLD_ID
     from backend.services.dynamic_event_service import load_event_definitions
-    data = load_event_definitions(BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "events.json")
+    data = load_event_definitions(_events_json_path())
     definitions = {item["id"]: item for item in data.get("personal_events", []) + data.get("ambient_events", [])}
     seen = character.get("event_flags", {}).get("dynamic_events", {}).get("seen", {})
     for identity, metadata in seen.items():

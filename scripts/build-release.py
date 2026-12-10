@@ -43,6 +43,14 @@ def prepare_clean_worlds(destination: Path) -> Path:
     return destination
 
 
+def _release_artifact_path(mode: str, platform: str | None = None) -> Path:
+    plat = platform or sys.platform
+    if mode == "onedir":
+        return ROOT / "dist" / "touhou"
+    binary_name = "touhou.exe" if plat == "win32" else "touhou"
+    return ROOT / "dist" / binary_name
+
+
 def build_release(mode: str = "onedir", dry_run: bool = False) -> Path:
     spec_path = SPEC_MAP[mode]
     if not spec_path.exists():
@@ -53,7 +61,7 @@ def build_release(mode: str = "onedir", dry_run: bool = False) -> Path:
     prepare_clean_worlds(clean_worlds)
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(spec_path)]
     subprocess.run(cmd, cwd=str(ROOT), check=True)
-    return ROOT / "dist" / ("touhou" if mode == "onedir" else "touhou.exe")
+    return _release_artifact_path(mode)
 
 
 def main() -> int:

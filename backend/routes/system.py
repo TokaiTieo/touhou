@@ -6,6 +6,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -158,11 +159,28 @@ def mount_static_files(app):
     if avatars_dir.exists():
         bound_avatars_dir = avatars_dir
 
-        async def legacy_patchouli_avatar():
-            return RedirectResponse("/avatars/npc_patchouli.png", status_code=307)
+        def _avatar_alias_redirect(clean: str) -> str | None:
+            if "/" in clean or "\\" in clean:
+                return None
+            path_obj = Path(clean)
+            suffix = path_obj.suffix.lower()
+            if suffix not in (".png", ".webp", ".jpg", ".jpeg"):
+                return None
+            stem = path_obj.stem
+            from backend.services.npc_identity_service import ID_ALIASES, canonical_npc_id
+            try:
+                canonical = canonical_npc_id(stem)
+            except (OSError, ValueError):
+                canonical = ID_ALIASES.get(stem, stem)
+            if canonical and canonical != stem:
+                return f"/avatars/{quote(canonical, safe='')}{suffix}"
+            return None
 
         async def serve_avatar(filename: str, request: Request):
             clean = str(filename or "").strip().lstrip("/")
+            alias_target = _avatar_alias_redirect(clean)
+            if alias_target:
+                return RedirectResponse(alias_target, status_code=307)
             dirs = [bound_avatars_dir]
             user_avatars_dir = DATA_DIR / "avatars"
             if clean.startswith("custom/"):
@@ -177,12 +195,6 @@ def mount_static_files(app):
             return _asset_file_response(resolved, webp_fallback=webp_fallback)
 
         app.add_api_route(
-            "/avatars/npc_patchouli_n.png",
-            legacy_patchouli_avatar,
-            methods=["GET", "HEAD"],
-            include_in_schema=False,
-        )
-        app.add_api_route(
             "/avatars/{filename:path}",
             serve_avatar,
             methods=["GET", "HEAD"],
@@ -194,6 +206,23 @@ def mount_static_files(app):
     if static_dir.exists():
         bound_static_dir = static_dir
 
+        async def serve_favicon():
+            ico_path = bound_static_dir / "touhou.ico"
+            if ico_path.is_file():
+                return FileResponse(
+                    str(ico_path),
+                    media_type="image/x-icon",
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+            svg_path = bound_static_dir / "touhou-favicon.svg"
+            if svg_path.is_file():
+                return FileResponse(
+                    str(svg_path),
+                    media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+            raise HTTPException(status_code=404, detail="未找到站点图标")
+
         async def serve_static_asset(filename: str, request: Request):
             resolved, webp_fallback = _resolve_asset_with_webp_fallback(
                 [bound_static_dir], filename, request.headers.get("accept", "")
@@ -201,6 +230,13 @@ def mount_static_files(app):
             if resolved is None:
                 raise HTTPException(status_code=404, detail="未找到静态资源")
             return _asset_file_response(resolved, webp_fallback=webp_fallback)
+
+        app.add_api_route(
+            "/favicon.ico",
+            serve_favicon,
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
 
         # Cached clients used /static/static; neither route may expose BASE_DIR.
         app.add_api_route(

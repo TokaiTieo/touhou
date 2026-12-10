@@ -18,7 +18,7 @@ def build_identity(root, *, source_worlds=False):
     files = {}
     for name in ("version.json", "index.html", "api_release.spec", "build_identity.py", "requirements.txt"):
         files[name] = digest(root / name)
-    for name in ("requirements-runtime.txt", "requirements-dev.txt"):
+    for name in ("api_release_onedir.spec", "requirements-runtime.txt", "requirements-dev.txt"):
         candidate = root / name
         if candidate.is_file():
             files[name] = digest(candidate)

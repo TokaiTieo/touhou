@@ -25,13 +25,17 @@ DEFAULT_STARTUP_TIMEOUT = 60.0
 DEFAULT_WATCHDOG_INTERVAL = 30.0
 DEFAULT_WATCHDOG_TIMEOUT = 3.0
 DEFAULT_WATCHDOG_FAILURES = 3
-_LOCAL_URL_RE = re.compile(r"^http://127\.0\.0\.1:\d{1,5}/?$")
+_LOCAL_URL_RE = re.compile(r"^http://(127\.0\.0\.1|localhost):(\d{1,5})/?$")
 
 
 def _is_valid_local_url(value: object) -> bool:
     if not isinstance(value, str):
         return False
-    return bool(_LOCAL_URL_RE.match(value.strip()))
+    match = _LOCAL_URL_RE.match(value.strip())
+    if not match:
+        return False
+    port = int(match.group(2))
+    return 1 <= port <= 65535
 
 
 def _write_json_atomic(path: Path, payload: dict) -> None:
@@ -147,10 +151,32 @@ def _wait_for_server(host: str, port: int, timeout: float = DEFAULT_STARTUP_TIME
     return False
 
 
+def _configure_win32_mutex_api(kernel32) -> None:
+    """Configure 64-bit-safe ctypes signatures for Win32 mutex APIs."""
+    handle_type = ctypes.c_void_p
+    try:
+        from ctypes import wintypes
+        handle_type = wintypes.HANDLE
+        bool_type = wintypes.BOOL
+        dword_type = wintypes.DWORD
+        lpcwstr_type = wintypes.LPCWSTR
+    except (ImportError, AttributeError):
+        bool_type = ctypes.c_int
+        dword_type = ctypes.c_uint32
+        lpcwstr_type = ctypes.c_wchar_p
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, bool_type, lpcwstr_type]
+    kernel32.CreateMutexW.restype = handle_type
+    kernel32.CloseHandle.argtypes = [handle_type]
+    kernel32.CloseHandle.restype = bool_type
+    kernel32.GetLastError.argtypes = []
+    kernel32.GetLastError.restype = dword_type
+
+
 def _acquire_single_instance(runtime_path: Path):
     if sys.platform != "win32" or not hasattr(ctypes, "windll"):
         return object()
     kernel32 = ctypes.windll.kernel32
+    _configure_win32_mutex_api(kernel32)
     handle = kernel32.CreateMutexW(None, False, "TouHou_DongfangYibianlu_Instance")
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         target_url = "http://127.0.0.1:8000"
@@ -194,7 +220,9 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
             if sys.platform != "win32" or not hasattr(ctypes, "windll") or not isinstance(mutex, int):
                 return
             try:
-                ctypes.windll.kernel32.CloseHandle(mutex)
+                kernel32 = ctypes.windll.kernel32
+                _configure_win32_mutex_api(kernel32)
+                kernel32.CloseHandle(mutex)
             except Exception:
                 logger.exception("Failed to release single-instance mutex")
 

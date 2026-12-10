@@ -1657,7 +1657,10 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 .th-game[data-weather="sakura"] .th-scene-heading,
 .th-game[data-weather="rain"] .th-scene-heading,
 .th-game[data-weather="snow"] .th-scene-heading,
-.th-game[data-weather="scarlet_sky"] .th-scene-heading {
+.th-game[data-weather="scarlet_sky"] .th-scene-heading,
+.th-game[data-weather="full_moon"] .th-scene-heading,
+.th-game[data-weather="crimson_heat"] .th-scene-heading,
+.th-game[data-weather="mountain_wind"] .th-scene-heading {
     background-size: auto, auto, cover;
     background-position: center, center, center;
 }
@@ -1675,6 +1678,15 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 }
 .th-game[data-weather="scarlet_sky"] .th-scene-heading {
     background-image: linear-gradient(120deg, rgba(199, 58, 77, 0.22), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
+}
+.th-game[data-weather="full_moon"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(164, 178, 224, 0.28), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
+}
+.th-game[data-weather="crimson_heat"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(214, 92, 58, 0.24), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
+}
+.th-game[data-weather="mountain_wind"] .th-scene-heading {
+    background-image: linear-gradient(120deg, rgba(116, 182, 168, 0.24), transparent 70%), var(--scene-wash), var(--scene-background, url('/static/ui/hakurei-panorama-v2.png'));
 }
 
 @media (prefers-reduced-motion: reduce) {

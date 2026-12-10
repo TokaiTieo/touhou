@@ -18,19 +18,31 @@ EXECUTABLE_DIR = Path(sys.executable).parent if IS_FROZEN else Path(__file__).pa
 PORTABLE_MODE = os.environ.get("TOUHOU_PORTABLE", "").lower() in ("1", "true", "yes") or (EXECUTABLE_DIR / "portable.flag").exists()
 DATA_DIR_OVERRIDE = os.environ.get("TOUHOU_DATA_DIR", "").strip()
 
+def _default_frozen_data_dir(platform: str | None = None, env=None, home: Path | None = None) -> Path:
+    """Resolve OS-appropriate writable data directory for frozen builds."""
+    plat = platform or sys.platform
+    environ = os.environ if env is None else env
+    home_dir = Path.home() if home is None else Path(home)
+    if plat == "win32":
+        base = Path(environ.get("LOCALAPPDATA") or (home_dir / "AppData" / "Local"))
+        return base / "TouHou"
+    if plat == "darwin":
+        return home_dir / "Library" / "Application Support" / "TouHou"
+    xdg_data = str(environ.get("XDG_DATA_HOME") or "").strip()
+    if xdg_data:
+        return Path(xdg_data).expanduser() / "TouHou"
+    return home_dir / ".local" / "share" / "TouHou"
+
+
 if DATA_DIR_OVERRIDE:
     BASE_DIR = Path(sys._MEIPASS) if IS_FROZEN and hasattr(sys, '_MEIPASS') else Path(__file__).parent.parent
     DATA_DIR = Path(DATA_DIR_OVERRIDE).expanduser().resolve()
 elif IS_FROZEN:
-    # 单文件模式
     if hasattr(sys, '_MEIPASS'):
-        # 静态资源基目录（临时提取目录）
         BASE_DIR = Path(sys._MEIPASS)
-        local_app_data = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-        DATA_DIR = EXECUTABLE_DIR if PORTABLE_MODE else local_app_data / "TouHou"
     else:
         BASE_DIR = Path(sys.executable).parent
-        DATA_DIR = EXECUTABLE_DIR if PORTABLE_MODE else Path(os.environ.get("LOCALAPPDATA", EXECUTABLE_DIR)) / "TouHou"
+    DATA_DIR = EXECUTABLE_DIR if PORTABLE_MODE else _default_frozen_data_dir()
 else:
     BASE_DIR = Path(__file__).parent.parent
     DATA_DIR = BASE_DIR

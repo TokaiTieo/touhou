@@ -205,6 +205,19 @@ def _quarantine_checkpoint(path: Path) -> None:
             logger.exception("Unable to quarantine checkpoint file %s", candidate)
 
 
+def _connection_lock(runtime: Dict[str, Any]) -> asyncio.Lock:
+    """Share AsyncSqliteSaver's asyncio.Lock so raw SQL never overlaps saver transactions."""
+    saver = runtime.get("saver")
+    saver_lock = getattr(saver, "lock", None)
+    if isinstance(saver_lock, asyncio.Lock):
+        return saver_lock
+    lock = runtime.get("db_lock")
+    if not isinstance(lock, asyncio.Lock):
+        lock = asyncio.Lock()
+        runtime["db_lock"] = lock
+    return lock
+
+
 async def _open_runtime(kind: str, *, retry_corrupt: bool = True) -> Dict[str, Any]:
     path = Path(CHECKPOINT_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,9 +228,11 @@ async def _open_runtime(kind: str, *, retry_corrupt: bool = True) -> Dict[str, A
         await _configure_connection(connection)
         saver = dependencies["AsyncSqliteSaver"](connection)
         await saver.setup()
+        saver_lock = getattr(saver, "lock", None)
         runtime = {
             "connection": connection,
             "saver": saver,
+            "db_lock": saver_lock if isinstance(saver_lock, asyncio.Lock) else asyncio.Lock(),
             "workflows": {},
             "dependencies": dependencies,
             "last_gc": 0.0,
@@ -280,38 +295,51 @@ async def _garbage_collect(runtime: Dict[str, Any], *, force: bool = False) -> N
         return
     runtime["last_gc"] = now
     connection = runtime["connection"]
+    lock = _connection_lock(runtime)
     cutoff = now - max(1, CHECKPOINT_RETENTION_HOURS) * 3600
-    cursor = await connection.execute(
-        """
-        SELECT thread_id FROM touhou_turn_threads
-        WHERE updated_at < ?
-        ORDER BY updated_at ASC
-        """,
-        (cutoff,),
-    )
-    expired = [row[0] for row in await cursor.fetchall()]
-    cursor = await connection.execute(
-        """
-        SELECT thread_id FROM touhou_turn_threads
-        ORDER BY updated_at DESC
-        LIMIT -1 OFFSET ?
-        """,
-        (max(1, MAX_CHECKPOINT_THREADS),),
-    )
-    overflow = [row[0] for row in await cursor.fetchall()]
-    for thread_id in dict.fromkeys(expired + overflow):
+    async with lock:
+        async with connection.execute(
+            """
+            SELECT thread_id FROM touhou_turn_threads
+            WHERE updated_at < ?
+            ORDER BY updated_at ASC
+            """,
+            (cutoff,),
+        ) as cursor:
+            expired = [row[0] for row in await cursor.fetchall()]
+        async with connection.execute(
+            """
+            SELECT thread_id FROM touhou_turn_threads
+            ORDER BY updated_at DESC
+            LIMIT -1 OFFSET ?
+            """,
+            (max(1, MAX_CHECKPOINT_THREADS),),
+        ) as cursor:
+            overflow = [row[0] for row in await cursor.fetchall()]
+
+    target_threads = list(dict.fromkeys(expired + overflow))
+    for thread_id in target_threads:
         await runtime["saver"].adelete_thread(thread_id)
-        await connection.execute(
-            "DELETE FROM touhou_turn_threads WHERE thread_id = ?", (thread_id,)
-        )
 
-    # Also prune old terminated collaborative-agent ledger rows sharing turn_checkpoints.sqlite3
-    agent_pruned = await _prune_agent_tables(connection, cutoff)
-
-    if expired or overflow or agent_pruned:
-        await connection.commit()
-        await connection.execute("PRAGMA incremental_vacuum(200)")
-        await connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
+    async with lock:
+        try:
+            for thread_id in target_threads:
+                await connection.execute(
+                    "DELETE FROM touhou_turn_threads WHERE thread_id = ?", (thread_id,)
+                )
+            # Also prune old terminated collaborative-agent ledger rows sharing turn_checkpoints.sqlite3
+            agent_pruned = await _prune_agent_tables(connection, cutoff)
+            if target_threads or agent_pruned:
+                await connection.commit()
+        except BaseException:
+            try:
+                await connection.rollback()
+            except Exception:
+                pass
+            raise
+        if target_threads or agent_pruned:
+            await connection.execute("PRAGMA incremental_vacuum(200)")
+            await connection.execute("PRAGMA wal_checkpoint(PASSIVE)")
 
 
 async def _prune_agent_tables(connection, cutoff: float) -> bool:
@@ -404,17 +432,18 @@ async def _prepare_thread(
     identity: Dict[str, str],
 ) -> bool:
     connection = runtime["connection"]
-    cursor = await connection.execute(
-        """
-        SELECT input_hash, workflow_version, prompt_contract_version
-        FROM touhou_turn_threads WHERE thread_id = ?
-        """,
-        (runtime_thread_id,),
-    )
-    row = await cursor.fetchone()
+    lock = _connection_lock(runtime)
+    async with lock:
+        async with connection.execute(
+            """
+            SELECT input_hash, workflow_version, prompt_contract_version
+            FROM touhou_turn_threads WHERE thread_id = ?
+            """,
+            (runtime_thread_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
     config = {"configurable": {"thread_id": runtime_thread_id}}
     checkpoint = await runtime["saver"].aget_tuple(config)
-    now = time.time()
 
     # V1 checkpoints did not carry request identity. Discarding an unfinished
     # legacy checkpoint is safer than resuming it against an unverified prompt.
@@ -422,53 +451,79 @@ async def _prepare_thread(
         await runtime["saver"].adelete_thread(runtime_thread_id)
         checkpoint = None
 
-    if row is not None:
-        if (
-            row[0] != identity["input_hash"]
-            or int(row[1]) != WORKFLOW_VERSION
-            or int(row[2]) != PROMPT_CONTRACT_VERSION
-        ):
-            raise TurnInputConflictError(
-                "相同 turn_id 已用于不同的回合输入，请生成新的 turn_id"
-            )
-        await connection.execute(
+    now = time.time()
+    async with lock:
+        async with connection.execute(
             """
-            UPDATE touhou_turn_threads
-            SET status = ?, updated_at = ?, recovered = ?
-            WHERE thread_id = ?
+            SELECT input_hash, workflow_version, prompt_contract_version
+            FROM touhou_turn_threads WHERE thread_id = ?
             """,
-            ("recovering" if checkpoint is not None else "starting", now, int(checkpoint is not None), runtime_thread_id),
-        )
-    else:
-        await connection.execute(
-            """
-            INSERT INTO touhou_turn_threads (
-                thread_id, kind, input_hash, model, workflow_version,
-                prompt_contract_version, status, created_at, updated_at, recovered
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-            """,
-            (
-                runtime_thread_id,
-                kind,
-                identity["input_hash"],
-                identity["model"],
-                WORKFLOW_VERSION,
-                PROMPT_CONTRACT_VERSION,
-                "starting",
-                now,
-                now,
-            ),
-        )
-    await connection.commit()
+            (runtime_thread_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        try:
+            if row is not None:
+                if (
+                    row[0] != identity["input_hash"]
+                    or int(row[1]) != WORKFLOW_VERSION
+                    or int(row[2]) != PROMPT_CONTRACT_VERSION
+                ):
+                    raise TurnInputConflictError(
+                        "相同 turn_id 已用于不同的回合输入，请生成新的 turn_id"
+                    )
+                await connection.execute(
+                    """
+                    UPDATE touhou_turn_threads
+                    SET status = ?, updated_at = ?, recovered = ?
+                    WHERE thread_id = ?
+                    """,
+                    ("recovering" if checkpoint is not None else "starting", now, int(checkpoint is not None), runtime_thread_id),
+                )
+            else:
+                await connection.execute(
+                    """
+                    INSERT INTO touhou_turn_threads (
+                        thread_id, kind, input_hash, model, workflow_version,
+                        prompt_contract_version, status, created_at, updated_at, recovered
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    """,
+                    (
+                        runtime_thread_id,
+                        kind,
+                        identity["input_hash"],
+                        identity["model"],
+                        WORKFLOW_VERSION,
+                        PROMPT_CONTRACT_VERSION,
+                        "starting",
+                        now,
+                        now,
+                    ),
+                )
+            await connection.commit()
+        except BaseException:
+            try:
+                await connection.rollback()
+            except Exception:
+                pass
+            raise
     return checkpoint is not None
 
 
 async def _set_thread_status(runtime: Dict[str, Any], thread_id: str, status: str) -> None:
-    await runtime["connection"].execute(
-        "UPDATE touhou_turn_threads SET status = ?, updated_at = ? WHERE thread_id = ?",
-        (status, time.time(), thread_id),
-    )
-    await runtime["connection"].commit()
+    connection = runtime["connection"]
+    async with _connection_lock(runtime):
+        try:
+            await connection.execute(
+                "UPDATE touhou_turn_threads SET status = ?, updated_at = ? WHERE thread_id = ?",
+                (status, time.time(), thread_id),
+            )
+            await connection.commit()
+        except BaseException:
+            try:
+                await connection.rollback()
+            except Exception:
+                pass
+            raise
 
 
 async def _legacy_generation(
@@ -552,10 +607,19 @@ async def clear_turn_checkpoint(thread_id: str, *, strict: bool = False) -> bool
         runtime = await _get_runtime("environment")
         runtime_id = _runtime_thread_id(thread_id)
         await runtime["saver"].adelete_thread(runtime_id)
-        await runtime["connection"].execute(
-            "DELETE FROM touhou_turn_threads WHERE thread_id = ?", (runtime_id,)
-        )
-        await runtime["connection"].commit()
+        connection = runtime["connection"]
+        async with _connection_lock(runtime):
+            try:
+                await connection.execute(
+                    "DELETE FROM touhou_turn_threads WHERE thread_id = ?", (runtime_id,)
+                )
+                await connection.commit()
+            except BaseException:
+                try:
+                    await connection.rollback()
+                except Exception:
+                    pass
+                raise
         _LAST_DIAGNOSTIC["cleanup_error"] = None
         return True
     except Exception as exc:
@@ -583,26 +647,34 @@ async def clear_all_turn_checkpoints() -> Dict[str, Any]:
                 candidate.unlink(missing_ok=True)
                 cleared += 1
         return {"cleared": cleared}
-    cursor = await runtime["connection"].execute(
-        "SELECT thread_id FROM touhou_turn_threads"
-    )
-    thread_ids = [row[0] for row in await cursor.fetchall()]
-    try:
-        cursor = await runtime["connection"].execute(
-            "SELECT DISTINCT thread_id FROM checkpoints"
-        )
-        thread_ids.extend(row[0] for row in await cursor.fetchall())
-    except Exception as exc:
-        from backend.utils.runtime_diagnostics import record_suppressed_error
-        record_suppressed_error("turn_workflow.clear_checkpoints_query", exc)
+    connection = runtime["connection"]
+    lock = _connection_lock(runtime)
+    async with lock:
+        async with connection.execute("SELECT thread_id FROM touhou_turn_threads") as cursor:
+            thread_ids = [row[0] for row in await cursor.fetchall()]
+        try:
+            async with connection.execute("SELECT DISTINCT thread_id FROM checkpoints") as cursor:
+                thread_ids.extend(row[0] for row in await cursor.fetchall())
+        except Exception as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("turn_workflow.clear_checkpoints_query", exc)
     thread_ids = list(dict.fromkeys(thread_ids))
     for thread_id in thread_ids:
         await runtime["saver"].adelete_thread(thread_id)
-    await runtime["connection"].execute("DELETE FROM touhou_turn_threads")
-    cursor = await runtime["connection"].execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_turns'")
-    if await cursor.fetchone():
-        await runtime["connection"].execute("UPDATE agent_turns SET status='cancelled',jobs='[]' WHERE status!='committed'")
-    await runtime["connection"].commit()
+    async with lock:
+        try:
+            await connection.execute("DELETE FROM touhou_turn_threads")
+            async with connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_turns'") as cursor:
+                has_agent_turns = await cursor.fetchone()
+            if has_agent_turns:
+                await connection.execute("UPDATE agent_turns SET status='cancelled',jobs='[]' WHERE status!='committed'")
+            await connection.commit()
+        except BaseException:
+            try:
+                await connection.rollback()
+            except Exception:
+                pass
+            raise
     return {"cleared": len(thread_ids)}
 
 
@@ -615,10 +687,11 @@ async def get_checkpoint_metrics() -> Dict[str, Any]:
         }
     try:
         runtime = await _get_runtime("environment")
-        cursor = await runtime["connection"].execute(
-            "SELECT COUNT(*), MIN(created_at) FROM touhou_turn_threads"
-        )
-        count, oldest = await cursor.fetchone()
+        async with _connection_lock(runtime):
+            async with runtime["connection"].execute(
+                "SELECT COUNT(*), MIN(created_at) FROM touhou_turn_threads"
+            ) as cursor:
+                count, oldest = await cursor.fetchone()
         return {
             "active_threads": int(count or 0),
             "oldest_age_seconds": max(0, int(time.time() - oldest)) if oldest else 0,
@@ -651,17 +724,18 @@ async def get_persisted_turn_status(character_id: str, turn_id: str, timeline_ep
             for kind in ("environment", "npc_dialogue")
         ]
         placeholders = ",".join("?" for _ in candidates)
-        cursor = await runtime["connection"].execute(
-            f"""
-            SELECT kind, status, updated_at, recovered
-            FROM touhou_turn_threads
-            WHERE thread_id IN ({placeholders})
-            ORDER BY updated_at DESC
-            LIMIT 1
-            """,
-            tuple(candidates),
-        )
-        row = await cursor.fetchone()
+        async with _connection_lock(runtime):
+            async with runtime["connection"].execute(
+                f"""
+                SELECT kind, status, updated_at, recovered
+                FROM touhou_turn_threads
+                WHERE thread_id IN ({placeholders})
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                tuple(candidates),
+            ) as cursor:
+                row = await cursor.fetchone()
         if row is None:
             return {"state": "unknown"}
         return {
@@ -690,7 +764,8 @@ async def close_workflow_runtime(path: Path = None) -> None:
         runtime = _RUNTIMES.pop(key, None)
         _RUNTIME_GUARDS.pop(key, None)
         if runtime is not None:
-            await runtime["connection"].close()
+            async with _connection_lock(runtime):
+                await runtime["connection"].close()
 
 
 def workflow_enabled() -> bool:

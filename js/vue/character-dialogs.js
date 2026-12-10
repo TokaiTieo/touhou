@@ -361,7 +361,8 @@ export const CharacterImportDialog = defineComponent({
             message.value = '';
             try {
                 fileName.value = file.name;
-                const raw = file.type === 'image/png' ? await readPngCharacterData(file) : await file.text();
+                const isPng = file.type === 'image/png' || String(file.name || '').toLowerCase().endsWith('.png');
+                const raw = isPng ? await readPngCharacterData(file) : await file.text();
                 payload.value = JSON.parse(raw);
             } catch (error) {
                 payload.value = null;
@@ -398,7 +399,7 @@ export const CharacterImportDialog = defineComponent({
                 <header class="record-dialog__header"><div><small>外部记录</small><strong>导入角色</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
                     <label class="file-drop">
-                        <input type="file" accept="image/png,application/json,.json" @change="choose">
+                        <input type="file" accept="image/png,.png,application/json,.json" @change="choose">
                         <span>{{ fileName || '选择角色 PNG 或 JSON 文件' }}</span>
                     </label>
                     <div v-if="payload" class="import-preview">

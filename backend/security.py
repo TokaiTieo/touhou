@@ -90,6 +90,12 @@ def inject_session_token(html: str) -> str:
     return html.replace("</head>", f"    {tag}\n</head>")
 
 
+# CSP posture note: 'unsafe-eval' in script-src is intentionally scoped for the
+# build-free Vue 3 runtime template compiler (vue.esm-browser.prod.js uses
+# `new Function` to compile inline component `template` strings). Removing it
+# requires migrating frontend templates to pre-compiled render functions / SFCs.
+# All other directives stay strict: no script 'unsafe-inline', self-only
+# scripts/connect, object-src 'none', base-uri 'self', frame-ancestors 'none'.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "

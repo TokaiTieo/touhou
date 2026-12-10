@@ -2,6 +2,23 @@
 
 ## 2026-12-10
 
+### Round 4 P2：全 13 项 Minor / Low 细节打磨（别名头像与场景插画、天象样式、站点图标、导入容错、密钥隔离、跨平台打包与 SQLite 事务锁协调）
+- **前端与资产细节（P2-1 ~ P2-6）**：
+  - `backend/routes/system.py` 动态解析 `npc_index.json` 全部 `id_aliases` 与 `ID_ALIASES`（含 `npc_chiyoda`、`npc_hisami_c`、`npc_patchouli_n`、`hakurei_reimu` 及其 `.png`/`.webp` 变体），以 307 重定向至规范头像（保留 `.png`/`.webp` 透明回退），取代原先仅硬编码 `npc_patchouli_n.png` 的路由。
+  - `js/ghost/ui/scene-art.js` 补齐 `迷途竹林 -> 永远亭`（`/static/scene-eientei-v1.png`）与 `旧地狱 -> 地灵殿`（`/static/scene-chireiden-v1.png`，与 `location_base.json` 规范别名完全一致）的场景插画映射。
+  - `css/vue-game.css` 补齐 `full_moon`、`crimson_heat`、`mountain_wind` 三套天象氛围样式，完整保留 `var(--scene-wash)` 与 `var(--scene-background)` 三层背景叠加。
+  - `backend/routes/system.py` 新增 `/favicon.ico`（GET/HEAD，返回 `static/touhou.ico` 200 OK 并回退 `touhou-favicon.svg`），并在 `index.html` 补充 `<link rel="alternate icon" href="/favicon.ico" type="image/x-icon">`。
+  - `js/vue/character-dialogs.js`（`CharacterImportDialog`）在 MIME 检查外增加大小写不敏感 `.png` 文件后缀回退，并将 `accept` 补齐 `.png`。
+  - `backend/security.py` 保留 Vue 3 运行时模板编译器所需的 `script-src 'self' 'unsafe-eval'`，并明确注释其原因与其他严格 CSP 约束边界。
+- **后端与打包细节（P2-7 ~ P2-13）**：
+  - `backend/utils/secret_store.py` 在非 Windows 环境下按规范化 `SECRET_PATH` 的 SHA-256 前缀隔离 keyring 账户键名（`THKEYRING2` 标记），并保留对旧版全局 `THKEYRING1` 条目的向后兼容回退读取。
+  - `backend/services/life_simulation_service.py`（`upgrade_legacy_discoveries`）改为优先读取 `WORLDS_DIR` 中的 `events.json`，缺失时再回退读取 `BASE_DIR/worlds/world_touhou/events.json`。
+  - `backend/config.py` 新增 `_default_frozen_data_dir()` 为 Linux（XDG / `~/.local/share/TouHou`）与 macOS（`~/Library/Application Support/TouHou`）提供跨平台冻结数据目录；`backend/desktop_launcher.py` 扩展 `_LOCAL_URL_RE` 支持 `http://localhost:<port>`（校验 1–65535 端口范围）并为 Windows `CreateMutexW`/`CloseHandle`/`GetLastError` 显式配置 64 位安全 `restype`/`argtypes`。
+  - `backend/services/dynamic_event_service.py`（`select_npc_initiative`）补齐 `_chain_ready` 前置阶段校验，防止第二阶段及以上来信在第一阶段完成前抢跑触发。
+  - `backend/services/turn_workflow.py` 复用 `AsyncSqliteSaver.lock`（`_connection_lock`）串行化共享 `aiosqlite` 连接上的所有原始 SQL 读写与事务提交，并在异常时显式 `rollback()`，消除与 `AsyncSqliteSaver` 的事务边界重叠。
+  - `build_identity.py` 将 `api_release_onedir.spec` 纳入构建指纹计算；`scripts/build-release.py` 改为按运行平台返回产物文件名（非 Windows `onefile` 返回 `dist/touhou` 而非硬编码 `.exe`）。
+- **专项回归验证**：新增 `tests/regression/test_round4_p2_fixes.py` 全覆盖全部 13 项 P2 改动，保持 `save_schema: 14` 与 V8–V14 旧存档完全兼容。
+
 ### Round 4 P1：全 12 项 Medium 缺陷修复（日常面板同步、自定义头像与转 NPC 隔离、设置校验顺序、导出/编辑/存档容错、经济与事件地点一致性）
 - **`LifePanel` 换图滞留与 2 秒节流吞刷新修复（#13, #16）**：`js/vue/life-panel.js` 改由 `syncTargetAndScene()` 在切图及在场人物变化时重置无效 `target` 并同步 `scene`，彻底消除跨图误送定制赠礼；`respondAgent()`、`worldAction()` 及错误重试按钮统一传入 `refresh(true)` 绕过 2 秒节流。
 - **自定义与转 NPC 头像 404 及标题页全局串档修复（#14, #21）**：`js/ghost/core/session.js` 新增 `resolveNpcAvatarUrl()` 统一识别无内置头像文件的自定义/转 NPC 角色，`npc_identity_service.py`（`resolve_npc`/`normalize_npcs`）保留显式 `avatar_url` 且不再为全局自定义/转 NPC 角色合成缺失的 `/avatars/npc_*.png`，`location.py` `_normalize_custom_npc_entry` 安全校验并保留 `avatar_url`（拒绝 `javascript:`/`data:` 等危险协议），`NpcPanel`/`game-dialogs.js`/`convert_to_npc` 彻底消除自定义与全局转 NPC 头像 404；标题页「转为 NPC」新增目标存档选择弹窗并默认写入指定存档；后端 `POST /api/ghost/convert_to_npc` 禁止 `target_character_id == character_id` 自删，并按规范排序获取双端回合队列与文件写锁消除竞态与死锁。
