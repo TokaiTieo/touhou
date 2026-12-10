@@ -4,6 +4,22 @@ import { events, Events } from './events.js';
 import { apiCall, getAllNPCs as apiGetAllNPCs, loadCharacter as apiLoadCharacter, loadTasks as apiLoadTasks, loadRelationships as apiLoadRelationships, endGhostSession as apiEndSession } from '../../api.js';
 import { CURRENT_CHAPTER_INDEX } from './constants.js';
 
+export function resolveNpcAvatarUrl(npc) {
+    if (!npc) return null;
+    if (typeof npc.avatar_url === 'string') {
+        return npc.avatar_url.trim() || null;
+    }
+    if (npc.custom_scope || npc.profile?.imported_from) {
+        return null;
+    }
+    const id = String(npc.id || '').trim();
+    if (!id) return null;
+    if (id.startsWith('npc_custom_') || /^npc_[0-9a-f]{8}$/i.test(id)) {
+        return null;
+    }
+    return `/avatars/${encodeURIComponent(id)}.png`;
+}
+
 export async function refreshNpcAvatarMap(characterId = null) {
     try {
         const effectiveId = characterId || state.currentSession?.characterId || null;
@@ -12,7 +28,7 @@ export async function refreshNpcAvatarMap(characterId = null) {
         const avatarMap = {};
         for (const npc of npcList) {
             if (!npc) continue;
-            const url = npc.avatar_url || (npc.id ? `/avatars/${encodeURIComponent(npc.id)}.png` : null);
+            const url = resolveNpcAvatarUrl(npc);
             if (!url) continue;
             if (npc.id) avatarMap[npc.id] = url;
             if (npc.name) avatarMap[npc.name] = url;

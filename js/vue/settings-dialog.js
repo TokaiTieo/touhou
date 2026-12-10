@@ -125,7 +125,10 @@ export const SettingsDialog = defineComponent({
         }
 
         async function saveAndTest() {
-            if (!apiKey.value.trim() && !hasKey.value) {
+            const trimmedKey = apiKey.value.trim();
+            const trimmedModel = model.value.trim();
+            const trimmedBaseUrl = providerBaseUrl.value.trim();
+            if (!trimmedKey && !hasKey.value) {
                 status.value = '请输入 API Key';
                 statusType.value = 'error';
                 return;
@@ -133,44 +136,50 @@ export const SettingsDialog = defineComponent({
             busy.value = true;
             statusType.value = '';
             try {
-                if (apiKey.value.trim()) {
-                    status.value = '正在加密保存...';
+                const configuredModels = [...new Set([...models.value, trimmedModel].filter(Boolean))];
+                status.value = '正在测试连接...';
+                const testResponse = await fetch('/api/ghost/test_ai_with_key', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        api_key: trimmedKey,
+                        use_stored_key: !trimmedKey,
+                        model: trimmedModel,
+                        base_url: trimmedBaseUrl,
+                        models: configuredModels
+                    })
+                });
+                const testData = await testResponse.json();
+                if (!testResponse.ok || !testData.success) {
+                    throw new Error(testData.message || testData.detail || '连接测试失败');
+                }
+                if (trimmedKey) {
+                    status.value = '连接有效，正在加密保存...';
                     const saveResponse = await fetch('/api/ghost/update_api_key', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ api_key: apiKey.value.trim() })
+                        body: JSON.stringify({ api_key: trimmedKey })
                     });
                     if (!saveResponse.ok) throw new Error('保存 API Key 失败');
                     hasKey.value = true;
                     keySource.value = 'encrypted_store';
                 }
-                const configuredModels = [...new Set([...models.value, model.value.trim()].filter(Boolean))];
                 const providerResponse = await fetch('/api/ghost/provider', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        base_url: providerBaseUrl.value.trim(),
+                        base_url: trimmedBaseUrl,
                         models: configuredModels,
-                        model: model.value.trim()
+                        model: trimmedModel
                     })
                 });
                 const providerData = await providerResponse.json();
                 if (!providerResponse.ok) throw new Error(providerData.detail || 'AI 服务配置失败');
                 models.value = providerData.models || configuredModels;
                 providerName.value = providerData.name || '兼容服务';
-                localStorage.setItem('touhou_model', model.value);
-                if (apiKey.value.trim()) {
-                    status.value = '正在测试连接...';
-                    const testResponse = await fetch('/api/ghost/test_ai_with_key', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ api_key: apiKey.value.trim(), model: model.value, base_url: providerBaseUrl.value.trim(), models: models.value })
-                    });
-                    const testData = await testResponse.json();
-                    if (!testData.success) throw new Error(testData.message || '连接测试失败');
-                }
+                localStorage.setItem('touhou_model', trimmedModel);
                 apiKey.value = '';
-                status.value = `配置有效，当前模型：${model.value}`;
+                status.value = `配置有效，当前模型：${trimmedModel}`;
                 statusType.value = 'ok';
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
                     detail: { message: 'AI 配置已更新', type: 'success' }

@@ -103,16 +103,46 @@ def repair_character_payload_types(payload: Dict) -> Dict:
     return {"payload": payload, "repaired_fields": repaired}
 
 
+def inspect_tasks_file(tasks_path: Path) -> Dict:
+    tasks_path = Path(tasks_path)
+    if not tasks_path.exists():
+        return {"tasks_status": "missing", "warnings": [], "errors": []}
+    try:
+        payload = json.loads(tasks_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        return {
+            "tasks_status": "corrupt",
+            "warnings": [f"任务文件（{tasks_path.name}）无法解析：{type(exc).__name__}，建议执行存档修复"],
+            "errors": [],
+        }
+    if not isinstance(payload, dict):
+        return {
+            "tasks_status": "corrupt",
+            "warnings": [f"任务文件（{tasks_path.name}）顶层不是 JSON 对象，建议执行存档修复"],
+            "errors": [],
+        }
+    for field in ("active_tasks", "completed_tasks"):
+        if field in payload and not isinstance(payload[field], list):
+            return {
+                "tasks_status": "corrupt",
+                "warnings": [f"任务文件（{tasks_path.name}）的 {field} 类型异常，建议执行存档修复"],
+                "errors": [],
+            }
+    return {"tasks_status": "healthy", "warnings": [], "errors": []}
+
+
 def inspect_character_file(path: Path) -> Dict:
     path = Path(path)
     report = {"path": path.name, "exists": path.exists()}
+    tasks_info = inspect_tasks_file(path.with_name(f"{path.stem}_tasks.json"))
     if not path.exists():
         return {
             **report,
             "status": "critical",
             "errors": ["主存档文件不存在"],
-            "warnings": [],
+            "warnings": list(tasks_info["warnings"]),
             "repairable": False,
+            "tasks_status": tasks_info["tasks_status"],
         }
     try:
         payload = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -121,8 +151,17 @@ def inspect_character_file(path: Path) -> Dict:
             **report,
             "status": "critical",
             "errors": [f"主存档无法解析：{type(exc).__name__}"],
-            "warnings": [],
+            "warnings": list(tasks_info["warnings"]),
             "repairable": False,
             "size_bytes": path.stat().st_size if path.exists() else 0,
+            "tasks_status": tasks_info["tasks_status"],
         }
-    return {**report, **inspect_character_payload(payload, path.parent), "payload": payload}
+    result = {**report, **inspect_character_payload(payload, path.parent), "payload": payload}
+    result["tasks_status"] = tasks_info["tasks_status"]
+    if tasks_info["warnings"]:
+        result["warnings"] = list(result.get("warnings") or []) + list(tasks_info["warnings"])
+        if result.get("status") == "healthy":
+            result["status"] = "warning"
+        if not result.get("read_only") and not result.get("errors"):
+            result["repairable"] = True
+    return result

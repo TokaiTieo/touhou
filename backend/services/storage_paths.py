@@ -37,6 +37,8 @@ def contained_path(root, *parts):
 
 
 def require_supported_save(payload):
+    if not isinstance(payload, dict):
+        return
     from backend.version import SAVE_SCHEMA_VERSION
     try:
         version = int(payload.get("save_version", 1) or 1)

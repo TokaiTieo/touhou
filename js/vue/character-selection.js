@@ -18,7 +18,16 @@ export const CharacterSelection = defineComponent({
         const snapshots = ref([]);
         const snapshotLoading = ref(false);
         const branchName = ref('');
+        const convertCharacter = ref(null);
+        const convertDialogRef = ref(null);
+        const convertTargetId = ref('');
+        const convertWriteGlobal = ref(false);
+        const convertTargets = computed(() => {
+            if (!convertCharacter.value) return [];
+            return characters.value.filter(c => c.character_id !== convertCharacter.value.character_id);
+        });
         useConditionalModalA11y(() => Boolean(snapshotCharacter.value), snapshotDialogRef, closeSnapshots);
+        useConditionalModalA11y(() => Boolean(convertCharacter.value), convertDialogRef, closeConvertDialog);
 
         async function refresh() {
             const result = await listCharacters(props.world.id || 'world_touhou');
@@ -71,14 +80,39 @@ export const CharacterSelection = defineComponent({
             }
         }
 
-        async function convertToNPC(character) {
-            if (!window.confirm(`将「${character.profile?.name || '该角色'}」转为 NPC 吗？原角色存档会被归档。`)) return;
+        function closeConvertDialog() {
+            convertCharacter.value = null;
+            convertTargetId.value = '';
+            convertWriteGlobal.value = false;
+        }
+
+        function convertToNPC(character) {
+            const others = characters.value.filter(c => c.character_id !== character.character_id);
+            convertCharacter.value = character;
+            convertTargetId.value = others[0]?.character_id || '';
+            convertWriteGlobal.value = others.length === 0;
+        }
+
+        async function confirmConvertToNPC() {
+            const character = convertCharacter.value;
+            if (!character) return;
+            const targetId = convertWriteGlobal.value ? null : (convertTargetId.value || null);
+            if (!convertWriteGlobal.value && !targetId) {
+                window.dispatchEvent(new CustomEvent('touhou:toast', {
+                    detail: { message: '请先选择一个目标存档，或勾选写入全局世界名册', type: 'error' }
+                }));
+                return;
+            }
             busyId.value = character.character_id;
             try {
-                await apiConvertToNPC(character.character_id);
+                await apiConvertToNPC(character.character_id, targetId);
+                closeConvertDialog();
                 await refresh();
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
-                    detail: { message: '角色已转入幻想乡人物名册', type: 'success' }
+                    detail: {
+                        message: targetId ? '角色已转为目标存档专属 NPC' : '角色已转入全局幻想乡人物名册',
+                        type: 'success'
+                    }
                 }));
             } catch (error) {
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
@@ -150,8 +184,15 @@ export const CharacterSelection = defineComponent({
             branchName,
             busyId,
             characters,
+            closeConvertDialog,
             closeSnapshots,
+            confirmConvertToNPC,
+            convertCharacter,
+            convertDialogRef,
+            convertTargetId,
+            convertTargets,
             convertToNPC,
+            convertWriteGlobal,
             createCharacter,
             exportCharacter,
             formatSnapshotTime,
@@ -228,6 +269,31 @@ export const CharacterSelection = defineComponent({
                                     <button @click="restore(item, true)">创建分支</button>
                                 </div>
                             </div>
+                        </div>
+                    </section>
+                </div>
+                <div v-if="convertCharacter" class="vue-modal-backdrop" @click.self="closeConvertDialog">
+                    <section ref="convertDialogRef" class="vue-snapshot-dialog" role="dialog" aria-modal="true" aria-labelledby="convertNpcTitle">
+                        <header>
+                            <div><small>角色转为 NPC</small><strong id="convertNpcTitle">{{ convertCharacter.profile?.name || '该角色' }}</strong></div>
+                            <button class="icon-button" title="关闭" aria-label="关闭" @click="closeConvertDialog">×</button>
+                        </header>
+                        <div class="snapshot-branch-name">
+                            <p>原角色存档会被归档，建议仅加入指定目标存档以免影响其他存档。</p>
+                            <label v-if="convertTargets.length && !convertWriteGlobal" for="convertTargetSelect">目标存档</label>
+                            <select v-if="convertTargets.length && !convertWriteGlobal" id="convertTargetSelect" v-model="convertTargetId">
+                                <option v-for="item in convertTargets" :key="item.character_id" :value="item.character_id">
+                                    {{ item.profile?.name || item.character_id }}（{{ item.current_scene || '博丽神社' }}）
+                                </option>
+                            </select>
+                            <label class="accessibility-toggle">
+                                <input v-model="convertWriteGlobal" type="checkbox">
+                                <span>写入全局世界名册（所有存档可见）</span>
+                            </label>
+                        </div>
+                        <div class="snapshot-actions">
+                            <button type="button" :disabled="busyId === convertCharacter.character_id" @click="confirmConvertToNPC">确认转为 NPC</button>
+                            <button type="button" @click="closeConvertDialog">取消</button>
                         </div>
                     </section>
                 </div>

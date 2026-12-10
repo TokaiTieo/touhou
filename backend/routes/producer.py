@@ -144,11 +144,13 @@ async def save_content(request: dict):
 @router.get("/producer_console/content/backups")
 async def content_backups(character_id: str, path: str):
     _character(character_id)
-    return {
-        "backups": list_content_backups(
+    try:
+        backups = list_content_backups(
             DATA_DIR / "content_backups" / DEFAULT_WORLD_ID, path
         )
-    }
+    except (OSError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"backups": backups}
 
 
 @router.post("/producer_console/content/restore_backup")

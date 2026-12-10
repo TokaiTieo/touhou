@@ -214,6 +214,8 @@ async def set_model(request: SetModelRequest):
 @router.post("/test_ai_with_key")
 async def test_ai_with_key(request: TestAiWithKeyRequest):
     api_key = str(request.api_key or "").strip()
+    if not api_key and request.use_stored_key:
+        api_key = str(load_secret(SECRET_PATH) or DEEPSEEK_API_KEY or "").strip()
     model = request.model or ai_service.model
     base_url = str(request.base_url or ai_service.base_url).strip()
     requested_models = request.models or [model]

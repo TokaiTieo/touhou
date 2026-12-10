@@ -152,14 +152,20 @@ def change_event(character, event_id, choice):
 def complete_linked_events(character, activity, participants, scene):
     """Only a matching, completed local action can finish a participating event."""
     state = ensure_life_state(character)
+    completed_ids = set()
     for event in state["events"].values():
-        if event.get("status") != "participating" or event.get("scene") != scene:
+        if event.get("status") != "participating":
             continue
         # Explicit action binding prevents incidental keyword matches becoming facts.
         if event.get("activity_id") != activity.get("id"):
             continue
         event.update(status="completed", completed_hour=absolute_hour(character))
+        completed_ids.add(event["id"])
         record_experience(character, "event:" + event["id"], event["title"], participants, scene, "完成共同活动")
+    if completed_ids:
+        for item in character.get("open_events", []):
+            if item.get("id") in completed_ids:
+                item["status"] = "completed"
 
 
 def sync_completed_events(character, tasks):

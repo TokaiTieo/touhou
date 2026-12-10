@@ -197,9 +197,10 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
         if current_path.exists():
             try:
                 current = json.loads(current_path.read_text(encoding="utf-8"))
-                require_supported_save(current)
-                memory_corrections = current.get("npc_memory_corrections", {})
-            except json.JSONDecodeError:
+                if isinstance(current, dict):
+                    require_supported_save(current)
+                    memory_corrections = current.get("npc_memory_corrections", {})
+            except (OSError, json.JSONDecodeError):
                 pass
         restored = prepare_restore_payload(
             character_id,
@@ -221,9 +222,13 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
             if current_path.exists():
                 try:
                     current = json.loads(current_path.read_text(encoding="utf-8"))
+                    if not isinstance(current, dict):
+                        raise ValueError("主存档顶层不是 JSON 对象")
                     require_supported_save(current)
                     create_character_snapshot(character_id, current, world_id, label="恢复前备份", force=True)
-                except json.JSONDecodeError:
+                except FutureSaveVersion:
+                    raise
+                except (json.JSONDecodeError, ValueError):
                     backup = contained_path(get_characters_dir(world_id), "_recovery", f"{character_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
                     backup.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(current_path, backup)
@@ -846,7 +851,9 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
             try:
                 raw_text = char_path.read_text(encoding='utf-8')
                 character = json.loads(raw_text)
-            except (OSError, json.JSONDecodeError) as exc:
+                if not isinstance(character, dict):
+                    raise ValueError(f"存档顶层不是 JSON 对象: {type(character).__name__}")
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
                 logger.warning("主存档读取失败，尝试从快照恢复: %s", exc)
                 snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
                 if not snapshots:
@@ -854,14 +861,22 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 restore_character_snapshot(character_id, snapshots[0]["snapshot_id"], world_id=world_id)
                 raw_text = char_path.read_text(encoding='utf-8')
                 character = json.loads(raw_text)
-            if character:
+                if not isinstance(character, dict):
+                    raise ValueError("快照恢复后的主存档仍不是有效 JSON 对象") from exc
+            if isinstance(character, dict):
                 # 验证是否为有效的角色数据
-                if character.get("character_id") and character.get("profile"):
-                    character = ensure_character_fields(character)
-                    migrated = character.pop("_migrated", False)
+                if character.get("character_id") and isinstance(character.get("profile"), dict):
+                    from backend.services.save_health_service import repair_character_payload_types
+                    type_repair = repair_character_payload_types(character)
+                    character = ensure_character_fields(type_repair["payload"])
+                    migrated = character.pop("_migrated", False) or bool(type_repair["repaired_fields"])
                     if migrated:
-                        before_upgrade = json.loads(raw_text) if raw_text else {}
-                        write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
+                        try:
+                            before_upgrade = json.loads(raw_text) if raw_text else {}
+                        except (TypeError, json.JSONDecodeError):
+                            before_upgrade = {}
+                        if isinstance(before_upgrade, dict):
+                            write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
                         save_character(character_id, character, world_id)
                     return character
                 else:
@@ -871,13 +886,19 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
         # 兼容旧格式：遍历查找（如果直接路径不存在）
         for filename in characters_dir.iterdir():
             if filename.suffix == '.json' and filename.stem == character_id:
-                raw_text = filename.read_text(encoding='utf-8')
-                character = json.loads(raw_text)
-                if (character.get("character_id") and 
+                try:
+                    raw_text = filename.read_text(encoding='utf-8')
+                    character = json.loads(raw_text)
+                except (OSError, json.JSONDecodeError):
+                    break
+                if (isinstance(character, dict) and
+                    character.get("character_id") and 
                     character.get("world_id") and 
-                    character.get("profile")):
-                    character = ensure_character_fields(character)
-                    migrated = character.pop("_migrated", False)
+                    isinstance(character.get("profile"), dict)):
+                    from backend.services.save_health_service import repair_character_payload_types
+                    type_repair = repair_character_payload_types(character)
+                    character = ensure_character_fields(type_repair["payload"])
+                    migrated = character.pop("_migrated", False) or bool(type_repair["repaired_fields"])
                     if migrated:
                         before_upgrade = json.loads(raw_text)
                         write_upgrade_artifacts(characters_dir, character_id, before_upgrade, character)
@@ -904,8 +925,9 @@ def save_character(character_id: str, data: Dict, world_id: str = None):
             try:
                 with open(char_path, encoding="utf-8") as handle:
                     persisted = json.load(handle)
-                    require_supported_save(persisted)
-                    current_revision = int(persisted.get("state_revision", 0) or 0)
+                    if isinstance(persisted, dict):
+                        require_supported_save(persisted)
+                        current_revision = int(persisted.get("state_revision", 0) or 0)
             except FutureSaveVersion:
                 raise
             except (OSError, json.JSONDecodeError, TypeError, ValueError):
@@ -1025,16 +1047,74 @@ def get_tasks_path(character_id: str, world_id: str = None) -> Path:
     return contained_path(characters_dir, f"{require_identifier(character_id)}_tasks.json")
 
 
+def _is_valid_tasks_payload(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    for field in ("active_tasks", "completed_tasks"):
+        if field in data and not isinstance(data[field], list):
+            return False
+    return True
+
+
+def _recover_tasks_from_snapshot(character_id: str, world_id: str = None) -> Optional[Dict]:
+    snapshots_dir = get_character_snapshots_dir(character_id, world_id)
+    if not snapshots_dir.exists():
+        return None
+    for item in inspect_character_snapshots(character_id, world_id):
+        if not item.get("recoverable"):
+            continue
+        snap_path = contained_path(snapshots_dir, f"{require_identifier(item['snapshot_id'])}.json")
+        try:
+            payload = json.loads(snap_path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        tasks = payload.get("tasks") if isinstance(payload, dict) else None
+        if _is_valid_tasks_payload(tasks):
+            recovered = dict(tasks)
+            recovered.setdefault("active_tasks", [])
+            recovered.setdefault("completed_tasks", [])
+            recovered.setdefault("state_revision", 0)
+            return recovered
+    return None
+
+
+def repair_corrupt_tasks(character_id: str, world_id: str = None) -> Dict:
+    """Quarantine corrupt _tasks.json and restore from latest valid snapshot or default tasks."""
+    tasks_path = get_tasks_path(character_id, world_id)
+    with character_write_lock(character_id, world_id):
+        if tasks_path.exists():
+            corrupt_dir = contained_path(get_characters_dir(world_id), "_corrupt")
+            corrupt_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            quarantine_path = corrupt_dir / f"{require_identifier(character_id)}_tasks_{stamp}.json"
+            try:
+                tasks_path.replace(quarantine_path)
+            except OSError:
+                pass
+        recovered = _recover_tasks_from_snapshot(character_id, world_id) or get_default_tasks()
+        recovered.setdefault("state_revision", 0)
+        _atomic_json_write(tasks_path, recovered)
+        return recovered
+
+
 def load_tasks(character_id: str, world_id: str = None) -> Dict:
-    """加载任务数据"""
+    """加载任务数据（损坏时自动隔离并尝试快照/默认值恢复）"""
     tasks_path = get_tasks_path(character_id, world_id)
     
     if tasks_path.exists():
         with character_write_lock(character_id, world_id):
-            with open(tasks_path, encoding='utf-8') as f:
-                data = json.load(f)
-                data.setdefault("state_revision", 0)
-                return data
+            try:
+                with open(tasks_path, encoding='utf-8-sig') as f:
+                    data = json.load(f)
+                if _is_valid_tasks_payload(data):
+                    data.setdefault("active_tasks", [])
+                    data.setdefault("completed_tasks", [])
+                    data.setdefault("state_revision", 0)
+                    return data
+                logger.warning("任务文件 %s 结构异常，执行自动隔离与恢复", tasks_path.name)
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                logger.warning("任务文件 %s 损坏（%s），执行自动隔离与恢复", tasks_path.name, exc)
+            return repair_corrupt_tasks(character_id, world_id)
     
     return get_default_tasks()
 
@@ -1087,15 +1167,26 @@ def save_turn_bundle(
             try:
                 with open(char_path, encoding="utf-8") as handle:
                     persisted = json.load(handle)
-                    require_supported_save(persisted)
-                    persisted_character_revision = int(persisted.get("state_revision", 0) or 0)
+                    if not isinstance(persisted, dict):
+                        if not recover_corrupt:
+                            raise ValueError("主存档顶层不是 JSON 对象")
+                    else:
+                        require_supported_save(persisted)
+                        persisted_character_revision = int(persisted.get("state_revision", 0) or 0)
+            except FutureSaveVersion:
+                raise
             except json.JSONDecodeError:
                 if not recover_corrupt:
                     raise
         if tasks_path.exists():
             try:
                 with open(tasks_path, encoding="utf-8") as handle:
-                    persisted_tasks_revision = int(json.load(handle).get("state_revision", 0) or 0)
+                    persisted_tasks = json.load(handle)
+                    if not isinstance(persisted_tasks, dict):
+                        if not recover_corrupt:
+                            raise ValueError("任务存档顶层不是 JSON 对象")
+                    else:
+                        persisted_tasks_revision = int(persisted_tasks.get("state_revision", 0) or 0)
             except json.JSONDecodeError:
                 if not recover_corrupt:
                     raise

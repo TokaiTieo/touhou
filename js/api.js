@@ -642,12 +642,13 @@ async function systemHelper(characterId, query, playerName, playerIdentity, curr
 }
 
 // 角色转NPC
-async function convertToNPC(characterId) {
+async function convertToNPC(characterId, targetCharacterId = null, npcName = null) {
+    const body = { character_id: characterId };
+    if (targetCharacterId) body.target_character_id = targetCharacterId;
+    if (npcName) body.npc_name = npcName;
     return await apiCall('/ghost/convert_to_npc', {
         method: 'POST',
-        body: {
-            character_id: characterId
-        }
+        body
     });
 }
 

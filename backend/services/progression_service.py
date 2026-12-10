@@ -7,13 +7,15 @@ from backend.services.item_effects import EFFECT_LABELS, definition, equipment_e
 
 SCENE_FACTIONS = {
     "博丽神社": "博丽神社", "人间之里": "人间之里", "红魔馆": "红魔馆",
-    "雾之湖": "红魔馆周边", "永远亭": "永远亭", "迷途竹林": "竹林居民",
+    "雾之湖": "红魔馆周边", "永远亭": "永远亭",
     "雾雨魔法店": "魔法之森", "魔法之森": "魔法之森",
     "白玉楼": "白玉楼", "守矢神社": "守矢神社", "妖怪之山": "妖怪之山",
-    "地灵殿": "地灵殿", "旧地狱": "旧地狱", "命莲寺": "命莲寺",
+    "地灵殿": "地灵殿", "命莲寺": "命莲寺",
     "神灵庙": "神灵庙", "太阳花田": "太阳花田", "地狱": "是非曲直厅",
     "虹龙洞集市": "虹龙洞集市", "月之都": "月之都", "畜生界": "畜生界",
+    "后户之国": "后户之国", "梦境世界": "梦境世界",
 }
+LEGACY_SCENE_ALIASES = {"迷途竹林": "永远亭", "旧地狱": "地灵殿"}
 HELPFUL_WORDS = ("帮助", "救助", "修复", "稳定", "调停", "保护", "完成", "归还", "道歉")
 HARMFUL_WORDS = ("破坏", "偷窃", "抢夺", "袭击无辜", "欺骗居民", "纵火")
 
@@ -255,7 +257,8 @@ FACTION_PERKS = {
 
 
 def faction_shop_multiplier(character: Dict, scene: str) -> float:
-    faction = SCENE_FACTIONS.get(scene, scene)
+    canonical = LEGACY_SCENE_ALIASES.get(scene, scene)
+    faction = SCENE_FACTIONS.get(canonical, canonical)
     rep = _number((character.get("reputation") or {}).get(faction), 0)
     if rep >= 70:
         return 0.85
@@ -485,7 +488,7 @@ def apply_progression_updates(character: Dict, result: Dict, scene: str, action_
                 character, faction, delta, str(update.get("reason") or "本回合行为"), "ai_validated"
             ))
 
-    faction = SCENE_FACTIONS.get(scene)
+    faction = SCENE_FACTIONS.get(LEGACY_SCENE_ALIASES.get(scene, scene))
     text = str(action_text or "")
     deterministic = 0
     reason = ""

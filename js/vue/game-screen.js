@@ -8,6 +8,7 @@ import {
     watch
 } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
+import { resolveNpcAvatarUrl } from '../ghost/core/session.js';
 import { apiCall } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
@@ -71,7 +72,7 @@ function resolveSpeakerAvatar(speaker, npcId = null) {
     ];
     const matched = candidates.find(npc => npc && ((npcId && npc.id === npcId) || npc.name === speaker || speaker.includes(npc.name)));
     if (matched) {
-        return matched.avatar_url || `/avatars/${encodeURIComponent(matched.id)}.png`;
+        return resolveNpcAvatarUrl(matched);
     }
     if (avatarMap[speaker]) {
         return avatarMap[speaker];
@@ -722,7 +723,7 @@ const NpcPanel = defineComponent({
     name: 'NpcPanel',
     props: { npcs: Array },
     emits: ['helper', 'detail', 'observe', 'talk', 'add'],
-    setup() { return { npcAccent }; },
+    setup() { return { npcAccent, resolveNpcAvatarUrl }; },
     template: `
         <div class="th-encounters">
             <button type="button" class="th-helper-record" @click="$emit('helper')">
@@ -730,7 +731,7 @@ const NpcPanel = defineComponent({
             </button>
             <article v-for="npc in npcs" :key="npc.id" class="th-npc" :style="{ '--npc-accent': npcAccent(npc.name || npc.id) }">
                 <div class="th-npc-avatar">
-                    <img :src="npc.avatar_url || '/avatars/' + encodeURIComponent(npc.id) + '.png'" :alt="npc.name" @error="$event.target.style.display='none'">
+                    <img v-if="resolveNpcAvatarUrl(npc)" :src="resolveNpcAvatarUrl(npc)" :alt="npc.name" @error="$event.target.style.display='none'">
                     <span>{{ (npc.name || '?').slice(0, 1) }}</span>
                 </div>
                 <div class="th-npc-copy"><strong>{{ npc.name }}</strong><small>{{ npc.profile?.identity || '幻想乡居民' }}</small><small v-if="npc.schedule_status">{{ npc.schedule_status }}</small></div>

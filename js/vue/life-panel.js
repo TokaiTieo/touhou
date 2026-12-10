@@ -23,11 +23,22 @@ export default defineComponent({
         let disposed = false;
         let lastFetchAt = 0;
         let lastFetchKey = '';
+        let lastKnownScene = '';
         const npcs = computed(() => state.currentSceneNPCs || []);
         const locations = computed(() => (state.locationTree || []).flatMap(region => region.locations || []));
         const disabled = computed(() => busy.value || state.isWaitingForAI || Boolean(gameUi.recovery));
         const labels = { discovered: '新发现', participating: '进行中', completed: '已完成', abandoned: '已搁置',
             proposed: '等待回应', scheduled: '已约定', missed: '已错过', cancelled: '已取消' };
+        function syncTargetAndScene(currentScene) {
+            const activeScene = currentScene || state.currentSession.currentScene || '';
+            if (activeScene && (!scene.value || scene.value === lastKnownScene)) {
+                scene.value = activeScene;
+            }
+            if (activeScene) lastKnownScene = activeScene;
+            if (!npcs.value.some(n => n?.name === target.value)) {
+                target.value = npcs.value[0]?.name || '';
+            }
+        }
         async function refresh(force = false) {
             const id = state.currentSession.characterId;
             if (!id) { data.value = null; return; }
@@ -58,16 +69,24 @@ export default defineComponent({
                     };
                 }
                 day.value = Math.max(Number(day.value), result.day + 1);
-                scene.value ||= result.scene;
-                target.value ||= npcs.value[0]?.name || '';
+                syncTargetAndScene(result.scene);
                 error.value = '';
             } catch (reason) {
                 if (!disposed && request === sequence) error.value = reason.message || '暂时无法读取手札';
             }
         }
+        watch(() => [state.currentSession.currentScene, npcs.value], ([currentScene]) => {
+            syncTargetAndScene(currentScene);
+        }, { immediate: true });
         watch(() => [state.currentSession.characterId, state.currentSession.time?.current_day,
             state.currentSession.time?.current_hour, state.currentSession.currentScene, gameUi.sidebarTab],
-            ([, , , , tab], oldValues) => {
+            ([, , , currentScene, tab], oldValues) => {
+                if (!oldValues || oldValues[0] !== state.currentSession.characterId) {
+                    lastKnownScene = '';
+                    scene.value = currentScene || '';
+                    target.value = '';
+                }
+                syncTargetAndScene(currentScene);
                 if (tab === 'life') {
                     const forced = !oldValues || oldValues[0] !== state.currentSession.characterId;
                     refresh(forced);
@@ -104,7 +123,7 @@ export default defineComponent({
                     character_id: state.currentSession.characterId, event_id: eventId, choice
                 } });
                 message.value = choice === 'accept' ? '已接受' : '已婉拒';
-                await refresh();
+                await refresh(true);
             } catch (reason) { error.value = reason.message; }
             finally { busy.value = false; }
         }
@@ -128,7 +147,7 @@ export default defineComponent({
                 if (res.onboarding) state.currentSession.onboarding = res.onboarding;
                 playSfx('bell');
                 updateTimeDisplay();
-                await refresh();
+                await refresh(true);
             } catch (reason) {
                 if (!disposed && id === state.currentSession.characterId) error.value = reason.message || '当前交易未能完成';
             } finally { busy.value = false; }
@@ -140,7 +159,7 @@ export default defineComponent({
     },
     template: `
         <div class="th-life-panel">
-            <p v-if="error" role="alert">{{ error }} <button type="button" @click="refresh">重试</button></p>
+            <p v-if="error" role="alert">{{ error }} <button type="button" @click="refresh(true)">重试</button></p>
             <p v-if="message" class="th-life-notice" role="status">{{ message }}</p>
             <template v-if="data">
                 <div v-if="services" class="th-world-services">

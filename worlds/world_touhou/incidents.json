@@ -52,7 +52,7 @@
       "task_description": "月光出现不连续的停滞。可自由寻找永远亭、慧音、妹红或任何可能的知情者。",
       "rumor": "迷途竹林上空的一段月光似乎停止了流动。",
       "base_hours": 120,
-      "related_locations": ["迷途竹林", "永远亭", "人间之里"],
+      "related_locations": ["永远亭", "人间之里", "博丽神社"],
       "related_npcs": ["八意永琳", "蓬莱山辉夜", "上白泽慧音", "藤原妹红"],
       "resolution_summary": "停滞的月光重新开始流动。",
       "resolution_paths": {
@@ -72,7 +72,7 @@
       "id":"moriya_faith_storm","title":"信仰风暴异变","completion_task_id":"main_faith_storm_01","task_name":"平息妖怪之山的信仰风暴","task_description":"异常风暴让愿望化为杂乱奇迹。可从守矢、天狗、河童或自选方向调查。","rumor":"妖怪之山上空出现会回应人心愿望的雷云。","base_hours":120,"related_locations":["守矢神社","妖怪之山","人间之里"],"related_npcs":["东风谷早苗","八坂神奈子","洩矢诹访子","射命丸文"],"resolution_summary":"失控奇迹重新化为普通风雨。","resolution_paths":{"negotiation":{"title":"信仰分流","summary":"你协调各方引导混乱愿望。"},"spellcard":{"title":"风神弹幕","summary":"你在雷云中切断风暴核心。"},"ritual":{"title":"御柱镇风","summary":"你重新固定信仰流向。"},"investigation":{"title":"愿望追踪","summary":"你辨认出第一份异常愿望。"},"freeform":{"title":"自由解决","summary":"你让山风恢复平静。"}},"aftermaths":["山中的新闻与神社记录给出不同评价。"],"rewards":{"灵力":10,"结界共鸣":7,"交涉熟练度":6,"异变污染":-10}
     },
     {
-      "id":"underground_false_sun","title":"地底伪日异变","completion_task_id":"main_false_sun_01","task_name":"确认旧地狱上空的第二太阳","task_description":"地底出现不稳定光球。可直接前往地灵殿，也可从地上观察影响。","rumor":"旧地狱的夜空升起一颗不该存在的微型太阳。","base_hours":132,"related_locations":["地灵殿","旧地狱","博丽神社"],"related_npcs":["古明地觉","火焰猫燐","灵乌路空"],"resolution_summary":"地底伪日已经熄灭。","resolution_paths":{"negotiation":{"title":"地灵殿协作","summary":"你让地底成员共同执行安全停炉。"},"spellcard":{"title":"核热制御战","summary":"你以符卡削去失控能量。"},"ritual":{"title":"地火封炉","summary":"你重新封合地火边界。"},"investigation":{"title":"控制棒校准","summary":"你校正了错误能量指令。"},"freeform":{"title":"自由解决","summary":"你安置了第二太阳。"}},"aftermaths":["地底居民开始讨论你的处理方式。"],"rewards":{"灵力":14,"生存熟练度":6,"弹幕熟练度":6,"异变污染":-14}
+      "id":"underground_false_sun","title":"地底伪日异变","completion_task_id":"main_false_sun_01","task_name":"确认旧地狱上空的第二太阳","task_description":"地底出现不稳定光球。可直接前往地灵殿，也可从地上观察影响。","rumor":"旧地狱的夜空升起一颗不该存在的微型太阳。","base_hours":132,"related_locations":["地灵殿","地狱","博丽神社"],"related_npcs":["古明地觉","火焰猫燐","灵乌路空"],"resolution_summary":"地底伪日已经熄灭。","resolution_paths":{"negotiation":{"title":"地灵殿协作","summary":"你让地底成员共同执行安全停炉。"},"spellcard":{"title":"核热制御战","summary":"你以符卡削去失控能量。"},"ritual":{"title":"地火封炉","summary":"你重新封合地火边界。"},"investigation":{"title":"控制棒校准","summary":"你校正了错误能量指令。"},"freeform":{"title":"自由解决","summary":"你安置了第二太阳。"}},"aftermaths":["地底居民开始讨论你的处理方式。"],"rewards":{"灵力":14,"生存熟练度":6,"弹幕熟练度":6,"异变污染":-14}
     },
     {
       "id":"dream_leak","title":"清醒梦泄漏异变","completion_task_id":"main_dream_leak_01","task_name":"分辨正在渗入现实的梦境","task_description":"梦境片段在各地显现。可进入梦境，也可留在现实调查异常者。","rumor":"有人醒来后发现梦中的物品仍留在手中。","base_hours":144,"related_locations":["梦境世界","人间之里","月之都"],"related_npcs":["哆来咪·苏伊特","宇佐见堇子","铃仙"],"resolution_summary":"现实与梦境重新分层。","resolution_paths":{"negotiation":{"title":"梦境共识","summary":"做梦者主动放下维持泄漏的愿望。"},"spellcard":{"title":"梦魂弹幕","summary":"你击散了固化意象。"},"ritual":{"title":"醒梦仪式","summary":"你建立稳定的醒来路径。"},"investigation":{"title":"梦主追踪","summary":"你找到最初把梦带入现实的人。"},"freeform":{"title":"自由解决","summary":"你自行恢复现实与梦的边界。"}},"aftermaths":["梦中约定仍成为当事人的真实记忆。"],"rewards":{"灵力":9,"调查熟练度":8,"交涉熟练度":5,"异变污染":-12}

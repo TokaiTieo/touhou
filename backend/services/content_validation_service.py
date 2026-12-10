@@ -128,14 +128,24 @@ EDITABLE_CONTENT_FILES = {
 }
 
 
-def _editable_path(world_root: Path, relative: str) -> Path:
+def _normalize_editable_key(relative: str) -> str:
     normalized = str(relative or "").replace("\\", "/").strip("/")
     if normalized not in EDITABLE_CONTENT_FILES:
         raise ValueError("该内容文件不在制作人编辑白名单中")
+    return normalized
+
+
+def _resolve_editable(world_root: Path, relative: str) -> tuple[str, Path]:
+    normalized = _normalize_editable_key(relative)
     root = Path(world_root).resolve()
     target = (root / normalized).resolve()
     if root != target and root not in target.parents:
         raise ValueError("内容路径超出当前世界")
+    return normalized, target
+
+
+def _editable_path(world_root: Path, relative: str) -> Path:
+    _, target = _resolve_editable(world_root, relative)
     return target
 
 
@@ -148,11 +158,11 @@ def list_editable_content(world_root: Path) -> List[Dict]:
 
 
 def read_editable_content(world_root: Path, relative: str) -> Dict:
-    path = _editable_path(world_root, relative)
+    normalized, path = _resolve_editable(world_root, relative)
     document = _load(path)
     return {
-        "path": relative,
-        "label": EDITABLE_CONTENT_FILES[relative],
+        "path": normalized,
+        "label": EDITABLE_CONTENT_FILES[normalized],
         "content": document,
         "formatted": json.dumps(document, ensure_ascii=False, indent=2),
         "editor": _editor_descriptor(Path(world_root), document),
@@ -252,22 +262,24 @@ def save_editable_content(
         "saved": True,
         "validation": validation,
         "backup": str(backup_path) if backup_path.exists() else None,
-        "path": relative,
+        "path": normalized,
     }
 
 
 def list_content_backups(backup_root: Path, relative: str) -> List[Dict]:
-    safe_name = str(relative or "").replace("/", "__").replace("\\", "__")
+    normalized = _normalize_editable_key(relative)
+    safe_name = normalized.replace("/", "__")
+    suffix = f"__{safe_name}"
     root = Path(backup_root)
-    if not root.exists() or not safe_name:
+    if not root.exists():
         return []
     items = []
-    for path in root.glob(f"*__{safe_name}"):
-        if not path.is_file():
+    for path in root.iterdir():
+        if not path.is_file() or not path.name.endswith(suffix):
             continue
         items.append({
             "backup_id": path.name,
-            "path": relative,
+            "path": normalized,
             "created_at": datetime.fromtimestamp(path.stat().st_mtime).isoformat(),
             "size_bytes": path.stat().st_size,
         })
@@ -281,24 +293,24 @@ def restore_content_backup(
     backup_id: str,
     schemas_root: Path = None,
 ) -> Dict:
-    _editable_path(world_root, relative)
-    safe_name = str(relative).replace("/", "__")
+    normalized, _ = _resolve_editable(world_root, relative)
+    safe_name = normalized.replace("/", "__")
     candidate = (Path(backup_root) / Path(str(backup_id or "")).name).resolve()
     root = Path(backup_root).resolve()
     if root not in candidate.parents or not candidate.name.endswith(f"__{safe_name}"):
         raise ValueError("备份文件与当前内容不匹配")
     document = _load(candidate)
-    validation = validate_editable_content(world_root, relative, document, schemas_root)
+    validation = validate_editable_content(world_root, normalized, document, schemas_root)
     if not validation.get("valid"):
         return {"restored": False, "validation": validation}
     restore_backup = save_editable_content(
-        world_root, backup_root, relative, document, schemas_root
+        world_root, backup_root, normalized, document, schemas_root
     )
     if not restore_backup.get("saved"):
         return {"restored": False, **restore_backup}
     return {
         "restored": True,
-        "path": relative,
+        "path": normalized,
         "backup_id": candidate.name,
         "validation": validation,
         "previous_version_backup": restore_backup.get("backup"),
@@ -441,6 +453,35 @@ def _validate_cross_tables(
             for inc_id in sorted(incident_ids - set(weather_map)):
                 errors.append(f"cross-table INCIDENT_WEATHER_MAP missing incident: {inc_id}")
 
+    rules_path = project_root / "backend" / "services" / "game_rules.py"
+    if rules_path.is_file():
+        try:
+            rule_constants = _extract_python_literal_constants(rules_path, ("HIGH_DANGER_SCENES",))
+        except (OSError, SyntaxError, ValueError) as exc:
+            errors.append(f"cross-table: unable to parse game_rules.py ({exc})")
+            rule_constants = {}
+        rule_danger = rule_constants.get("HIGH_DANGER_SCENES") or ()
+        counts["game_rules_high_danger_scenes"] = len(rule_danger)
+        for scene in rule_danger:
+            if scene not in location_names:
+                errors.append(f"cross-table game_rules.HIGH_DANGER_SCENES unknown location: {scene}")
+
+    progression_path = project_root / "backend" / "services" / "progression_service.py"
+    if progression_path.is_file():
+        try:
+            prog_constants = _extract_python_literal_constants(progression_path, ("SCENE_FACTIONS",))
+        except (OSError, SyntaxError, ValueError) as exc:
+            errors.append(f"cross-table: unable to parse progression_service.py ({exc})")
+            prog_constants = {}
+        scene_factions = prog_constants.get("SCENE_FACTIONS") or {}
+        if isinstance(scene_factions, dict):
+            counts["scene_faction_locations"] = len(scene_factions)
+            for loc_name in scene_factions:
+                if loc_name not in location_names:
+                    errors.append(f"cross-table progression_service.SCENE_FACTIONS unknown location: {loc_name}")
+            for loc_name in sorted(location_names - set(scene_factions)):
+                errors.append(f"cross-table progression_service.SCENE_FACTIONS missing canonical location: {loc_name}")
+
     audio_js_path = project_root / "js" / "ghost" / "ui" / "audio.js"
     if audio_js_path.is_file():
         bgm_map = _extract_js_bgm_map(audio_js_path)
@@ -568,8 +609,8 @@ def validate_world_content(
             if event.get("npc") and event.get("npc") not in valid_npcs:
                 errors.append(f"event npc does not exist: {event.get('id')} -> {event.get('npc')}")
             for scene in event.get("scenes", []):
-                if scene not in valid_scenes:
-                    errors.append(f"event scene does not exist: {event.get('id')} -> {scene}")
+                if scene not in location_names:
+                    errors.append(f"event scene must be a canonical location: {event.get('id')} -> {scene}")
             activity_id = event.get("activity_id")
             if activity_id and life_activity_ids and activity_id not in life_activity_ids:
                 errors.append(f"event activity_id does not exist in life_content.json: {event.get('id')} -> {activity_id}")
@@ -578,8 +619,8 @@ def validate_world_content(
             if npc_name not in valid_npcs:
                 errors.append(f"incident npc does not exist: {incident.get('id')} -> {npc_name}")
         for scene in incident.get("related_locations", []):
-            if scene not in valid_scenes:
-                errors.append(f"incident scene does not exist: {incident.get('id')} -> {scene}")
+            if scene not in location_names:
+                errors.append(f"incident scene must be a canonical location: {incident.get('id')} -> {scene}")
     for entry in world_info:
         for npc_name in entry.get("npcs", []):
             if npc_name not in valid_npcs:

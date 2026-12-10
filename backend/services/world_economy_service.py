@@ -495,6 +495,12 @@ def _add_player_stat(character: Dict, key: str, delta: float, high: float = 100.
     effective_high = 999999.0 if character.get("gm_mode") else max(old, float(high))
     new = max(0.0, min(effective_high, old + delta))
     state[key] = int(new) if float(new).is_integer() else round(new, 2)
+    if key == "疲劳":
+        from backend.services.character_fields_service import energy_from_fatigue
+        character.setdefault("time", {})["energy_state"] = energy_from_fatigue(new)
+    elif key == "受伤":
+        status = character.setdefault("status", {})
+        status["health"] = 999999 if character.get("gm_mode") else int(round(max(0.0, min(100.0, 100.0 - new))))
     return round(new - old, 2)
 
 
@@ -547,7 +553,7 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
                 loc_obj = lm.get_location_by_name(default_loc) if default_loc else None
                 default_scene = loc_obj.name if loc_obj else default_loc
                 actual_scene, _ = scheduled_location(name, hour, default_scene, character)
-                if actual_scene in scene_aliases or default_loc in scene_aliases or default_scene in scene_aliases:
+                if actual_scene in scene_aliases:
                     present.add(name)
         for custom_npc in (character.get("custom_npcs") or []):
             if not isinstance(custom_npc, dict) or custom_npc.get("dead") or custom_npc.get("active") is False:
@@ -605,7 +611,7 @@ def get_world_services_view(character: Dict) -> Dict[str, Any]:
     for npc_name, stock in (life.get("npc_resources") or {}).items():
         if not isinstance(stock, dict):
             continue
-        if present_npcs and npc_name not in present_npcs:
+        if npc_name not in present_npcs:
             continue
         for resource_name, qty in stock.items():
             if float(qty or 0) <= 0:
@@ -812,11 +818,22 @@ def perform_world_service_action(
         herb = next((it for it in items if it.get("name") == "药材" and float(it.get("quantity", 0) or 0) >= 2), None)
         if not herb and not character.get("gm_mode"):
             raise ValueError("炼药委托需要至少 2 份「药材」")
-        _add_inventory_items(character, [{"name": "恢复药", "delta": 1, "note": "永远亭炼药委托"}])
+        removed_herb_index = None
+        previous_herb_qty = None
         if herb and not character.get("gm_mode"):
+            previous_herb_qty = herb["quantity"]
             herb["quantity"] = float(herb["quantity"]) - 2
             if herb["quantity"] <= 0:
-                items.remove(herb)
+                removed_herb_index = items.index(herb)
+                items.pop(removed_herb_index)
+        try:
+            _add_inventory_items(character, [{"name": "恢复药", "delta": 1, "note": "永远亭炼药委托"}])
+        except Exception:
+            if herb and not character.get("gm_mode"):
+                herb["quantity"] = previous_herb_qty
+                if removed_herb_index is not None:
+                    items.insert(removed_herb_index, herb)
+            raise
         _advance_character_time(character, 0.25)
         return {
             "action": action,
@@ -828,7 +845,7 @@ def perform_world_service_action(
 
     if action == "npc_barter":
         present_npcs = _scene_present_npc_names(character, scene)
-        if present_npcs and npc_name not in present_npcs:
+        if npc_name not in present_npcs:
             raise ValueError(f"{npc_name}目前不在{scene}，请先前往对方所在地点再进行互惠交换")
         life = ensure_life_state(character)
         stock = (life.get("npc_resources") or {}).get(npc_name)
@@ -1221,6 +1238,8 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
     state["疲劳"] = min(float(state.get("疲劳", 0) or 0), 30)
     if float(state["疲劳"]).is_integer():
         state["疲劳"] = int(state["疲劳"])
+    from backend.services.character_fields_service import energy_from_fatigue
+    character.setdefault("time", {})["energy_state"] = energy_from_fatigue(state["疲劳"])
     status["is_dead"] = False
     status["death_cause"] = None
     status["health"] = 65

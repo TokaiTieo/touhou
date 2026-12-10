@@ -2,6 +2,16 @@
 
 ## 2026-12-10
 
+### Round 4 P1：全 12 项 Medium 缺陷修复（日常面板同步、自定义头像与转 NPC 隔离、设置校验顺序、导出/编辑/存档容错、经济与事件地点一致性）
+- **`LifePanel` 换图滞留与 2 秒节流吞刷新修复（#13, #16）**：`js/vue/life-panel.js` 改由 `syncTargetAndScene()` 在切图及在场人物变化时重置无效 `target` 并同步 `scene`，彻底消除跨图误送定制赠礼；`respondAgent()`、`worldAction()` 及错误重试按钮统一传入 `refresh(true)` 绕过 2 秒节流。
+- **自定义与转 NPC 头像 404 及标题页全局串档修复（#14, #21）**：`js/ghost/core/session.js` 新增 `resolveNpcAvatarUrl()` 统一识别无内置头像文件的自定义/转 NPC 角色，`NpcPanel`/`game-dialogs.js`/`convert_to_npc` 不再触发 `/avatars/npc_custom_*.png` 或 `/avatars/npc_<8hex>.png` 404；标题页「转为 NPC」新增目标存档选择弹窗并默认写入指定存档；后端 `POST /api/ghost/convert_to_npc` 禁止 `target_character_id == character_id` 自删，并按规范排序获取双端回合队列与文件写锁消除竞态与死锁。
+- **设置弹窗先校验再落盘（#15）**：`js/vue/settings-dialog.js` `saveAndTest()` 改为先调用 `POST /api/ghost/test_ai_with_key`（后端同时支持 `use_stored_key`）验证连接通过后，再调用 `/update_api_key` 与 `/provider` 持久化，避免输错 Key 覆写原本可用的本地加密配置。
+- **中文角色 ID 导出 500 与制作人内容路径/备份安全修复（#17–#18）**：`GET /api/ghost/export_feedback` 改为 ASCII 安全回退 `filename` + RFC 5987 `filename*=UTF-8''...`，消除中文 ID 导致的 `UnicodeEncodeError` 与头注入风险；`content_validation_service.py` 统一归一化编辑路径并校验白名单，`list_content_backups` 拒绝 `"*"` 通配符、`restore_content_backup` 兼容反斜杠路径，路由层统一返回 HTTP 400。
+- **损坏 `_tasks.json` 与非 dict 存档 JSON 检测及自动恢复（#19–#20）**：`save_health_service.py` 纳入 `_tasks.json` 体检，`world_manager.py` 的 `load_tasks()` 与 `/save_health/repair` 自动隔离损坏任务文件至 `_corrupt/` 并从最近快照或默认值恢复；`load_character()` 将非 dict 顶层 JSON 与容器类型损坏纳入快照恢复与类型修复流程，消除 `AttributeError` 500。
+- **世界经济服务 4 项逻辑修复（#22）**：`world_economy_service.py` 在无人场景（`present_npcs` 为空）严禁远程易物；`_scene_present_npc_names` 仅按 `actual_scene` 匹配消除 NPC 日程分身；`eientei_brew` 先扣减药材再入包并在失败时回滚，修复 30/30 满包药材×2 炼药失败；`_add_player_stat` 与 `recover_from_defeat` 同步刷新 `status.health` 与 `time.energy_state`。
+- **个人事件完成解耦与幽灵地点清理/校验增强（#23–#24）**：`life_simulation_service.complete_linked_events` 按显式 `activity_id` 完成进行中的个人事件并同步 `open_events`，解除 23/38 个个人事件的场景错配阻塞；`game_rules.HIGH_DANGER_SCENES`、`progression_service.SCENE_FACTIONS`、`events.json`、`incidents.json` 全面替换幽灵地点名 `迷途竹林`/`旧地狱` 并补齐 `永远亭`/`地狱`/`畜生界`/`后户之国`/`梦境世界`（保留旧存档别名运行时兼容），同时扩展 `scripts/validate-content.py` 跨表校验这些常量与数据集。
+- **专项回归验证**：新增 `tests/regression/test_round4_p1_fixes.py` 全覆盖全部 12 项 P1 缺陷，保持 `save_schema: 14` 与 V8–V14 旧存档完全兼容。
+
 ### Round 4 P0：全 12 项 Critical/High 缺陷修复（羁绊实装、回合恢复与流式错误、CORS/GM 安全、终章结局、修复崩溃、GC、异变/死亡守卫与打包回退）
 - **4 条羁绊特权与决斗「盟友援护」键名修复（#1 / C1）**：将 `game_rules.py`（`_eligible_assist_ally`/`_present_bond_tracks`/`_update_spellcard_mastery`）与 `incident_service.py`（`advance_incident_state`）全部 4 处误读 `relationship_dynamics` 统一修正为写入方键名 `relationship_dimensions`，使 `confidant`/`danmaku_rival`/`faction_ally`/`romance` 特权与决斗盟友援护全线生效。
 - **`TurnRecovery` 软锁与流式徽标/报错吞没修复（#2–#3 / FE #1–#2）**：`js/api.js` `streamApiCall` 解析服务端 JSON 错误详情并标记 `status`/`beforeStream`；`pending-turn.js` 与 `POST /api/ghost/turn_cancel` 安全放行无活跃/落盘/已提交记录的 `unknown` 回合清理，同时继续保护 `settling` 等在途结算；`chat.js`/`dialogue.js` 对未建服务端状态的终端 HTTP 4xx（400/404/422/429）立即释放 pending turn，并在全部错误路径与 `finally` 清理 `assistantMsg.isStreaming = false`、保留真实 `streamError.message`（保持真实断线恢复完好）。

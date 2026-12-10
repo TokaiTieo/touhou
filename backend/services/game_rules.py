@@ -29,7 +29,18 @@ TACTICAL_DUEL_WORDS = (
     DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS
     + DUEL_FINAL_WORDS + ("盟友援护",) + DUEL_START_WORDS
 )
-HIGH_DANGER_SCENES = ("红魔馆", "魔法之森", "迷途竹林", "地灵殿", "旧地狱", "妖怪之山", "梦境世界")
+HIGH_DANGER_SCENES = (
+    "红魔馆",
+    "魔法之森",
+    "永远亭",
+    "地灵殿",
+    "地狱",
+    "妖怪之山",
+    "畜生界",
+    "后户之国",
+    "梦境世界",
+)
+LEGACY_SCENE_ALIASES = {"迷途竹林": "永远亭", "旧地狱": "地灵殿"}
 
 ENEMY_INTENT_ARCHETYPES = (
     {
@@ -954,10 +965,11 @@ def resolve_turn_rules(
     # Nighttime anomaly pollution drift in high-danger scenes
     current_hour = _number((character.get("time") or {}).get("current_hour"), 12)
     current_scene = str((character.get("status") or {}).get("current_scene") or "")
+    canonical_scene = LEGACY_SCENE_ALIASES.get(current_scene, current_scene)
     if (
         not character.get("gm_mode")
         and (current_hour >= 21 or current_hour < 5)
-        and current_scene in HIGH_DANGER_SCENES
+        and canonical_scene in HIGH_DANGER_SCENES
         and _number(state.get("结界共鸣"), 35) < 60
         and not any(word in text for word in REST_WORDS)
     ):

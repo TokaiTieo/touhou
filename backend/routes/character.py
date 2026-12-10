@@ -32,7 +32,7 @@ from backend.models.requests import ConvertToNpcRequest, ValidateCharacterReques
 from backend.services.character_commands import serialize_character_access
 from backend.services.conversation_archive_service import all_history, history_page, history_count, portable_character
 from backend.services.character_view_service import character_state
-from backend.services.storage_paths import contained_path
+from backend.services.storage_paths import contained_path, require_identifier
 from backend.security import (
     consume_gm_grant,
     gm_env_enabled,
@@ -758,88 +758,116 @@ async def get_character_endpoint(character_id: str, view: str = "full"):
 
 
 @router.post("/convert_to_npc")
-@serialize_character_access
 async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
-    """将角色转换为NPC"""
-    character_id = request.character_id
+    """将角色转换为NPC（严格按规范排序获取双端锁，禁止写入自身存档）"""
+    import contextlib
+    import shutil
+    from backend.routes.location import _NPC_INDEX_LOCK
+    from backend.services.turn_coordinator import turn_coordinator
+    from backend.world_manager import _atomic_json_write, character_write_lock, get_npcs_dir
+
+    character_id = str(request.character_id or "").strip()
     npc_name = request.npc_name
-    
+    target_character_id = str(request.target_character_id or "").strip()
+
     if not character_id:
         raise HTTPException(status_code=400, detail="需要提供 character_id")
-    
-    character = load_character(character_id)
-    if not character:
-        raise HTTPException(status_code=404, detail="角色不存在")
-    
-    # 创建NPC数据
-    import shutil
-    from backend.world_manager import _atomic_json_write, get_npcs_dir
-    from backend.routes.location import _NPC_INDEX_LOCK
-    
-    npcs_dir = get_npcs_dir()
-    npc_index_path = npcs_dir / "npc_index.json"
-    
-    profile = character.get("profile", {})
-    scene = character.get("status", {}).get("current_scene", "博丽神社")
-    spellcards = list(character.get("spellcard_loadout") or [])
-    new_npc = {
-        "id": f"npc_{character_id[:8]}",
-        "name": npc_name or profile.get("name", "未知NPC"),
-        "gender": profile.get("gender", "未知"),
-        "profile": {
-            "identity": profile.get("identity", "NPC"),
-            "species": profile.get("species") or "人类/未知",
-            "ability": profile.get("ability") or "",
-            "faction": scene,
-            "spellcard_style": "、".join(spellcards[:2]) if spellcards else "自由弹幕",
-            "speech_style": str(profile.get("personality") or "自然平和")[:60],
-            "description": (str(profile.get("appearance", "")) + " " + str(profile.get("personality", ""))).strip(),
-            "personality_traits": [t.strip() for t in str(profile.get("personality", "")).split("、") if t.strip()],
-            "background": profile.get("background", ""),
-            "story_hook": f"曾以旅人身份游历幻想乡并驻足于{scene}",
-            "initial_attitude": "平和好奇",
-            "appearance_weight": 60,
-        },
-        "location_id": scene,
-        "active": True,
-        "dead": False,
-        "custom_scope": "save" if request.target_character_id else "global",
-    }
-
-    target_character_id = str(request.target_character_id or "").strip()
+    require_identifier(character_id)
     if target_character_id:
-        target_char = load_character(target_character_id)
-        if not target_char:
-            raise HTTPException(status_code=404, detail="目标存档不存在")
-        customs = target_char.setdefault("custom_npcs", [])
-        customs.append(new_npc)
-        save_character(target_character_id, target_char)
-    else:
-        with _NPC_INDEX_LOCK:
-            if npc_index_path.exists():
-                with open(npc_index_path, encoding='utf-8-sig') as f:
-                    npc_index = json.load(f)
+        require_identifier(target_character_id)
+        if target_character_id == character_id:
+            raise HTTPException(status_code=400, detail="不能将角色转换并写入自身存档，请选择其他目标存档或写入全局世界名册")
+
+    lock_ids = sorted({character_id, target_character_id}) if target_character_id else [character_id]
+
+    async def _perform_conversion():
+        with contextlib.ExitStack() as stack:
+            for cid in lock_ids:
+                stack.enter_context(character_write_lock(cid))
+
+            character = load_character(character_id)
+            if not character:
+                raise HTTPException(status_code=404, detail="角色不存在")
+
+            npcs_dir = get_npcs_dir()
+            npc_index_path = npcs_dir / "npc_index.json"
+
+            profile = character.get("profile", {})
+            scene = character.get("status", {}).get("current_scene", "博丽神社")
+            spellcards = list(character.get("spellcard_loadout") or [])
+            new_npc = {
+                "id": f"npc_{character_id[:8]}",
+                "name": npc_name or profile.get("name", "未知NPC"),
+                "gender": profile.get("gender", "未知"),
+                "avatar_url": "",
+                "profile": {
+                    "identity": profile.get("identity", "NPC"),
+                    "species": profile.get("species") or "人类/未知",
+                    "ability": profile.get("ability") or "",
+                    "faction": scene,
+                    "spellcard_style": "、".join(spellcards[:2]) if spellcards else "自由弹幕",
+                    "speech_style": str(profile.get("personality") or "自然平和")[:60],
+                    "description": (str(profile.get("appearance", "")) + " " + str(profile.get("personality", ""))).strip(),
+                    "personality_traits": [t.strip() for t in str(profile.get("personality", "")).split("、") if t.strip()],
+                    "background": profile.get("background", ""),
+                    "story_hook": f"曾以旅人身份游历幻想乡并驻足于{scene}",
+                    "initial_attitude": "平和好奇",
+                    "appearance_weight": 60,
+                },
+                "location_id": scene,
+                "active": True,
+                "dead": False,
+                "custom_scope": "save" if target_character_id else "global",
+            }
+
+            if target_character_id:
+                target_char = load_character(target_character_id)
+                if not target_char:
+                    raise HTTPException(status_code=404, detail="目标存档不存在")
+                customs = target_char.setdefault("custom_npcs", [])
+                customs.append(new_npc)
+                save_character(target_character_id, target_char)
             else:
-                npc_index = {"npcs": []}
-            npc_index.setdefault("npcs", []).append(new_npc)
-            _atomic_json_write(npc_index_path, npc_index)
-    
-    # 删除角色及附属文件
-    characters_dir = get_characters_dir()
-    char_path = contained_path(characters_dir, f"{character_id}.json")
-    
-    deleted_dir = contained_path(characters_dir, "_deleted")
-    deleted_dir.mkdir(exist_ok=True)
-    
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    new_name = f"{character_id}_converted_to_npc_{timestamp}.json"
-    if char_path.exists():
-        char_path.rename(deleted_dir / new_name)
-    tasks_path = contained_path(characters_dir, f"{character_id}_tasks.json")
-    if tasks_path.exists():
-        tasks_path.rename(deleted_dir / f"{character_id}_tasks_converted_to_npc_{timestamp}.json")
-    snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
-    if snapshots_dir.exists():
-        shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_converted_to_npc_{timestamp}"))
-    
-    return {"status": "ok", "npc_id": new_npc["id"]}
+                with _NPC_INDEX_LOCK:
+                    if npc_index_path.exists():
+                        with open(npc_index_path, encoding='utf-8-sig') as f:
+                            npc_index = json.load(f)
+                    else:
+                        npc_index = {"npcs": []}
+                    npc_index.setdefault("npcs", []).append(new_npc)
+                    _atomic_json_write(npc_index_path, npc_index)
+
+            # 删除角色及附属文件
+            characters_dir = get_characters_dir()
+            char_path = contained_path(characters_dir, f"{character_id}.json")
+
+            deleted_dir = contained_path(characters_dir, "_deleted")
+            deleted_dir.mkdir(exist_ok=True)
+
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            new_name = f"{character_id}_converted_to_npc_{timestamp}.json"
+            if char_path.exists():
+                char_path.rename(deleted_dir / new_name)
+            tasks_path = contained_path(characters_dir, f"{character_id}_tasks.json")
+            if tasks_path.exists():
+                tasks_path.rename(deleted_dir / f"{character_id}_tasks_converted_to_npc_{timestamp}.json")
+            snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
+            if snapshots_dir.exists():
+                shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_converted_to_npc_{timestamp}"))
+
+            return {"status": "ok", "npc_id": new_npc["id"], "custom_scope": new_npc["custom_scope"]}
+
+    def _wrap_lock(cid: str, inner):
+        async def _runner():
+            return await turn_coordinator.execute(
+                character_id=cid,
+                turn_id=f"convert:{uuid.uuid4()}",
+                kind="command",
+                operation=inner,
+            )
+        return _runner
+
+    op = _perform_conversion
+    for cid in reversed(lock_ids):
+        op = _wrap_lock(cid, op)
+    return await op()

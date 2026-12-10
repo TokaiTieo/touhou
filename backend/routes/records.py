@@ -606,14 +606,20 @@ async def repair_save(request: RepairSaveRequest):
         repaired.pop("payload", None)
         return {"status": "restored_snapshot", "restored": restored, "health": repaired}
     character = report.get("payload") or {}
+    repaired_fields = []
+    if report.get("tasks_status") == "corrupt":
+        from backend.world_manager import repair_corrupt_tasks
+        repair_corrupt_tasks(character_id)
+        repaired_fields.append("tasks")
     create_character_snapshot(character_id, character, label="健康修复前", force=True)
     repair_result = repair_character_payload_types(character)
+    repaired_fields = list(repair_result["repaired_fields"]) + repaired_fields
     character = ensure_character_fields(repair_result["payload"])
     character.pop("_migrated", None)
     save_character(character_id, character)
     repaired = inspect_character_file(characters_dir / f"{character_id}.json")
     repaired.pop("payload", None)
-    return {"status": "repaired", "health": repaired, "repaired_fields": repair_result["repaired_fields"]}
+    return {"status": "repaired", "health": repaired, "repaired_fields": repaired_fields}
 
 
 @router.get("/export_character/{character_id}")
@@ -811,11 +817,22 @@ async def export_feedback(character_id: str):
             "TouHou feedback package. It may contain save data and recent AI debug context.\n",
         )
     buffer.seek(0)
-    filename = f"touhou_feedback_{character_id[:8]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    import re
+    from urllib.parse import quote
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ascii_id = re.sub(r"[^A-Za-z0-9._-]+", "_", str(character_id or "")[:16]).strip("_") or "character"
+    utf8_id = re.sub(r'[\r\n"/\\;]+', "_", str(character_id or "")[:16]).strip("_") or "character"
+    ascii_filename = f"touhou_feedback_{ascii_id[:8]}_{stamp}.zip"
+    utf8_filename = f"touhou_feedback_{utf8_id}_{stamp}.zip"
     return StreamingResponse(
         buffer,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_filename}"; '
+                f"filename*=UTF-8''{quote(utf8_filename)}"
+            )
+        },
     )
 
 

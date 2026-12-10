@@ -496,6 +496,7 @@ export const NpcCreationDialog = defineComponent({
                     id: `npc_custom_${Date.now()}_${profile.value.name}`,
                     name: profile.value.name,
                     gender: profile.value.gender || '未知',
+                    avatar_url: '',
                     profile: {
                         identity: profile.value.identity || '幻想乡住民',
                         species: profile.value.species || '人类/未知',

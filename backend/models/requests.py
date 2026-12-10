@@ -135,6 +135,7 @@ class SetModelRequest(BaseModel):
 class TestAiWithKeyRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
     api_key: Optional[str] = Field(default="", max_length=512)
+    use_stored_key: bool = False
     model: Optional[str] = Field(default=None, max_length=128)
     base_url: Optional[str] = Field(default=None, max_length=512)
     models: Optional[List[str]] = None
