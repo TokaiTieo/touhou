@@ -85,7 +85,10 @@ REPAIRABLE_FIELD_DEFAULTS = {
 
 def repair_character_payload_types(payload: Dict) -> Dict:
     """Repair known container types while preserving every invalid source value."""
-    recovered = payload.setdefault("recovered_invalid_fields", {})
+    recovered = payload.get("recovered_invalid_fields")
+    if not isinstance(recovered, dict):
+        recovered = {}
+        payload["recovered_invalid_fields"] = recovered
     repaired = []
     for field, default in REPAIRABLE_FIELD_DEFAULTS.items():
         value = payload.get(field)

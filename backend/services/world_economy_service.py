@@ -687,6 +687,8 @@ def perform_world_service_action(
     spellcard_name: str = "",
     trait: str = "",
 ) -> Dict[str, Any]:
+    if (character.get("status") or {}).get("is_dead") is True:
+        raise ValueError("角色当前处于重伤昏迷状态，无法进行地点服务或交易，请先接受救护休养")
     scene = str((character.get("status") or {}).get("current_scene") or "博丽神社")
     inventory = ensure_inventory_state(character)
     currency = float(inventory.get("currency", 0) or 0)

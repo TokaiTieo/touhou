@@ -94,6 +94,17 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
     if result is not None:
         resolution = result.setdefault("incident_resolution", {})
         resolution["history_entry"] = entry
+    if incident.get("final_chapter") and not incident.get("ending_id"):
+        try:
+            from backend.services.codex_service import resolve_final_ending_id
+            ending_id = resolve_final_ending_id(character, incident)
+            incident["ending_id"] = ending_id
+            unlocked_endings = character.setdefault("unlocked_endings", [])
+            if isinstance(unlocked_endings, list) and ending_id not in unlocked_endings:
+                unlocked_endings.append(ending_id)
+        except Exception as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("campaign_service.resolve_final_ending", exc)
     try:
         from backend.services.codex_service import record_incident_clear
         record_incident_clear(
@@ -109,6 +120,7 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
 
 
 def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = False) -> Dict:
+    finalize_incident_history(character)
     definitions = load_incident_definitions()
     campaign = ensure_campaign(character)
     previous_cycle = max(1, int(campaign.get("cycle", 1) or 1))
@@ -194,6 +206,15 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = Fal
 
 def enter_peace_mode(character: Dict) -> Dict:
     """Keep the cleared world in peaceful everyday roaming mode without starting Cycle 2."""
+    from backend.services.incident_service import ensure_incident_state
+    definitions = load_incident_definitions()
+    incident = ensure_incident_state(character)
+    is_final_resolved = (
+        incident.get("status") == "resolved"
+        and int(incident.get("sequence_index", 0) or 0) >= max(0, len(definitions) - 1)
+    )
+    if not is_final_resolved and not character.get("gm_mode"):
+        raise ValueError("需先解决终章（第 12 章）异变，才可进入和平日常模式")
     campaign = ensure_campaign(character)
     campaign["status"] = "peace"
     campaign["peace_mode"] = True

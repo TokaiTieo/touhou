@@ -1,5 +1,17 @@
 # TouHou 更新日志
 
+## 2026-12-10
+
+### Round 4 P0：全 12 项 Critical/High 缺陷修复（羁绊实装、回合恢复与流式错误、CORS/GM 安全、终章结局、修复崩溃、GC、异变/死亡守卫与打包回退）
+- **4 条羁绊特权与决斗「盟友援护」键名修复（#1 / C1）**：将 `game_rules.py`（`_eligible_assist_ally`/`_present_bond_tracks`/`_update_spellcard_mastery`）与 `incident_service.py`（`advance_incident_state`）全部 4 处误读 `relationship_dynamics` 统一修正为写入方键名 `relationship_dimensions`，使 `confidant`/`danmaku_rival`/`faction_ally`/`romance` 特权与决斗盟友援护全线生效。
+- **`TurnRecovery` 软锁与流式徽标/报错吞没修复（#2–#3 / FE #1–#2）**：`js/api.js` `streamApiCall` 解析服务端 JSON 错误详情并标记 `status`/`beforeStream`；`pending-turn.js` 与 `POST /api/ghost/turn_cancel` 安全放行无活跃/落盘/已提交记录的 `unknown` 回合清理，同时继续保护 `settling` 等在途结算；`chat.js`/`dialogue.js` 对未建服务端状态的终端 HTTP 4xx（400/404/422/429）立即释放 pending turn，并在全部错误路径与 `finally` 清理 `assistantMsg.isStreaming = false`、保留真实 `streamError.message`（保持真实断线恢复完好）。
+- **跨端口 CORS 令牌防护与导入 GM 提权封堵（#4–#5 / H1–H2）**：`backend/security.py` 与 `backend/api.py` 移除放行任意 localhost 端口的宽泛正则，改由严格本地 CORS 中间件仅放行精确配置来源或严格同源回环（适配桌面端动态端口），并禁止向内嵌 `SESSION_TOKEN` 的 `GET /` 附带任何 `Access-Control-*` 响应头；`POST /api/ghost/import_character` 默认强制清除 `gm_mode`，仅在 `gm_env_enabled()` 或校验通过一次性 `gm_grant` 令牌时保留。
+- **第 12 章终章结局排序与图鉴单入口去重（#6 / H3）**：`TurnOrchestrator._apply_tasks` 与 `incident_service.py` 先执行 `apply_resolution_path` 再调用 `resolve_final_ending_id`，并将 `record_incident_clear` 唯一收口至 `campaign_service.finalize_incident_history`，消除终章路线结局误判、图鉴 `clears` 双倍计数及多余 `"自由解决"` 记录。
+- **损坏存档修复防崩与 `_transactions/` 历史分块 GC 保护（#7–#8 / H4–H5）**：加固 `conversation_archive_service.history_count()`/`verify_archive()`、`save_health_service.repair_character_payload_types()` 与快照任务读取对非 list/非 dict 损坏字段的容错，消除 `POST /api/ghost/save_health/repair` 500 崩溃；`gc_orphan_history_chunks` 纳入 `_transactions/`（同时扫描顶层、`character` 及 `payload.character`）以防止未提交事务分块被误删。
+- **异变指令前置守卫与死亡态全链路拦截（#9–#10 / H6–H7）**：非 GM 角色在 `POST /api/ghost/incident_command`（及对应服务）严格校验前置进度：`start_next` 需当前异变 `status == "resolved"`，`enter_peace_mode` 需终章已解决，`start_ng_plus` 需终章已解决或处于 `peace_mode` 并在开新周目前调用 `finalize_incident_history`；`perform_world_service_action`、`perform_inventory_action`、`POST /api/ghost/update_scene` 与 `POST /api/ghost/incident_command` 统一拦截 `is_dead=True` 角色（仅放行 `recover_from_defeat`）。
+- **发布构建脚本对齐与 `BASE_DIR` 回退补齐（#11–#12 / H8–H9）**：`scripts/build-release.py`（`prepare_clean_worlds`）对齐 `sync-release-worlds.ps1`，复制 `worlds_index.json`、完全排除 `sessions/` 与 `wiki/` 并创建 `world_touhou/sessions/characters`，通过 `build_identity.build_identity()` 校验；`incident_service.load_incident_definitions` 与 `npc_schedule_service.load_schedules` 在 `WORLDS_DIR` 缺失时优先回退读取 `BASE_DIR/worlds/world_touhou`。
+- **专项回归验证**：新增 `tests/regression/test_round4_p0_fixes.py` 全覆盖全部 12 项 P0 缺陷，严格保持 `save_schema: 14` 与 V8–V14 旧存档向后兼容。
+
 ## 2026-12-01
 
 ### Round 3 P2：无障碍模态焦点与前端收敛、跨表内容校验与离线多轮评测、S1 渲染期上下文去重与记忆槽位保护、存档卡片/4 分页档案/图鉴结局与快捷行动面板

@@ -336,7 +336,7 @@ class TurnOrchestrator:
             turn.kind,
             turn_id=turn.turn_id,
         ):
-            sync_incident_from_tasks(character, tasks, result)
+            sync_incident_from_tasks(character, tasks, result, action_text=turn.action_text)
             apply_resolution_path(character, result, turn.action_text)
 
     @staticmethod

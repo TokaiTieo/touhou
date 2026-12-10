@@ -39,18 +39,26 @@ def _load_schedules_cached(path_str: str, mtime_ns: int) -> dict:
 
 
 def load_schedules(path: Path = None) -> dict:
-    if path is None:
+    candidates = []
+    if path is not None:
+        candidates.append(Path(path))
+    else:
         try:
-            from backend.config import WORLDS_DIR, DEFAULT_WORLD_ID
-            path = WORLDS_DIR / DEFAULT_WORLD_ID / "npc_schedules.json"
+            from backend.config import BASE_DIR, DEFAULT_WORLD_ID, WORLDS_DIR
+            candidates.append(WORLDS_DIR / DEFAULT_WORLD_ID / "npc_schedules.json")
+            bundled = BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "npc_schedules.json"
+            if bundled not in candidates:
+                candidates.append(bundled)
         except ImportError:
-            path = Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "npc_schedules.json"
-    try:
-        resolved = Path(path).resolve()
-        stat_result = resolved.stat()
-        return _load_schedules_cached(str(resolved), stat_result.st_mtime_ns)
-    except (OSError, TypeError, json.JSONDecodeError, AttributeError):
-        return FALLBACK_SCHEDULES
+            candidates.append(Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "npc_schedules.json")
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+            stat_result = resolved.stat()
+            return _load_schedules_cached(str(resolved), stat_result.st_mtime_ns)
+        except (OSError, TypeError, json.JSONDecodeError, AttributeError):
+            continue
+    return FALLBACK_SCHEDULES
 
 
 def period_for_hour(hour: float) -> str:

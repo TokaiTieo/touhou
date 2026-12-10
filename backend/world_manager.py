@@ -162,7 +162,9 @@ def create_character_snapshot(character_id: str, data: Dict, world_id: str = Non
     if tasks_path.exists():
         try:
             with open(tasks_path, encoding="utf-8") as handle:
-                tasks = json.load(handle)
+                loaded_tasks = json.load(handle)
+                if isinstance(loaded_tasks, dict):
+                    tasks = loaded_tasks
         except (OSError, json.JSONDecodeError):
             pass
     return create_snapshot(

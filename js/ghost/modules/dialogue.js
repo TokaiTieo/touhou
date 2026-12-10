@@ -10,7 +10,7 @@ import { switchScene } from './location.js';
 import { getTaskDisplayName } from '../ui/text.js';
 import { refreshCharacterTime } from '../core/session.js';
 import { beginGeneration, endGeneration } from '../core/generation.js';
-import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn } from '../core/pending-turn.js';
+import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn, isTerminalPreStreamError } from '../core/pending-turn.js';
 import { appendAgentDecisions } from '../../vue/agent-results.js';
 import {
     scrollGameChatToBottom as scrollChatToBottom,
@@ -204,6 +204,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
     
     const loadingIndicator = showLoadingIndicator();
     let shouldTriggerEnvFollowup = false;
+    let assistantMsg = null;
 
     try {
         const historyForAI = []; // Committed history and attribution come from the server.
@@ -238,7 +239,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             scene_npcs: state.currentSceneNPCs
         };
         
-        const assistantMsg = state.addChatMessage({
+        assistantMsg = state.addChatMessage({
             role: 'assistant',
             speaker: state.currentDialogueNPC.name,
             npcId: state.currentDialogueNPC.id || null,
@@ -289,6 +290,10 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             });
         } catch (streamError) {
             if (streamError.name === 'AbortError') throw streamError;
+            if (isTerminalPreStreamError(streamError)) {
+                finishTurn(requestBody.character_id, turnId);
+                throw streamError;
+            }
             console.warn('NPC流式接口中断，尝试恢复原回合:', streamError);
             assistantMsg.content = '（连接已中断，正在恢复本回合……）';
             renderChatHistory();
@@ -307,7 +312,8 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
                 }
             );
             if (!data) {
-                throw new Error('回合尚未确认，请手动恢复；不会自动追加模型请求');
+                const detail = streamError?.message ? `（${streamError.message}）` : '';
+                throw new Error(`回合尚未确认，请手动恢复；不会自动追加模型请求${detail}`);
             } else {
                 showToast('本回合已恢复', 1800);
             }
@@ -466,7 +472,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         console.error('NPC对话失败:', err);
         removeLoadingIndicator(loadingIndicator);
         if (err.name === 'AbortError') {
-            const partial = state.chatHistory.findLast?.(msg => msg.isStreaming);
+            const partial = assistantMsg || state.chatHistory.findLast?.(msg => msg.isStreaming);
             if (partial) {
                 partial.isStreaming = false;
                 partial.content = partial.content || '（生成已停止）';
@@ -475,7 +481,17 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             showToast('已停止生成', 1500);
             return;
         }
-        
+        if (assistantMsg) {
+            assistantMsg.isStreaming = false;
+            if (!assistantMsg.content) {
+                const idx = state.chatHistory.indexOf(assistantMsg);
+                if (idx !== -1) state.chatHistory.splice(idx, 1);
+            }
+        }
+        for (const msg of state.chatHistory) {
+            if (msg?.isStreaming) msg.isStreaming = false;
+        }
+
         const errorMsg = {
             role: 'assistant',
             speaker: '系统',
@@ -486,8 +502,11 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         state.addChatMessage(errorMsg);
         renderChatHistory();
         scrollChatToBottom();
-        showToast('对话失败，请重试', 3000, 'error');
+        showToast(err.message || '对话失败，请重试', 3000, 'error');
     } finally {
+        if (assistantMsg && assistantMsg.isStreaming) {
+            assistantMsg.isStreaming = false;
+        }
         endGeneration(controller);
         if (readPendingTurn(state.currentSession.characterId)) await checkPendingTurn(state.currentSession.characterId);
         state.isWaitingForAI = false;

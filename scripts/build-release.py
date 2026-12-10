@@ -16,19 +16,30 @@ SPEC_MAP = {
 
 
 def prepare_clean_worlds(destination: Path) -> Path:
-    source_worlds = ROOT / "worlds" / "world_touhou"
+    source_root = ROOT / "worlds"
+    source_worlds = source_root / "world_touhou"
     if not source_worlds.exists():
         raise FileNotFoundError(f"Bundled world directory missing: {source_worlds}")
     target = destination / "world_touhou"
     if destination.exists():
         shutil.rmtree(destination)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    destination.mkdir(parents=True, exist_ok=True)
+    worlds_index = source_root / "worlds_index.json"
+    if worlds_index.is_file():
+        shutil.copy2(worlds_index, destination / "worlds_index.json")
     shutil.copytree(
         source_worlds,
         target,
-        ignore=shutil.ignore_patterns("characters", "*.sqlite3*", "__pycache__"),
+        ignore=shutil.ignore_patterns("sessions", "wiki", "*.sqlite3*", "__pycache__", ".*"),
     )
-    (target / "characters").mkdir(parents=True, exist_ok=True)
+    (target / "sessions" / "characters").mkdir(parents=True, exist_ok=True)
+    published_wiki = source_worlds / "wiki" / "published.json"
+    if published_wiki.is_file():
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "static-wiki.py"), "export", "--destination", str(target / "wiki")],
+            cwd=str(ROOT),
+            check=True,
+        )
     return destination
 
 

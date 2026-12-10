@@ -28,18 +28,27 @@ FALLBACK_INCIDENTS = [{
 
 
 def load_incident_definitions(path: Optional[Path] = None) -> list:
-    if path is None:
+    candidates = []
+    if path is not None:
+        candidates.append(Path(path))
+    else:
         try:
-            from backend.config import WORLDS_DIR, DEFAULT_WORLD_ID
-            path = WORLDS_DIR / DEFAULT_WORLD_ID / "incidents.json"
+            from backend.config import BASE_DIR, DEFAULT_WORLD_ID, WORLDS_DIR
+            candidates.append(WORLDS_DIR / DEFAULT_WORLD_ID / "incidents.json")
+            bundled = BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "incidents.json"
+            if bundled not in candidates:
+                candidates.append(bundled)
         except ImportError:
-            path = Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "incidents.json"
-    try:
-        with open(path, encoding="utf-8-sig") as handle:
-            incidents = json.load(handle).get("incidents", [])
-        return incidents or FALLBACK_INCIDENTS
-    except (OSError, json.JSONDecodeError, AttributeError, TypeError):
-        return FALLBACK_INCIDENTS
+            candidates.append(Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "incidents.json")
+    for candidate in candidates:
+        try:
+            with open(candidate, encoding="utf-8-sig") as handle:
+                incidents = json.load(handle).get("incidents", [])
+            if incidents:
+                return incidents
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+            continue
+    return FALLBACK_INCIDENTS
 
 
 def _definition(incident_id: str, definitions=None) -> Dict:
@@ -223,6 +232,12 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
         character["incident_state"] = existing
 
     current_definition = _definition(existing.get("id"), definitions)
+    matching_index = next(
+        (idx for idx, item in enumerate(definitions) if item.get("id") == existing.get("id")),
+        None,
+    )
+    if matching_index is not None:
+        existing["sequence_index"] = matching_index
     defaults = {
         "version": INCIDENT_VERSION,
         "id": definitions[0]["id"],
@@ -304,7 +319,34 @@ def _apply_resolution_reward(character: Dict, incident: Dict) -> Dict[str, float
     return delta
 
 
-def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional[Dict] = None) -> Dict[str, Any]:
+def _resolve_final_ending(character: Dict, incident: Dict) -> Optional[str]:
+    if not incident.get("final_chapter") or incident.get("status") != "resolved":
+        return None
+    try:
+        from backend.services.codex_service import resolve_final_ending_id
+        ending_id = resolve_final_ending_id(character, incident)
+    except Exception as exc:
+        from backend.utils.runtime_diagnostics import record_suppressed_error
+        record_suppressed_error("incident_service.codex_final_ending", exc)
+        return None
+    prev_ending = incident.get("ending_id")
+    incident["ending_id"] = ending_id
+    unlocked_endings = character.setdefault("unlocked_endings", [])
+    if isinstance(unlocked_endings, list):
+        if prev_ending and prev_ending != ending_id and prev_ending in unlocked_endings:
+            unlocked_endings.remove(prev_ending)
+        if ending_id not in unlocked_endings:
+            unlocked_endings.append(ending_id)
+    return ending_id
+
+
+def sync_incident_from_tasks(
+    character: Dict,
+    tasks_data: Dict,
+    result: Optional[Dict] = None,
+    *,
+    action_text: Optional[str] = None,
+) -> Dict[str, Any]:
     incident = ensure_incident_state(character, tasks_data)
     completed = _completed_ids(tasks_data)
     completion_task_id = incident.get("completion_task_id", MAIN_INCIDENT_ID)
@@ -336,6 +378,8 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
             incident["rewards_claimed"] = True
         else:
             reward_delta = _apply_resolution_reward(character, incident)
+        if action_text is not None:
+            apply_resolution_path(character, result if result is not None else {}, action_text)
         if is_final:
             incident["chronicle"] = build_chronicle_summary(character)
             is_hard = bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode"))
@@ -344,25 +388,7 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                 if isinstance(titles, list) and "异变征服者·极" not in titles:
                     titles.append("异变征服者·极")
                 incident["hard_mode_title"] = "异变征服者·极"
-            try:
-                from backend.services.codex_service import (
-                    record_incident_clear,
-                    resolve_final_ending_id,
-                )
-                ending_id = resolve_final_ending_id(character, incident)
-                incident["ending_id"] = ending_id
-                unlocked_endings = character.setdefault("unlocked_endings", [])
-                if isinstance(unlocked_endings, list) and ending_id not in unlocked_endings:
-                    unlocked_endings.append(ending_id)
-                record_incident_clear(
-                    incident.get("id", ""),
-                    incident.get("title", ""),
-                    route=incident.get("resolution_path_title") or ("高难通关" if is_hard else "自由解决"),
-                    ending_id=ending_id,
-                )
-            except Exception as exc:
-                from backend.utils.runtime_diagnostics import record_suppressed_error
-                record_suppressed_error("incident_service.codex_final_ending", exc)
+            _resolve_final_ending(character, incident)
     _sync_legacy_time(character, incident)
     if result is not None:
         result["incident_state"] = dict(incident)
@@ -371,6 +397,7 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
             for key, value in reward_delta.items():
                 state_delta[key] = round(_number(state_delta.get(key), 0) + value, 2)
             result["incident_resolution"] = {
+                **(result.get("incident_resolution") or {}),
                 "status": "resolved",
                 "title": incident.get("title", ""),
                 "summary": incident["resolution_summary"],
@@ -379,6 +406,7 @@ def sync_incident_from_tasks(character: Dict, tasks_data: Dict, result: Optional
                 "banquet": incident.get("banquet"),
                 "final_chapter": bool(incident.get("final_chapter")),
                 "chronicle": incident.get("chronicle"),
+                **({"ending_id": incident["ending_id"]} if incident.get("ending_id") else {}),
             }
     return incident
 
@@ -422,6 +450,7 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
         incident["banquet"] = _build_banquet_info(incident)
     if incident.get("final_chapter"):
         incident["chronicle"] = build_chronicle_summary(character)
+        _resolve_final_ending(character, incident)
     result["incident_resolution"] = {
         **(result.get("incident_resolution") or {}),
         "status": "resolved",
@@ -433,7 +462,9 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
         "banquet": incident.get("banquet"),
         "final_chapter": bool(incident.get("final_chapter")),
         "chronicle": incident.get("chronicle"),
+        **({"ending_id": incident["ending_id"]} if incident.get("ending_id") else {}),
     }
+    result["incident_state"] = dict(incident)
     return result["incident_resolution"]
 
 
@@ -523,9 +554,11 @@ def hold_incident_banquet(
 
 def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str, Any]]:
     from backend.services.campaign_service import apply_incident_variant, finalize_incident_history
-    finalize_incident_history(character)
     definitions = load_incident_definitions()
     incident = ensure_incident_state(character, tasks_data)
+    if incident.get("status") != "resolved" and not character.get("gm_mode"):
+        raise ValueError("当前异变尚未解决，无法开启下一章异变")
+    finalize_incident_history(character)
     next_index = int(incident.get("sequence_index", 0)) + 1
     if next_index >= len(definitions):
         return None
@@ -639,7 +672,7 @@ def advance_incident_state(
         skill = _number(state.get("调查熟练度"), 0)
         investigation_gain += 6 + min(6, skill / 20)
         # G-P1-2 faction_ally bond perk: +4 investigation progress when a faction ally is active
-        dynamics = character.get("relationship_dynamics") or {}
+        dynamics = character.get("relationship_dimensions") or {}
         if isinstance(dynamics, dict):
             allies = [
                 npc for npc, dyn in dynamics.items()

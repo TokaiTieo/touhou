@@ -2,13 +2,14 @@
 
 import hmac
 import os
+import re
 import secrets
 import threading
 import time
-from typing import Optional
+from typing import Callable, Optional, Sequence
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 
 SESSION_TOKEN = secrets.token_urlsafe(32)
@@ -102,6 +103,85 @@ def _apply_security_headers(response, path: str) -> None:
     response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     if (path == "/" or path.startswith("/api")) and "Cache-Control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
+
+
+_LOOPBACK_ORIGIN_RE = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d{1,5})?$")
+_ALLOWED_CORS_METHODS = "GET, POST, PUT, DELETE, OPTIONS"
+
+
+def is_same_origin_loopback(origin: str, host: str) -> bool:
+    """Allow dynamic desktop loopback ports strictly when Origin matches the request Host."""
+    clean_origin = str(origin or "").strip().rstrip("/")
+    clean_host = str(host or "").strip().lower()
+    if not clean_origin or not clean_host:
+        return False
+    if not _LOOPBACK_ORIGIN_RE.match(clean_origin):
+        return False
+    origin_host = clean_origin.split("://", 1)[1].lower()
+    return origin_host == clean_host
+
+
+def build_local_cors_middleware(allowed_origins_provider: Callable[[], Sequence[str]]):
+    """Restrict CORS to configured origins or same-origin loopback, never on GET /."""
+
+    async def local_cors_middleware(request: Request, call_next):
+        path = request.url.path
+        origin = request.headers.get("origin", "").strip().rstrip("/")
+        # Index HTML embeds SESSION_TOKEN; never attach CORS headers to "/" so cross-port
+        # localhost pages cannot fetch "/" and exfiltrate the session token.
+        if path == "/":
+            response = await call_next(request)
+            for header_name in (
+                "access-control-allow-origin",
+                "access-control-allow-credentials",
+                "access-control-allow-methods",
+                "access-control-allow-headers",
+                "access-control-expose-headers",
+            ):
+                if header_name in response.headers:
+                    del response.headers[header_name]
+            return response
+
+        allowed_origins = {
+            str(item).strip().rstrip("/")
+            for item in allowed_origins_provider()
+            if str(item).strip()
+        }
+        host = request.headers.get("host", "")
+        origin_allowed = bool(origin) and (
+            origin in allowed_origins or is_same_origin_loopback(origin, host)
+        )
+
+        if request.method == "OPTIONS" and request.headers.get("access-control-request-method"):
+            if not origin_allowed:
+                response = Response(status_code=400, content="Disallowed CORS origin")
+                _apply_security_headers(response, path)
+                return response
+            req_headers = request.headers.get("access-control-request-headers", "*")
+            response = Response(
+                status_code=200,
+                headers={
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Methods": _ALLOWED_CORS_METHODS,
+                    "Access-Control-Allow-Headers": req_headers or "*",
+                    "Access-Control-Max-Age": "600",
+                    "Vary": "Origin",
+                },
+            )
+            _apply_security_headers(response, path)
+            return response
+
+        response = await call_next(request)
+        if origin_allowed:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            existing_vary = response.headers.get("Vary", "")
+            vary_tokens = [token.strip() for token in existing_vary.split(",") if token.strip()]
+            if "Origin" not in vary_tokens:
+                vary_tokens.append("Origin")
+                response.headers["Vary"] = ", ".join(vary_tokens)
+        return response
+
+    return local_cors_middleware
 
 
 async def require_local_session_token(request: Request, call_next):

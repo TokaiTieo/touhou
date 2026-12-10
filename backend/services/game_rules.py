@@ -202,7 +202,7 @@ def _is_hard_mode(character: Optional[Dict]) -> bool:
 def _eligible_assist_ally(character: Optional[Dict], scene_npcs: List[Dict], opponent_name: str) -> Optional[str]:
     if not isinstance(character, dict):
         return None
-    dynamics = character.get("relationship_dynamics") or {}
+    dynamics = character.get("relationship_dimensions") or {}
     if not isinstance(dynamics, dict):
         return None
     for npc in scene_npcs or []:
@@ -221,7 +221,7 @@ def _present_bond_tracks(character: Optional[Dict], scene_npcs: List[Dict]) -> D
     tracks: Dict[str, List[str]] = {"confidant": [], "danmaku_rival": [], "faction_ally": [], "romance": []}
     if not isinstance(character, dict):
         return tracks
-    dynamics = character.get("relationship_dynamics") or {}
+    dynamics = character.get("relationship_dimensions") or {}
     if not isinstance(dynamics, dict):
         return tracks
     for npc in scene_npcs or []:
@@ -495,7 +495,7 @@ def _update_spellcard_mastery(character: Dict, result: Dict, ruling: Dict, spell
         if won:
             experience_gained += 8
         opponent_name_check = str(ruling.get("opponent") or "")
-        rival_dyn = (character.get("relationship_dynamics") or {}).get(opponent_name_check) or {}
+        rival_dyn = (character.get("relationship_dimensions") or {}).get(opponent_name_check) or {}
         if isinstance(rival_dyn, dict) and rival_dyn.get("bond_archetype") == "danmaku_rival":
             experience_gained = round(experience_gained * 1.5, 2)
         entry["experience"] = round(_number(entry.get("experience"), 0) + experience_gained, 2)

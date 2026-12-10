@@ -345,13 +345,20 @@ class TestEP15PackagingAndCors(unittest.TestCase):
     def test_cors_allows_dynamic_loopback_ports_and_blocks_external(self):
         from backend.api import app
 
-        client = TestClient(app)
-        ok_resp = client.options(
+        same_origin_client = TestClient(app, base_url="http://127.0.0.1:18423")
+        ok_resp = same_origin_client.options(
             "/api/health",
             headers={"Origin": "http://127.0.0.1:18423", "Access-Control-Request-Method": "GET"},
         )
         self.assertEqual(ok_resp.headers.get("access-control-allow-origin"), "http://127.0.0.1:18423")
 
+        cross_port_index = same_origin_client.get(
+            "/",
+            headers={"Origin": "http://localhost:9999"},
+        )
+        self.assertIsNone(cross_port_index.headers.get("access-control-allow-origin"))
+
+        client = TestClient(app)
         bad_resp = client.options(
             "/api/health",
             headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"},
@@ -374,7 +381,7 @@ class TestGP11SpellcardDuelDepth(unittest.TestCase):
             "spellcard_mastery": {},
             "spellcard_history": [],
             "opponent_adaptation": {"十六夜咲夜": {"battles": 6, "adaptation_bonus": 10.0}},
-            "relationship_dynamics": {"博丽灵梦": {"bond_archetype": "faction_ally", "bond_tier": 2}},
+            "relationship_dimensions": {"博丽灵梦": {"bond_archetype": "faction_ally", "bond_tier": 2}},
             "inventory_state": {"items": [], "equipped": [], "currency": 100},
         }
 
@@ -509,7 +516,7 @@ class TestGP12EconomyBondsWeatherAndCampaign(unittest.TestCase):
             "player_state": {"疲劳": 40, "受伤": 10, "灵力": 40, "结界共鸣": 40, "异变污染": 10},
             "status": {"current_scene": "博丽神社"},
             "time": {"current_day": 1, "current_hour": 12},
-            "relationship_dynamics": {"博丽灵梦": {"bond_archetype": "confidant", "bond_tier": 1}},
+            "relationship_dimensions": {"博丽灵梦": {"bond_archetype": "confidant", "bond_tier": 1}},
         }
         res_c = {}
         resolve_turn_rules(char_c, res_c, "坐下喝茶休息片刻", [{"name": "博丽灵梦"}])
@@ -517,7 +524,7 @@ class TestGP12EconomyBondsWeatherAndCampaign(unittest.TestCase):
 
         # 2) romance: +3 barrier resonance recovery when present
         char_r = copy.deepcopy(char_c)
-        char_r["relationship_dynamics"] = {"雾雨魔理沙": {"bond_archetype": "romance", "bond_tier": 1}}
+        char_r["relationship_dimensions"] = {"雾雨魔理沙": {"bond_archetype": "romance", "bond_tier": 1}}
         res_r = {}
         resolve_turn_rules(char_r, res_r, "散步观察四周", [{"name": "雾雨魔理沙"}])
         self.assertGreaterEqual(char_r["player_state"]["结界共鸣"], 43)
@@ -530,7 +537,7 @@ class TestGP12EconomyBondsWeatherAndCampaign(unittest.TestCase):
             "time": {"current_day": 1, "current_hour": 12},
             "spellcard_loadout": ["灵符「梦想封印」"],
             "spellcard_mastery": {},
-            "relationship_dynamics": {"雾雨魔理沙": {"bond_archetype": "danmaku_rival", "bond_tier": 1}},
+            "relationship_dimensions": {"雾雨魔理沙": {"bond_archetype": "danmaku_rival", "bond_tier": 1}},
         }
         res_d = {}
         resolve_turn_rules(char_d, res_d, "与雾雨魔理沙进行弹幕对战", [{"name": "雾雨魔理沙", "profile": {"encounter_tier": "普通"}}])
@@ -538,7 +545,7 @@ class TestGP12EconomyBondsWeatherAndCampaign(unittest.TestCase):
 
         char_plain = copy.deepcopy(char_d)
         char_plain["spellcard_mastery"] = {}
-        char_plain["relationship_dynamics"] = {}
+        char_plain["relationship_dimensions"] = {}
         resolve_turn_rules(char_plain, {}, "与雾雨魔理沙进行弹幕对战", [{"name": "雾雨魔理沙", "profile": {"encounter_tier": "普通"}}])
         xp_plain = char_plain["spellcard_mastery"]["灵符「梦想封印」"]["experience"]
         self.assertGreater(xp_rival, xp_plain * 1.4)
@@ -550,7 +557,7 @@ class TestGP12EconomyBondsWeatherAndCampaign(unittest.TestCase):
             "status": {"current_scene": "博丽神社"},
             "time": {"current_day": 1, "current_hour": 12, "chapter_time_remaining": 72},
             "incident_state": {"id": "touhou_rift", "title": "结界裂隙异变", "status": "active", "investigation_progress": 0, "threat_progress": 0, "base_hours": 72},
-            "relationship_dynamics": {"八云紫": {"bond_archetype": "faction_ally", "bond_tier": 1}},
+            "relationship_dimensions": {"八云紫": {"bond_archetype": "faction_ally", "bond_tier": 1}},
         }
         inc_f = advance_incident_state(char_f, {"time_cost": 1}, "仔细调查神社周边的结界线索", {})
         self.assertEqual(inc_f["investigation_progress"], 10)  # 6 base + 4 faction_ally

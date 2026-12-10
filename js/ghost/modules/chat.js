@@ -8,7 +8,7 @@ import { appendToConversationHistory, environmentInteract, environmentInteractSt
 import { refreshCharacterTime } from '../core/session.js';
 import { beginGeneration, cancelActiveGeneration, endGeneration, hasActiveGeneration } from '../core/generation.js';
 import { switchScene } from './location.js';
-import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn } from '../core/pending-turn.js';
+import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn, isTerminalPreStreamError } from '../core/pending-turn.js';
 import { getTaskDisplayName } from '../ui/text.js';
 import { appendAgentDecisions } from '../../vue/agent-results.js';
 import {
@@ -143,12 +143,13 @@ export async function callAIAndRespond(userInput, userMsg = null) {
     
     // 显示加载指示器
     const loadingIndicator = showLoadingIndicator();
+    let assistantMsg = null;
     
     try {
         const historyForAI = []; // Committed history and attribution come from the server.
         
         let hasStreamedText = false;
-        const assistantMsg = state.addChatMessage({
+        assistantMsg = state.addChatMessage({
             role: 'assistant',
             speaker: '旁白',
             content: '',
@@ -195,6 +196,10 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             });
         } catch (streamError) {
             if (streamError.name === 'AbortError') throw streamError;
+            if (isTerminalPreStreamError(streamError)) {
+                finishTurn(requestArgs[0], turnId);
+                throw streamError;
+            }
             console.warn('流式接口中断，尝试恢复原回合:', streamError);
             assistantMsg.content = '（连接已中断，正在恢复本回合……）';
             renderChatHistory();
@@ -213,7 +218,8 @@ export async function callAIAndRespond(userInput, userMsg = null) {
                 }
             );
             if (!response) {
-                throw new Error('回合尚未确认，请手动恢复；不会自动追加模型请求');
+                const detail = streamError?.message ? `（${streamError.message}）` : '';
+                throw new Error(`回合尚未确认，请手动恢复；不会自动追加模型请求${detail}`);
             } else {
                 showToast('本回合已恢复', 1800);
             }
@@ -348,7 +354,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         console.error('AI调用失败:', err);
         removeLoadingIndicator(loadingIndicator);
         if (err.name === 'AbortError') {
-            const partial = state.chatHistory.findLast?.(msg => msg.isStreaming);
+            const partial = assistantMsg || state.chatHistory.findLast?.(msg => msg.isStreaming);
             if (partial) {
                 partial.isStreaming = false;
                 partial.content = partial.content || '（生成已停止）';
@@ -357,7 +363,17 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             showToast('已停止生成', 1500);
             return;
         }
-        
+        if (assistantMsg) {
+            assistantMsg.isStreaming = false;
+            if (!assistantMsg.content) {
+                const idx = state.chatHistory.indexOf(assistantMsg);
+                if (idx !== -1) state.chatHistory.splice(idx, 1);
+            }
+        }
+        for (const msg of state.chatHistory) {
+            if (msg?.isStreaming) msg.isStreaming = false;
+        }
+
         const errorMsg = {
             role: 'assistant',
             speaker: '系统',
@@ -368,8 +384,11 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         state.addChatMessage(errorMsg);
         renderChatHistory();
         scrollChatToBottom();
-        showToast('AI调用失败，请重试', 3000, 'error');
+        showToast(err.message || 'AI调用失败，请重试', 3000, 'error');
     } finally {
+        if (assistantMsg && assistantMsg.isStreaming) {
+            assistantMsg.isStreaming = false;
+        }
         endGeneration(controller);
         if (readPendingTurn(state.currentSession.characterId)) await checkPendingTurn(state.currentSession.characterId);
         state.isWaitingForAI = false;

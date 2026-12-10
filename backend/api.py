@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 import os
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 import logging
 
@@ -14,6 +13,7 @@ from backend.routes import register_routes
 from backend.routes.system import mount_static_files
 from backend.security import (
     CONTENT_SECURITY_POLICY,
+    build_local_cors_middleware,
     inject_session_token,
     require_local_session_token,
 )
@@ -58,16 +58,8 @@ app = FastAPI(
     lifespan=app_lifespan,
 )
 app.middleware("http")(require_local_session_token)
-
-# CORS 配置：默认允许任意本机回环端口（适配桌面端动态端口），仍受 X-Touhou-Token 严格鉴权保护
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_allowed_cors_origins(),
-    allow_origin_regex=r"^http://(127\.0\.0\.1|localhost)(:\d+)?$",
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+# CORS 配置：仅放行精确配置的本机来源或严格同源回环，且绝不为承载 SESSION_TOKEN 的首页 GET / 附带 CORS 头
+app.middleware("http")(build_local_cors_middleware(_allowed_cors_origins))
 
 # 全局异常处理器
 @app.exception_handler(InvalidStoragePath)

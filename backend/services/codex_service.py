@@ -57,8 +57,17 @@ def resolve_final_ending_id(character: Dict, incident: Optional[Dict] = None) ->
         return "ending_hard_cycle"
     history = [item for item in (character.get("incident_history") or []) if isinstance(item, dict)]
     paths = [str(item.get("path") or "").lower() for item in history]
+    cur_cycle = max(1, int(campaign.get("cycle", 1) or 1))
+    cur_id = inc.get("id")
+    cur_in_history = bool(
+        cur_id
+        and any(
+            item.get("id") == cur_id and int(item.get("cycle", 1) or 1) == cur_cycle
+            for item in history
+        )
+    )
     cur_path = str(inc.get("resolution_path") or "").lower()
-    if cur_path:
+    if cur_path and not cur_in_history:
         paths.append(cur_path)
     spellcard_hits = sum(1 for p in paths if "spell" in p or "battle" in p or "duel" in p)
     diplomacy_hits = sum(1 for p in paths if any(w in p for w in ("negoti", "diplom", "peace", "social")))

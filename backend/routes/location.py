@@ -599,6 +599,11 @@ async def update_scene(request: UpdateSceneRequest):
     character = load_character(character_id)
     if not character:
         raise HTTPException(status_code=404, detail="角色不存在")
+    if (character.get("status") or {}).get("is_dead") is True:
+        raise HTTPException(
+            status_code=409,
+            detail="角色当前处于重伤昏迷状态，无法切换场景，请先接受救护休养",
+        )
     
     old_scene = character["status"].get("current_scene")
     character["status"]["current_scene"] = scene

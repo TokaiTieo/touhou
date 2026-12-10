@@ -42,7 +42,10 @@ def _read(chunk, root):
 def verify_archive(character, root):
     """Check actual dependencies, never treat missing history as an empty list."""
     errors = []
-    chunks = character.get("conversation_archive", {}).get("chunks", [])
+    archive = character.get("conversation_archive") if isinstance(character, dict) else None
+    chunks = archive.get("chunks") if isinstance(archive, dict) else []
+    if not isinstance(chunks, list):
+        chunks = []
     for chunk in chunks:
         try:
             _read(chunk, root)
@@ -52,7 +55,21 @@ def verify_archive(character, root):
 
 
 def history_count(character):
-    return sum(chunk["count"] for chunk in character.get("conversation_archive", {}).get("chunks", [])) + len(character.get("conversation_history", []))
+    if not isinstance(character, dict):
+        return 0
+    archive = character.get("conversation_archive")
+    chunks = archive.get("chunks") if isinstance(archive, dict) else []
+    archived_total = 0
+    if isinstance(chunks, list):
+        for chunk in chunks:
+            if isinstance(chunk, dict):
+                try:
+                    archived_total += max(0, int(chunk.get("count") or 0))
+                except (TypeError, ValueError):
+                    continue
+    history = character.get("conversation_history")
+    recent_total = len(history) if isinstance(history, list) else 0
+    return archived_total + recent_total
 
 
 def compact_history(character, root=None):
@@ -164,10 +181,14 @@ def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int
             return
         if not isinstance(data, dict):
             return
-        # Handle both character save files and snapshot envelope files
+        # Handle character save files, snapshot envelopes, and transaction envelopes
         sources = [data]
         if isinstance(data.get("character"), dict):
             sources.append(data["character"])
+        if isinstance(data.get("payload"), dict):
+            sources.append(data["payload"])
+            if isinstance(data["payload"].get("character"), dict):
+                sources.append(data["payload"]["character"])
         for obj in sources:
             archive = obj.get("conversation_archive")
             if isinstance(archive, dict):
@@ -178,7 +199,7 @@ def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int
     for char_file in root.glob("*.json"):
         if not char_file.stem.endswith("_tasks"):
             _collect_from_json(char_file)
-    for subdir_name in ("_snapshots", "_archived", "_deleted", "_recovery", "_migrations"):
+    for subdir_name in ("_snapshots", "_archived", "_deleted", "_recovery", "_migrations", "_transactions"):
         subdir = root / subdir_name
         if subdir.exists():
             for snap_file in subdir.rglob("*.json"):

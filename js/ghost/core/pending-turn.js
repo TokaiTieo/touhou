@@ -38,6 +38,11 @@ export async function checkPendingTurn(owner) {
     }
 }
 
+export function isTerminalPreStreamError(error) {
+    const status = Number(error?.status || 0);
+    return Boolean(error?.beforeStream) && [400, 404, 422, 429].includes(status);
+}
+
 export async function resolvePendingTurn(cancel = false) {
     const entry = gameUi.recovery;
     if (!entry || entry.busy) return;
@@ -46,7 +51,7 @@ export async function resolvePendingTurn(cancel = false) {
     try {
         const status = cancel ? await cancelTurn(entry.body.character_id, entry.body.turn_id)
             : await apiCall(`/ghost/${entry.kind}`, { method: 'POST', body: entry.body, timeoutMs: 660000 });
-        if (cancel && !['committed', 'cancelled'].includes(status.state)) {
+        if (cancel && (!['committed', 'cancelled', 'unknown', 'failed'].includes(status.state) || status.persisted)) {
             entry.error = '尚未确认停止；回合可能正在结算，请稍后查询。';
             return;
         }

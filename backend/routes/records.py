@@ -658,6 +658,25 @@ async def import_character(request: ImportCharacterRequest):
     character["character_id"] = target_id
     character["world_id"] = "world_touhou"
     character["imported_at"] = datetime.now().isoformat()
+    from backend.security import consume_gm_grant, gm_env_enabled
+    gm_grant = getattr(request, "gm_grant", None)
+    if not gm_grant:
+        gm_grant = character.pop("gm_grant", None)
+    else:
+        character.pop("gm_grant", None)
+    profile_obj = character.get("profile")
+    if isinstance(profile_obj, dict):
+        if not gm_grant:
+            gm_grant = profile_obj.pop("gm_grant", None)
+        else:
+            profile_obj.pop("gm_grant", None)
+    requested_gm = bool(character.get("gm_mode")) or (
+        isinstance(profile_obj, dict) and bool(profile_obj.get("gm_mode"))
+    )
+    allow_gm = bool(consume_gm_grant(gm_grant) or (requested_gm and gm_env_enabled()))
+    character["gm_mode"] = allow_gm
+    if isinstance(profile_obj, dict) and "gm_mode" in profile_obj:
+        profile_obj["gm_mode"] = allow_gm
     character = ensure_character_fields(repair_character_payload_types(character)["payload"])
     character.pop("_migrated", None)
     tasks = character.get("tasks_export") if isinstance(character.get("tasks_export"), dict) else get_default_tasks()
@@ -1038,15 +1057,39 @@ async def recover_defeat(request: RecoverDefeatRequest):
 @router.post("/incident_command")
 async def incident_command(request: IncidentCommandRequest):
     """执行异变章节操作：举办博丽神社庆功宴、开启下一章、开启二周目（NG+）或进入和平日常模式"""
-    from backend.services.campaign_service import _start_repeat_cycle, enter_peace_mode
-    from backend.services.incident_service import hold_incident_banquet, start_next_incident
+    from backend.services.campaign_service import (
+        _start_repeat_cycle,
+        enter_peace_mode,
+        finalize_incident_history,
+    )
+    from backend.services.incident_service import (
+        ensure_incident_state,
+        hold_incident_banquet,
+        load_incident_definitions,
+        start_next_incident,
+    )
     from backend.services.world_economy_service import ensure_aya_news_edition
 
     character_id = request.character_id.strip()
     action = request.action
 
     def change(character, tasks):
+        if (character.get("status") or {}).get("is_dead") is True:
+            raise HTTPException(
+                status_code=409,
+                detail="角色当前处于重伤昏迷状态，无法执行异变指令，请先接受救护休养",
+            )
         advance_onboarding(character, "incident")
+        is_gm = bool(character.get("gm_mode"))
+        incident = ensure_incident_state(character, tasks)
+        definitions = load_incident_definitions()
+        is_final_resolved = (
+            incident.get("status") == "resolved"
+            and int(incident.get("sequence_index", 0) or 0) >= max(0, len(definitions) - 1)
+        )
+        in_peace_mode = bool(
+            incident.get("peace_mode") or (character.get("campaign_state") or {}).get("peace_mode")
+        )
         if action == "banquet":
             try:
                 banquet_res = hold_incident_banquet(
@@ -1062,6 +1105,12 @@ async def incident_command(request: IncidentCommandRequest):
                 "character": character,
             }
         if action == "start_ng_plus":
+            if not is_gm and not (is_final_resolved or in_peace_mode):
+                raise HTTPException(
+                    status_code=400,
+                    detail="需先解决终章（第 12 章）异变或处于和平日常模式，才可开启二周目（NG+）",
+                )
+            finalize_incident_history(character)
             next_def = _start_repeat_cycle(character, tasks, hard_mode=request.hard_mode)
             ensure_aya_news_edition(character, force=True)
             return {
@@ -1078,7 +1127,15 @@ async def incident_command(request: IncidentCommandRequest):
                 "character": character,
             }
         if action == "enter_peace_mode":
-            peace = enter_peace_mode(character)
+            if not is_gm and not is_final_resolved:
+                raise HTTPException(
+                    status_code=400,
+                    detail="需先解决终章（第 12 章）异变，才可进入和平日常模式",
+                )
+            try:
+                peace = enter_peace_mode(character)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
             return {
                 "status": "ok",
                 "peace_mode": peace,
@@ -1086,7 +1143,15 @@ async def incident_command(request: IncidentCommandRequest):
                 "campaign_state": character.get("campaign_state"),
                 "character": character,
             }
-        next_def = start_next_incident(character, tasks)
+        if not is_gm and incident.get("status") != "resolved":
+            raise HTTPException(
+                status_code=400,
+                detail="当前异变尚未解决，无法开启下一章异变",
+            )
+        try:
+            next_def = start_next_incident(character, tasks)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not next_def:
             raise HTTPException(
                 status_code=400,

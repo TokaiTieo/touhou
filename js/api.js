@@ -139,7 +139,9 @@ async function apiCall(endpoint, options = {}) {
             } catch (e) {
                 // 忽略 JSON 解析错误
             }
-            throw new Error(errorMessage);
+            const error = new Error(errorMessage);
+            error.status = response.status;
+            throw error;
         }
         
         if (response.status === 204) {
@@ -216,7 +218,19 @@ async function streamApiCall(endpoint, body, {
     }
     if (!response.ok) {
         linked.detach();
-        throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+        let errorMessage = `HTTP ${response.status}: ${response.statusText || '请求失败'}`;
+        const rawBody = await response.text();
+        if (rawBody) {
+            try {
+                errorMessage = formatApiError(JSON.parse(rawBody), errorMessage);
+            } catch {
+                errorMessage = `HTTP ${response.status}: ${rawBody}`;
+            }
+        }
+        const error = new Error(errorMessage);
+        error.status = response.status;
+        error.beforeStream = true;
+        throw error;
     }
     if (!response.body) {
         linked.detach();

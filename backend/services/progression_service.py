@@ -589,6 +589,8 @@ def perform_inventory_action(
     npc_name: str = "",
 ) -> Dict:
     """Perform explicit local inventory actions without an AI round trip."""
+    if (character.get("status") or {}).get("is_dead") is True:
+        raise ValueError("角色当前处于重伤昏迷状态，无法操作行囊物品，请先接受救护休养")
     action = str(action or "").strip().lower()
     name = str(item_name or "").strip()
     if action not in ("use", "discard", "gift", "equip", "unequip"):

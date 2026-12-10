@@ -1086,6 +1086,18 @@ async def cancel_turn(request: TurnControlRequest):
             thread_id += ":" + character["timeline_epoch"]
         await clear_turn_checkpoint(thread_id)
     current = await get_turn_status(request.character_id, request.turn_id)
+    if (
+        not cancelled
+        and status is None
+        and current.get("state") == "unknown"
+        and not current.get("persisted")
+    ):
+        return {
+            "character_id": request.character_id,
+            "turn_id": request.turn_id,
+            "cancelled": True,
+            "state": "cancelled",
+        }
     return {
         "character_id": request.character_id,
         "turn_id": request.turn_id,

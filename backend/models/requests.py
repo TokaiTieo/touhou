@@ -167,6 +167,7 @@ class RepairSaveRequest(BaseModel):
 class ImportCharacterRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
     character_data: Any = None
+    gm_grant: Optional[str] = Field(default=None, max_length=256)
 
 
 class ArchiveCharacterRequest(BaseModel):
