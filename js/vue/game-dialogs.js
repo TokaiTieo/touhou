@@ -456,7 +456,8 @@ export const NpcCreationDialog = defineComponent({
             message.value = '';
             try {
                 sourceName.value = file.name;
-                const raw = file.type === 'image/png'
+                const isPng = file.type === 'image/png' || String(file.name || '').toLowerCase().endsWith('.png');
+                const raw = isPng
                     ? await readPngCharacterData(file)
                     : await file.text();
                 try {
@@ -549,7 +550,7 @@ export const NpcCreationDialog = defineComponent({
                         <label v-if="!importOnly" class="field-stack"><span>人物设定</span><textarea v-model="description" rows="7" placeholder="描述身份、外貌、性格、能力和故事钩子"></textarea></label>
                         <div class="dialog-command-row" :class="{ 'is-single': importOnly }">
                             <button v-if="!importOnly" class="primary-command" type="button" :disabled="busy" @click="generate">{{ busy ? '正在整理...' : 'AI 整理人物' }}</button>
-                            <label class="file-command"><input type="file" accept="image/png,application/json,.json,.txt" @change="importFile"><span>从文件导入</span></label>
+                            <label class="file-command"><input type="file" accept="image/png,.png,application/json,.json,.txt" @change="importFile"><span>从文件导入</span></label>
                         </div>
                     </template>
                     <template v-else>

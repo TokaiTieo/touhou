@@ -8,7 +8,8 @@
   - `js/ghost/ui/scene-art.js` 补齐 `迷途竹林 -> 永远亭`（`/static/scene-eientei-v1.png`）与 `旧地狱 -> 地灵殿`（`/static/scene-chireiden-v1.png`，与 `location_base.json` 规范别名完全一致）的场景插画映射。
   - `css/vue-game.css` 补齐 `full_moon`、`crimson_heat`、`mountain_wind` 三套天象氛围样式，完整保留 `var(--scene-wash)` 与 `var(--scene-background)` 三层背景叠加。
   - `backend/routes/system.py` 新增 `/favicon.ico`（GET/HEAD，返回 `static/touhou.ico` 200 OK 并回退 `touhou-favicon.svg`），并在 `index.html` 补充 `<link rel="alternate icon" href="/favicon.ico" type="image/x-icon">`。
-  - `js/vue/character-dialogs.js`（`CharacterImportDialog`）在 MIME 检查外增加大小写不敏感 `.png` 文件后缀回退，并将 `accept` 补齐 `.png`。
+  - `js/vue/character-dialogs.js`（`CharacterImportDialog`）与 `js/vue/game-dialogs.js`（`NpcCreationDialog`）均在 MIME 检查外增加大小写不敏感 `.png` 文件后缀回退，并将 `accept` 补齐 `.png`。
+  - `e2e/recovery.spec.mjs` 对齐 Round 4 P0 `#2` 契约：不确定停止用例改为拦截 `/api/ghost/turn_cancel` 返回在途 `settling` 状态以验证保留 `.th-turn-recovery` 与原 `turn_id`，并新增未抵达回合点击「确认停止」即时解除软锁的 E2E 回归用例。
   - `backend/security.py` 保留 Vue 3 运行时模板编译器所需的 `script-src 'self' 'unsafe-eval'`，并明确注释其原因与其他严格 CSP 约束边界。
 - **后端与打包细节（P2-7 ~ P2-13）**：
   - `backend/utils/secret_store.py` 在非 Windows 环境下按规范化 `SECRET_PATH` 的 SHA-256 前缀隔离 keyring 账户键名（`THKEYRING2` 标记），并保留对旧版全局 `THKEYRING1` 条目的向后兼容回退读取。

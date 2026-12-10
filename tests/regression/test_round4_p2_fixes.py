@@ -118,6 +118,9 @@ class TestP2FrontendAndAssets(unittest.TestCase):
         self.assertIn("file.type === 'image/png'", source)
         self.assertIn(".toLowerCase().endsWith('.png')", source)
         self.assertIn("accept=\"image/png,.png,application/json,.json\"", source)
+        npc_dialog_source = (REPO_ROOT / "js" / "vue" / "game-dialogs.js").read_text(encoding="utf-8")
+        self.assertIn("file.type === 'image/png' || String(file.name || '').toLowerCase().endsWith('.png')", npc_dialog_source)
+        self.assertIn("accept=\"image/png,.png,application/json,.json,.txt\"", npc_dialog_source)
 
     def test_p2_6_csp_retains_vue3_unsafe_eval_with_clear_documentation(self):
         from backend import security
