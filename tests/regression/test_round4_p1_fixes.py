@@ -107,6 +107,134 @@ console.log('AVATAR_RESOLVE_OK');
         self.assertIn("confirmConvertToNPC", sel_src)
         self.assertIn("apiConvertToNPC(character.character_id, targetId)", sel_src)
 
+    def test_global_convert_and_add_npc_preserve_avatar_url_and_reject_unsafe_schemes(self):
+        from backend import config, world_manager
+        from backend.api import app
+        from backend.services import npc_identity_service
+
+        real_world = REPO_ROOT / "worlds" / "world_touhou"
+        with tempfile.TemporaryDirectory() as tmp:
+            worlds_dir = Path(tmp)
+            world_dir = worlds_dir / "world_touhou"
+            npcs_dir = world_dir / "npcs"
+            chars_dir = world_dir / "sessions" / "characters"
+            npcs_dir.mkdir(parents=True)
+            chars_dir.mkdir(parents=True)
+
+            # Copy canonical npc_index.json and append a legacy converted entry missing avatar_url
+            base_npc_doc = json.loads((real_world / "npcs" / "npc_index.json").read_text(encoding="utf-8-sig"))
+            base_npc_doc["npcs"].append({
+                "id": "npc_a1b2c3d4",
+                "name": "旧版转换角色",
+                "gender": "女",
+                "profile": {"identity": "旧旅人"},
+                "location_id": "loc_hakurei",
+                "active": True,
+                "dead": False,
+                "custom_scope": "global",
+            })
+            (npcs_dir / "npc_index.json").write_text(json.dumps(base_npc_doc, ensure_ascii=False), encoding="utf-8")
+
+            src_id = "1234abcd_global_src"
+            client = TestClient(app, base_url="http://127.0.0.1:8000")
+            npc_identity_service._registry.cache_clear()
+            with mock.patch.object(config, "WORLDS_DIR", worlds_dir), \
+                 mock.patch.object(world_manager, "WORLDS_DIR", worlds_dir), \
+                 mock.patch("backend.world_manager.get_characters_dir", return_value=chars_dir), \
+                 mock.patch("backend.routes.character.get_characters_dir", return_value=chars_dir), \
+                 mock.patch("backend.world_manager.get_npcs_dir", return_value=npcs_dir), \
+                 mock.patch("backend.routes.location.get_npcs_dir", return_value=npcs_dir):
+                world_manager.save_character(
+                    src_id,
+                    _make_character(src_id, status={"current_scene": "博丽神社", "health": 100, "is_dead": False}),
+                )
+
+                # 1) Global convert_to_npc
+                conv = client.post(
+                    "/api/ghost/convert_to_npc",
+                    json={"character_id": src_id, "npc_name": "全局转换旅人"},
+                    headers=_auth_headers(),
+                )
+                self.assertEqual(conv.status_code, 200, conv.text)
+                conv_id = conv.json()["npc_id"]
+
+                # 2) Global add_npc with empty/omitted avatar_url
+                add_empty = client.post(
+                    "/api/ghost/add_npc",
+                    json={
+                        "scope": "global",
+                        "npc": {
+                            "id": "npc_custom_global_empty",
+                            "name": "全局无头像人物",
+                            "location_id": "博丽神社",
+                            "profile": {"identity": "旅人"},
+                        },
+                    },
+                    headers=_auth_headers(),
+                )
+                self.assertEqual(add_empty.status_code, 200, add_empty.text)
+                self.assertEqual(add_empty.json()["npc"]["avatar_url"], "")
+
+                # 3) Global add_npc with valid custom avatar_url
+                add_valid = client.post(
+                    "/api/ghost/add_npc",
+                    json={
+                        "scope": "global",
+                        "npc": {
+                            "id": "npc_custom_global_valid",
+                            "name": "全局自定义头像人物",
+                            "location_id": "博丽神社",
+                            "avatar_url": "/avatars/npc_reimu.png",
+                            "profile": {"identity": "旅人"},
+                        },
+                    },
+                    headers=_auth_headers(),
+                )
+                self.assertEqual(add_valid.status_code, 200, add_valid.text)
+                self.assertEqual(add_valid.json()["npc"]["avatar_url"], "/avatars/npc_reimu.png")
+
+                # 4) Unsafe avatar_url schemes MUST be rejected with HTTP 400
+                for bad_url in (
+                    "javascript:alert(1)",
+                    "data:image/svg+xml,<svg/>",
+                    "//evil.example/a.png",
+                    "/avatars/../secret.png",
+                ):
+                    bad = client.post(
+                        "/api/ghost/add_npc",
+                        json={
+                            "scope": "global",
+                            "npc": {
+                                "id": "npc_custom_bad_url",
+                                "name": "恶意头像测试",
+                                "location_id": "博丽神社",
+                                "avatar_url": bad_url,
+                                "profile": {"identity": "旅人"},
+                            },
+                        },
+                        headers=_auth_headers(),
+                    )
+                    self.assertEqual(bad.status_code, 400, f"expected 400 for {bad_url}: {bad.text}")
+
+                # 5) Query BOTH /api/ghost/npcs/all AND /api/ghost/npcs/by_scene/博丽神社
+                all_resp = client.get("/api/ghost/npcs/all", headers=_auth_headers())
+                self.assertEqual(all_resp.status_code, 200, all_resp.text)
+                by_id_all = {n["id"]: n for n in all_resp.json()["npcs"]}
+                self.assertEqual(by_id_all["npc_reimu"]["avatar_url"], "/avatars/npc_reimu.png")
+                self.assertEqual(by_id_all["npc_a1b2c3d4"]["avatar_url"], "")
+                self.assertEqual(by_id_all[conv_id]["avatar_url"], "")
+                self.assertEqual(by_id_all["npc_custom_global_empty"]["avatar_url"], "")
+                self.assertEqual(by_id_all["npc_custom_global_valid"]["avatar_url"], "/avatars/npc_reimu.png")
+
+                scene_resp = client.get("/api/ghost/npcs/by_scene/博丽神社", headers=_auth_headers())
+                self.assertEqual(scene_resp.status_code, 200, scene_resp.text)
+                by_id_scene = {n["id"]: n for n in scene_resp.json()["npcs"]}
+                self.assertEqual(by_id_scene[conv_id]["avatar_url"], "")
+                self.assertEqual(by_id_scene["npc_custom_global_empty"]["avatar_url"], "")
+                self.assertEqual(by_id_scene["npc_custom_global_valid"]["avatar_url"], "/avatars/npc_reimu.png")
+                self.assertEqual(by_id_scene["npc_a1b2c3d4"]["avatar_url"], "")
+            npc_identity_service._registry.cache_clear()
+
 
 class TestR4P1Bug15SettingsDialogTestBeforePersist(unittest.TestCase):
     """P1 #15: SettingsDialog validates via test_ai_with_key BEFORE overwriting stored key or provider."""

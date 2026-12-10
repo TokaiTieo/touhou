@@ -274,6 +274,27 @@ async def get_location_by_name(location_name: str):
 from backend.models.requests import AddNpcRequest, CustomNpcManageRequest, TravelRequest, UpdateSceneRequest
 
 
+def _sanitize_avatar_url(raw_url) -> str:
+    if raw_url is None:
+        return ""
+    url = str(raw_url).strip()
+    if not url:
+        return ""
+    if len(url) > 512:
+        raise HTTPException(status_code=400, detail="头像地址过长")
+    if any(ch.isspace() or ord(ch) < 32 for ch in url):
+        raise HTTPException(status_code=400, detail="头像地址包含非法空白或控制字符")
+    if url.startswith("/"):
+        if url.startswith("//") or ".." in url or "\\" in url:
+            raise HTTPException(status_code=400, detail="头像地址格式无效")
+        return url
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+        return url
+    raise HTTPException(status_code=400, detail="头像地址仅允许站内相对路径或 http(s) 链接")
+
+
 def _normalize_custom_npc_entry(raw_npc: dict, *, scope: str = "save") -> dict:
     if not isinstance(raw_npc, dict):
         raise HTTPException(status_code=400, detail="缺少有效的 npc 数据")
@@ -318,6 +339,7 @@ def _normalize_custom_npc_entry(raw_npc: dict, *, scope: str = "save") -> dict:
         "id": npc_id,
         "name": name,
         "gender": str(raw_npc.get("gender") or "未知").strip()[:20],
+        "avatar_url": _sanitize_avatar_url(raw_npc.get("avatar_url")),
         "profile": profile,
         "location_id": location_id,
         "active": bool(raw_npc.get("active", True)),

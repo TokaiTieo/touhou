@@ -3,9 +3,33 @@
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from functools import lru_cache
 from urllib.parse import quote
+
+
+_CONVERTED_NPC_ID_RE = re.compile(r"^npc_[0-9a-f]{8}$", re.IGNORECASE)
+
+
+def _is_custom_npc_record(record, key: str = "") -> bool:
+    if not isinstance(record, dict):
+        return False
+    if record.get("custom_scope"):
+        return True
+    profile = record.get("profile")
+    if isinstance(profile, dict) and profile.get("imported_from"):
+        return True
+    npc_id = str(key or record.get("id") or "").strip()
+    return npc_id.startswith("npc_custom_") or bool(_CONVERTED_NPC_ID_RE.match(npc_id))
+
+
+def _resolve_avatar_url(record, key: str) -> str:
+    if isinstance(record, dict) and isinstance(record.get("avatar_url"), str):
+        return record["avatar_url"].strip()
+    if _is_custom_npc_record(record, key):
+        return ""
+    return "/avatars/" + quote(key, safe="") + ".png"
 
 
 NAME_ALIASES = {"帕秋莉·诺蕾姬": "帕秋莉", "千亦": "天弓千亦", "日狭美": "豫母都日狭美"}
@@ -81,7 +105,7 @@ def resolve_npc(identity):
     if key not in records:
         return None
     result = copy.deepcopy(records[key])
-    result["avatar_url"] = "/avatars/" + quote(key, safe="") + ".png"
+    result["avatar_url"] = _resolve_avatar_url(records[key], key)
     return result
 
 
@@ -114,6 +138,8 @@ def normalize_npcs(npcs):
         identity = canonical_npc_id(item.get("id"))
         registered = resolve_npc(identity)
         if not registered:
+            if _is_custom_npc_record(item) and not isinstance(item.get("avatar_url"), str):
+                item["avatar_url"] = ""
             result.append(item)
             continue
         item.update(id=identity, name=registered["name"], avatar_url=registered["avatar_url"])
