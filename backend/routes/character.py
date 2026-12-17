@@ -807,6 +807,23 @@ async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
 
             profile = character.get("profile", {})
             scene = character.get("status", {}).get("current_scene", "博丽神社")
+            canonical_location_id = "loc_hakurei"
+            try:
+                loc_base_path = get_locations_dir() / "location_base.json"
+                if loc_base_path.is_file():
+                    loc_doc = json.loads(loc_base_path.read_text(encoding="utf-8-sig"))
+                    loc_aliases = loc_doc.get("aliases", {}) if isinstance(loc_doc, dict) else {}
+                    resolved_scene = loc_aliases.get(scene, scene) if isinstance(loc_aliases, dict) else scene
+                    for loc_row in (loc_doc.get("locations", []) if isinstance(loc_doc, dict) else []):
+                        if (
+                            isinstance(loc_row, dict)
+                            and loc_row.get("id")
+                            and (loc_row.get("id") == scene or loc_row.get("name") in (scene, resolved_scene))
+                        ):
+                            canonical_location_id = str(loc_row["id"])
+                            break
+            except (OSError, json.JSONDecodeError, ValueError, AttributeError):
+                pass
             spellcards = list(character.get("spellcard_loadout") or [])
             new_npc = {
                 "id": f"npc_{character_id[:8]}",
@@ -827,7 +844,7 @@ async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
                     "initial_attitude": "平和好奇",
                     "appearance_weight": 60,
                 },
-                "location_id": scene,
+                "location_id": canonical_location_id,
                 "active": True,
                 "dead": False,
                 "custom_scope": "save" if target_character_id else "global",

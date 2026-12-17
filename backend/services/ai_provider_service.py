@@ -136,8 +136,13 @@ def normalize_models(values: Iterable[str], current_model: str = "") -> List[str
             raise ValueError("模型名称不能超过 160 个字符")
         models.append(name)
     current = str(current_model or "").strip()
-    if current and current not in models:
-        models.insert(0, current)
+    if current:
+        if any(ord(character) < 32 for character in current):
+            raise ValueError("模型名称不能包含控制字符")
+        if len(current) > 160:
+            raise ValueError("模型名称不能超过 160 个字符")
+        if current not in models:
+            models.insert(0, current)
     if not models:
         raise ValueError("至少需要配置一个模型")
     return models[:20]

@@ -18,6 +18,11 @@ from pathlib import Path
 
 import uvicorn
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 
 logger = logging.getLogger(__name__)
 ERROR_ALREADY_EXISTS = 183
@@ -69,14 +74,27 @@ def _write_startup_diagnostic(data_dir: Path, phase: str, status: str, **details
     return payload
 
 
-def _available_port(host: str, preferred: int) -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+def _reserve_port_socket(host: str, preferred: int) -> tuple[int, socket.socket]:
+    """Bind and return a listening-ready socket to eliminate port-probe TOCTOU races."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
         try:
-            probe.bind((host, preferred))
-            return preferred
+            sock.bind((host, preferred))
         except OSError:
-            probe.bind((host, 0))
-            return int(probe.getsockname()[1])
+            sock.bind((host, 0))
+        sock.listen(128)
+        return int(sock.getsockname()[1]), sock
+    except BaseException:
+        sock.close()
+        raise
+
+
+def _available_port(host: str, preferred: int) -> int:
+    port, sock = _reserve_port_socket(host, preferred)
+    sock.close()
+    return port
 
 
 def _startup_timeout() -> float:
@@ -172,31 +190,73 @@ def _configure_win32_mutex_api(kernel32) -> None:
     kernel32.GetLastError.restype = dword_type
 
 
+def _open_existing_instance(runtime_path: Path) -> None:
+    target_url = "http://127.0.0.1:8000"
+    try:
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        candidate = runtime.get("url")
+        if _is_valid_local_url(candidate):
+            target_url = candidate.strip()
+        else:
+            logger.warning("Ignoring invalid runtime URL in %s", runtime_path)
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    webbrowser.open(target_url)
+
+
 def _acquire_single_instance(runtime_path: Path):
-    if sys.platform != "win32" or not hasattr(ctypes, "windll"):
-        return object()
-    kernel32 = ctypes.windll.kernel32
-    _configure_win32_mutex_api(kernel32)
-    handle = kernel32.CreateMutexW(None, False, "TouHou_DongfangYibianlu_Instance")
-    if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
-        target_url = "http://127.0.0.1:8000"
+    if sys.platform == "win32" and hasattr(ctypes, "windll"):
+        kernel32 = ctypes.windll.kernel32
+        _configure_win32_mutex_api(kernel32)
+        handle = kernel32.CreateMutexW(None, False, "TouHou_DongfangYibianlu_Instance")
+        if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            _open_existing_instance(runtime_path)
+            if handle:
+                try:
+                    kernel32.CloseHandle(handle)
+                except Exception:
+                    pass
+            return None
+        return handle
+
+    if fcntl is not None:
+        lock_path = Path(runtime_path).parent / ".touhou-instance.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = open(lock_path, "a+", encoding="utf-8")  # noqa: SIM115 - lock held for process lifetime
         try:
-            runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
-            candidate = runtime.get("url")
-            if _is_valid_local_url(candidate):
-                target_url = candidate.strip()
-            else:
-                logger.warning("Ignoring invalid runtime URL in %s", runtime_path)
-        except (OSError, json.JSONDecodeError, AttributeError):
-            pass
-        webbrowser.open(target_url)
-        if handle:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file.seek(0)
+            lock_file.truncate()
+            lock_file.write(f"{os.getpid()}\n")
+            lock_file.flush()
+            return lock_file
+        except OSError:
+            lock_file.close()
+            _open_existing_instance(runtime_path)
+            return None
+
+    return object()
+
+
+def _release_single_instance(mutex) -> None:
+    if mutex is None:
+        return
+    if sys.platform == "win32" and hasattr(ctypes, "windll") and isinstance(mutex, int):
+        try:
+            kernel32 = ctypes.windll.kernel32
+            _configure_win32_mutex_api(kernel32)
+            kernel32.CloseHandle(mutex)
+        except Exception:
+            logger.exception("Failed to release single-instance mutex")
+        return
+    if fcntl is not None and hasattr(mutex, "fileno") and hasattr(mutex, "close"):
+        try:
             try:
-                kernel32.CloseHandle(handle)
-            except Exception:
-                pass
-        return None
-    return handle
+                fcntl.flock(mutex.fileno(), fcntl.LOCK_UN)
+            finally:
+                mutex.close()
+        except Exception:
+            logger.exception("Failed to release POSIX single-instance lock")
 
 
 def _smoke_seconds() -> float:
@@ -217,22 +277,16 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
         nonlocal mutex_closed
         if not mutex_closed and mutex is not None:
             mutex_closed = True
-            if sys.platform != "win32" or not hasattr(ctypes, "windll") or not isinstance(mutex, int):
-                return
-            try:
-                kernel32 = ctypes.windll.kernel32
-                _configure_win32_mutex_api(kernel32)
-                kernel32.CloseHandle(mutex)
-            except Exception:
-                logger.exception("Failed to release single-instance mutex")
+            _release_single_instance(mutex)
 
+    bound_socket = None
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
         probe_path = data_dir / ".touhou-write-probe"
         probe_path.write_text("ok", encoding="ascii")
         probe_path.unlink()
         _write_startup_diagnostic(data_dir, "preflight", "ok", data_path=str(data_dir))
-        port = _available_port(host, preferred_port)
+        port, bound_socket = _reserve_port_socket(host, preferred_port)
         url = f"http://{host}:{port}"
         logger.info("Desktop launch selected %s", url)
         started_at = datetime.now().isoformat()
@@ -283,10 +337,15 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
 
         def serve():
             try:
-                server.run()
+                server.run(sockets=[bound_socket])
             except BaseException as exc:
                 server_errors.append(exc)
                 logger.exception("Embedded API server crashed")
+            finally:
+                try:
+                    bound_socket.close()
+                except OSError:
+                    pass
 
         thread = threading.Thread(target=serve, name="touhou-api", daemon=True)
         thread.start()
@@ -419,4 +478,9 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
         finally:
             cleanup()
     finally:
+        if bound_socket is not None:
+            try:
+                bound_socket.close()
+            except OSError:
+                pass
         release_mutex()

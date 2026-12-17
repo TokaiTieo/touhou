@@ -243,9 +243,12 @@ const GameToolbar = defineComponent({
             const session = state.currentSession;
             const time = session.time || {};
             const hourRaw = Number(time.current_hour ?? 8);
-            const hour = Math.floor(hourRaw);
-            const minute = Math.round((hourRaw - hour) * 60).toString().padStart(2, '0');
-            const day = Number(time.current_day || 1);
+            const baseDay = Math.max(1, Number(time.current_day || 1));
+            const totalMinutes = Math.round((baseDay - 1) * 1440 + hourRaw * 60);
+            const day = Math.floor(totalMinutes / 1440) + 1;
+            const dayMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+            const hour = Math.floor(dayMinutes / 60);
+            const minute = String(dayMinutes % 60).padStart(2, '0');
             const resolved = session.incidentState?.status === 'resolved' || time.anomaly_state === 'waiting' || time.chapter_status === 'resolved';
             const currency = Number(session.inventoryState?.currency ?? gameUi.lifeData?.currency ?? 0);
             const news = Array.isArray(session.ayaNews) ? session.ayaNews : [];
@@ -1295,8 +1298,13 @@ export const GameScreen = defineComponent({
         async function describeArrival(arrivalCard) {
             if (!arrivalCard || arrivalCard.described || state.isWaitingForAI) return;
             arrivalCard.described = true;
-            const { callAIAndRespond } = await import('../ghost/modules/chat.js');
-            await callAIAndRespond({ action: `环顾${arrivalCard.scene}四周，细看景致与在场人物动向`, speech: '' });
+            try {
+                const { callAIAndRespond } = await import('../ghost/modules/chat.js');
+                const ok = await callAIAndRespond({ action: `环顾${arrivalCard.scene}四周，细看景致与在场人物动向`, speech: '' });
+                if (!ok) arrivalCard.described = false;
+            } catch (_) {
+                arrivalCard.described = false;
+            }
         }
         function selectSuggestion(item) { fillComposer(item.action, item.speech); }
 

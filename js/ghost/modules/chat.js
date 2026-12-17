@@ -349,6 +349,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         // 刷新任务面板（因为 AI 可能更新了任务）
         await refreshTasksPanel();
         renderActionSuggestions();
+        return true;
         
     } catch (err) {
         console.error('AI调用失败:', err);
@@ -361,7 +362,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
             }
             renderChatHistory();
             showToast('已停止生成', 1500);
-            return;
+            return false;
         }
         if (assistantMsg) {
             assistantMsg.isStreaming = false;
@@ -385,6 +386,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         renderChatHistory();
         scrollChatToBottom();
         showToast(err.message || 'AI调用失败，请重试', 3000, 'error');
+        return false;
     } finally {
         if (assistantMsg && assistantMsg.isStreaming) {
             assistantMsg.isStreaming = false;

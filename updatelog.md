@@ -2,6 +2,25 @@
 
 ## 2026-12-17
 
+### Round 5 全量深度审计与四阶段修复（Stage 1 `U1–U5` · Stage 2 `P0` · Stage 3 `P1` · Stage 4 `P2`）
+
+### Round 5 Stage 4（P2：L1–L11）：11 项低危体验、桌面启动与内容规范收口
+- **前端体验与布局打磨（L1–L3）**：
+  - **L1**：`js/ghost/modules/chat.js`（`callAIAndRespond`）返回布尔成功态，`js/vue/game-screen.js`（`describeArrival`）在 AI 调用失败或中止时恢复 `arrivalCard.described = false`，不再永久禁用「环顾四周」按钮。
+  - **L2**：`js/vue/life-panel.js` 空态判断同时检查 `!(agent?.pending?.length)`，避免在存在待处理邀约/赠礼时同时显示「尚无待回应的心意」。
+  - **L3**：`js/vue/game-screen.js` 与 `js/vue/life-panel.js` 改用总分钟四舍五入进位（彻底杜绝 `8:60` 越界显示），`css/vue-game.css` 为 `.th-loadout-bar` 补齐 `grid-column: 1 / -1` 占满底栏双列网格。
+- **后端健壮性与桌面启动（L4–L8）**：
+  - **L4**：`backend/services/snapshot_service.py`（`build_restored_state`）先 `.strip()` 再回退默认分支名，空白 `branch_name` 不再生成空名称 `critical` 健康度存档。
+  - **L5**：`backend/routes/records.py`（`GET /api/ghost/snapshots`）改为严格只读，不再在无锁 GET 请求中自动落盘写快照。
+  - **L6**：`backend/world_manager.py` 新增 `_parse_content_version()` 统一兼容整数、浮点与 `"1.0"`/`"2.3.4"` 语义化版本字符串，`_merge_bundled_content` 不再抛 `ValueError`。
+  - **L7**：`backend/desktop_launcher.py` 在 Linux/macOS 接入 `fcntl.flock` 文件单实例锁（严格兼容 Windows 导入），并新增 `_reserve_port_socket()` 预绑定套接字传入 `uvicorn.Server.run(sockets=[...])` 消除端口探活 TOCTOU 竞态。
+  - **L8**：`backend/services/ai_provider_service.py`（`normalize_models`）在首轮校验中即拦截 `current_model` 的控制字符与超长（>160）输入。
+- **玩法与内容收口（L9–L11）**：
+  - **L9**：`backend/services/world_economy_service.py`（`custom_gift`）在扣费与写入前校验目标角色存在于内置名册或存档 `custom_npcs`，拒绝不存在的幽灵 NPC 名。
+  - **L10**：`backend/routes/character.py`（`convert_to_npc_endpoint`）将当前场景名解析为规范 `loc_*` ID 后写入 `location_id`，确保全局转化后仍 100% 通过 `scripts/validate-content.py`。
+  - **L11**：`backend/routes/ghost.py`（`GM_MODE_PROMPT`）修正 JSON 示例字面双大括号 `{{...}}`，并清理 `relationship_policy_service.CLEARLY_ADULT_NPCS`（移除名册外旧名 `茨木华扇`/`霍青娥`）与 `item_effects.PREFERENCES`（移除冗余非规范别名键）。
+- **专项回归验证**：新增 `tests/regression/test_round5_p2_fixes.py` 全量覆盖 L1–L11（Windows Python 3.13 兼容）。
+
 ### Round 5 Stage 3（P1：M1–M24 + Stage 2 两项收口）：24 项中危缺陷全量修复
 - **前端体验与状态同步（M1–M7）**：
   - **M1**：`js/ghost/ui/audio.js` 新增 `readVolumePref()` 在空值检查后解析音量，新用户不再因 `Number(null) === 0` 默认静音。

@@ -1015,14 +1015,22 @@ def perform_world_service_action(
         target_npc = str(npc_name or "").strip()
         if not target_npc:
             raise ValueError("定制赠礼需要指定一位目标角色")
+        from backend.services.npc_identity_service import canonical_npc_name, npc_registry
+        from backend.services.relationship_dynamics_service import traits_for
+        canonical = canonical_npc_name(target_npc)
+        _, known_names, _, _ = npc_registry()
+        custom_names = {
+            str(item.get("name") or "").strip()
+            for item in (character.get("custom_npcs") or [])
+            if isinstance(item, dict) and item.get("name")
+        }
+        if canonical not in known_names and target_npc not in custom_names and canonical not in custom_names:
+            raise ValueError(f"未找到角色「{target_npc}」，无法为其定制赠礼")
         fee = 90
         if not character.get("gm_mode"):
             if currency < fee:
                 raise ValueError(f"定制赠礼费用不足（需要 {fee} 铜钱，当前 {int(currency)}）")
             adjust_currency(character, -fee)
-        from backend.services.npc_identity_service import canonical_npc_name
-        from backend.services.relationship_dynamics_service import traits_for
-        canonical = canonical_npc_name(target_npc)
         traits = traits_for(canonical)
         likes = list(traits.get("likes") or ["茶"])
         theme = likes[0]

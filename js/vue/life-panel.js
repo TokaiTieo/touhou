@@ -154,7 +154,14 @@ export default defineComponent({
         }
         function appoint() { return command({ command: 'appointment', target: target.value, day: Number(day.value), hour: Number(hour.value), scene: scene.value }); }
         function reschedule(item) { return command({ command: 'appointment_update', target: item.id, choice: 'reschedule', day: Number(day.value), hour: Number(hour.value) }); }
-        function when(value) { return `第${Math.floor(value / 24) + 1}天 ${Math.floor(value % 24)}:${String(Math.round(value % 1 * 60)).padStart(2, '0')}`; }
+        function when(value) {
+            const totalMinutes = Math.round(Number(value || 0) * 60);
+            const d = Math.floor(totalMinutes / 1440) + 1;
+            const dayMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+            const h = Math.floor(dayMinutes / 60);
+            const m = String(dayMinutes % 60).padStart(2, '0');
+            return `第${d}天 ${h}:${m}`;
+        }
         return { data, services, agent, respondAgent, worldAction, disabled, error, message, labels, command, appoint, reschedule, refresh, npcs, locations, target, day, hour, scene, when, softenPublicText };
     },
     template: `
@@ -224,7 +231,7 @@ export default defineComponent({
                     <small v-else>{{ item.item }} × {{ item.quantity }}</small>
                     <div class="th-life-actions"><button type="button" :disabled="disabled" @click="respondAgent(item.id, 'accept')">接受</button><button type="button" :disabled="disabled" @click="respondAgent(item.id, 'reject')">婉拒</button></div>
                 </li></ul>
-                <p v-if="!data.proposals.length" class="th-empty">尚无待回应的心意</p>
+                <p v-if="!data.proposals.length && !(agent?.pending?.length)" class="th-empty">尚无待回应的心意</p>
                 <ul class="th-life-list"><li v-for="proposal in data.proposals" :key="proposal.id">
                     <strong>{{ proposal.npc_name }} · {{ softenPublicText(proposal.title) }}</strong><p>{{ softenPublicText(proposal.description) }}</p>
                     <div class="th-life-actions"><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'accept'})">接受</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'decline'})">暂不接受</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'friendship'})">保持朋友</button></div>

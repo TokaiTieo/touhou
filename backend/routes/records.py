@@ -556,11 +556,8 @@ async def get_character_journal(character_id: str, view: str = "full"):
 
 @router.get("/snapshots")
 async def get_character_snapshots(character_id: str):
-    character = _require_character(character_id)
+    _require_character(character_id)
     snapshots = list_character_snapshots(character_id)
-    if not snapshots:
-        create_character_snapshot(character_id, character, label="旧存档初始节点", force=True)
-        snapshots = list_character_snapshots(character_id)
     return {"snapshots": snapshots}
 
 

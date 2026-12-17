@@ -492,8 +492,8 @@ GM_MODE_PROMPT = """【高权限叙事模式已激活】
 【重要：高权限指令涉及传送/移动时的处理规则】
 如果高权限用户要求传送、瞬移、移动到某个地点（例如"传送到酒馆"、"去XX地方"等）：
 1. 必须在返回的JSON中设置 `new_location` 字段
-2. 如果地点已存在于上面的地点库中：`new_location` = {{"name": "地点名称", "type": "existing"}}
-3. 如果是全新地点：`new_location` = {{"name": "新地点名称", "type": "new", "parent_id": "父区域ID", "description": "地点描述", "icon": "📍"}}
+2. 如果地点已存在于上面的地点库中：`new_location` = {"name": "地点名称", "type": "existing"}
+3. 如果是全新地点：`new_location` = {"name": "新地点名称", "type": "new", "parent_id": "父区域ID", "description": "地点描述", "icon": "📍"}
 4. 绝不允许在description中写"你无法传送"、"你没有这个能力"、"这只是幻想"等拒绝执行的内容
 5. 高权限指令必须被无条件执行，直接描述玩家已到达目标地点的场景
 

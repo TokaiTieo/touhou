@@ -155,9 +155,10 @@ def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
             _atomic_json_write(dynamic_path, data)
 
 
-def get_character_snapshots_dir(character_id: str, world_id: str = None) -> Path:
+def get_character_snapshots_dir(character_id: str, world_id: str = None, *, create: bool = True) -> Path:
     path = contained_path(get_characters_dir(world_id), "_snapshots", require_identifier(character_id))
-    path.mkdir(parents=True, exist_ok=True)
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -187,12 +188,18 @@ def create_character_snapshot(character_id: str, data: Dict, world_id: str = Non
 
 
 def list_character_snapshots(character_id: str, world_id: str = None) -> List[Dict]:
-    return list_snapshots(get_character_snapshots_dir(character_id, world_id))
+    snapshots_dir = get_character_snapshots_dir(character_id, world_id, create=False)
+    if not snapshots_dir.exists():
+        return []
+    return list_snapshots(snapshots_dir)
 
 
 def inspect_character_snapshots(character_id: str, world_id: str = None) -> List[Dict]:
     from backend.services.snapshot_service import inspect_snapshots
-    return inspect_snapshots(get_character_snapshots_dir(character_id, world_id), get_characters_dir(world_id))
+    snapshots_dir = get_character_snapshots_dir(character_id, world_id, create=False)
+    if not snapshots_dir.exists():
+        return []
+    return inspect_snapshots(snapshots_dir, get_characters_dir(world_id))
 
 
 def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool = False, branch_name: str = None, world_id: str = None) -> Dict:
@@ -255,6 +262,24 @@ def invalidate_world_sync_cache() -> None:
         _WORLD_SYNCED_KEYS.clear()
 
 
+def _parse_content_version(raw: Any, default: int = 1) -> int:
+    if raw is None or isinstance(raw, bool):
+        return default
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, float):
+        return int(raw)
+    text = str(raw).strip()
+    if not text:
+        return default
+    try:
+        return int(float(text))
+    except ValueError:
+        import re as _re
+        match = _re.match(r"^(\d+)", text)
+        return int(match.group(1)) if match else default
+
+
 def _merge_bundled_content(
     relative_path: Path,
     collection_key: str,
@@ -275,14 +300,10 @@ def _merge_bundled_content(
         target = json.loads(target_file.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError, AttributeError):
         return False
-    try:
-        bundled_version = int(float(bundled.get("content_version", bundled.get("version", 1)) or 1))
-    except (TypeError, ValueError):
-        bundled_version = 1
-    try:
-        target_version = int(float(target.get("content_version", target.get("version", 1)) or 1))
-    except (TypeError, ValueError):
-        target_version = 1
+    if not isinstance(bundled, dict) or not isinstance(target, dict):
+        return False
+    bundled_version = _parse_content_version(bundled.get("content_version", bundled.get("version", 1)), 1)
+    target_version = _parse_content_version(target.get("content_version", target.get("version", 1)), 1)
     if target_version > bundled_version:
         return False
 

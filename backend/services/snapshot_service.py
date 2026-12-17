@@ -144,7 +144,9 @@ def prepare_restore_payload(
         target_id = str(uuid.uuid4())
         character["character_id"] = target_id
         profile = character.setdefault("profile", {})
-        profile["name"] = str(branch_name or f"{profile.get('name', '角色')} · 分支").strip()
+        cleaned_branch_name = str(branch_name or "").strip()
+        fallback_base = str(profile.get("name") or "").strip() or "角色"
+        profile["name"] = cleaned_branch_name or f"{fallback_base} · 分支"
         character["created_at"] = datetime.now().isoformat()
         character["branch_origin"] = {
             "character_id": character_id,
