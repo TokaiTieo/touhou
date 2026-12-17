@@ -31,6 +31,8 @@ def safe_int(value, default: int = 0) -> int:
     return int(parsed)
 
 
-def clamp(value: float, low: float = 0.0, high: float = 100.0) -> float:
-    """Clamp numeric value into the inclusive [low, high] range."""
-    return max(low, min(high, value))
+def clamp(value, low: float = 0.0, high: float = 100.0) -> float:
+    """Clamp numeric value into the inclusive [low, high] range, coercing safely."""
+    low_f = safe_float(low, 0.0)
+    high_f = safe_float(high, 100.0)
+    return max(low_f, min(high_f, safe_float(value, low_f)))

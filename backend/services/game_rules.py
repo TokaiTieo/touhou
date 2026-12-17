@@ -17,10 +17,18 @@ STRONG_BATTLE_WORDS = (
     "符卡战", "符卡对决", "符卡挑战", "展开对决", "展开符卡",
     "起手宣言", "布阵迎敌", "弹幕对战", "弹幕对决", "宣言符卡",
 )
-NON_COMBAT_CONTEXT_WORDS = (
-    # Discussion / reminiscence / inquiry
-    "讨论", "聊", "聊天", "聊聊", "谈论", "回忆", "回顾", "说起", "提起", "讲起",
-    "听闻", "打听", "询问", "请教", "记录", "写下",
+EXPLICIT_COMBAT_VERBS = (
+    "发起", "发动", "展开", "开启", "开始", "进行", "接受",
+    "起手", "布阵", "攻击", "开战", "退治", "迎战", "宣言",
+    "使用", "释放", "放出", "打出", "射出", "施展",
+)
+DISCOURSE_STUDY_WORDS = (
+    "讨论", "聊", "聊天", "聊聊", "聊起", "谈论", "谈起",
+    "回忆", "回顾", "说起", "提起", "讲起", "听闻", "打听",
+    "询问", "请教", "记录", "写下", "笔记", "阅读", "翻阅",
+    "查阅", "看书", "读一本", "关于", "历史", "昨天", "上次", "以前", "曾经",
+)
+NON_COMBAT_CONTEXT_WORDS = DISCOURSE_STUDY_WORDS + (
     # Shopping / souvenirs / collecting / gifting
     "买", "购买", "卖", "出售", "摊位", "商店", "纪念品", "收藏", "赠礼", "送给",
     "礼物", "空白符纸", "画一张", "描绘",
@@ -325,6 +333,11 @@ def _detect_duel_tactic(action_text: str, active_duel: Optional[Dict] = None) ->
 
 
 def _is_non_combat_battle_mention(text: str) -> bool:
+    # Talking, reading, or taking notes about past duels/spell cards without an active combat verb is non-combat
+    if any(word in text for word in DISCOURSE_STUDY_WORDS) and not any(
+        verb in text for verb in EXPLICIT_COMBAT_VERBS
+    ):
+        return True
     if any(word in text for word in STRONG_BATTLE_WORDS):
         return False
     return any(word in text for word in NON_COMBAT_CONTEXT_WORDS)
@@ -351,7 +364,7 @@ def is_battle_action(action_text: str, result: Optional[Dict] = None, character:
 
     # No active duel: never trigger from in-duel-only tactics (yield, assist, switch, final, bare graze/read).
     if any(word in text for word in DUEL_START_WORDS):
-        return True
+        return not _is_non_combat_battle_mention(text)
     if any(word in text for word in DUEL_OPENING_TACTICS):
         return not _is_non_combat_battle_mention(text)
     if any(word in text for word in BATTLE_WORDS):

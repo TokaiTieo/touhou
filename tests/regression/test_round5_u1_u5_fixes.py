@@ -20,6 +20,7 @@ from backend.services.character_fields_service import (
     sync_derived_player_status,
 )
 from backend.services.game_rules import is_battle_action, preview_turn_ruling
+from backend.services.incident_service import advance_incident_state, sync_incident_from_tasks
 from backend.services.life_simulation_service import apply_activity
 from backend.services.memory_maintenance_service import maintain_memories
 from backend.services.relationship_dynamics_service import absolute_hour as rel_absolute_hour
@@ -92,6 +93,10 @@ class TestU1BattleIntentGating(unittest.TestCase):
             "向博丽灵梦请求援护帮忙搬箱子",
             "停手和谈并坐下吃团子",
             "最后一击把钉子敲进木板",
+            "在茶馆里和魔理沙讨论符卡对决的历史",
+            "和魔理沙聊起昨天的符卡战",
+            "写下关于弹幕对决的笔记",
+            "阅读书架上关于符卡的书",
         )
         for action in non_combat_actions:
             with self.subTest(action=action):
@@ -110,6 +115,7 @@ class TestU1BattleIntentGating(unittest.TestCase):
             "对博丽灵梦发起攻击",
             "向雾雨魔理沙识破弹道寻找破绽",
             "向雾雨魔理沙发起符卡挑战",
+            "和魔理沙聊完天后展开符卡对决",
         )
         for action in combat_starts:
             with self.subTest(action=action):
@@ -301,6 +307,57 @@ class TestU5ConsolidationAndSaveCompat(unittest.TestCase):
         self.assertEqual(clamp(150, 0, 100), 100.0)
         self.assertEqual(clamp(-10, 0, 100), 0.0)
         self.assertEqual(clamp(0, 0, 100), 0.0)
+        self.assertEqual(clamp(None, 0, 100), 0.0)
+        self.assertEqual(clamp(None, -10, 100), -10.0)
+        self.assertEqual(clamp("50", 0, 100), 50.0)
+        self.assertEqual(clamp("not_a_number", 0, 100), 0.0)
+        self.assertEqual(clamp(float("nan"), 0, 100), 0.0)
+        self.assertEqual(clamp(float("inf"), 0, 100), 0.0)
+        self.assertEqual(clamp(True, 0, 100), 0.0)
+
+    def test_incident_service_handles_none_missing_string_and_nan_progress(self):
+        for inv_val, threat_val in (
+            (None, None),
+            ("25", "10"),
+            ("corrupt", "bad"),
+            (float("nan"), float("nan")),
+        ):
+            with self.subTest(inv=inv_val, threat=threat_val):
+                char = _make_character(
+                    time={"current_day": 1, "current_hour": 8, "chapter_time_remaining": None},
+                    incident_state={
+                        "version": 1,
+                        "id": "scarlet_mist",
+                        "title": "红雾异变",
+                        "status": "active",
+                        "investigation_progress": inv_val,
+                        "threat_progress": threat_val,
+                        "escalation_level": 0,
+                    },
+                )
+                synced = sync_incident_from_tasks(char, {"completed_tasks": []})
+                self.assertGreaterEqual(synced["investigation_progress"], 0.0)
+                self.assertLessEqual(synced["investigation_progress"], 100.0)
+
+                advanced = advance_incident_state(char, {"time_cost": 0.5}, "观察四周线索", {})
+                self.assertGreaterEqual(advanced["investigation_progress"], 0.0)
+                self.assertLessEqual(advanced["investigation_progress"], 100.0)
+                self.assertGreaterEqual(advanced["threat_progress"], 0.0)
+                self.assertLessEqual(advanced["threat_progress"], 100.0)
+
+        # Missing progress keys entirely (partial legacy save)
+        char_missing = _make_character(
+            incident_state={
+                "version": 1,
+                "id": "scarlet_mist",
+                "title": "红雾异变",
+                "status": "active",
+            }
+        )
+        synced_missing = sync_incident_from_tasks(char_missing, {"completed_tasks": []})
+        self.assertEqual(synced_missing["investigation_progress"], 0.0)
+        advanced_missing = advance_incident_state(char_missing, {"time_cost": 0.5}, "观察四周", {})
+        self.assertGreaterEqual(advanced_missing["threat_progress"], 0.0)
 
     def test_unified_clock_and_status_sync_and_currency(self):
         char = _make_character()

@@ -346,7 +346,7 @@ def sync_incident_from_tasks(
     clue_ids = sorted(completed - {completion_task_id} - set(incident.get("task_baseline_ids", [])))
     incident["clue_ids"] = sorted(set(incident.get("clue_ids", [])) | set(clue_ids))
     incident["investigation_progress"] = max(
-        _clamp(incident.get("investigation_progress")),
+        _clamp(_number(incident.get("investigation_progress"), 0.0)),
         min(95, len(incident["clue_ids"]) * 20),
     )
     reward_delta = {}
@@ -698,7 +698,7 @@ def advance_incident_state(
     raw_threat = round((base_hours - remaining_after_turn) / base_hours * 100, 1)
     if hard_mode:
         raw_threat = min(100.0, round(raw_threat * 1.15, 1))
-    threat = max(_clamp(incident.get("threat_progress")), raw_threat)
+    threat = max(_clamp(_number(incident.get("threat_progress"), 0.0)), raw_threat)
     incident["threat_progress"] = threat
 
     # Threat escalation at 80% and 100%
