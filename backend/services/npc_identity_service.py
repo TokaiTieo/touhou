@@ -38,24 +38,49 @@ ID_ALIASES = {"npc_patchouli_n": "npc_patchouli", "hakurei_reimu": "npc_reimu",
 KEY_ALIASES = {**NAME_ALIASES, "npc_patchouli_n": "帕秋莉", "npc_patchouli": "帕秋莉"}
 
 
-@lru_cache(maxsize=8)
-def _registry(path, modified):
-    document = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-    records = {item["id"]: item for item in document.get("npcs", []) if isinstance(item, dict) and item.get("id")}
+def _parse_registry_document(document: dict):
+    raw_npcs = document.get("npcs", [])
+    records = {
+        item["id"]: item
+        for item in (raw_npcs if isinstance(raw_npcs, list) else [])
+        if isinstance(item, dict) and item.get("id")
+    }
     names = {item["name"]: identity for identity, item in records.items() if item.get("name")}
-    aliases = {**NAME_ALIASES, **document.get("aliases", {})}
-    ids = {**ID_ALIASES, **document.get("id_aliases", {})}
+    raw_aliases = document.get("aliases", {})
+    aliases = {**NAME_ALIASES, **(raw_aliases if isinstance(raw_aliases, dict) else {})}
+    raw_id_aliases = document.get("id_aliases", {})
+    ids = {**ID_ALIASES, **(raw_id_aliases if isinstance(raw_id_aliases, dict) else {})}
     keys = {**aliases, **{identity: item["name"] for identity, item in records.items() if item.get("name")}}
     keys.update({alias: records[target]["name"] for alias, target in ids.items() if target in records})
     return records, names, keys, ids
 
 
+@lru_cache(maxsize=8)
+def _registry(path, modified):
+    document = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(document, dict):
+        raise ValueError("npc_index.json 顶层必须为 JSON 对象")
+    return _parse_registry_document(document)
+
+
 def npc_registry():
     from backend.config import WORLDS_DIR, BASE_DIR, DEFAULT_WORLD_ID
-    path = WORLDS_DIR / DEFAULT_WORLD_ID / "npcs" / "npc_index.json"
-    if not path.is_file():
-        path = BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "npcs" / "npc_index.json"
-    return _registry(str(path), path.stat().st_mtime_ns)
+    candidates = [
+        WORLDS_DIR / DEFAULT_WORLD_ID / "npcs" / "npc_index.json",
+        BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "npcs" / "npc_index.json",
+    ]
+    seen = set()
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved in seen or not resolved.is_file():
+            continue
+        seen.add(resolved)
+        try:
+            return _registry(str(resolved), resolved.stat().st_mtime_ns)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("npc_identity.registry_load", exc)
+    return _parse_registry_document({})
 
 
 def canonical_npc_name(name):

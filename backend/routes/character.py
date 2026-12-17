@@ -841,12 +841,12 @@ async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
                 if not isinstance(customs, list):
                     customs = []
                     target_char["custom_npcs"] = customs
-                if len(customs) >= 40:
-                    raise HTTPException(status_code=400, detail="单个存档最多保存 40 个自定义人物")
                 customs = [
                     item for item in customs
                     if not (isinstance(item, dict) and item.get("id") == new_npc["id"])
                 ]
+                if len(customs) >= 40:
+                    raise HTTPException(status_code=400, detail="单个存档最多保存 40 个自定义人物")
                 customs.append(new_npc)
                 target_char["custom_npcs"] = customs
                 save_character(target_character_id, target_char)

@@ -19,7 +19,9 @@ from unittest import mock
 
 import aiosqlite
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from backend.api import app
 from backend.routes import producer as producer_routes
 from backend.routes.records import _sanitize_imported_tasks
 from backend.services import (
@@ -331,13 +333,128 @@ class Round5BackendStorageP1Tests(unittest.TestCase):
             self.assertEqual(summary["stats"]["solved_incidents_count"], 1)
             self.assertEqual(summary["stats"]["spellcards_collected"], 1)
 
-    def test_m14_convert_to_npc_source_enforces_cap_corrupt_guard_and_gc(self):
-        src = (REPO_ROOT / "backend" / "routes" / "character.py").read_text(encoding="utf-8")
-        self.assertIn("单个存档最多保存 40 个自定义人物", src)
-        self.assertIn("status_code=422", src)
-        self.assertIn('"_migrations"', src)
-        self.assertIn('"_upgrades"', src)
-        self.assertIn("gc_orphan_history_chunks", src)
+    def test_m14_convert_to_npc_runtime_corrupt_index_cap_dedup_and_gc(self):
+        from backend.services import npc_identity_service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            worlds_dir = tmp_path / "worlds"
+            world_dir = worlds_dir / "world_touhou"
+            npcs_dir = world_dir / "npcs"
+            chars_dir = world_dir / "characters"
+            locs_dir = world_dir / "locations"
+            npcs_dir.mkdir(parents=True)
+            chars_dir.mkdir(parents=True)
+            locs_dir.mkdir(parents=True)
+            (locs_dir / "location_base.json").write_text(
+                (WORLD_ROOT / "locations" / "location_base.json").read_text(encoding="utf-8-sig"),
+                encoding="utf-8",
+            )
+            corrupt_index = npcs_dir / "npc_index.json"
+            corrupt_index.write_text("{corrupt json", encoding="utf-8")
+
+            def _make_char(cid: str, name: str, custom_npcs=None):
+                payload = {
+                    "character_id": cid,
+                    "save_schema": 14,
+                    "profile": {"name": name, "identity": "旅人", "personality": "平和", "appearance": "普通", "background": "测试"},
+                    "status": {"current_scene": "博丽神社", "health": 100},
+                    "time": {"current_day": 1, "current_hour": 8.0},
+                    "custom_npcs": custom_npcs if custom_npcs is not None else [],
+                }
+                (chars_dir / f"{cid}.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+            _make_char("aaaaaaaa1111", "待转换旅人")
+            _make_char("bbbbbbbb2222", "冲突旅人")
+            _make_char(
+                "target9999",
+                "目标主角",
+                custom_npcs=[
+                    {"id": "npc_bbbbbbbb" if idx == 0 else f"npc_custom_{idx}", "name": f"角色{idx}"}
+                    for idx in range(40)
+                ],
+            )
+            # Auxiliary folders & orphan history chunk to verify GC on successful conversion
+            for aux in ("_migrations", "_upgrades"):
+                aux_dir = chars_dir / aux / "bbbbbbbb2222"
+                aux_dir.mkdir(parents=True)
+                (aux_dir / "marker.json").write_text("{}", encoding="utf-8")
+            archive_dir = chars_dir / "_history"
+            archive_dir.mkdir(parents=True)
+            orphan_chunk = archive_dir / "orphan_chunk_deadbeef.json"
+            orphan_chunk.write_text("[]", encoding="utf-8")
+            import os as _os
+            import time as _time
+            old_ts = _time.time() - 300
+            _os.utime(orphan_chunk, (old_ts, old_ts))
+
+            npc_identity_service._registry.cache_clear()
+            with (
+                mock.patch("backend.config.WORLDS_DIR", worlds_dir),
+                mock.patch("backend.world_manager.WORLDS_DIR", worlds_dir),
+                mock.patch("backend.world_manager.get_characters_dir", return_value=chars_dir),
+                mock.patch("backend.routes.character.get_characters_dir", return_value=chars_dir),
+                mock.patch("backend.world_manager.get_npcs_dir", return_value=npcs_dir),
+                mock.patch("backend.world_manager.get_locations_dir", return_value=locs_dir),
+                mock.patch("backend.routes.character.get_locations_dir", return_value=locs_dir),
+            ):
+                # 1. npc_registry() falls back cleanly instead of raising JSONDecodeError
+                records, _, _, _ = npc_identity_service.npc_registry()
+                self.assertIn("npc_reimu", records)
+
+                from backend.security import SESSION_TOKEN, TOKEN_HEADER
+                auth_headers = {TOKEN_HEADER: SESSION_TOKEN, "Origin": "http://127.0.0.1:8000"}
+                with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+                    # 2. Global conversion with corrupt JSON or non-dict npc_index.json returns HTTP 422 (not 500) and preserves save
+                    res_corrupt = client.post(
+                        "/api/ghost/convert_to_npc",
+                        json={"character_id": "aaaaaaaa1111", "npc_name": "待转换旅人"},
+                        headers=auth_headers,
+                    )
+                    self.assertEqual(res_corrupt.status_code, 422, res_corrupt.text)
+                    self.assertTrue((chars_dir / "aaaaaaaa1111.json").is_file())
+
+                    corrupt_index.write_text("[]", encoding="utf-8")
+                    npc_identity_service._registry.cache_clear()
+                    res_nondict = client.post(
+                        "/api/ghost/convert_to_npc",
+                        json={"character_id": "aaaaaaaa1111", "npc_name": "待转换旅人"},
+                        headers=auth_headers,
+                    )
+                    self.assertEqual(res_nondict.status_code, 422, res_nondict.text)
+                    self.assertTrue((chars_dir / "aaaaaaaa1111.json").is_file())
+
+                    # 3. Non-colliding 41st custom NPC into target save at capacity 40 returns HTTP 400
+                    res_cap = client.post(
+                        "/api/ghost/convert_to_npc",
+                        json={
+                            "character_id": "aaaaaaaa1111",
+                            "npc_name": "超上限旅人",
+                            "target_character_id": "target9999",
+                        },
+                        headers=auth_headers,
+                    )
+                    self.assertEqual(res_cap.status_code, 400, res_cap.text)
+
+                    # 4. Colliding npc_bbbbbbbb at capacity 40 deduplicates BEFORE cap check, succeeds, cleans _migrations/_upgrades & orphan chunks
+                    res_dedup = client.post(
+                        "/api/ghost/convert_to_npc",
+                        json={
+                            "character_id": "bbbbbbbb2222",
+                            "npc_name": "更新冲突旅人",
+                            "target_character_id": "target9999",
+                        },
+                        headers=auth_headers,
+                    )
+                    self.assertEqual(res_dedup.status_code, 200, res_dedup.text)
+                    self.assertEqual(res_dedup.json()["npc_id"], "npc_bbbbbbbb")
+                    self.assertFalse((chars_dir / "_migrations" / "bbbbbbbb2222").exists())
+                    self.assertFalse((chars_dir / "_upgrades" / "bbbbbbbb2222").exists())
+                    self.assertFalse(orphan_chunk.exists())
+
+                    target_after = json.loads((chars_dir / "target9999.json").read_text(encoding="utf-8-sig"))
+                    self.assertEqual(len(target_after["custom_npcs"]), 40)
+            npc_identity_service._registry.cache_clear()
 
     def test_m15_config_skips_frozen_migration_when_data_dir_override_is_set(self):
         src = (REPO_ROOT / "backend" / "config.py").read_text(encoding="utf-8")
