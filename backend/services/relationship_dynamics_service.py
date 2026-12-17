@@ -246,9 +246,15 @@ def respond_relationship(character, proposal_id, choice):
     boundary = character.setdefault("relationship_boundaries", {}).setdefault(name, {})
     if choice == "accept":
         record_shared_experience(character, name, proposal_id, "relationship_response")
+        score = max(
+            float(character.get("relationship_progress", {}).get(name, {}).get("score", 0) or 0),
+            float(state.get("familiarity", 0) or 0),
+        )
+        computed_tier = 2 if score >= 75 else 1
         if proposal["kind"] == "bond_invite":
             track = proposal.get("bond_archetype") or state.get("bond_archetype") or "confidant"
             state["bond_archetype"] = track
+            state["bond_tier"] = max(int(state.get("bond_tier") or 0), computed_tier)
             if state.get("status") == "unconfirmed":
                 state["status"] = track
             try:
@@ -260,6 +266,7 @@ def respond_relationship(character, proposal_id, choice):
         elif proposal["kind"] in ("confession", "deepen"):
             state["status"] = "partner" if proposal["kind"] == "deepen" else "lover"
             state["bond_archetype"] = "romance"
+            state["bond_tier"] = max(int(state.get("bond_tier") or 0), 2 if proposal["kind"] == "deepen" else computed_tier)
             boundary.update(romance="open", last_signal="consent")
             label = "伴侣" if state["status"] == "partner" else "恋人"
             character.setdefault("relationships_map", {})[name] = label

@@ -275,10 +275,29 @@ def _merge_bundled_content(
         target = json.loads(target_file.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError, AttributeError):
         return False
-    bundled_version = int(bundled.get("content_version", bundled.get("version", 1)) or 1)
-    target_version = int(target.get("content_version", target.get("version", 1)) or 1)
+    try:
+        bundled_version = int(float(bundled.get("content_version", bundled.get("version", 1)) or 1))
+    except (TypeError, ValueError):
+        bundled_version = 1
+    try:
+        target_version = int(float(target.get("content_version", target.get("version", 1)) or 1))
+    except (TypeError, ValueError):
+        target_version = 1
     if target_version > bundled_version:
         return False
+
+    # Respect explicit Producer Console edits for this bundled content version so deleted entries stay deleted.
+    try:
+        world_name = relative_path.parts[0]
+        rel_key = Path(*relative_path.parts[1:]).as_posix()
+        overrides_file = DATA_DIR / "content_backups" / world_name / "producer_overrides.json"
+        if overrides_file.is_file():
+            ov_data = json.loads(overrides_file.read_text(encoding="utf-8-sig"))
+            rec = ov_data.get(rel_key) if isinstance(ov_data, dict) else None
+            if isinstance(rec, dict) and int(rec.get("bundled_version", 0) or 0) >= bundled_version:
+                return False
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, IndexError):
+        pass
 
     source_collection = bundled.get(collection_key)
     target_collection = target.get(collection_key)
@@ -880,7 +899,6 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 character = json.loads(raw_text)
                 if not isinstance(character, dict):
                     raise CorruptSaveError("快照恢复后的存档顶层不是 JSON 对象") from exc
-                    raise ValueError("快照恢复后的主存档仍不是有效 JSON 对象") from exc
             if isinstance(character, dict):
                 # 验证是否为有效的角色数据
                 if character.get("character_id") and isinstance(character.get("profile"), dict):

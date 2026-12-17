@@ -310,6 +310,7 @@ async def _garbage_collect(runtime: Dict[str, Any], *, force: bool = False) -> N
         async with connection.execute(
             """
             SELECT thread_id FROM touhou_turn_threads
+            WHERE status != 'running'
             ORDER BY updated_at DESC
             LIMIT -1 OFFSET ?
             """,

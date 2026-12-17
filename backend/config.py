@@ -68,7 +68,7 @@ def migrate_legacy_runtime_data(legacy_dir: Path, data_dir: Path, bundled_worlds
     return True
 
 
-if IS_FROZEN and not PORTABLE_MODE:
+if IS_FROZEN and not PORTABLE_MODE and not DATA_DIR_OVERRIDE:
     migrate_legacy_runtime_data(EXECUTABLE_DIR, DATA_DIR, BASE_DIR / "worlds")
 
 logger.info("BASE_DIR: %s", BASE_DIR)

@@ -15,8 +15,13 @@ class CorruptSaveError(ValueError):
     pass
 
 
+MAX_IDENTIFIER_BYTES = 128
+
+
 def safe_identifier(value):
     if not isinstance(value, str) or not value or value != value.strip():
+        return False
+    if len(value.encode("utf-8")) > MAX_IDENTIFIER_BYTES:
         return False
     if value in (".", "..") or value.endswith(".") or value.startswith("_"):
         return False

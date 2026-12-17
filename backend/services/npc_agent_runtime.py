@@ -364,7 +364,7 @@ class NPCRuntime:
             if self.generate:
                 response = await self.generate(prompt, temperature=0.65)
             else:
-                stream_turn = payload["kind"] in ("host", "retrieval")
+                stream_turn = payload["kind"] in ("host", "retrieval", "retrieval_dialogue")
                 sys_prompt, user_prompt = _split_agent_prompt(prompt)
                 call_kwargs = {
                     "temperature": 0.65,
@@ -381,8 +381,15 @@ class NPCRuntime:
                 self.evidence_guard()
             if not self.generate and get_last_ai_error():
                 raise AgentDecisionError("人物或主持人请求失败，结果保留待恢复；没有提交回合")
-            from backend.services.ai_contracts import EnvironmentTurnResult
-            contract = Proposal if payload["kind"] == "npc" else EnvironmentTurnResult if payload["kind"] == "retrieval" else HostNarration
+            from backend.services.ai_contracts import DialogueTurnResult, EnvironmentTurnResult
+            if payload["kind"] == "npc":
+                contract = Proposal
+            elif payload["kind"] == "retrieval_dialogue":
+                contract = DialogueTurnResult
+            elif payload["kind"] == "retrieval":
+                contract = EnvironmentTurnResult
+            else:
+                contract = HostNarration
             result = contract.model_validate(safe_json_loads(response, None)).model_dump()
             if payload["kind"] == "host":
                 _validate_host_citations(result, payload.get("allowed_event_ids", []))

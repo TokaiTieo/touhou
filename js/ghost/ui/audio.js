@@ -17,7 +17,9 @@ function readMutedPref() {
 
 function readVolumePref(key, fallback) {
     try {
-        const raw = Number(localStorage.getItem(key));
+        const stored = localStorage.getItem(key);
+        if (stored === null || stored.trim() === '') return fallback;
+        const raw = Number(stored);
         if (Number.isFinite(raw) && raw >= 0 && raw <= 1) return raw;
     } catch (_) {
         // Ignore storage errors

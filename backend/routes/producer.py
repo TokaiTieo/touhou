@@ -116,7 +116,7 @@ async def validate_content(request: dict):
         result = validate_editable_content(
             WORLDS_DIR / DEFAULT_WORLD_ID, request.get("path"), request.get("content")
         )
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return result
 
@@ -131,7 +131,7 @@ async def save_content(request: dict):
             request.get("path"),
             request.get("content"),
         )
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not result.get("saved"):
         raise HTTPException(status_code=422, detail={
@@ -337,6 +337,12 @@ async def upsert_memory(request: dict):
             raise HTTPException(status_code=400, detail="缺少 NPC 名称或记忆内容")
         if isinstance(tags, str):
             tags = [item.strip() for item in re.split(r"[、,，]", tags) if item.strip()]
+        elif isinstance(tags, list | tuple | set):
+            tags = [str(item).strip() for item in tags if str(item).strip()]
+        elif tags is None:
+            tags = []
+        else:
+            raise HTTPException(status_code=400, detail="tags 必须是字符串或字符串列表")
         bucket = character.setdefault("npc_memories", {}).setdefault(npc_name, [])
         item = next((entry for entry in bucket if str(entry.get("id")) == memory_id), None) if memory_id else None
         if item:

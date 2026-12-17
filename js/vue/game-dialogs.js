@@ -73,6 +73,8 @@ export const DetailDialog = defineComponent({
         const newPromiseText = ref('');
         const newPromiseNpc = ref('');
         const promiseBusy = ref(false);
+        const promiseMessage = ref('');
+        const customNpcMessage = ref('');
         const bondTracks = ref({ ...(appUi.modalPayload?.bondTracks || {}) });
         const bondBusy = ref('');
         const bondMessage = ref('');
@@ -152,6 +154,7 @@ export const DetailDialog = defineComponent({
         async function promiseAction(action, promiseId = '') {
             if (action === 'add' && !newPromiseText.value.trim()) return;
             promiseBusy.value = true;
+            promiseMessage.value = '';
             try {
                 const res = await managePromises(state.currentSession.characterId, {
                     action,
@@ -165,7 +168,7 @@ export const DetailDialog = defineComponent({
                     newPromiseNpc.value = '';
                 }
             } catch (error) {
-                loadoutMessage.value = error.message || '约定记录更新失败';
+                promiseMessage.value = error.message || '约定记录更新失败';
             } finally {
                 promiseBusy.value = false;
             }
@@ -191,13 +194,14 @@ export const DetailDialog = defineComponent({
         }
         async function deleteCustomNpc(npcId) {
             customNpcBusy.value = true;
+            customNpcMessage.value = '';
             try {
                 const res = await manageCustomNpc(state.currentSession.characterId, { action: 'delete', npc_id: npcId });
                 customNpcs.value = res.custom_npcs || [];
                 await refreshNpcAvatarMap(state.currentSession.characterId);
                 await refreshNPCList();
             } catch (error) {
-                loadoutMessage.value = error.message || '移除自定义人物失败';
+                customNpcMessage.value = error.message || '移除自定义人物失败';
             } finally {
                 customNpcBusy.value = false;
             }
@@ -233,10 +237,10 @@ export const DetailDialog = defineComponent({
         }
         return {
             activeTab, allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
-            customNpcBusy, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
+            customNpcBusy, customNpcMessage, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
             giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, journalTabs, learnedSpellcards, loadoutBusy,
             loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack,
-            promiseAction, promiseBusy, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
+            promiseAction, promiseBusy, promiseMessage, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
     },
     template: `
@@ -348,6 +352,7 @@ export const DetailDialog = defineComponent({
                             </div>
                         </div>
                         <div v-else class="dialog-empty">尚无待兑现约定；对话中的承诺也会自动收录于此。</div>
+                        <p v-if="promiseMessage" class="dialog-status">{{ promiseMessage }}</p>
                     </section>
                     <section v-if="detail.bondEditor && Object.keys(bondTracks).length && (!detail.tabbedJournal || activeTab === 'bonds')" class="spellcard-loadout-editor">
                         <div class="spellcard-loadout-heading"><strong>多轨羁绊路线</strong><span>好感 ≥ 45 可定向</span></div>
@@ -374,6 +379,7 @@ export const DetailDialog = defineComponent({
                                 <button type="button" :disabled="customNpcBusy" @click="deleteCustomNpc(npc.id)">移除</button>
                             </div>
                         </div>
+                        <p v-if="customNpcMessage" class="dialog-status">{{ customNpcMessage }}</p>
                     </section>
                     <p v-if="detail.note" class="record-note">{{ detail.note }}</p>
                 </div>

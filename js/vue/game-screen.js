@@ -1110,9 +1110,10 @@ export const GameScreen = defineComponent({
                     if (res.character.season_weather) state.currentSession.seasonWeather = res.character.season_weather;
                     if ('active_festival' in res.character) state.currentSession.activeFestival = res.character.active_festival || null;
                 }
-                if (res?.current_scene) {
-                    state.currentSession.currentScene = res.current_scene;
-                    sessionStorage.setItem('ghost_current_scene', res.current_scene);
+                const nextScene = res?.current_scene || res?.character?.status?.current_scene;
+                if (nextScene) {
+                    state.currentSession.currentScene = nextScene;
+                    sessionStorage.setItem('ghost_current_scene', nextScene);
                     renderCharacterInfo();
                 }
                 playSfx('bell');

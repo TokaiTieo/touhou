@@ -1,4 +1,4 @@
-"""Cross-platform PyInstaller build helper (defaults to fast-boot onedir without UPX)."""
+"""Cross-platform PyInstaller build helper (defaults to onefile to match release.ps1/release_status.py; supports --mode onedir)."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def _release_artifact_path(mode: str, platform: str | None = None) -> Path:
     return ROOT / "dist" / binary_name
 
 
-def build_release(mode: str = "onedir", dry_run: bool = False) -> Path:
+def build_release(mode: str = "onefile", dry_run: bool = False) -> Path:
     spec_path = SPEC_MAP[mode]
     if not spec_path.exists():
         raise FileNotFoundError(f"PyInstaller spec not found: {spec_path}")
@@ -59,6 +59,10 @@ def build_release(mode: str = "onedir", dry_run: bool = False) -> Path:
     if dry_run:
         return spec_path
     prepare_clean_worlds(clean_worlds)
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from build_identity import write_build_identity
+    write_build_identity(ROOT)
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(spec_path)]
     subprocess.run(cmd, cwd=str(ROOT), check=True)
     return _release_artifact_path(mode)
@@ -66,7 +70,7 @@ def build_release(mode: str = "onedir", dry_run: bool = False) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build TouHou desktop release bundle.")
-    parser.add_argument("--mode", choices=("onedir", "onefile"), default="onedir")
+    parser.add_argument("--mode", choices=("onedir", "onefile"), default="onefile")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     artifact = build_release(mode=args.mode, dry_run=args.dry_run)

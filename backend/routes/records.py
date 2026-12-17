@@ -328,7 +328,11 @@ async def add_task(request: AddTaskRequest):
             "source": task_info.get("source", "system_helper"),
         }
         active_tasks.append(new_task)
-        active_tasks.sort(key=lambda item: item.get("priority", 100))
+        active_tasks.sort(
+            key=lambda item: float(item.get("priority"))
+            if isinstance(item, dict) and isinstance(item.get("priority"), int | float) and not isinstance(item.get("priority"), bool)
+            else 100.0
+        )
         tasks_data["active_tasks"] = active_tasks
         return {"status": "ok", "task": new_task}
     payload = {key: value for key, value in req_dict.items() if key != "operation_id"}
@@ -654,6 +658,40 @@ def _is_task_sidecar_file(path) -> bool:
     return isinstance(data, dict) and "character_id" not in data and "profile" not in data
 
 
+def _sanitize_imported_tasks(raw_tasks) -> dict:
+    """Validate and normalize tasks_export during character import so malformed fields cannot poison _tasks.json."""
+    if raw_tasks is None:
+        return get_default_tasks()
+    if not isinstance(raw_tasks, dict):
+        raise HTTPException(status_code=422, detail="tasks_export 格式无效，必须是 JSON 对象")
+    base = get_default_tasks()
+    for list_key in ("active_tasks", "completed_tasks", "removed_tasks", "suspended_tasks"):
+        if list_key not in raw_tasks:
+            continue
+        raw_list = raw_tasks.get(list_key)
+        if not isinstance(raw_list, list):
+            raise HTTPException(status_code=422, detail=f"tasks_export.{list_key} 必须是列表")
+        cleaned = []
+        for idx, item in enumerate(raw_list):
+            if not isinstance(item, dict):
+                raise HTTPException(status_code=422, detail=f"tasks_export.{list_key}[{idx}] 必须是对象")
+            entry = dict(item)
+            raw_priority = entry.get("priority")
+            try:
+                prio_val = float(raw_priority) if raw_priority is not None else 100.0
+                if prio_val != prio_val or prio_val in (float("inf"), float("-inf")):
+                    prio_val = 100.0
+            except (TypeError, ValueError):
+                prio_val = 100.0
+            entry["priority"] = max(1, min(1000, int(round(prio_val))))
+            cleaned.append(entry)
+        base[list_key] = cleaned
+    for extra_key, extra_val in raw_tasks.items():
+        if extra_key not in base:
+            base[extra_key] = extra_val
+    return base
+
+
 @router.post("/import_character")
 async def import_character(request: ImportCharacterRequest):
     if isinstance(request, dict):
@@ -708,7 +746,7 @@ async def import_character(request: ImportCharacterRequest):
         character["imported_at"] = datetime.now().isoformat()
         character = ensure_character_fields(repair_character_payload_types(character)["payload"])
         character.pop("_migrated", None)
-        tasks = character.get("tasks_export") if isinstance(character.get("tasks_export"), dict) else get_default_tasks()
+        tasks = _sanitize_imported_tasks(character.get("tasks_export"))
         write_upgrade_artifacts(characters_dir, target_id, payload, character)
         try:
             save_turn_bundle(target_id, character, tasks, expected_character_revision=0, expected_tasks_revision=0)

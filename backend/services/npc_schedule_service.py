@@ -26,6 +26,45 @@ LOCATION_ALIASES = {
 
 
 @lru_cache(maxsize=16)
+def _load_location_id_map_cached(path_str: str, mtime_ns: int) -> dict:
+    with open(path_str, encoding="utf-8-sig") as handle:
+        data = json.load(handle)
+    mapping = {}
+    for row in data.get("locations", []):
+        if isinstance(row, dict) and row.get("id") and row.get("name"):
+            mapping[str(row["id"])] = str(row["name"])
+    return mapping
+
+
+def _load_location_id_map() -> dict:
+    candidates = []
+    try:
+        from backend.config import BASE_DIR, DEFAULT_WORLD_ID, WORLDS_DIR
+        candidates.append(WORLDS_DIR / DEFAULT_WORLD_ID / "locations" / "location_base.json")
+        bundled = BASE_DIR / "worlds" / DEFAULT_WORLD_ID / "locations" / "location_base.json"
+        if bundled not in candidates:
+            candidates.append(bundled)
+    except ImportError:
+        candidates.append(Path(__file__).resolve().parents[2] / "worlds" / "world_touhou" / "locations" / "location_base.json")
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+            stat_result = resolved.stat()
+            return _load_location_id_map_cached(str(resolved), stat_result.st_mtime_ns)
+        except (OSError, TypeError, json.JSONDecodeError, AttributeError):
+            continue
+    return {}
+
+
+def resolve_location_name(value: Optional[str]) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    resolved = _load_location_id_map().get(raw, raw)
+    return LOCATION_ALIASES.get(resolved, resolved)
+
+
+@lru_cache(maxsize=16)
 def _load_schedules_cached(path_str: str, mtime_ns: int) -> dict:
     with open(path_str, encoding="utf-8-sig") as handle:
         data = json.load(handle)
@@ -91,7 +130,7 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
                 return appointment["scene"], "正在赴约"
     schedule = load_schedules().get(name) or {}
     period = period_for_hour(hour)
-    location = schedule.get(period, default_location)
+    location = resolve_location_name(schedule.get(period, default_location))
     labels = {"morning": "清晨", "day": "白天", "evening": "黄昏", "night": "夜间"}
     note = f"{labels[period]}通常在{location}活动" if schedule else None
     if character:
@@ -140,7 +179,7 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
     schedules = load_schedules()
     placed = [dict(npc) for npc in static_matches if npc.get("name") not in schedules]
     for npc in npcs:
-        default = npc.get("location_name") or npc.get("location_id") or ""
+        default = resolve_location_name(npc.get("location_name") or npc.get("location_id") or "")
         location, note = scheduled_location(npc.get("name", ""), hour, default, character)
         if location == scene_name:
             item = dict(npc)

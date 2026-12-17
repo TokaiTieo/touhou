@@ -46,11 +46,18 @@ def build_identity(root, *, source_worlds=False):
         if not path.is_file():
             continue
         relative = path.relative_to(world_root)
+        is_runtime_file = (
+            "sessions" in relative.parts
+            or "__pycache__" in relative.parts
+            or any(part.startswith(".") for part in relative.parts)
+            or path.name == "profile_codex.json"
+            or ".sqlite3" in path.name
+        )
         if source_worlds and path.is_relative_to(wiki):
             continue
-        if source_worlds and "sessions" in relative.parts:
+        if source_worlds and is_runtime_file:
             continue
-        if "sessions" in relative.parts or path.name.startswith("."):
+        if is_runtime_file:
             raise ValueError("Release world contains runtime files")
         files["worlds/" + relative.as_posix()] = digest(path)
     version = json.loads((root / "version.json").read_text(encoding="utf-8-sig"))

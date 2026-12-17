@@ -177,7 +177,7 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
             {"name": "急救药", "delta": 1, "note": "备用草药绷带"},
             {"name": "轻便木屐", "delta": 1, "note": "适合林间赶路的木屐"},
         ],
-        "reputation": {"雾之湖": 10},
+        "reputation": {"红魔馆周边": 10},
         "relationships": {"琪露诺": "好奇(经常在湖边碰面的半妖邻居)"},
     },
     {
@@ -729,8 +729,9 @@ def perform_world_service_action(
             if d:
                 delta[stat_key] = round(delta.get(stat_key, 0) + d, 2)
 
+        from backend.utils.numbers import clamp as _clamp_bounds
         rep = character.setdefault("reputation", {})
-        rep[scene] = float(rep.get(scene, 0) or 0) + (2 if cost >= 10 else 1)
+        rep[scene] = _clamp_bounds(float(rep.get(scene, 0) or 0) + (2 if cost >= 10 else 1), -100.0, 100.0)
         if festival and festival.get("scene") == scene:
             _add_inventory_items(character, [{"name": "神社茶叶", "delta": 1, "note": "神社节庆赠茶"}])
         summary = f"在{scene}赛钱箱投入 {cost} 铜钱祈愿（耗时15分钟），抽中【{fortune_title}】——{fortune_desc}"

@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from backend.services.npc_schedule_service import period_for_hour, scheduled_location
+from backend.services.npc_schedule_service import period_for_hour, resolve_location_name, scheduled_location
 from backend.services.npc_agency_service import record_npc_activity
 from backend.services.npc_identity_service import load_npc_document, normalize_npcs
 
@@ -96,7 +96,7 @@ def simulate_offscreen_npcs(
             name = str(npc.get("name") or "").strip()
             if not name:
                 continue
-            default_location = npc.get("location_name") or npc.get("location_id") or "幻想乡"
+            default_location = resolve_location_name(npc.get("location_name") or npc.get("location_id") or "") or "幻想乡"
             location, _ = scheduled_location(name, tick_hour % 24, default_location)
             activity = _pick_activity(name, location, tick_hour)
             event_id = f"npcsim_{tick_hour}_{npc.get('id') or hashlib.sha1(name.encode()).hexdigest()[:8]}"

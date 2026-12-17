@@ -217,7 +217,13 @@ def _apply_inventory_updates(character: Dict, updates: List[Dict], result: Dict)
                 continue
             existing["quantity"] = int(_number(existing.get("quantity"), 0)) - quantity
             if action == "use":
-                _apply_known_item_effect(character, name, result)
+                applied_any = False
+                for _ in range(max(1, min(quantity, 99))):
+                    if _apply_known_item_effect(character, name, result):
+                        applied_any = True
+                if applied_any:
+                    from backend.services.character_fields_service import sync_derived_player_status
+                    sync_derived_player_status(character)
             if existing["quantity"] <= 0:
                 items.remove(existing)
                 state["equipped"] = [item for item in state["equipped"] if item != name]
@@ -303,10 +309,10 @@ SPELLCARD_TRAITS = {
 BOSS_DERIVED_SPELLCARDS = {
     "博丽灵梦": {"name": "灵符「梦想封印·仿」", "trait": "homing", "description": "仿照博丽巫女八方光玉悟出的追踪灵符"},
     "雾雨魔理沙": {"name": "恋符「迷你极限火花」", "trait": "laser", "description": "浓缩魔炮光束的直击型符卡"},
-    "蕾米莉亚·斯卡蕾特": {"name": "红符「绯红射针」", "trait": "spread", "description": "模仿红魔馆主绯红枪雨的广域压制符卡"},
-    "芙兰朵露·斯卡蕾特": {"name": "禁忌「星芒四重影」", "trait": "spread", "description": "从四重分身弹幕中悟出的多向散射符卡"},
+    "蕾米莉亚": {"name": "红符「绯红射针」", "trait": "spread", "description": "模仿红魔馆主绯红枪雨的广域压制符卡"},
+    "芙兰朵露": {"name": "禁忌「星芒四重影」", "trait": "spread", "description": "从四重分身弹幕中悟出的多向散射符卡"},
     "十六夜咲夜": {"name": "幻符「银刃缓流」", "trait": "homing", "description": "捕捉时间缝隙折返飞刃的诱导符卡"},
-    "帕秋莉·诺蕾姬": {"name": "火水符「双曜调和阵」", "trait": "barrier", "description": "取法七曜魔导的攻防一体结界符卡"},
+    "帕秋莉": {"name": "火水符「双曜调和阵」", "trait": "barrier", "description": "取法七曜魔导的攻防一体结界符卡"},
     "西行寺幽幽子": {"name": "幽符「樱蝶迷阵」", "trait": "spread", "description": "如冥界落樱般舒展铺开的蝶形弹幕"},
     "魂魄妖梦": {"name": "人鬼「半灵疾闪」", "trait": "laser", "description": "凌厉直穿弹幕间隙的剑气一闪"},
     "蓬莱山辉夜": {"name": "难题「五色玉枝·余辉」", "trait": "barrier", "description": "以月华宝玉构筑的流转结界弹幕"},
@@ -401,7 +407,9 @@ def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str
     """Unlock a boss-derived spellcard upon defeating or high-favor sparring an iconic boss."""
     if not opponent_name:
         return None
-    canonical = str(opponent_name).strip()
+    from backend.services.npc_identity_service import canonical_npc_name
+
+    canonical = canonical_npc_name(str(opponent_name).strip()) or str(opponent_name).strip()
     derived = BOSS_DERIVED_SPELLCARDS.get(canonical)
     if not derived:
         # Substring fallback for short names like "灵梦", "魔理沙"
@@ -616,6 +624,8 @@ def perform_inventory_action(
     elif action == "use":
         if not _apply_known_item_effect(character, name, result):
             raise ValueError("该物品没有可直接使用的确定效果，可在行动中描述其他用法")
+        from backend.services.character_fields_service import sync_derived_player_status
+        sync_derived_player_status(character)
         _apply_inventory_updates(character, [{"action": "remove", "name": name, "quantity": 1}], result)
         result["message"] = f"已使用「{name}」"
     else:

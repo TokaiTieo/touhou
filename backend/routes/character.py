@@ -838,16 +838,33 @@ async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
                 if not target_char:
                     raise HTTPException(status_code=404, detail="目标存档不存在")
                 customs = target_char.setdefault("custom_npcs", [])
+                if not isinstance(customs, list):
+                    customs = []
+                    target_char["custom_npcs"] = customs
+                if len(customs) >= 40:
+                    raise HTTPException(status_code=400, detail="单个存档最多保存 40 个自定义人物")
+                customs = [
+                    item for item in customs
+                    if not (isinstance(item, dict) and item.get("id") == new_npc["id"])
+                ]
                 customs.append(new_npc)
+                target_char["custom_npcs"] = customs
                 save_character(target_character_id, target_char)
             else:
                 with _NPC_INDEX_LOCK:
                     if npc_index_path.exists():
-                        with open(npc_index_path, encoding='utf-8-sig') as f:
-                            npc_index = json.load(f)
+                        try:
+                            with open(npc_index_path, encoding='utf-8-sig') as f:
+                                npc_index = json.load(f)
+                        except (OSError, json.JSONDecodeError, ValueError) as exc:
+                            raise HTTPException(status_code=422, detail="全局 NPC 索引文件损坏，请先修复或恢复备份") from exc
+                        if not isinstance(npc_index, dict):
+                            raise HTTPException(status_code=422, detail="全局 NPC 索引文件格式损坏")
                     else:
                         npc_index = {"npcs": []}
-                    npc_index.setdefault("npcs", []).append(new_npc)
+                    if not isinstance(npc_index.get("npcs"), list):
+                        npc_index["npcs"] = []
+                    npc_index["npcs"].append(new_npc)
                     _atomic_json_write(npc_index_path, npc_index)
 
             # 删除角色及附属文件
@@ -867,17 +884,29 @@ async def convert_to_npc_endpoint(request: ConvertToNpcRequest):
             snapshots_dir = contained_path(characters_dir, "_snapshots", character_id)
             if snapshots_dir.exists():
                 shutil.move(str(snapshots_dir), str(deleted_dir / f"{character_id}_snapshots_converted_to_npc_{timestamp}"))
+            for aux_folder in ("_migrations", "_upgrades"):
+                aux_path = contained_path(characters_dir, aux_folder, character_id)
+                if aux_path.exists():
+                    shutil.rmtree(aux_path, ignore_errors=True)
+            try:
+                from backend.services.conversation_archive_service import gc_orphan_history_chunks
+                gc_orphan_history_chunks(characters_dir)
+            except Exception:
+                pass
 
             return {"status": "ok", "npc_id": new_npc["id"], "custom_scope": new_npc["custom_scope"]}
 
     def _wrap_lock(cid: str, inner):
         async def _runner():
-            return await turn_coordinator.execute(
-                character_id=cid,
-                turn_id=f"convert:{uuid.uuid4()}",
-                kind="command",
-                operation=inner,
-            )
+            try:
+                return await turn_coordinator.execute(
+                    character_id=cid,
+                    turn_id=f"convert:{uuid.uuid4()}",
+                    kind="command",
+                    operation=inner,
+                )
+            except TimeoutError as exc:
+                raise HTTPException(status_code=409, detail="角色当前正忙，请稍后重试") from exc
         return _runner
 
     op = _perform_conversion

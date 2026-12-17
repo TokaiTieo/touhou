@@ -253,11 +253,37 @@ def save_editable_content(
         except OSError:
             pass
         raise
+    # Record explicit producer override outside worlds/ so ensure_worlds_available() never resurrects deleted entries.
     try:
-        from backend.world_manager import invalidate_world_sync_cache
-        invalidate_world_sync_cache()
+        overrides_path = Path(backup_root) / "producer_overrides.json"
+        overrides = {}
+        if overrides_path.is_file():
+            try:
+                loaded = json.loads(overrides_path.read_text(encoding="utf-8-sig"))
+                if isinstance(loaded, dict):
+                    overrides = loaded
+            except (OSError, json.JSONDecodeError):
+                overrides = {}
+        bundled_ver = 1
+        try:
+            from backend.config import BASE_DIR
+            bundled_file = BASE_DIR / "worlds" / Path(world_root).name / normalized
+            if bundled_file.is_file():
+                bdata = json.loads(bundled_file.read_text(encoding="utf-8-sig"))
+                if isinstance(bdata, dict):
+                    bundled_ver = int(float(bdata.get("content_version", bdata.get("version", 1)) or 1))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            bundled_ver = 1
+        overrides[normalized] = {"bundled_version": bundled_ver, "saved_at": timestamp}
+        overrides_path.parent.mkdir(parents=True, exist_ok=True)
+        overrides_path.write_text(json.dumps(overrides, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except Exception as exc:
-        record_suppressed_error("content_validation.invalidate_sync_cache", exc)
+        record_suppressed_error("content_validation.record_producer_override", exc)
+    try:
+        from backend.services.npc_identity_service import clear_npc_registry_cache
+        clear_npc_registry_cache()
+    except Exception as exc:
+        record_suppressed_error("content_validation.clear_npc_cache", exc)
     return {
         "saved": True,
         "validation": validation,
@@ -373,8 +399,13 @@ def _validate_cross_tables(
     location_items: List[Dict],
     incident_items: List[Dict],
     errors: List[str],
+    *,
+    npc_names: Optional[set] = None,
+    schedules: Optional[Dict] = None,
+    life: Optional[Dict] = None,
+    events_document: Optional[Dict] = None,
 ) -> Dict[str, int]:
-    """Cross-validate code-side location/incident/audio tables against canonical world JSON."""
+    """Cross-validate code-side location/incident/audio/progression/item tables against canonical world JSON."""
     location_names = {item.get("name") for item in location_items if item.get("name")}
     location_parents = {
         item.get("name"): item.get("parent")
@@ -382,12 +413,41 @@ def _validate_cross_tables(
         if item.get("name")
     }
     incident_ids = {item.get("id") for item in incident_items if item.get("id")}
+    npc_names = set(npc_names or ())
 
     counts = {
         "region_group_locations": 0,
         "shop_locations": 0,
         "bgm_mapped_locations": 0,
     }
+
+    progression_path = project_root / "backend" / "services" / "progression_service.py"
+    canonical_factions: set = set()
+    if progression_path.is_file():
+        try:
+            prog_constants = _extract_python_literal_constants(
+                progression_path, ("SCENE_FACTIONS", "BOSS_DERIVED_SPELLCARDS")
+            )
+        except (OSError, SyntaxError, ValueError) as exc:
+            errors.append(f"cross-table: unable to parse progression_service.py ({exc})")
+            prog_constants = {}
+        scene_factions = prog_constants.get("SCENE_FACTIONS") or {}
+        if isinstance(scene_factions, dict):
+            counts["scene_faction_locations"] = len(scene_factions)
+            canonical_factions = set(scene_factions.values())
+            for loc_name in scene_factions:
+                if loc_name not in location_names:
+                    errors.append(f"cross-table progression_service.SCENE_FACTIONS unknown location: {loc_name}")
+            for loc_name in sorted(location_names - set(scene_factions)):
+                errors.append(f"cross-table progression_service.SCENE_FACTIONS missing canonical location: {loc_name}")
+        boss_spellcards = prog_constants.get("BOSS_DERIVED_SPELLCARDS") or {}
+        if isinstance(boss_spellcards, dict) and npc_names:
+            counts["boss_derived_spellcards"] = len(boss_spellcards)
+            for boss_name in boss_spellcards:
+                if boss_name not in npc_names:
+                    errors.append(
+                        f"cross-table progression_service.BOSS_DERIVED_SPELLCARDS non-canonical NPC: {boss_name}"
+                    )
 
     economy_path = project_root / "backend" / "services" / "world_economy_service.py"
     if economy_path.is_file():
@@ -444,6 +504,14 @@ def _validate_cross_tables(
                         f"cross-table ORIGIN_PRESETS unknown starting_location: "
                         f"{preset.get('id')} -> {start_loc}"
                     )
+                preset_rep = preset.get("reputation")
+                if isinstance(preset_rep, dict) and canonical_factions:
+                    for faction in preset_rep:
+                        if faction not in canonical_factions:
+                            errors.append(
+                                f"cross-table ORIGIN_PRESETS unknown reputation faction: "
+                                f"{preset.get('id')} -> {faction}"
+                            )
 
         weather_map = constants.get("INCIDENT_WEATHER_MAP") or {}
         if isinstance(weather_map, dict):
@@ -466,21 +534,52 @@ def _validate_cross_tables(
             if scene not in location_names:
                 errors.append(f"cross-table game_rules.HIGH_DANGER_SCENES unknown location: {scene}")
 
-    progression_path = project_root / "backend" / "services" / "progression_service.py"
-    if progression_path.is_file():
+    item_effects_path = project_root / "backend" / "services" / "item_effects.py"
+    if item_effects_path.is_file() and isinstance(life, dict):
         try:
-            prog_constants = _extract_python_literal_constants(progression_path, ("SCENE_FACTIONS",))
+            item_constants = _extract_python_literal_constants(item_effects_path, ("ITEMS",))
         except (OSError, SyntaxError, ValueError) as exc:
-            errors.append(f"cross-table: unable to parse progression_service.py ({exc})")
-            prog_constants = {}
-        scene_factions = prog_constants.get("SCENE_FACTIONS") or {}
-        if isinstance(scene_factions, dict):
-            counts["scene_faction_locations"] = len(scene_factions)
-            for loc_name in scene_factions:
-                if loc_name not in location_names:
-                    errors.append(f"cross-table progression_service.SCENE_FACTIONS unknown location: {loc_name}")
-            for loc_name in sorted(location_names - set(scene_factions)):
-                errors.append(f"cross-table progression_service.SCENE_FACTIONS missing canonical location: {loc_name}")
+            errors.append(f"cross-table: unable to parse item_effects.py ({exc})")
+            item_constants = {}
+        items_table = item_constants.get("ITEMS") or {}
+        if isinstance(items_table, dict):
+            reachable_tags = {
+                tag
+                for entry in items_table.values()
+                if isinstance(entry, dict)
+                for tag in (entry.get("tags") or ())
+            } | {"粗劣"}
+            counts["item_effect_tags"] = len(reachable_tags)
+            for npc_name, traits in (life.get("npc_traits") or {}).items():
+                if not isinstance(traits, dict):
+                    continue
+                need = traits.get("need")
+                if need and need not in reachable_tags:
+                    errors.append(f"cross-table life_content.npc_traits unreachable need tag: {npc_name} -> {need}")
+                for field in ("likes", "dislikes"):
+                    for tag in traits.get(field) or ():
+                        if tag not in reachable_tags:
+                            errors.append(
+                                f"cross-table life_content.npc_traits unreachable {field} tag: {npc_name} -> {tag}"
+                            )
+
+    if isinstance(schedules, dict) and npc_names:
+        scheduled_canonical = set(schedules) & npc_names
+        counts["scheduled_canonical_npcs"] = len(scheduled_canonical)
+        for missing_npc in sorted(npc_names - set(schedules)):
+            errors.append(f"cross-table npc_schedules.json missing canonical NPC: {missing_npc}")
+
+    if isinstance(events_document, dict) and isinstance(life, dict):
+        life_activity_ids = {
+            item.get("id")
+            for item in (life.get("activities") or ())
+            if isinstance(item, dict) and item.get("id")
+        }
+        if life_activity_ids:
+            for kind in ("personal_events", "ambient_events"):
+                for event in events_document.get(kind, []) or ():
+                    if isinstance(event, dict) and not str(event.get("activity_id") or "").strip():
+                        errors.append(f"cross-table events.json missing activity_id: {event.get('id')}")
 
     audio_js_path = project_root / "js" / "ghost" / "ui" / "audio.js"
     if audio_js_path.is_file():
@@ -535,20 +634,41 @@ def validate_world_content(
     incidents = documents["incidents.json"].get("incidents", [])
     world_info = documents["world_info.json"].get("entries", [])
 
-    region_ids = {item.get("id") for item in locations.get("regions", [])}
-    location_items = locations.get("locations", [])
+    if not isinstance(locations, dict):
+        locations = {}
+    if not isinstance(npcs_document, dict):
+        npcs_document = {}
+    if not isinstance(schedules, dict):
+        schedules = {}
+    if not isinstance(events_document, dict):
+        events_document = {}
+    if not isinstance(incidents, list):
+        incidents = []
+    if not isinstance(world_info, list):
+        world_info = []
+
+    raw_regions = locations.get("regions", [])
+    region_items = [item for item in (raw_regions if isinstance(raw_regions, list) else []) if isinstance(item, dict)]
+    region_ids = {item.get("id") for item in region_items}
+    raw_locations = locations.get("locations", [])
+    location_items = [item for item in (raw_locations if isinstance(raw_locations, list) else []) if isinstance(item, dict)]
     location_ids = {item.get("id") for item in location_items}
     location_names = {item.get("name") for item in location_items}
-    location_aliases = locations.get("aliases", {})
+    location_aliases = locations.get("aliases", {}) if isinstance(locations.get("aliases"), dict) else {}
     valid_scenes = location_names | set(location_aliases)
     _check_aliases(location_aliases, location_names, "location", errors)
 
-    npc_items = npcs_document.get("npcs", [])
+    raw_npcs = npcs_document.get("npcs", [])
+    npc_items = [item for item in (raw_npcs if isinstance(raw_npcs, list) else []) if isinstance(item, dict)]
     npc_names = {item.get("name") for item in npc_items}
-    npc_aliases = npcs_document.get("aliases", {})
+    npc_aliases = npcs_document.get("aliases", {}) if isinstance(npcs_document.get("aliases"), dict) else {}
     valid_npcs = npc_names | set(npc_aliases)
     _check_aliases(npc_aliases, npc_names, "npc", errors)
-    _check_aliases(npcs_document.get("id_aliases", {}), {item.get("id") for item in npc_items}, "npc id", errors)
+    id_aliases_map = npcs_document.get("id_aliases", {}) if isinstance(npcs_document.get("id_aliases"), dict) else {}
+    _check_aliases(id_aliases_map, {item.get("id") for item in npc_items}, "npc id", errors)
+
+    incident_items = [item for item in incidents if isinstance(item, dict)]
+    world_info_items = [item for item in world_info if isinstance(item, dict)]
 
     life = documents.get("life_content.json", {})
     if life and not any(error.startswith("life_content.json") for error in errors):
@@ -572,11 +692,12 @@ def validate_world_content(
         "event id": _duplicates([
             item.get("id")
             for key in ("personal_events", "ambient_events")
-            for item in events_document.get(key, [])
+            for item in (events_document.get(key, []) if isinstance(events_document.get(key), list) else [])
+            if isinstance(item, dict)
         ]),
-        "incident id": _duplicates([item.get("id") for item in incidents]),
-        "incident task id": _duplicates([item.get("completion_task_id") for item in incidents]),
-        "world info id": _duplicates([item.get("id") for item in world_info]),
+        "incident id": _duplicates([item.get("id") for item in incident_items]),
+        "incident task id": _duplicates([item.get("completion_task_id") for item in incident_items]),
+        "world info id": _duplicates([item.get("id") for item in world_info_items]),
     }
     for label, duplicates in duplicate_groups.items():
         for value in duplicates:
@@ -605,27 +726,30 @@ def validate_world_content(
         if isinstance(item, dict) and item.get("id")
     }
     for kind in ("personal_events", "ambient_events"):
-        for event in events_document.get(kind, []):
+        raw_evts = events_document.get(kind, [])
+        for event in (raw_evts if isinstance(raw_evts, list) else []):
+            if not isinstance(event, dict):
+                continue
             if event.get("npc") and event.get("npc") not in valid_npcs:
                 errors.append(f"event npc does not exist: {event.get('id')} -> {event.get('npc')}")
-            for scene in event.get("scenes", []):
+            for scene in (event.get("scenes") if isinstance(event.get("scenes"), list) else []):
                 if scene not in location_names:
                     errors.append(f"event scene must be a canonical location: {event.get('id')} -> {scene}")
             activity_id = event.get("activity_id")
             if activity_id and life_activity_ids and activity_id not in life_activity_ids:
                 errors.append(f"event activity_id does not exist in life_content.json: {event.get('id')} -> {activity_id}")
-    for incident in incidents:
-        for npc_name in incident.get("related_npcs", []):
+    for incident in incident_items:
+        for npc_name in (incident.get("related_npcs") if isinstance(incident.get("related_npcs"), list) else []):
             if npc_name not in valid_npcs:
                 errors.append(f"incident npc does not exist: {incident.get('id')} -> {npc_name}")
-        for scene in incident.get("related_locations", []):
+        for scene in (incident.get("related_locations") if isinstance(incident.get("related_locations"), list) else []):
             if scene not in location_names:
                 errors.append(f"incident scene must be a canonical location: {incident.get('id')} -> {scene}")
-    for entry in world_info:
-        for npc_name in entry.get("npcs", []):
+    for entry in world_info_items:
+        for npc_name in (entry.get("npcs") if isinstance(entry.get("npcs"), list) else []):
             if npc_name not in valid_npcs:
                 errors.append(f"world info npc does not exist: {entry.get('id')} -> {npc_name}")
-        for scene in entry.get("scenes", []):
+        for scene in (entry.get("scenes") if isinstance(entry.get("scenes"), list) else []):
             if scene not in valid_scenes:
                 errors.append(f"world info scene does not exist: {entry.get('id')} -> {scene}")
 
@@ -646,7 +770,18 @@ def validate_world_content(
         else (world_root.resolve() == default_world_root)
     )
     if should_check_code:
-        counts.update(_validate_cross_tables(project_root, location_items, incidents, errors))
+        counts.update(
+            _validate_cross_tables(
+                project_root,
+                location_items,
+                incident_items,
+                errors,
+                npc_names=npc_names,
+                schedules=schedules,
+                life=life,
+                events_document=events_document,
+            )
+        )
     pointer = world_root / "wiki" / "published.json"
     if pointer.exists():
         from backend.services.wiki_store import Store, INVALID

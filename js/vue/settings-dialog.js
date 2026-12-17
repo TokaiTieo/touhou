@@ -1,4 +1,4 @@
-import { computed, defineComponent, onMounted, ref } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from '../vendor/vue.esm-browser.prod.js';
 import { state as gameState } from '../ghost/core/state.js';
 import {
     accessibilityState,
@@ -18,6 +18,13 @@ export const SettingsDialog = defineComponent({
     props: { onClose: { type: Function, required: true } },
     setup(props) {
         const dialogRef = ref(null);
+        let autoCloseTimer = null;
+        onBeforeUnmount(() => {
+            if (autoCloseTimer) {
+                clearTimeout(autoCloseTimer);
+                autoCloseTimer = null;
+            }
+        });
         useModalA11y(dialogRef, () => props.onClose());
         const apiKey = ref('');
         const maskedKey = ref('');
@@ -184,7 +191,11 @@ export const SettingsDialog = defineComponent({
                 window.dispatchEvent(new CustomEvent('touhou:toast', {
                     detail: { message: 'AI 配置已更新', type: 'success' }
                 }));
-                setTimeout(props.onClose, 900);
+                if (autoCloseTimer) clearTimeout(autoCloseTimer);
+                autoCloseTimer = setTimeout(() => {
+                    autoCloseTimer = null;
+                    props.onClose();
+                }, 900);
             } catch (error) {
                 status.value = error.message || '配置失败';
                 statusType.value = 'error';

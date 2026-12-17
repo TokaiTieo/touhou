@@ -1,10 +1,11 @@
 import { events, Events } from '../core/events.js';
 import { openSettingsDialog } from '../../vue/settings-dialog.js';
-import { showCharacterScreen } from '../../vue/app-store.js';
+import { appUi, showCharacterScreen } from '../../vue/app-store.js';
 import { deactivateGameUi } from '../../vue/game-ui.js';
 
 
 const TOUHOU_WORLD = { id: 'world_touhou', name: '幻想乡 - 东方Project' };
+let apiKeyPromptTimer = null;
 
 
 export async function showWorldSelection() {
@@ -79,10 +80,20 @@ async function syncModelSetting() {
 
 
 async function checkAndPromptApiKey() {
+    if (apiKeyPromptTimer) {
+        clearTimeout(apiKeyPromptTimer);
+        apiKeyPromptTimer = null;
+    }
     try {
         const { getApiKey } = await import('../../api.js');
         const data = await getApiKey();
-        if (!data?.has_key) setTimeout(openSettingsDialog, 800);
+        if (!data?.has_key) {
+            apiKeyPromptTimer = setTimeout(() => {
+                apiKeyPromptTimer = null;
+                if (appUi.modal || appUi.view === 'game') return;
+                openSettingsDialog();
+            }, 800);
+        }
     } catch (err) {
         console.warn('检测 API Key 失败:', err);
     }

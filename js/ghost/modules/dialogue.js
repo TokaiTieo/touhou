@@ -42,13 +42,15 @@ export async function startNPCDialogue(npcId, npcName) {
     };
     state.addChatMessage(systemMsg);
     
-    await appendToConversationHistory(
+    const saved = await appendToConversationHistory(
         state.currentSession.characterId,
         '系统',
         `你开始与 ${npcName} 对话。`,
         state.currentSession.currentScene,
         false
     );
+    if (saved?.message_id) systemMsg.messageId = saved.message_id;
+    if (Number.isInteger(saved?.message_index)) systemMsg.messageIndex = saved.message_index;
     
     renderChatHistory();
     scrollChatToBottom();
@@ -88,13 +90,15 @@ export async function endDialogue() {
     };
     state.addChatMessage(systemMsg);
     
-    await appendToConversationHistory(
+    const saved = await appendToConversationHistory(
         state.currentSession.characterId,
         '系统',
         `你结束了与 ${npcName} 的对话。`,
         state.currentSession.currentScene,
         false
     );
+    if (saved?.message_id) systemMsg.messageId = saved.message_id;
+    if (Number.isInteger(saved?.message_index)) systemMsg.messageIndex = saved.message_index;
     
     state.currentDialogueNPC = null;
     state.isInDialogue = false;
@@ -159,13 +163,15 @@ export async function observeNPC(npcId, npcName) {
         };
         state.addChatMessage(observeMsg);
         
-        await appendToConversationHistory(
+        const saved = await appendToConversationHistory(
             state.currentSession.characterId,
             '旁白',
             data.description,
             state.currentSession.currentScene,
             false
         );
+        if (saved?.message_id) observeMsg.messageId = saved.message_id;
+        if (Number.isInteger(saved?.message_index)) observeMsg.messageIndex = saved.message_index;
         
         renderChatHistory();
         scrollChatToBottom();

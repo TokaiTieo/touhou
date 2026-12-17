@@ -32,6 +32,7 @@ import {
     renderSidebarLocations,
     updateTimeDisplay
 } from './game-controller.js';
+import { gameUi } from './game-ui.js';
 
 
 function parseValue(value) {
@@ -246,8 +247,14 @@ export const ProducerConsole = defineComponent({
             if (!record) return;
             const original = record[key];
             try {
-                if (typeof original === 'number') record[key] = Number(rawValue);
-                else if (typeof original === 'boolean') record[key] = rawValue === 'true';
+                if (typeof original === 'number') {
+                    const trimmed = String(rawValue ?? '').trim();
+                    const parsed = Number(trimmed);
+                    if (!trimmed || !Number.isFinite(parsed)) {
+                        throw new Error('请输入有效数字');
+                    }
+                    record[key] = parsed;
+                } else if (typeof original === 'boolean') record[key] = rawValue === 'true';
                 else if (original === null) record[key] = rawValue || null;
                 else if (typeof original === 'object') record[key] = JSON.parse(rawValue || (Array.isArray(original) ? '[]' : '{}'));
                 else record[key] = rawValue;
@@ -420,6 +427,8 @@ export const ProducerConsole = defineComponent({
             await run(async () => {
                 const result = await producerRestore(state.currentSession.characterId);
                 await reload();
+                state.currentSession.isDead = false;
+                gameUi.inputDisabled = false;
                 state.currentSession.playerState = result?.player_state || data.value?.player_state || {};
                 renderCharacterInfo();
                 updateTimeDisplay();
@@ -442,12 +451,18 @@ export const ProducerConsole = defineComponent({
 
         async function setRelationship() {
             if (!npcName.value.trim() || !attitude.value.trim()) return;
-            await run(() => producerSetRelationship(
-                state.currentSession.characterId,
-                npcName.value.trim(),
-                attitude.value.trim(),
-                reason.value.trim() || '高权限指令'
-            ), '关系已改写');
+            await run(async () => {
+                const result = await producerSetRelationship(
+                    state.currentSession.characterId,
+                    npcName.value.trim(),
+                    attitude.value.trim(),
+                    reason.value.trim() || '高权限指令'
+                );
+                if (result?.relationships) {
+                    state.currentSession.relationshipsMap = result.relationships;
+                }
+                renderCharacterInfo();
+            }, '关系已改写');
         }
 
         async function setPlayerState() {
@@ -463,11 +478,17 @@ export const ProducerConsole = defineComponent({
 
         async function setResource() {
             if (!resourceKey.value.trim()) return;
-            await run(() => producerSetResource(
-                state.currentSession.characterId,
-                resourceKey.value.trim(),
-                parseValue(resourceValue.value)
-            ), '资源已写入');
+            await run(async () => {
+                const result = await producerSetResource(
+                    state.currentSession.characterId,
+                    resourceKey.value.trim(),
+                    parseValue(resourceValue.value)
+                );
+                if (result?.resources) {
+                    state.currentSession.resources = result.resources;
+                }
+                updateTimeDisplay();
+            }, '资源已写入');
         }
 
         async function setAnomaly() {

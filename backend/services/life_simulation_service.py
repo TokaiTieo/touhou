@@ -56,6 +56,8 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     activity = activity_preview(character, text, scene)
     if not activity:
         return None
+    if scene != activity["scene"]:
+        return None
     state = ensure_life_state(character)
     identity = turn_id or "life_" + hashlib.sha256(f"{absolute_hour(character)}:{text}".encode()).hexdigest()[:20]
     if any(item.get("id") == identity for item in state["activities"]):
@@ -69,17 +71,25 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     inventory = character.setdefault("inventory_state", {})
     items = inventory.setdefault("items", [])
     if activity.get("input"):
-        item = next(item for item in items if item.get("name") == activity["input"] and float(item.get("quantity", 0)) >= activity.get("input_quantity", 1))
-        item["quantity"] -= activity.get("input_quantity", 1)
+        needed_qty = int(activity.get("input_quantity", 1))
+        item = next(item for item in items if item.get("name") == activity["input"] and float(item.get("quantity", 0)) >= needed_qty)
+        item["quantity"] = int(round(float(item.get("quantity", 0) or 0))) - needed_qty
         if item["quantity"] <= 0:
             items.remove(item)
     output = activity.get("output")
+    output_skipped = False
     if output:
-        item = next((item for item in items if item.get("name") == output), None)
-        if item is None:
-            item = {"name": output, "quantity": 0, "quality": "普通", "source": "life_activity"}
-            items.append(item)
-        item["quantity"] = float(item.get("quantity", 0)) + 1
+        capacity = int(round(float(inventory.get("capacity", 30) or 30)))
+        total_qty = sum(int(round(float(i.get("quantity", 0) or 0))) for i in items if isinstance(i, dict))
+        item = next((item for item in items if isinstance(item, dict) and item.get("name") == output), None)
+        if not character.get("gm_mode") and (total_qty >= capacity or (item is None and len(items) >= capacity)):
+            output_skipped = True
+            result["activity_resolution"]["output_skipped"] = "行囊已满"
+        else:
+            if item is None:
+                item = {"name": output, "quantity": 0, "quality": "普通", "source": "life_activity"}
+                items.append(item)
+            item["quantity"] = int(round(float(item.get("quantity", 0) or 0))) + 1
     from backend.services.character_fields_service import sync_derived_player_status
     from backend.services.world_economy_service import adjust_currency
 
@@ -97,7 +107,8 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     player["疲劳"] = min(100, old_fatigue + activity["fatigue"]) if not character.get("gm_mode") else old_fatigue
     sync_derived_player_status(character, sync_health=False)
     result["_activity_fatigue_delta"] = player["疲劳"] - old_fatigue
-    rewards = f"获得{output}×1" + (f"、报酬{activity['currency']}" if activity["currency"] else "")
+    output_text = f"行囊已满未获得{output}" if output_skipped else f"获得{output}×1"
+    rewards = output_text + (f"、报酬{activity['currency']}" if activity["currency"] else "")
     summary = f"完成{activity['title']}，{rewards}，{skill}经验 +8。"
     result["time_cost"] = activity["hours"]
     result["activity_summary"] = summary

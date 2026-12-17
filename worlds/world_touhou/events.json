@@ -159,6 +159,7 @@
       "stage": 2,
       "npc": "八云紫",
       "title": "边界上的夜谈",
+      "activity_id": "shrine_work",
       "scenes": [
         "博丽神社",
         "梦境世界"
@@ -633,6 +634,7 @@
       "stage": 2,
       "npc": "古明地恋",
       "title": "被记住的约定",
+      "activity_id": "chireiden_archive",
       "scenes": [
         "地灵殿",
         "博丽神社"

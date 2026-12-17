@@ -154,6 +154,35 @@ def load_codex(data_dir: Path = None) -> Dict[str, Any]:
         for key in merged:
             if key in data and type(data[key]) is type(merged[key]):
                 merged[key] = data[key]
+        # Sanitize nested collections so corrupt values never crash codex_summary()
+        clean_incidents: Dict[str, Dict[str, Any]] = {}
+        for inc_id, val in merged["solved_incidents"].items():
+            if not isinstance(val, dict):
+                continue
+            routes = val.get("routes")
+            clean_routes = [str(r).strip() for r in routes if isinstance(r, str) and r.strip()] if isinstance(routes, list) else []
+            clean_incidents[str(inc_id)] = {
+                "title": str(val.get("title") or inc_id),
+                "routes": clean_routes,
+                "clears": int(val.get("clears") or 0) if isinstance(val.get("clears"), int | float) and not isinstance(val.get("clears"), bool) else 0,
+                "last_cleared_at": str(val.get("last_cleared_at") or ""),
+            }
+        merged["solved_incidents"] = clean_incidents
+
+        clean_cards: Dict[str, Dict[str, Any]] = {}
+        for card_name, val in merged["learned_spellcards"].items():
+            if isinstance(val, dict):
+                clean_cards[str(card_name)] = val
+        merged["learned_spellcards"] = clean_cards
+
+        clean_bonds: dict[str, list[str]] = {}
+        for npc_name, val in merged["bond_milestones"].items():
+            if isinstance(val, list):
+                clean_bonds[str(npc_name)] = [str(item).strip() for item in val if isinstance(item, str) and item.strip()]
+        merged["bond_milestones"] = clean_bonds
+
+        for list_key in ("met_npcs", "endings"):
+            merged[list_key] = [str(item).strip() for item in merged[list_key] if isinstance(item, str) and item.strip()]
         return merged
 
 

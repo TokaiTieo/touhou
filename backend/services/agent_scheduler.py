@@ -754,7 +754,7 @@ async def run_retrieval_turn(context):
                   "active_tasks": active_task_refs,
                   "existing_locations": format_locations_for_ai(get_locations_dir()),
                   "gm_mode": bool(context.character.get("gm_mode", False)),
-                  "schema": compact_retrieval_schema(),
+                  "schema": compact_retrieval_schema(context.turn.kind),
               }, ensure_ascii=False))
     fingerprint = digest([context.base_character_revision, context.base_tasks_revision, context.character.get("agent_state", {}), prompt,
                           *([wiki.fingerprint] if wiki else [])])
@@ -765,7 +765,8 @@ async def run_retrieval_turn(context):
         async with asyncio.timeout(runtime.limits.timeout_seconds):
             if wiki:
                 await ledger_io(wiki.check)
-            generated = await runtime.invoke(reader, prompt, evidence, job, kind="retrieval")
+            retrieval_kind = "retrieval_dialogue" if context.turn.kind == "npc_dialogue" else "retrieval"
+            generated = await runtime.invoke(reader, prompt, evidence, job, kind=retrieval_kind)
             if asyncio.current_task().cancelling():
                 raise asyncio.CancelledError()
             result = generated["result"]

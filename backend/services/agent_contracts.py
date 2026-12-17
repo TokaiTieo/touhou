@@ -157,8 +157,8 @@ def compact_host_schema(allowed_event_ids: list[str]) -> dict:
     }
 
 
-def compact_retrieval_schema() -> dict:
-    return {
+def compact_retrieval_schema(kind: str = "environment") -> dict:
+    schema = {
         "description": "string scene & dialogue narration",
         "time_cost": "number(0..12)",
         "is_dead": "boolean",
@@ -170,6 +170,9 @@ def compact_retrieval_schema() -> dict:
         "spellcard_result": "null or spellcard object",
         "player_state_delta": "object",
     }
+    if kind == "npc_dialogue":
+        schema["exit_dialogue"] = "boolean"
+    return schema
 
 
 class AgentLimits(BaseModel):

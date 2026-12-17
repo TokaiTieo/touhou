@@ -21,8 +21,11 @@ def serialize_character_access(handler):
         if not owner:
             return await handler(*args, **kwargs)
         require_identifier(owner)
-        return await turn_coordinator.execute(character_id=str(owner), turn_id=f"access:{uuid.uuid4()}",
-            kind="command", operation=lambda: handler(*args, **kwargs))
+        try:
+            return await turn_coordinator.execute(character_id=str(owner), turn_id=f"access:{uuid.uuid4()}",
+                kind="command", operation=lambda: handler(*args, **kwargs))
+        except TimeoutError as exc:
+            raise HTTPException(status_code=409, detail="角色当前正忙，请稍后重试") from exc
     return wrapped
 
 

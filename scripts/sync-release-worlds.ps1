@@ -29,8 +29,16 @@ Get-ChildItem -LiteralPath $sourceRoot -File -Recurse | ForEach-Object {
         throw "Source file escaped worlds directory."
     }
     $relative = $_.FullName.Substring($sourcePrefix.Length)
-    if ($relative.StartsWith($sessionSegment, [StringComparison]::OrdinalIgnoreCase) -or
-        $relative.StartsWith("world_touhou\wiki\", [StringComparison]::OrdinalIgnoreCase)) {
+    $parts = $relative -split '[/\\]'
+    $isRuntimeFile = (
+        $relative.StartsWith($sessionSegment, [StringComparison]::OrdinalIgnoreCase) -or
+        $relative.StartsWith("world_touhou\wiki\", [StringComparison]::OrdinalIgnoreCase) -or
+        $_.Name -eq "profile_codex.json" -or
+        $_.Name -like "*.sqlite3*" -or
+        ($parts -contains "__pycache__") -or
+        ($parts | Where-Object { $_.StartsWith(".") }).Count -gt 0
+    )
+    if ($isRuntimeFile) {
         return
     }
     $destination = Join-Path $targetRoot $relative

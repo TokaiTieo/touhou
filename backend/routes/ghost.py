@@ -709,7 +709,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
         from backend.services.story_summary_service import format_narrative_guidance
         from backend.services.world_economy_service import format_weather_context_for_ai
         system_prompt, user_prompt = render_prompt_parts(prompt_template, {
-            "world_setting": worldview,
+            "world_setting": context_sections["world_setting"],
             "dynamic_world_info": context_sections["dynamic_world_info"],
             "location_id": request.scene,
             "player_name": profile.get("name", "玩家"),
@@ -976,7 +976,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
     from backend.services.story_summary_service import format_narrative_guidance
     from backend.services.world_economy_service import format_weather_context_for_ai
     system_prompt, user_prompt = render_prompt_parts(prompt_template, {
-        "world_setting": worldview,
+        "world_setting": context_sections["world_setting"],
         "dynamic_world_info": context_sections["dynamic_world_info"],
         "npc_info": context_sections["npc_info"],
         "player_info": context_sections["player_info"],

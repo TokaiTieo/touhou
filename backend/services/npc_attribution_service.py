@@ -41,6 +41,25 @@ def validate_scene_npcs(npcs):
     return result
 
 
+def _unwrap_action_prefix(raw: str):
+    """Extract the inner action text from a leading （动作：...）/(动作：...) wrapper with balanced parens."""
+    prefix = re.match(r"^[（(]\s*动作\s*[:：]\s*", raw)
+    if not prefix:
+        return None
+    depth = 1
+    index = prefix.end()
+    while index < len(raw):
+        ch = raw[index]
+        if ch in "（(":
+            depth += 1
+        elif ch in "）)":
+            depth -= 1
+            if depth == 0:
+                return raw[prefix.end():index].strip()
+        index += 1
+    return None
+
+
 def interaction_targets(action_text, npc_name=None, scene_npcs=()):
     """Use the selected dialogue target or an explicit affirmative action address.
 
@@ -51,9 +70,9 @@ def interaction_targets(action_text, npc_name=None, scene_npcs=()):
         return [canonical_npc_name(npc_name)]
     raw = str(action_text or "").strip()
     # Unwrap /environment_interact formatted action prefix: （动作：...）"..." or （动作：...）
-    wrapped_action = re.match(r"^[（(]\s*动作\s*[:：]\s*(.*?)\s*[）)]", raw)
-    if wrapped_action:
-        action = wrapped_action.group(1).strip()
+    unwrapped = _unwrap_action_prefix(raw)
+    if unwrapped is not None:
+        action = unwrapped
     else:
         action = raw.split("【语言】", 1)[0].strip()
         if action.startswith("语言:") or action.startswith("语言："):
@@ -64,7 +83,7 @@ def interaction_targets(action_text, npc_name=None, scene_npcs=()):
     targets = []
     for name in sorted(candidates):
         forms = [name, *(alias for alias, target in aliases.items() if target == name and not alias.startswith("npc_"))]
-        pattern = r"^(?:我)?(?:只|悄悄|单独)?(?:向|对|给|与|和|帮助|协助|赠送|拥抱|询问)\s*(?:" + "|".join(re.escape(form) for form in forms) + r")(?=\W|$|[\u4e00-\u9fff])"
+        pattern = r"^(?:我)?(?:只|悄悄|单独)?(?:[（(][^）)]*[）)]\s*)?(?:向|对|给|与|和|帮助|协助|赠送|拥抱|询问)\s*(?:[（(][^）)]*[）)]\s*)?(?:" + "|".join(re.escape(form) for form in forms) + r")(?=\W|$|[\u4e00-\u9fff])"
         if re.search(pattern, action):
             targets.append(name)
     return targets

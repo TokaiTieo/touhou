@@ -2,6 +2,38 @@
 
 ## 2026-12-17
 
+### Round 5 Stage 3（P1：M1–M24 + Stage 2 两项收口）：24 项中危缺陷全量修复
+- **前端体验与状态同步（M1–M7）**：
+  - **M1**：`js/ghost/ui/audio.js` 新增 `readVolumePref()` 在空值检查后解析音量，新用户不再因 `Number(null) === 0` 默认静音。
+  - **M2**：`js/ghost/modules/dialogue.js` 在开始/结束对话与观察场景后回填服务端 `message_id` 与 `message_index`，删除操作真实落盘。
+  - **M3**：`js/ghost/modules/world.js` 跟踪并取消 API Key 提示定时器，且在已有弹窗或游戏视图中不再抢占界面。
+  - **M4**：`js/vue/settings-dialog.js` 注册 `onBeforeUnmount` 清理保存成功自动关闭定时器，防止误关后续弹窗。
+  - **M5**：`js/vue/game-dialogs.js` 为羁绊标签页拆分独立 `promiseMessage` / `customNpcMessage`，不再向符卡页串位报错。
+  - **M6**：`js/vue/producer-console.js` 数值字段拦截 `NaN`/空值输入，复活同步重置 `isDead` 与输入框，好感/资源变更即时刷新主界面。
+  - **M7**：`js/vue/game-screen.js` 在异变快捷动作与战败救护返回新场景时同步写入 `sessionStorage['ghost_current_scene']` 并刷新信息栏。
+- **后端健壮性、制作人后台与打包一致性（M8–M16 + Stage 2 收口 1）**：
+  - **Stage 2 收口 1**：`backend/world_manager.py` 移除 `CorruptSaveError` 后不可达的冗余 `raise ValueError`。
+  - **M8**：`backend/services/storage_paths.py` 对标识符增加 128 UTF-8 字节上限，超长 ID 稳定返回 HTTP 400 而非 `Errno 36` 500。
+  - **M9**：`backend/routes/records.py` 导入角色前严格校验与规范化 `tasks_export` 及 `priority`（拦截 `None`/非法类型返回 422）。
+  - **M10**：`backend/services/content_validation_service.py`、`backend/routes/producer.py` 与 `backend/world_manager.py` 守卫数组非对象项、校验记忆 `tags` 类型，并将制作人内容覆写清单持久化至运行期备份目录，彻底防止官方内容同步复活已删条目。
+  - **M11**：`backend/services/turn_workflow.py` GC 溢出淘汰排除 `status != 'running'`，保护长耗时运行中回合。
+  - **M12**：`backend/services/character_commands.py` 与 `backend/routes/character.py` 将 `turn_coordinator` 锁超时统一映射为 HTTP 409。
+  - **M13**：`backend/services/codex_service.py` 加载图鉴时清洗损坏嵌套的 `solved_incidents`/`learned_spellcards`/`bond_milestones`/列表项，避免统计 500。
+  - **M14**：`backend/routes/character.py` 角色转 NPC 补齐 40 名上限与去重、损坏 `npc_index.json` 422 守卫、`_migrations`/`_upgrades` 目录清理与孤儿历史分片 GC。
+  - **M15**：`backend/config.py` 在显式设置 `TOUHOU_DATA_DIR` 时跳过冻结目录迁移，避免误拷贝旧 `.env` 或世界数据。
+  - **M16**：`build_identity.py`、`scripts/sync-release-worlds.ps1` 与 `scripts/build-release.py` 统一忽略/拦截运行期脏文件（`profile_codex.json`、点文件、`*.sqlite3*`、`__pycache__`），对齐 `--mode onefile` 默认值并在打包前写入 `build_identity.json`。
+- **玩法系统、内容规范化与检索编排（M17–M24 + Stage 2 收口 2）**：
+  - **Stage 2 收口 2**：`backend/services/npc_attribution_service.py` 使用平衡括号解包 `（动作：...）` 前缀，避免动作内嵌括号截断后续 NPC 名称。
+  - **M17**：`backend/services/progression_service.py` 将 `BOSS_DERIVED_SPELLCARDS` 键规范为 `蕾米莉亚`/`芙兰朵露`/`帕秋莉`，并在 `maybe_learn_boss_spellcard()` 中先规范化别名。
+  - **M18**：`backend/services/relationship_dynamics_service.py` 接受邀约或告白时立即写入 `bond_tier`（好感 ≥ 75 升至 2 阶），激活羁绊路线加成。
+  - **M19**：`backend/services/npc_schedule_service.py` 与 `npc_simulation_service.py` 新增 `resolve_location_name()` 杜绝 `loc_*` 内部 ID 泄漏，并在 `worlds/world_touhou/npc_schedules.json` 补全全部 14 名未排班 NPC（94/94 全覆盖）。
+  - **M20**：`backend/services/item_effects.py` 补齐 `花`/`茶点`/`研究笔记`/`食材`/`喧闹`/`粗劣` 标签与品质映射，实现 `life_content.json` 人物喜好/厌恶/需求 100% 可达。
+  - **M21**：`backend/services/life_simulation_service.py` 异地提及活动不再覆盖 AI 叙事与耗时，产物入包强制校验 `capacity` 且以 `int` 存储数量。
+  - **M22**：`agent_contracts.py`、`agent_scheduler.py`、`npc_agent_runtime.py` 与 `turn_orchestrator.py` 为检索模式对话补齐 `exit_dialogue`（校验 `DialogueTurnResult`）并在对话返回中保留 `time_cost`/`rule_resolution`/`progression_notifications`/`bond_perk_notes`/`spellcard_mastery_delta`。
+  - **M23**：`progression_service.py` 批量使用物品按 `quantity` 多次生效并同步 `energy_state`，`world_economy_service.py` 赛钱祈愿声望钳位至 `[-100, 100]` 并将 `tainted_hanyou` 出身声望修正为规范势力 `红魔馆周边`。
+  - **M24**：`backend/routes/ghost.py` 传入预算裁剪后的 `context_sections["world_setting"]`，`events.json` 补全 `pe_yukari_2`/`pe_koishi_2` 的 `activity_id`，`content_validation_service.py` 新增 5 项零第三方依赖跨表校验（日程覆盖、物品标签可达性、Boss 符卡规范名、出身势力规范名、事件必填 `activity_id`）。
+- **专项回归验证**：新增 `tests/regression/test_round5_p1_fixes.py` 全量覆盖全部 24 项 P1 修复与 2 项 Stage 2 收口（Windows Python 3.13 兼容）。
+
 ### Round 5 Stage 2（P0：C1–C4、H1–H17）：21 项关键与高危缺陷全量修复
 - **Critical 缺陷全清（C1–C4）**：
   - **C1**：`backend/services/npc_attribution_service.py` 在 `interaction_targets()` 中解包 `/environment_interact` 动作前缀 `（动作：...）"..."`，恢复环境互动回合的显式对象归因、好感更新、自动记忆、边界观察与 NPC 主动性。

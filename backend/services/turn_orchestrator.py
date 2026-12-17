@@ -426,6 +426,7 @@ class TurnOrchestrator:
         return {
             "description": description,
             "exit_dialogue": exit_dialogue,
+            "time_cost": result.get("time_cost", 0),
             "is_dead": bool(result.get("is_dead", False)),
             "new_location": result.get("new_location"),
             "relationship_update": result.get("relationship_update"),
@@ -434,6 +435,10 @@ class TurnOrchestrator:
             "open_event": result.get("open_event"),
             "dynamic_event": result.get("dynamic_event"),
             "spellcard_result": result.get("spellcard_result"),
+            "rule_resolution": result.get("rule_resolution"),
+            "progression_notifications": result.get("progression_notifications", []),
+            "bond_perk_notes": result.get("bond_perk_notes", []),
+            "spellcard_mastery_delta": result.get("spellcard_mastery_delta", {}),
             "player_state_delta": result.get("player_state_delta", {}),
             "equipment_effects": result.get("equipment_effects", {}),
             "contract_valid": result.get("contract_valid", False),
