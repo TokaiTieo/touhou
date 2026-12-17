@@ -6,13 +6,11 @@ from typing import Dict
 
 from backend.config import DEFAULT_WORLD_ID
 from backend.services.save_migrations import LATEST_SAVE_VERSION, migrate_save_schema
+from backend.utils.numbers import clamp, safe_float
 
 
 def energy_from_fatigue(fatigue: float) -> str:
-    try:
-        value = float(fatigue)
-    except (TypeError, ValueError):
-        value = 0.0
+    value = safe_float(fatigue, 0.0)
     if value >= 90:
         return "灵力枯竭"
     if value >= 70:
@@ -22,6 +20,53 @@ def energy_from_fatigue(fatigue: float) -> str:
     if value >= 20:
         return "略有疲惫"
     return "精力充沛"
+
+
+def sync_derived_player_status(character: Dict, *, sync_health: bool = True) -> Dict:
+    """Keep time.energy_state and (optionally) status.health aligned with player_state."""
+    player_state = character.setdefault("player_state", {})
+    if not isinstance(player_state, dict):
+        player_state = {}
+        character["player_state"] = player_state
+    time_info = character.setdefault("time", {})
+    if not isinstance(time_info, dict):
+        time_info = {}
+        character["time"] = time_info
+    status = character.setdefault("status", {})
+    if not isinstance(status, dict):
+        status = {}
+        character["status"] = status
+
+    fatigue = safe_float(player_state.get("疲劳"), 0.0)
+    time_info["energy_state"] = energy_from_fatigue(fatigue)
+    if sync_health:
+        injury = safe_float(player_state.get("受伤"), 0.0)
+        status["health"] = (
+            999999
+            if character.get("gm_mode")
+            else int(round(clamp(100.0 - injury, 0.0, 100.0)))
+        )
+    return status
+
+
+def adjust_player_stat(
+    character: Dict,
+    key: str,
+    delta: float,
+    high: float = 100.0,
+    low: float = 0.0,
+) -> float:
+    """Mutate a numeric player_state stat with GM cap handling and derived status sync."""
+    state = character.setdefault("player_state", {})
+    old = safe_float(state.get(key), 0.0)
+    effective_high = 999999.0 if character.get("gm_mode") else max(old, safe_float(high, 100.0))
+    new = clamp(old + safe_float(delta, 0.0), safe_float(low, 0.0), effective_high)
+    state[key] = int(new) if float(new).is_integer() else round(new, 2)
+    if key == "疲劳":
+        sync_derived_player_status(character, sync_health=False)
+    elif key == "受伤":
+        sync_derived_player_status(character, sync_health=True)
+    return round(new - old, 2)
 
 
 def ensure_character_fields(character: Dict) -> Dict:
@@ -222,9 +267,7 @@ def ensure_character_fields(character: Dict) -> Dict:
     if not isinstance(character.get("custom_npcs"), list):
         character["custom_npcs"] = []
 
-    character["time"]["energy_state"] = energy_from_fatigue(
-        character.get("player_state", {}).get("疲劳", 0)
-    )
+    sync_derived_player_status(character, sync_health=False)
 
     if not isinstance(character.get("skill_experience"), dict):
         character["skill_experience"] = {}

@@ -89,19 +89,7 @@ def _extract_reason(attitude: str) -> str:
     return "本回合关系变化"
 
 
-def _absolute_hour(character: Dict, current_hour=None, day=None) -> float:
-    time_info = character.get("time") or {}
-    raw_day = day if day is not None else time_info.get("current_day", 1)
-    raw_hour = current_hour if current_hour is not None else time_info.get("current_hour", 0)
-    try:
-        day_num = max(1, int(float(raw_day or 1)))
-    except (TypeError, ValueError):
-        day_num = 1
-    try:
-        hour_num = float(raw_hour or 0)
-    except (TypeError, ValueError):
-        hour_num = 0.0
-    return round((day_num - 1) * 24.0 + hour_num, 4)
+from backend.services.turn_service import absolute_hour as _absolute_hour
 
 
 def _history_sort_key(item: Dict):

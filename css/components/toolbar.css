@@ -125,3 +125,46 @@
     border-radius: 2px;
     height: 35px;
 }
+
+.th-toolbar-menu-wrap {
+    position: relative;
+}
+
+.th-toolbar-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 152px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--panel, #fbf7ef);
+    border: 1px solid rgba(90, 68, 52, 0.22);
+    box-shadow: 0 10px 26px rgba(32, 22, 14, 0.18);
+    display: grid;
+    gap: 4px;
+    z-index: 40;
+}
+
+.th-toolbar-actions .th-toolbar-dropdown button {
+    width: 100%;
+    height: auto;
+    min-height: 32px;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.84rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.th-toolbar-actions .th-toolbar-dropdown button:hover {
+    background: rgba(199, 58, 77, 0.1);
+    color: var(--shu);
+}
+
+.th-toolbar-actions .th-toolbar-dropdown button.is-danger {
+    color: #b52f3d;
+}

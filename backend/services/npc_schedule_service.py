@@ -72,9 +72,7 @@ def period_for_hour(hour: float) -> str:
     return "night"
 
 
-def _absolute_hour(character: dict) -> float:
-    time_info = (character or {}).get("time", {})
-    return (max(1, int(time_info.get("current_day", 1) or 1)) - 1) * 24 + float(time_info.get("current_hour", 0) or 0)
+from backend.services.turn_service import absolute_hour as _absolute_hour
 
 
 def scheduled_location(name: str, hour: float, default_location: str, character: dict = None) -> Tuple[str, Optional[str]]:

@@ -64,15 +64,7 @@ def _next_definition(sequence_index: int, definitions=None) -> Optional[Dict]:
     return None
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
-
-def _clamp(value, low=0.0, high=100.0) -> float:
-    return max(low, min(high, _number(value)))
+from backend.utils.numbers import clamp as _clamp, safe_float as _number
 
 
 def _base_hours(definition: Dict) -> float:
@@ -203,7 +195,7 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
     existing = character.get("incident_state")
     if not isinstance(existing, dict):
         base_hours = _base_hours(definitions[0])
-        remaining = _clamp(time_info.get("chapter_time_remaining", base_hours), 0, base_hours)
+        remaining = _clamp(_number(time_info.get("chapter_time_remaining"), base_hours), 0, base_hours)
         existing = {
             "version": INCIDENT_VERSION,
             "id": definitions[0]["id"],

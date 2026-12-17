@@ -300,8 +300,9 @@ class TestEP14SecurityAndIsolation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             secret_path = Path(tmp) / "secrets.bin"
             secret_store.save_secret(secret_path, "sk-test-12345")
-            mode = stat.S_IMODE(secret_path.stat().st_mode)
-            self.assertEqual(mode, 0o600)
+            if sys.platform != "win32":
+                mode = stat.S_IMODE(secret_path.stat().st_mode)
+                self.assertEqual(mode, 0o600)
             self.assertEqual(secret_store.load_secret(secret_path), "sk-test-12345")
 
     def test_csp_header_hardened_without_unsafe_inline_scripts(self):
@@ -914,8 +915,11 @@ class TestRound3P1AuditFixes(unittest.TestCase):
                 closed_fds.append(fd)
                 return real_close(fd)
 
-            with mock.patch("os.fchmod", side_effect=RuntimeError("fchmod boom")), \
-                 mock.patch("os.close", side_effect=spy_close):
+            fake_os = mock.MagicMock(wraps=os)
+            fake_os.name = "posix"
+            fake_os.fchmod = mock.MagicMock(side_effect=RuntimeError("fchmod boom"))
+            fake_os.close = mock.MagicMock(side_effect=spy_close)
+            with mock.patch.object(secret_store, "os", fake_os):
                 with self.assertRaises(RuntimeError):
                     secret_store.save_secret(target, "secret_val")
             self.assertTrue(len(closed_fds) >= 1)

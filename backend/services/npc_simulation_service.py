@@ -28,18 +28,8 @@ ACTIVITIES = {
 DEFAULT_ACTIVITIES = ("沿途收集新的见闻", "处理自己的日常计划")
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
-
-def _absolute_hour(character: Dict) -> float:
-    time_info = character.get("time", {}) or {}
-    return (max(1, int(_number(time_info.get("current_day"), 1))) - 1) * 24 + _number(
-        time_info.get("current_hour"), 0
-    )
+from backend.services.turn_service import absolute_hour as _absolute_hour
+from backend.utils.numbers import safe_float as _number
 
 
 def _load_npcs(path: Optional[Path] = None) -> List[Dict]:

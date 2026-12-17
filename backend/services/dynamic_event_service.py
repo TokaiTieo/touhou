@@ -19,9 +19,7 @@ def _tokens(value) -> List[str]:
     return [str(item) for item in (value or []) if str(item)]
 
 
-def _absolute_hour(character: Dict) -> float:
-    time_info = character.get("time", {}) or {}
-    return (max(1, int(time_info.get("current_day", 1) or 1)) - 1) * 24 + float(time_info.get("current_hour", 0) or 0)
+from backend.services.turn_service import absolute_hour as _absolute_hour
 
 
 def _chain_ready(event: Dict, seen: Dict) -> bool:

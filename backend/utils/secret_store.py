@@ -138,7 +138,7 @@ def save_secret(path: Path, value: str) -> None:
     temp = Path(tmp_name)
     fd_wrapped = False
     try:
-        if os.name != "nt":
+        if os.name != "nt" and hasattr(os, "fchmod"):
             try:
                 os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
             except OSError:
@@ -152,7 +152,7 @@ def save_secret(path: Path, value: str) -> None:
             except OSError:
                 pass
         os.replace(temp, path)
-        if os.name != "nt":
+        if os.name != "nt" and hasattr(os, "chmod"):
             try:
                 os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
             except OSError:

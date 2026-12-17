@@ -80,7 +80,10 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
             item = {"name": output, "quantity": 0, "quality": "普通", "source": "life_activity"}
             items.append(item)
         item["quantity"] = float(item.get("quantity", 0)) + 1
-    inventory["currency"] = float(inventory.get("currency", 0) or 0) + activity["currency"]
+    from backend.services.character_fields_service import sync_derived_player_status
+    from backend.services.world_economy_service import adjust_currency
+
+    adjust_currency(character, activity["currency"])
     experience = character.setdefault("skill_experience", {})
     skill = activity["skill"]
     experience[skill] = float(experience.get(skill, 0) or 0) + 8
@@ -92,6 +95,7 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     player[skill] = level
     old_fatigue = float(player.get("疲劳", 0) or 0)
     player["疲劳"] = min(100, old_fatigue + activity["fatigue"]) if not character.get("gm_mode") else old_fatigue
+    sync_derived_player_status(character, sync_health=False)
     result["_activity_fatigue_delta"] = player["疲劳"] - old_fatigue
     rewards = f"获得{output}×1" + (f"、报酬{activity['currency']}" if activity["currency"] else "")
     summary = f"完成{activity['title']}，{rewards}，{skill}经验 +8。"

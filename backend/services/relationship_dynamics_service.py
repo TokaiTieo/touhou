@@ -7,6 +7,7 @@ from pathlib import Path
 
 from backend.services.npc_attribution_service import npc_identity
 from backend.services.npc_identity_service import canonical_npc_name, resolve_npc
+from backend.services.turn_service import absolute_hour as _turn_absolute_hour
 
 
 @lru_cache(maxsize=8)
@@ -23,8 +24,7 @@ def life_content():
 
 
 def absolute_hour(character):
-    time = character.get("time", {})
-    return (max(1, int(time.get("current_day", 1) or 1)) - 1) * 24 + float(time.get("current_hour", 8) or 0)
+    return _turn_absolute_hour(character, default_hour=8.0)
 
 
 def traits_for(name):

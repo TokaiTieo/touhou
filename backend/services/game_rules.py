@@ -5,11 +5,30 @@ import re
 from typing import Any, Dict, List, Optional
 from backend.services.item_effects import equipment_effects
 from backend.services.action_resolution_service import classify_action, performed_text
+from backend.services.character_fields_service import energy_from_fatigue, sync_derived_player_status
+from backend.utils.numbers import clamp as _clamp, safe_float as _number
 
 
 STAT_SOFT_CAP = 160.0
 
 BATTLE_WORDS = ("战斗", "符卡", "弹幕", "决斗", "挑战", "退治", "攻击", "开战")
+STRONG_BATTLE_WORDS = (
+    "攻击", "开战", "退治", "决斗", "迎战",
+    "符卡战", "符卡对决", "符卡挑战", "展开对决", "展开符卡",
+    "起手宣言", "布阵迎敌", "弹幕对战", "弹幕对决", "宣言符卡",
+)
+NON_COMBAT_CONTEXT_WORDS = (
+    # Discussion / reminiscence / inquiry
+    "讨论", "聊", "聊天", "聊聊", "谈论", "回忆", "回顾", "说起", "提起", "讲起",
+    "听闻", "打听", "询问", "请教", "记录", "写下",
+    # Shopping / souvenirs / collecting / gifting
+    "买", "购买", "卖", "出售", "摊位", "商店", "纪念品", "收藏", "赠礼", "送给",
+    "礼物", "空白符纸", "画一张", "描绘",
+    # Non-combat games / contests
+    "大胃王", "比赛", "猜拳", "下棋", "棋局", "料理", "厨艺", "喝酒", "猜谜", "竞速", "钓鱼",
+    # Simile / metaphor / sightseeing
+    "像弹幕", "如同弹幕", "仿佛弹幕", "宛如弹幕", "像符卡", "欣赏", "观赏", "比喻",
+)
 REST_WORDS = ("休息", "睡觉", "睡眠", "喝茶", "用餐", "治疗", "疗伤", "沐浴")
 TRAVEL_WORDS = ("赶路", "奔跑", "搜索", "调查", "潜入", "飞行", "探索")
 PREPARE_WORDS = ("观察", "准备", "分析", "防御", "闪避", "练习", "布置", "识破", "识破弹道", "观察弹幕", "分析弹道", "寻找破绽")
@@ -25,6 +44,8 @@ DUEL_YIELD_WORDS = ("认输", "宣言认输", "边打边谈", "停手和谈", "�
 DUEL_FINAL_WORDS = ("终符", "决胜", "最后一击", "幻想收束")
 DUEL_ASSIST_WORDS = ("盟友援护", "请求援护", "联手援护", "协力援护", "援护")
 DUEL_START_WORDS = ("展开对决", "起手宣言", "符卡对决", "布阵迎敌")
+# Unambiguous danmaku-specific maneuvers that may open Phase 1 even before active_duel exists.
+DUEL_OPENING_TACTICS = ("识破弹道", "分析弹道", "观察弹幕", "擦弹逼近", "贴近弹幕")
 TACTICAL_DUEL_WORDS = (
     DUEL_GRAZE_WORDS + DUEL_READ_WORDS + DUEL_SWITCH_WORDS + DUEL_YIELD_WORDS
     + DUEL_FINAL_WORDS + ("盟友援护",) + DUEL_START_WORDS
@@ -248,20 +269,7 @@ def _present_bond_tracks(character: Optional[Dict], scene_npcs: List[Dict]) -> D
     return tracks
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
-
-def _clamp(value, low=0.0, high=100.0):
-    return max(low, min(high, value))
-
-
 def _energy(fatigue: float) -> str:
-    from backend.services.character_fields_service import energy_from_fatigue
-
     return energy_from_fatigue(fatigue)
 
 
@@ -286,45 +294,68 @@ def _active_duel_for(character: Optional[Dict]) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _detect_duel_tactic(action_text: str) -> str:
+def _detect_duel_tactic(action_text: str, active_duel: Optional[Dict] = None) -> str:
     raw = str(action_text or "")
     text = performed_text(raw)
-    # Yield / retreat words are honored even when spoken directly in dialogue
-    if any(word in text for word in DUEL_YIELD_WORDS) or (not text.strip("（）() ") and any(word in raw for word in DUEL_YIELD_WORDS)):
-        return "yield"
-    if any(word in text for word in DUEL_ASSIST_WORDS):
-        return "ally_assist"
-    if any(word in text for word in DUEL_FINAL_WORDS):
-        return "final"
-    if any(word in text for word in DUEL_SWITCH_WORDS):
-        return "switch_card"
-    if any(word in text for word in DUEL_READ_WORDS):
+    if active_duel is not None:
+        # Yield / retreat words are honored even when spoken directly in dialogue during a duel
+        if any(word in text for word in DUEL_YIELD_WORDS) or (not text.strip("（）() ") and any(word in raw for word in DUEL_YIELD_WORDS)):
+            return "yield"
+        if any(word in text for word in DUEL_ASSIST_WORDS):
+            return "ally_assist"
+        if any(word in text for word in DUEL_FINAL_WORDS):
+            return "final"
+        if any(word in text for word in DUEL_SWITCH_WORDS):
+            return "switch_card"
+        if any(word in text for word in DUEL_READ_WORDS):
+            return "read_pattern"
+        if any(word in text for word in DUEL_GRAZE_WORDS):
+            return "graze"
+        if any(word in text for word in DUEL_START_WORDS):
+            return "declare"
+        return "clash"
+    # Outside an active duel, only unambiguous danmaku openings select tactical Phase-1 modes
+    if any(word in text for word in ("识破弹道", "分析弹道", "观察弹幕")):
         return "read_pattern"
-    if any(word in text for word in DUEL_GRAZE_WORDS):
+    if any(word in text for word in ("擦弹逼近", "贴近弹幕")):
         return "graze"
     if any(word in text for word in DUEL_START_WORDS):
         return "declare"
     return "clash"
 
 
+def _is_non_combat_battle_mention(text: str) -> bool:
+    if any(word in text for word in STRONG_BATTLE_WORDS):
+        return False
+    return any(word in text for word in NON_COMBAT_CONTEXT_WORDS)
+
+
 def is_battle_action(action_text: str, result: Optional[Dict] = None, character: Optional[Dict] = None) -> bool:
     raw = str(action_text or "")
     text = performed_text(raw)
-    if any(word in text for word in BATTLE_WORDS):
-        return True
-    if any(word in text for word in TACTICAL_DUEL_WORDS):
-        return True
     active_duel = _active_duel_for(character)
     if active_duel is not None:
-        if any(word in text for word in DUEL_ASSIST_WORDS):
-            return True
         # Pure speech without action (e.g. '"等等，聊聊"' or '【语言】别打') does NOT force battle,
         # unless the player explicitly declares yield/retreat in speech.
         if not text.strip("（）() "):
             return any(word in raw for word in DUEL_YIELD_WORDS)
+        if any(word in text for word in (
+            DUEL_YIELD_WORDS + DUEL_ASSIST_WORDS + DUEL_FINAL_WORDS
+            + DUEL_SWITCH_WORDS + DUEL_READ_WORDS + DUEL_GRAZE_WORDS
+            + DUEL_START_WORDS + BATTLE_WORDS
+        )):
+            return True
         if any(word in text for word in REST_WORDS):
             return False
         return not any(word in text for word in SOCIAL_WORDS)
+
+    # No active duel: never trigger from in-duel-only tactics (yield, assist, switch, final, bare graze/read).
+    if any(word in text for word in DUEL_START_WORDS):
+        return True
+    if any(word in text for word in DUEL_OPENING_TACTICS):
+        return not _is_non_combat_battle_mention(text)
+    if any(word in text for word in BATTLE_WORDS):
+        return not _is_non_combat_battle_mention(text)
     return False
 
 
@@ -559,7 +590,7 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     if not is_battle_action(action_text, character=character):
         return {"is_battle": False}
 
-    tactic = _detect_duel_tactic(action_text)
+    tactic = _detect_duel_tactic(action_text, active_duel=active_duel)
     effective_npc_name = npc_name
     if not effective_npc_name and tactic == "ally_assist" and active_duel and active_duel.get("opponent"):
         effective_npc_name = str(active_duel["opponent"])
@@ -584,8 +615,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "instruction": f"后端确定性裁定：玩家以绝对优势轻松战胜{opponent_name}，不得改写为失败、苦战或受伤。",
         }
 
-    # Graceful yield / tactical retreat under Gensokyo Spell Card Rules
-    if tactic == "yield":
+    # Graceful yield / tactical retreat under Gensokyo Spell Card Rules (active duel only)
+    if tactic == "yield" and active_duel is not None:
         raw_str = str(action_text or "")
         if any(w in raw_str for w in ("撤离", "脱离对决", "脱离战斗")):
             outcome = "停战撤离"
@@ -1138,11 +1169,10 @@ def resolve_turn_rules(
         result["is_dead"] = False
 
     result["time_cost"] = time_cost
-    time_info = character.setdefault("time", {})
     if result.get("_activity_fatigue_delta"):
         delta["疲劳"] = round(delta.get("疲劳", 0) + result.pop("_activity_fatigue_delta"), 2)
-    time_info["energy_state"] = _energy(_number(state.get("疲劳"), 0))
-    result["new_energy_state"] = time_info["energy_state"]
+    sync_derived_player_status(character, sync_health=False)
+    result["new_energy_state"] = character.get("time", {}).get("energy_state", "精力充沛")
     result["player_state_delta"] = delta
     result["skill_progress_delta"] = skill_progress_delta
     result["rule_resolution"] = {

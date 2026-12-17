@@ -443,8 +443,9 @@ class Round2AuditP0FixesTests(unittest.TestCase):
 
             # R1: Simulate LangGraph checkpointer recreating a non-empty SQLite DB at the same path
             # (reusing the freed inode) without agent_jobs; BudgetLedger must recreate its schema cleanly.
+            import contextlib
             import sqlite3
-            with sqlite3.connect(db_path) as recreated:
+            with contextlib.closing(sqlite3.connect(db_path)) as recreated:
                 recreated.execute("CREATE TABLE checkpoints (thread_id TEXT PRIMARY KEY)")
                 recreated.execute("INSERT INTO checkpoints VALUES ('t1')")
                 recreated.commit()

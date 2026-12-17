@@ -20,15 +20,11 @@ HELPFUL_WORDS = ("帮助", "救助", "修复", "稳定", "调停", "保护", "�
 HARMFUL_WORDS = ("破坏", "偷窃", "抢夺", "袭击无辜", "欺骗居民", "纵火")
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
+from backend.utils.numbers import clamp as _clamp_bounds, safe_float as _number
 
 
 def _clamp(value, low=-100, high=100):
-    return max(low, min(high, value))
+    return _clamp_bounds(value, low=low, high=high)
 
 
 def _item_name(value) -> str:

@@ -141,11 +141,7 @@ def _recency_score(item: Dict) -> float:
         return 0.0
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
+from backend.utils.numbers import safe_float as _number
 
 
 EMOTIONAL_PIVOT_EMOTIONS = frozenset({"亲近", "负面", "隐秘"})

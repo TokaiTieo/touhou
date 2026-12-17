@@ -31,9 +31,7 @@ PERSONAL_PLANS = {
 }
 
 
-def _hour(character):
-    clock = character.get("time", {}) or {}
-    return (max(1, int(clock.get("current_day", 1) or 1)) - 1) * 24 + float(clock.get("current_hour", 0) or 0)
+from backend.services.turn_service import absolute_hour as _hour
 
 
 def _plan(name, location, profile=None):

@@ -6,6 +6,7 @@ from typing import Dict
 
 from backend.services.memory_retrieval import semantic_backend_status
 from backend.services.npc_memory_service import archive_memories, compress_npc_memory_bucket, upgrade_npc_memory_metadata
+from backend.utils.numbers import safe_int
 
 
 def _fingerprint(value: str) -> str:
@@ -46,11 +47,11 @@ def maintain_memories(character: Dict, *, force: bool = False) -> Dict:
                 previous = seen[key]
                 archive_memories(character, npc_name, [item])
                 previous["importance"] = max(
-                    int(previous.get("importance", 5) or 5),
-                    int(item.get("importance", 5) or 5),
+                    safe_int(previous.get("importance"), 5),
+                    safe_int(item.get("importance"), 5),
                 )
-                previous["used_count"] = int(previous.get("used_count", 0) or 0) + int(
-                    item.get("used_count", 0) or 0
+                previous["used_count"] = safe_int(previous.get("used_count"), 0) + safe_int(
+                    item.get("used_count"), 0
                 )
                 duplicates_removed += 1
                 continue

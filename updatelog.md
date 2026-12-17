@@ -1,5 +1,14 @@
 # TouHou 更新日志
 
+## 2026-12-17
+
+### Round 5 Stage 1（U1–U5）：用户实测缺陷修复与核心逻辑统一收口
+- **U1 战斗意图误触发精准门控**：`backend/services/game_rules.py` 将 6 组对决内战术词（`DUEL_GRAZE_WORDS`/`DUEL_READ_WORDS`/`DUEL_SWITCH_WORDS`/`DUEL_YIELD_WORDS`/`DUEL_FINAL_WORDS`/`DUEL_ASSIST_WORDS`）严格收敛至 `active_duel is not None`，为非对决态收紧非战斗语境下的宽泛词误判（如「识破」「撤离」「认输」「休战」「挑战大胃王」「讨论上次战斗」「买符卡纪念品」「像弹幕一样」），并在 `preview_turn_ruling()` 守卫 `tactic == "yield"` 仅在活跃对决中生效，同时保留真实开战与对决内全部战术语义。
+- **U2 零值（`00:00` 午夜与 `0` 倒计时）全量修复**：以显式 `is None` 语义替换全部 9 处 `or <default>` 零值回退点（`world_economy_service.py` 6 处、`narrative_evaluation_service.py`、`memory_maintenance_service.py`、`relationship_dynamics_service.py`），确保 `current_hour == 0`（`00:00`）推进后不再跳变至 `8:00`、`chapter_time_remaining == 0` 不再重置为 `72`、`结界共鸣 == 0` 与记忆 `importance == 0` 准确生效。
+- **U3 CSS 归属零违规与 Windows Python 3.13 测试全绿**：将 `css/vue-game.css` 中逃逸的 5 条工具栏下拉菜单规则迁入 `css/components/toolbar.css`（通过 `.th-toolbar-actions .th-toolbar-dropdown button` 完整覆写 `27×27` 圆形图标尺寸与主题背景）并将 `.character-card-progress` 迁入 `css/components/title-screen.css`，清零 `scripts/check-css.mjs` 全部 6 项违规；在 `backend/utils/secret_store.py` 守卫 `hasattr(os, "fchmod")` / `hasattr(os, "chmod")`，修复全部 5 项 Windows Python 3.13 回归测试失败（含 POSIX `0o600` 平台守卫、`os.fchmod` 跨平台注入与 `sqlite3.connect` 显式关闭）。
+- **U4 320px 大字体输入区视觉回归修复**：`js/vue/game-screen.js` 将异变建议药丸恢复为紧凑标签 `'调查异变'`，并将完整 `incidentTitle` 保留在 `title` 悬停提示与 `action` 载荷中。
+- **U5 核心重复逻辑安全收敛**：新增 `backend/utils/numbers.py`（零值安全 `safe_float`/`safe_int`/`clamp`），在 `turn_service.py` 统一时钟推进与绝对小时计算（`advance_character_clock`/`get_current_hour`/`absolute_hour`），在 `character_fields_service.py` 统一派生状态同步（`sync_derived_player_status`/`adjust_player_stat`，同步修复 `life_simulation_service.py` 疲劳变动后缺失 `energy_state` 刷新的缺陷），在 `world_economy_service.py` 统一铜钱变更（`adjust_currency`），并新增 `tests/regression/test_round5_u1_u5_fixes.py` 全量回归验证（保持 `save_schema: 14` 与 V8–V14 旧存档完全兼容）。
+
 ## 2026-12-10
 
 ### Round 4 P2：全 13 项 Minor / Low 细节打磨（别名头像与场景插画、天象样式、站点图标、导入容错、密钥隔离、跨平台打包与 SQLite 事务锁协调）

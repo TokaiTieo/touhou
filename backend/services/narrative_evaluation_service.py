@@ -431,17 +431,14 @@ def run_multi_turn_evaluation(turns: int = 6) -> Dict[str, Any]:
         max_repetition = max(max_repetition, rep)
 
         # Advance character state deterministically
+        from backend.services.turn_service import absolute_hour as _absolute_hour, advance_character_clock
+        from backend.utils.numbers import safe_float as _safe_float
+
         turn_result = {"description": response_text, "time_cost": 0.5}
         resolve_turn_rules(character, turn_result, action_text, scene_npcs, npc_name, preview=rule_preview)
-        time_cost = float(turn_result.get("time_cost", 0.5) or 0.5)
-        cur_hour = float(character["time"].get("current_hour", 8) or 8) + time_cost
-        cur_day = int(character["time"].get("current_day", 1) or 1)
-        while cur_hour >= 24:
-            cur_hour -= 24
-            cur_day += 1
-        character["time"]["current_day"] = cur_day
-        character["time"]["current_hour"] = round(cur_hour, 2)
-        total_hours = (cur_day - 1) * 24 + cur_hour
+        time_cost = _safe_float(turn_result.get("time_cost"), 0.5)
+        advance_character_clock(character, time_cost)
+        total_hours = _absolute_hour(character, default_hour=8.0)
         if total_hours < prev_total_hours:
             state_consistent = False
         prev_total_hours = total_hours

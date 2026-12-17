@@ -165,7 +165,8 @@ function buildSuggestions() {
         }
     } else {
         items.push({
-            label: `调查${incidentTitle.slice(0, 6)}`,
+            label: '调查异变',
+            title: `调查「${incidentTitle}」`,
             mark: '探',
             action: `观察${scene}附近与「${incidentTitle}」相关的异常气息与线索`,
             speech: ''
@@ -1355,7 +1356,7 @@ export const GameScreen = defineComponent({
                         </template>
                     </div>
                     <div class="th-suggestions">
-                        <button v-for="item in suggestions" :key="item.label" type="button" @click="selectSuggestion(item)"><span>{{ item.mark }}</span>{{ item.label }}</button>
+                        <button v-for="item in suggestions" :key="item.label" type="button" :title="item.title || item.action" @click="selectSuggestion(item)"><span>{{ item.mark }}</span>{{ item.label }}</button>
                     </div>
                     <div class="th-composer-fields">
                         <label><span>行动</span><textarea ref="actionRef" v-model="gameUi.actionDraft" rows="2" :disabled="gameUi.inputDisabled" placeholder="观察、移动、调查或宣言符卡" @keydown="keydown"></textarea></label>

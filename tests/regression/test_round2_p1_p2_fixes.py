@@ -19,6 +19,7 @@ import asyncio
 import json
 from pathlib import Path
 import re
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -192,7 +193,8 @@ class EngineeringP1P2Tests(unittest.TestCase):
             with patch("backend.utils.secret_store.os.name", "posix"):
                 save_secret(secret_file, "sk-test-round2-secret")
                 self.assertEqual(load_secret(secret_file), "sk-test-round2-secret")
-                self.assertEqual(secret_file.stat().st_mode & 0o777, 0o600)
+                if sys.platform != "win32":
+                    self.assertEqual(secret_file.stat().st_mode & 0o777, 0o600)
 
         # SSRF blocked targets
         for bad_url in (

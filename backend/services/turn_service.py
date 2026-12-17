@@ -1,14 +1,72 @@
 """Deterministic state changes shared by environment and dialogue routes."""
 
 from datetime import datetime
-from typing import Dict, Iterable
+from typing import Dict, Iterable, Optional
+
+from backend.utils.numbers import safe_float, safe_int
+
+_number = safe_float
 
 
-def _number(value, default=0.0):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
+def get_current_day(character: Optional[Dict], default: int = 1) -> int:
+    time_info = character.get("time") if isinstance(character, dict) else None
+    raw = time_info.get("current_day") if isinstance(time_info, dict) else None
+    return max(1, safe_int(raw, default))
+
+
+def get_current_hour(character: Optional[Dict], default: float = 8.0) -> float:
+    time_info = character.get("time") if isinstance(character, dict) else None
+    raw = time_info.get("current_hour") if isinstance(time_info, dict) else None
+    return safe_float(raw, default)
+
+
+def get_chapter_time_remaining(character: Optional[Dict], default: float = 72.0) -> float:
+    time_info = character.get("time") if isinstance(character, dict) else None
+    raw = time_info.get("chapter_time_remaining") if isinstance(time_info, dict) else None
+    return safe_float(raw, default)
+
+
+def absolute_hour(
+    character: Optional[Dict],
+    current_hour=None,
+    day=None,
+    *,
+    default_hour: float = 0.0,
+) -> float:
+    """Compute monotonic absolute game hour without falsy-zero bugs."""
+    day_val = max(1, safe_int(day, 1)) if day is not None else get_current_day(character, default=1)
+    hour_val = (
+        safe_float(current_hour, default_hour)
+        if current_hour is not None
+        else get_current_hour(character, default=default_hour)
+    )
+    return round((day_val - 1) * 24.0 + hour_val, 4)
+
+
+def advance_character_clock(
+    character: Dict,
+    hours: float,
+    *,
+    max_hours: Optional[float] = None,
+) -> tuple[int, float]:
+    """Advance day, hour, and chapter countdown safely across midnight (0.0) and 0.0 remaining."""
+    delta = max(0.0, safe_float(hours, 0.0))
+    if max_hours is not None:
+        delta = min(delta, safe_float(max_hours, delta))
+    time_info = character.setdefault("time", {})
+    current_hour = get_current_hour(character, default=8.0)
+    current_day = get_current_day(character, default=1)
+    if delta <= 0:
+        return current_day, current_hour
+    total_hour = current_hour + delta
+    new_day = current_day + int(total_hour // 24)
+    new_hour = round(total_hour % 24, 4)
+    time_info["current_day"] = new_day
+    time_info["current_hour"] = new_hour
+    if time_info.get("anomaly_state") != "waiting":
+        remaining = get_chapter_time_remaining(character, default=72.0)
+        time_info["chapter_time_remaining"] = max(0.0, round(remaining - delta, 4))
+    return new_day, new_hour
 
 
 def format_time_cost(cost: float) -> str:
@@ -22,18 +80,10 @@ def format_time_cost(cost: float) -> str:
 
 
 def apply_time_progression(character: Dict, result: Dict) -> bool:
-    time_cost = max(0, min(12, _number(result.get("time_cost"), 0)))
+    time_cost = max(0.0, min(12.0, _number(result.get("time_cost"), 0.0)))
     if time_cost <= 0:
         return False
-    time_info = character.setdefault("time", {})
-    current_hour = _number(time_info.get("current_hour"), 8)
-    current_day = int(_number(time_info.get("current_day"), 1))
-    total_hour = current_hour + time_cost
-    time_info["current_day"] = current_day + int(total_hour // 24)
-    time_info["current_hour"] = total_hour % 24
-    if time_info.get("anomaly_state") != "waiting":
-        remaining = _number(time_info.get("chapter_time_remaining"), 72)
-        time_info["chapter_time_remaining"] = max(0, remaining - time_cost)
+    advance_character_clock(character, time_cost, max_hours=12.0)
     result["time_cost"] = time_cost
     result["description"] = f"{result.get('description', '')}\n\n〔时计〕过了{format_time_cost(time_cost)}"
     return True

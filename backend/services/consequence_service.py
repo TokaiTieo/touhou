@@ -9,17 +9,8 @@ HELPFUL_WORDS = ("帮助", "修复", "稳定", "救助", "保护", "调停", "�
 HARMFUL_WORDS = ("破坏", "纵火", "偷窃", "抢夺", "袭击无辜", "欺骗居民")
 
 
-def _number(value, default=0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float(default)
-
-
-def _absolute_hour(character: Dict) -> float:
-    time_info = character.get("time", {}) or {}
-    day = max(1, int(_number(time_info.get("current_day"), 1)))
-    return (day - 1) * 24 + _number(time_info.get("current_hour"), 0)
+from backend.services.turn_service import absolute_hour as _absolute_hour
+from backend.utils.numbers import safe_float as _number
 
 
 def ensure_world_state(character: Dict) -> Dict:
