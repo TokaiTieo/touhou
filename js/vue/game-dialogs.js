@@ -494,7 +494,7 @@ export const NpcCreationDialog = defineComponent({
                     // Custom locations remain valid in this open-world game.
                 }
                 await addNPC({
-                    id: `npc_custom_${Date.now()}_${profile.value.name}`,
+                    id: `npc_custom_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                     name: profile.value.name,
                     gender: profile.value.gender || '未知',
                     avatar_url: '',

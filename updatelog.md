@@ -2,6 +2,34 @@
 
 ## 2026-12-17
 
+### Round 5 Stage 2（P0：C1–C4、H1–H17）：21 项关键与高危缺陷全量修复
+- **Critical 缺陷全清（C1–C4）**：
+  - **C1**：`backend/services/npc_attribution_service.py` 在 `interaction_targets()` 中解包 `/environment_interact` 动作前缀 `（动作：...）"..."`，恢复环境互动回合的显式对象归因、好感更新、自动记忆、边界观察与 NPC 主动性。
+  - **C2**：`backend/services/conversation_archive_service.py` 以 `utf-8-sig` 读取引用存档且扫描全部顶层 `*.json`（不再跳过 `*_tasks` 结尾角色 ID），`backend/routes/records.py`（`storage_info`）按真实边车判定统计存档数量，防止孤儿历史分片 GC 误删有效对话。
+  - **C3**：`backend/services/ai_provider_service.py` 扩展 SSRF 防护以拦截非标准 IPv4 编码（十进制/十六进制/八进制/简写）与 DNS 解析到内网/回环/云元数据地址的域名，`backend/routes/settings.py`（`POST /api/ghost/test_ai_with_key`）校验 `use_stored_key=True` 必须匹配已保存 `base_url` 源，阻断已存密钥外泄同时保留合法自定义 HTTPS 供应商可用。
+  - **C4**：`js/main.js` 刷新恢复会话时传入 `null` 场景以磁盘存档为准，`js/ghost/modules/location.js`、`js/vue/game-screen.js`（异变动作与战败救护并刷新场景画）及 `js/vue/producer-console.js`（传送）同步维护 `sessionStorage['ghost_current_scene']`。
+- **前端交互与暗色主题高危修复（H1–H5）**：
+  - **H1**：`js/vue/game-screen.js` 为工具栏「更多」菜单增加 `menuWrapRef` 与 `pointerdown` 外部点击关闭（卸载时移除监听），并在 `css/components/toolbar.css` 使用主题令牌边框与文字色。
+  - **H2**：`js/ghost/modules/chat.js` 删除未持久化消息（如「本回合变化」）时不再无条件清除 `isDead`，仅以服务端返回的 `delRes.is_dead` 为准。
+  - **H3**：`backend/services/npc_agent_runtime.py` 新增 `clear_persisted_agent_turn()`，`backend/routes/ghost.py`（`POST /api/ghost/turn_cancel`）在无内存任务（如重启后）时清理孤立 SQLite `touhou_turn_threads` 与 `agent_turns` 断点，彻底解除重启软锁。
+  - **H4**：`js/vue/game-dialogs.js`（`NpcCreationDialog`）改用纯 ASCII 随机后缀生成自定义 NPC ID（`npc_custom_<ts>_<rand>`），修复含中文中点、空格或日文假名角色名创建报 400。
+  - **H5**：`css/components/toolbar.css` 与 `css/vue-game.css` 将工具栏下拉、存档快照、图鉴条目、归档标签、命令面板与快捷键卡片的硬编码浅色底全部迁移为 `var(--panel)`/`var(--surface)`/`var(--input)`/`var(--line)`/`var(--ink)` 暗色主题令牌，保持 `scripts/check-css.mjs` 0 违规。
+- **后端并发、存储容错与安全高危修复（H6–H12）**：
+  - **H6**：`backend/routes/records.py`（`import_character`）以 `_IMPORT_LOCK` 串行化导入分配并捕获 `StaleTurnError` 重试新 UUID，消除并发重复 ID 导入 500。
+  - **H7**：`backend/services/save_upgrade_service.py` 改用 `tempfile.mkstemp` + `fsync` + `os.replace` 唯一临时文件写入并守卫非列表 `migration_history`。
+  - **H8**：`backend/world_manager.py` 隔离损坏 `_transactions/{cid}.json` 至 `_corrupt/`，`snapshot_service.py` 守卫非 dict 快照/元数据，`records.py`（`snapshots/restore`）对损坏快照统一返回 HTTP 422。
+  - **H9**：新增 `CorruptSaveError` 并在 `backend/api.py` 映射为 HTTP 422，`backend/services/save_migrations.py` 加固 `save_schema`（兼容 `"1.0"` 等字符串）及全部核心容器字段校验（严格保留 `save_schema: 14` 与 V8–V14 兼容）。
+  - **H10**：`backend/routes/character.py` 与 `records.py` 阻断阵亡非 GM 角色经 `/update_status` 复活（HTTP 409）或经 `/load_character` 传送，将非 GM 体力钳位至 `[0, 100]` 并同步 `受伤`，`/delete_history` 仅在实际删除条数 `> 0` 时才允许解除阵亡。
+  - **H11**：`backend/routes/settings.py` 与 `backend/config.py` 以正则 `^\s*(?:export\s+)?DEEPSEEK_API_KEY\s*=` 完整清理 `.env` 中带 `export`/空格的明文密钥行。
+  - **H12**：`backend/services/npc_agent_runtime.py` 对 SQLite 只读 URI 进行百分号编码（兼容含 `#`/`?` 路径）并捕获 `sqlite3.DatabaseError`，`turn_workflow.py` 将 `persisted_agent_status()` 纳入异常保护。
+- **玩法系统高危修复（H13–H17）**：
+  - **H13**：`backend/services/relationship_policy_service.py` 拒绝冷却期内普通日常友好回合改为柔和上限（`<= 59`）而不再强制 `-15`，仅新拒绝或强推恋爱触发惩罚。
+  - **H14**：`backend/routes/ghost_helpers.py`（`system_helper`/`observe_npc`）优先读取 `task`（回退 `task_data`）并守卫非 dict JSON 响应避免 500。
+  - **H15**：`backend/services/campaign_service.py` 与 `codex_service.py` 在多周目重置时清空 `ending_id`，按当前周目筛选 `incident_history` 并将 `ending_sage_investigator` 判定置于 `ending_true_harmony` 之前，解除结局死代码。
+  - **H16**：`backend/services/npc_schedule_service.py` 跳过状态为 `completed`/`abandoned` 的动态事件，避免 NPC 永久卡在旧事件地点。
+  - **H17**：`backend/services/dynamic_event_service.py`（`select_npc_initiative`）保留 `chain`/`stage`/`activity_id`，修复多阶段主动来信链断裂。
+- **专项回归验证**：新增 `tests/regression/test_round5_p0_fixes.py` 全量覆盖全部 21 项 P0 缺陷（Windows Python 3.13 兼容）。
+
 ### Round 5 Stage 1（U1–U5）：用户实测缺陷修复与核心逻辑统一收口
 - **U1 战斗意图误触发精准门控**：`backend/services/game_rules.py` 将 6 组对决内战术词（`DUEL_GRAZE_WORDS`/`DUEL_READ_WORDS`/`DUEL_SWITCH_WORDS`/`DUEL_YIELD_WORDS`/`DUEL_FINAL_WORDS`/`DUEL_ASSIST_WORDS`）严格收敛至 `active_duel is not None`，为非对决态收紧非战斗语境下的宽泛词误判（如「识破」「撤离」「认输」「休战」「挑战大胃王」「讨论上次战斗」「买符卡纪念品」「像弹幕一样」），并在 `preview_turn_ruling()` 守卫 `tactic == "yield"` 仅在活跃对决中生效，同时保留真实开战与对决内全部战术语义。
 - **U2 零值（`00:00` 午夜与 `0` 倒计时）全量修复**：以显式 `is None` 语义替换全部 9 处 `or <default>` 零值回退点（`world_economy_service.py` 6 处、`narrative_evaluation_service.py`、`memory_maintenance_service.py`、`relationship_dynamics_service.py`），确保 `current_hour == 0`（`00:00`）推进后不再跳变至 `8:00`、`chapter_time_remaining == 0` 不再重置为 `72`、`结界共鸣 == 0` 与记忆 `importance == 0` 准确生效。

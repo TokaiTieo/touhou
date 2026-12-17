@@ -592,7 +592,7 @@ async def load_character_endpoint(request: LoadCharacterRequest):
     if "unlocked_locations" not in character:
         character["unlocked_locations"] = {}
     
-    if request.scene:
+    if request.scene and (character.get("gm_mode") or not character.get("status", {}).get("is_dead")):
         character["status"]["current_scene"] = request.scene
         
         unlocked = character.setdefault("unlocked_locations", {})
@@ -727,12 +727,25 @@ async def update_status_endpoint(request: CharacterStatusUpdateRequest):
     
     if not character:
         raise HTTPException(status_code=404, detail="角色不存在")
-    
+
+    status = character.setdefault("status", {})
+    is_gm = bool(character.get("gm_mode"))
+    if status.get("is_dead") and not is_gm:
+        raise HTTPException(status_code=409, detail="角色当前处于昏迷/死亡状态，请先执行救护休养或回溯历史")
+
     if request.health is not None:
-        character["status"]["health"] = request.health
+        if is_gm:
+            status["health"] = request.health
+        else:
+            from backend.utils.numbers import clamp
+
+            clamped = int(round(clamp(request.health, 0.0, 100.0)))
+            status["health"] = clamped
+            player_state = character.setdefault("player_state", {})
+            player_state["受伤"] = round(max(0.0, 100.0 - clamped), 2)
     
     if request.current_scene:
-        character["status"]["current_scene"] = request.current_scene
+        status["current_scene"] = request.current_scene
         
         unlocked = character.setdefault("unlocked_locations", {})
         if request.current_scene not in unlocked:

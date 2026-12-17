@@ -139,6 +139,7 @@ export async function switchScene(newScene, options = {}) {
                 state.currentDialogueNPC = null;
             }
             state.currentSession.currentScene = newScene;
+            sessionStorage.setItem('ghost_current_scene', newScene);
             if (!state.currentSession.unlockedLocations) {
                 state.currentSession.unlockedLocations = {};
             }
@@ -170,6 +171,7 @@ export async function switchScene(newScene, options = {}) {
         const travel = travelResp?.travel || {};
         const character = travelResp?.character || {};
         state.currentSession.currentScene = newScene;
+        sessionStorage.setItem('ghost_current_scene', newScene);
         if (character.time) state.currentSession.time = character.time;
         if (character.player_state) state.currentSession.playerState = character.player_state;
         if (character.incident_state) state.currentSession.incidentState = character.incident_state;

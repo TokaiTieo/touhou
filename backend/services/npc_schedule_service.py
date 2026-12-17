@@ -107,7 +107,12 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
 
         # A current personal event can move its NPC to the recorded event scene.
         for event in reversed(character.get("open_events", []) or []):
-            if isinstance(event, dict) and event.get("npc_name") == name and event.get("source") == "dynamic_event_v1":
+            if (
+                isinstance(event, dict)
+                and event.get("npc_name") == name
+                and event.get("source") == "dynamic_event_v1"
+                and event.get("status") not in ("completed", "abandoned")
+            ):
                 event_scene = event.get("scene") or location
                 return LOCATION_ALIASES.get(event_scene, event_scene), f"正在关注「{event.get('title', '个人事件')}」"
 

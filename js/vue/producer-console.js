@@ -429,8 +429,10 @@ export const ProducerConsole = defineComponent({
         async function teleport() {
             if (!scene.value.trim()) return;
             await run(async () => {
-                await producerTeleport(state.currentSession.characterId, scene.value.trim());
-                state.currentSession.currentScene = scene.value.trim();
+                const targetScene = scene.value.trim();
+                await producerTeleport(state.currentSession.characterId, targetScene);
+                state.currentSession.currentScene = targetScene;
+                sessionStorage.setItem('ghost_current_scene', targetScene);
                 renderCharacterInfo();
                 await renderSidebarLocations();
                 await refreshNPCList();

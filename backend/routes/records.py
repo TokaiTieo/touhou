@@ -2,6 +2,7 @@
 
 import io
 import json
+import threading
 import zipfile
 import uuid
 from datetime import datetime
@@ -266,7 +267,7 @@ async def delete_history(request: DeleteHistoryRequest):
         player_state = character.setdefault("player_state", {})
         still_dead_in_history = any(isinstance(msg, dict) and msg.get("is_dead") is True for msg in remaining)
         removed_death = any(isinstance(msg, dict) and msg.get("is_dead") is True for msg in deleted_slice)
-        if status.get("is_dead") and (removed_death or not still_dead_in_history):
+        if deleted_count > 0 and status.get("is_dead") and (removed_death or not still_dead_in_history):
             status["is_dead"] = False
             status["death_cause"] = None
             if float(status.get("health", 0) or 0) <= 0:
@@ -572,6 +573,8 @@ async def restore_snapshot(request: RestoreSnapshotRequest):
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail=f"存档快照已损坏，无法恢复：{exc}") from exc
 
 
 @router.get("/save_health")
@@ -635,6 +638,22 @@ async def export_character(character_id: str):
     return exported
 
 
+_IMPORT_LOCK = threading.Lock()
+
+
+def _is_task_sidecar_file(path) -> bool:
+    if not path.stem.endswith("_tasks"):
+        return False
+    base_stem = path.stem[:-6]
+    if base_stem and (path.parent / f"{base_stem}.json").exists():
+        return True
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return True
+    return isinstance(data, dict) and "character_id" not in data and "profile" not in data
+
+
 @router.post("/import_character")
 async def import_character(request: ImportCharacterRequest):
     if isinstance(request, dict):
@@ -650,21 +669,9 @@ async def import_character(request: ImportCharacterRequest):
         raise HTTPException(422, "该文件引用外部剧情档案，请在原游戏中使用导出角色后重新导入")
     characters_dir = get_characters_dir()
     source_id = str(character.get("character_id") or "")
-    target_id = source_id if safe_identifier(source_id) else str(uuid.uuid4())
-    reason = "invalid_id" if target_id != source_id else None
-    if contained_path(characters_dir, f"{target_id}.json").exists() or contained_path(characters_dir, f"{target_id}_tasks.json").exists():
-        target_id = str(uuid.uuid4())
-        reason = "id_conflict"
-    if reason:
-        if not isinstance(character.get("import_origin_history", []), list):
-            character.setdefault("recovered_invalid_fields", {})["import_origin_history"] = character["import_origin_history"]
-            character["import_origin_history"] = []
-        character.setdefault("import_origin_history", []).append({"character_id": source_id, "reason": reason})
-        character.setdefault("import_origin", {"character_id": source_id, "reason": reason})
-    character["character_id"] = target_id
-    character["world_id"] = "world_touhou"
-    character["imported_at"] = datetime.now().isoformat()
     from backend.security import consume_gm_grant, gm_env_enabled
+    from backend.world_manager import StaleTurnError
+
     gm_grant = getattr(request, "gm_grant", None)
     if not gm_grant:
         gm_grant = character.pop("gm_grant", None)
@@ -683,11 +690,35 @@ async def import_character(request: ImportCharacterRequest):
     character["gm_mode"] = allow_gm
     if isinstance(profile_obj, dict) and "gm_mode" in profile_obj:
         profile_obj["gm_mode"] = allow_gm
-    character = ensure_character_fields(repair_character_payload_types(character)["payload"])
-    character.pop("_migrated", None)
-    tasks = character.get("tasks_export") if isinstance(character.get("tasks_export"), dict) else get_default_tasks()
-    write_upgrade_artifacts(characters_dir, target_id, payload, character)
-    save_turn_bundle(target_id, character, tasks, expected_character_revision=0, expected_tasks_revision=0)
+
+    with _IMPORT_LOCK:
+        target_id = source_id if safe_identifier(source_id) else str(uuid.uuid4())
+        reason = "invalid_id" if target_id != source_id else None
+        if contained_path(characters_dir, f"{target_id}.json").exists() or contained_path(characters_dir, f"{target_id}_tasks.json").exists():
+            target_id = str(uuid.uuid4())
+            reason = "id_conflict"
+        if reason:
+            if not isinstance(character.get("import_origin_history", []), list):
+                character.setdefault("recovered_invalid_fields", {})["import_origin_history"] = character["import_origin_history"]
+                character["import_origin_history"] = []
+            character.setdefault("import_origin_history", []).append({"character_id": source_id, "reason": reason})
+            character.setdefault("import_origin", {"character_id": source_id, "reason": reason})
+        character["character_id"] = target_id
+        character["world_id"] = "world_touhou"
+        character["imported_at"] = datetime.now().isoformat()
+        character = ensure_character_fields(repair_character_payload_types(character)["payload"])
+        character.pop("_migrated", None)
+        tasks = character.get("tasks_export") if isinstance(character.get("tasks_export"), dict) else get_default_tasks()
+        write_upgrade_artifacts(characters_dir, target_id, payload, character)
+        try:
+            save_turn_bundle(target_id, character, tasks, expected_character_revision=0, expected_tasks_revision=0)
+        except StaleTurnError:
+            target_id = str(uuid.uuid4())
+            character["character_id"] = target_id
+            character.setdefault("import_origin_history", []).append({"character_id": source_id, "reason": "id_conflict"})
+            character.setdefault("import_origin", {"character_id": source_id, "reason": "id_conflict"})
+            write_upgrade_artifacts(characters_dir, target_id, payload, character)
+            save_turn_bundle(target_id, character, tasks, expected_character_revision=0, expected_tasks_revision=0)
     return {"status": "ok", "character_id": target_id, "profile": character.get("profile", {}), "preflight": report}
 
 
@@ -696,7 +727,7 @@ async def storage_info():
     characters_dir = get_characters_dir()
     files = [path for path in characters_dir.rglob("*") if path.is_file()]
     return {
-        "character_count": len([path for path in characters_dir.glob("*.json") if not path.stem.endswith("_tasks")]),
+        "character_count": len([path for path in characters_dir.glob("*.json") if not _is_task_sidecar_file(path)]),
         "file_count": len(files),
         "size_bytes": sum(path.stat().st_size for path in files),
     }

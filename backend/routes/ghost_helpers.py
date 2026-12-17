@@ -316,21 +316,24 @@ async def run_system_helper(request, *, deps) -> Dict:
         new_task = None
         try:
             result = json.loads(cleaned)
-            description = result.get("description", "系统助手成功处理了你的请求")
-            if result.get("task_generated") and result.get("task_data"):
-                task_data = result["task_data"]
-                task_id = f"task_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-                new_task = {
-                    "id": task_id,
-                    "name": task_data.get("name", "未命名任务"),
-                    "description": task_data.get("description", ""),
-                    "priority": deps.parse_number(task_data.get("priority"), 100),
-                    "created_at": datetime.now().isoformat(),
-                }
-                if character_id:
-                    tasks_data.setdefault("active_tasks", []).append(new_task)
-                    deps.save_tasks(character_id, tasks_data)
-                task_generated = True
+            if not isinstance(result, dict):
+                description = response
+            else:
+                description = result.get("description", "系统助手成功处理了你的请求")
+                raw_task = result.get("task") if isinstance(result.get("task"), dict) else result.get("task_data")
+                if result.get("task_generated") and isinstance(raw_task, dict):
+                    task_id = f"task_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+                    new_task = {
+                        "id": task_id,
+                        "name": raw_task.get("name", "未命名任务"),
+                        "description": raw_task.get("description", ""),
+                        "priority": deps.parse_number(raw_task.get("priority"), 100),
+                        "created_at": datetime.now().isoformat(),
+                    }
+                    if character_id:
+                        tasks_data.setdefault("active_tasks", []).append(new_task)
+                        deps.save_tasks(character_id, tasks_data)
+                    task_generated = True
         except json.JSONDecodeError:
             description = response
 
@@ -471,7 +474,10 @@ async def run_observe_npc(request: dict, *, deps) -> Dict:
     cleaned = clean_json_response(response)
     try:
         result = json.loads(cleaned)
-        description = result.get("description", f"你静静地观察着{npc_name}，但没有发现什么特别之处。")
+        if isinstance(result, dict):
+            description = result.get("description", f"你静静地观察着{npc_name}，但没有发现什么特别之处。")
+        else:
+            description = f"你静静地观察着{npc_name}，但没有发现什么特别之处。"
     except json.JSONDecodeError:
         description = f"你静静地观察着{npc_name}，但没有发现什么特别之处。"
     return {"description": description}

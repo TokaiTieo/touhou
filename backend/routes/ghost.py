@@ -27,6 +27,7 @@ from backend.world_manager import (
     save_character,
     get_turn_receipt,
     load_tasks,  # noqa: F401 - accessed via deps in ghost_helpers.run_system_helper
+    save_tasks,  # noqa: F401 - accessed via deps in ghost_helpers.run_system_helper
 )
 from backend.services.ai_service import (
     call_ai_async,
@@ -1092,6 +1093,30 @@ async def cancel_turn(request: TurnControlRequest):
         and current.get("state") == "unknown"
         and not current.get("persisted")
     ):
+        return {
+            "character_id": request.character_id,
+            "turn_id": request.turn_id,
+            "cancelled": True,
+            "state": "cancelled",
+        }
+    # H3: Post-restart orphaned SQLite checkpoint (no in-memory task, persisted running/interrupted)
+    if (
+        not cancelled
+        and status is None
+        and current.get("persisted")
+        and current.get("state") in ("running", "interrupted")
+    ):
+        character = load_character(request.character_id)
+        epoch = str((character or {}).get("timeline_epoch") or "")
+        suffix = f":{epoch}" if epoch else ""
+        for kind in ("environment", "npc_dialogue"):
+            await clear_turn_checkpoint(f"{request.character_id}:{kind}:{request.turn_id}{suffix}")
+        from backend.services.npc_agent_runtime import clear_persisted_agent_turn
+        from backend.services.turn_workflow import CHECKPOINT_PATH
+
+        await asyncio.to_thread(
+            clear_persisted_agent_turn, CHECKPOINT_PATH, request.character_id, request.turn_id, epoch
+        )
         return {
             "character_id": request.character_id,
             "turn_id": request.turn_id,

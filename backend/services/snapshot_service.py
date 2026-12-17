@@ -39,10 +39,12 @@ def create_snapshot(
     )
     if existing and not force:
         try:
-            with open(existing[0], encoding="utf-8") as handle:
-                if json.load(handle).get("metadata", {}).get("signature") == signature:
-                    return None
-        except (OSError, json.JSONDecodeError):
+            with open(existing[0], encoding="utf-8-sig") as handle:
+                latest = json.load(handle)
+            metadata = latest.get("metadata") if isinstance(latest, dict) else None
+            if isinstance(metadata, dict) and metadata.get("signature") == signature:
+                return None
+        except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
             pass
 
     now = datetime.now()

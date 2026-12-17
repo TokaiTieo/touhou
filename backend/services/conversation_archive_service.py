@@ -176,7 +176,7 @@ def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int
 
     def _collect_from_json(path) -> None:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return
         if not isinstance(data, dict):
@@ -196,9 +196,10 @@ def gc_orphan_history_chunks(root=None, *, min_age_seconds: float = 60.0) -> int
                     if isinstance(chunk, dict) and isinstance(chunk.get("id"), str):
                         referenced.add(chunk["id"])
 
+    # Scan all top-level JSON files so characters whose IDs end with `_tasks` are never skipped
+    # (task sidecars have no `conversation_archive` key and are harmless no-ops).
     for char_file in root.glob("*.json"):
-        if not char_file.stem.endswith("_tasks"):
-            _collect_from_json(char_file)
+        _collect_from_json(char_file)
     for subdir_name in ("_snapshots", "_archived", "_deleted", "_recovery", "_migrations", "_transactions"):
         subdir = root / subdir_name
         if subdir.exists():

@@ -49,10 +49,16 @@ def interaction_targets(action_text, npc_name=None, scene_npcs=()):
     """
     if npc_name:
         return [canonical_npc_name(npc_name)]
-    action = str(action_text or "").split("【语言】", 1)[0]
-    if action.startswith("语言:") or action.startswith("语言："):
-        return []
-    action = action.replace("【动作】", "").removeprefix("动作:").removeprefix("动作：").strip()
+    raw = str(action_text or "").strip()
+    # Unwrap /environment_interact formatted action prefix: （动作：...）"..." or （动作：...）
+    wrapped_action = re.match(r"^[（(]\s*动作\s*[:：]\s*(.*?)\s*[）)]", raw)
+    if wrapped_action:
+        action = wrapped_action.group(1).strip()
+    else:
+        action = raw.split("【语言】", 1)[0].strip()
+        if action.startswith("语言:") or action.startswith("语言："):
+            return []
+        action = action.replace("【动作】", "").removeprefix("动作:").removeprefix("动作：").strip()
     candidates = {canonical_npc_name(item.get("name")) for item in scene_npcs or () if isinstance(item, dict) and item.get("name")}
     aliases = npc_registry()[2]
     targets = []

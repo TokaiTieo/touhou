@@ -19,7 +19,13 @@ logger = logging.getLogger(__name__)
 from backend.config import BASE_DIR, WORLDS_DIR, DATA_DIR, DEFAULT_WORLD_ID as CONFIG_DEFAULT_WORLD_ID
 from backend.services.save_migrations import LATEST_SAVE_VERSION
 from backend.services.save_upgrade_service import write_upgrade_artifacts
-from backend.services.storage_paths import contained_path, require_identifier, require_supported_save, FutureSaveVersion
+from backend.services.storage_paths import (
+    CorruptSaveError,
+    FutureSaveVersion,
+    contained_path,
+    require_identifier,
+    require_supported_save,
+)
 from backend.services.snapshot_service import (
     create_snapshot,
     list_snapshots,
@@ -827,13 +833,15 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
     with character_write_lock(character_id, world_id):
         if transaction_path.exists():
             try:
-                with open(transaction_path, encoding="utf-8") as handle:
+                with open(transaction_path, encoding="utf-8-sig") as handle:
                     pending = json.load(handle)
+                if not isinstance(pending, dict):
+                    raise ValueError(f"存档事务顶层不是 JSON 对象: {type(pending).__name__}")
                 require_supported_save(pending.get("character") or {})
                 if char_path.exists():
                     try:
-                        existing = json.loads(char_path.read_text(encoding="utf-8"))
-                    except json.JSONDecodeError:
+                        existing = json.loads(char_path.read_text(encoding="utf-8-sig"))
+                    except (OSError, json.JSONDecodeError):
                         existing = {}
                     require_supported_save(existing)
                 _apply_world_changes(pending.get("world_changes", {}), world_id)
@@ -843,13 +851,22 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                     _atomic_json_write(get_tasks_path(character_id, world_id), pending["tasks"])
                 transaction_path.unlink(missing_ok=True)
                 logger.info(f"✅ 已恢复未完成存档事务: {character_id}")
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.warning(f"⚠️ 存档事务恢复失败: {exc}")
+            except FutureSaveVersion:
+                raise
+            except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning(f"⚠️ 存档事务恢复失败，已忽略损坏事务文件: {exc}")
+                try:
+                    corrupt_dir = contained_path(characters_dir, "_corrupt")
+                    corrupt_dir.mkdir(parents=True, exist_ok=True)
+                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+                    shutil.move(str(transaction_path), str(corrupt_dir / f"{character_id}_tx_{stamp}.json"))
+                except OSError:
+                    transaction_path.unlink(missing_ok=True)
     
         if char_path.exists():
             raw_text = None
             try:
-                raw_text = char_path.read_text(encoding='utf-8')
+                raw_text = char_path.read_text(encoding='utf-8-sig')
                 character = json.loads(raw_text)
                 if not isinstance(character, dict):
                     raise ValueError(f"存档顶层不是 JSON 对象: {type(character).__name__}")
@@ -857,11 +874,12 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 logger.warning("主存档读取失败，尝试从快照恢复: %s", exc)
                 snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
                 if not snapshots:
-                    raise ValueError("主存档损坏且没有完整可恢复快照，请恢复完整备份；原文件未改写") from exc
+                    raise CorruptSaveError("主存档损坏且没有完整可恢复快照，请恢复完整备份；原文件未改写") from exc
                 restore_character_snapshot(character_id, snapshots[0]["snapshot_id"], world_id=world_id)
-                raw_text = char_path.read_text(encoding='utf-8')
+                raw_text = char_path.read_text(encoding='utf-8-sig')
                 character = json.loads(raw_text)
                 if not isinstance(character, dict):
+                    raise CorruptSaveError("快照恢复后的存档顶层不是 JSON 对象") from exc
                     raise ValueError("快照恢复后的主存档仍不是有效 JSON 对象") from exc
             if isinstance(character, dict):
                 # 验证是否为有效的角色数据

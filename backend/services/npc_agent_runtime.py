@@ -257,19 +257,56 @@ class BudgetLedger:
             connection.execute("UPDATE agent_turns SET status=?,updated=? WHERE scope=?", (status, time.time(), self.scope))
 
 
+def _sqlite_ro_uri(path: Path) -> str:
+    from urllib.parse import quote
+
+    return f"file:{quote(path.resolve().as_posix(), safe='/:')}?mode=ro"
+
+
 def persisted_agent_status(path, owner, turn_id, epoch):
     path = Path(path)
     if not path.exists():
         return None
-    connection = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=5)
+    try:
+        connection = sqlite3.connect(_sqlite_ro_uri(path), uri=True, timeout=5)
+    except sqlite3.DatabaseError:
+        return None
     try:
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_turns'").fetchone():
             return None
-        row = connection.execute("SELECT status,updated FROM agent_turns WHERE owner=? AND turn_id=? AND epoch=? ORDER BY updated DESC LIMIT 1",
-                                 (owner, turn_id, epoch)).fetchone()
+        row = connection.execute(
+            "SELECT status,updated FROM agent_turns WHERE owner=? AND turn_id=? AND epoch=? ORDER BY updated DESC LIMIT 1",
+            (owner, turn_id, epoch),
+        ).fetchone()
         if row:
             return {"state": row[0] if row[0] in ("committed", "cancelled") else "interrupted", "persisted": True,
                     "mode": "collaborative", "updated_at": row[1], "manual_resume_required": True}
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        connection.close()
+
+
+def clear_persisted_agent_turn(path, owner, turn_id, epoch) -> bool:
+    """Remove orphaned non-committed collaborative turn checkpoint rows after a restart."""
+    path = Path(path)
+    if not path.exists():
+        return True
+    try:
+        connection = sqlite3.connect(str(path), timeout=5)
+    except sqlite3.DatabaseError:
+        return False
+    try:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_turns'").fetchone():
+            return True
+        connection.execute(
+            "DELETE FROM agent_turns WHERE owner=? AND turn_id=? AND epoch=? AND status NOT IN ('committed', 'cancelled')",
+            (owner, turn_id, epoch),
+        )
+        connection.commit()
+        return True
+    except sqlite3.DatabaseError:
+        return False
     finally:
         connection.close()
 

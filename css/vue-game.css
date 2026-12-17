@@ -1541,8 +1541,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     flex: 1 1 140px;
     padding: 6px 8px;
     border-radius: 6px;
-    border: 1px solid rgba(90, 68, 52, 0.24);
-    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid var(--line, rgba(90, 68, 52, 0.24));
+    background: var(--input, rgba(255, 255, 255, 0.86));
+    color: var(--ink);
     font-size: 0.84rem;
 }
 .th-workshop-desc {
@@ -1569,8 +1570,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     gap: 8px;
     padding: 7px 9px;
     border-radius: 8px;
-    border: 1px solid rgba(90, 68, 52, 0.16);
-    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--line, rgba(90, 68, 52, 0.16));
+    background: var(--surface, rgba(255, 255, 255, 0.55));
+    color: var(--ink);
 }
 .th-workshop-list > div.is-fulfilled {
     opacity: 0.65;
@@ -1599,7 +1601,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 .th-codex-item {
     padding: 6px 9px;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--line, transparent);
+    background: var(--surface, rgba(255, 255, 255, 0.55));
+    color: var(--ink);
     display: grid;
     gap: 2px;
 }
@@ -1675,9 +1679,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
 .th-archive-tabs button[role="tab"] {
     padding: 6px 12px;
     border-radius: 999px;
-    border: 1px solid rgba(139, 108, 76, 0.28);
-    background: rgba(255, 252, 245, 0.72);
-    color: inherit;
+    border: 1px solid var(--line, rgba(139, 108, 76, 0.28));
+    background: var(--surface, rgba(255, 252, 245, 0.72));
+    color: var(--ink);
     font-size: 0.84rem;
     cursor: pointer;
 }
@@ -1704,8 +1708,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     width: 100%;
     padding: 9px 12px;
     border-radius: 8px;
-    border: 1px solid rgba(139, 108, 76, 0.35);
-    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid var(--line, rgba(139, 108, 76, 0.35));
+    background: var(--input, rgba(255, 255, 255, 0.88));
+    color: var(--ink);
     font-size: 0.92rem;
 }
 .th-palette-list {
@@ -1725,7 +1730,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     padding: 8px 10px;
     border-radius: 8px;
     cursor: pointer;
-    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--line, transparent);
+    background: var(--surface, rgba(255, 255, 255, 0.55));
+    color: var(--ink);
 }
 .th-palette-list li.active,
 .th-palette-list li:hover {
@@ -1762,8 +1769,9 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     display: inline-block;
     padding: 1px 5px;
     border-radius: 4px;
-    border: 1px solid rgba(139, 108, 76, 0.35);
-    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--line, rgba(139, 108, 76, 0.35));
+    background: var(--surface, rgba(255, 255, 255, 0.85));
+    color: var(--ink);
     font-size: 0.76rem;
 }
 

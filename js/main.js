@@ -62,12 +62,12 @@ async function startGame() {
         // 检查是否有保存的幽灵模式会话
         const ghostModeActive = sessionStorage.getItem('ghost_mode_active');
         const characterId = sessionStorage.getItem('ghost_character_id');
-        const currentScene = sessionStorage.getItem('ghost_current_scene');
         
         if (ghostModeActive === 'true' && characterId) {
             console.log('检测到未完成的幽灵模式会话，正在恢复...', characterId);
             if (module.loadAndEnterGhostMode) {
-                await module.loadAndEnterGhostMode(characterId, currentScene);
+                // Always restore the authoritative persisted scene from disk rather than stale sessionStorage.
+                await module.loadAndEnterGhostMode(characterId, null);
                 window.dispatchEvent(new CustomEvent('touhou:ready'));
                 return;
             }

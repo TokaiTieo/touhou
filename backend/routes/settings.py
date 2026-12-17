@@ -213,9 +213,14 @@ async def set_model(request: SetModelRequest):
 
 @router.post("/test_ai_with_key")
 async def test_ai_with_key(request: TestAiWithKeyRequest):
-    api_key = str(request.api_key or "").strip()
+    from backend.services.ai_provider_service import url_origin_key
+
+    provided_key = str(request.api_key or "").strip()
+    using_stored_key = False
+    api_key = provided_key
     if not api_key and request.use_stored_key:
         api_key = str(load_secret(SECRET_PATH) or DEEPSEEK_API_KEY or "").strip()
+        using_stored_key = True
     model = request.model or ai_service.model
     base_url = str(request.base_url or ai_service.base_url).strip()
     requested_models = request.models or [model]
@@ -224,6 +229,22 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
     try:
         descriptor = provider_descriptor(base_url, requested_models, model)
         resolved_model = descriptor["current_model"]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if using_stored_key:
+        try:
+            configured_origin = url_origin_key(ai_service.base_url)
+            target_origin = url_origin_key(descriptor["base_url"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if target_origin != configured_origin:
+            raise HTTPException(
+                status_code=400,
+                detail="使用已保存密钥测试连接时，接口地址必须与当前已配置服务商一致；更换服务商地址请重新输入 API Key",
+            )
+
+    try:
 
         def _probe():
             client = OpenAI(api_key=api_key, base_url=descriptor["base_url"], timeout=30, max_retries=1)
@@ -251,6 +272,9 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
         return {"success": False, "message": "连接失败，请检查 Key、网络与模型设置"}
 
 
+_API_KEY_ENV_LINE_RE = __import__("re").compile(r"^\s*(?:export\s+)?DEEPSEEK_API_KEY\s*=")
+
+
 @router.get("/get_api_key")
 async def get_api_key():
     encrypted_key = load_secret(SECRET_PATH)
@@ -258,8 +282,8 @@ async def get_api_key():
     key_source = "encrypted_store" if encrypted_key else DEEPSEEK_API_KEY_SOURCE
     if not api_key and ENV_PATH.exists():
         for line in ENV_PATH.read_text(encoding="utf-8-sig").splitlines():
-            if line.startswith("DEEPSEEK_API_KEY="):
-                api_key = line.split("=", 1)[1].strip()
+            if _API_KEY_ENV_LINE_RE.match(line):
+                api_key = line.split("=", 1)[1].strip().strip("\"'")
                 break
     if len(api_key) > 15:
         masked = api_key[:6] + "..." + api_key[-4:]
@@ -282,7 +306,7 @@ async def update_api_key(request: UpdateApiKeyRequest):
         raise HTTPException(status_code=400, detail="缺少 API Key")
     save_secret(SECRET_PATH, new_api_key)
     lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
-    lines = [line for line in lines if not line.startswith("DEEPSEEK_API_KEY=")]
+    lines = [line for line in lines if not _API_KEY_ENV_LINE_RE.match(line)]
     lines.insert(0, "DEEPSEEK_API_KEY=")
     _atomic_write_env(lines)
     ai_service.set_api_key(new_api_key)

@@ -26,7 +26,7 @@ import {
     refreshGameUi,
     scrollGameChatToBottom
 } from './game-ui.js';
-import { refreshNPCList, refreshTasksPanel, updateTimeDisplay } from './game-controller.js';
+import { refreshNPCList, refreshTasksPanel, renderCharacterInfo, updateTimeDisplay } from './game-controller.js';
 import {
     openLocationDetail,
     openNPCCreationDialog,
@@ -396,17 +396,29 @@ const GameToolbar = defineComponent({
                 codexLoading.value = false;
             }
         }
+        const menuWrapRef = ref(null);
         function onEscKey(event) {
             if (event.key === 'Escape' && menuOpen.value && !hasOpenModal()) {
                 menuOpen.value = false;
             }
         }
-        onMounted(() => window.addEventListener('keydown', onEscKey));
-        onBeforeUnmount(() => window.removeEventListener('keydown', onEscKey));
+        function onOutsideClick(event) {
+            if (!menuOpen.value) return;
+            if (menuWrapRef.value && menuWrapRef.value.contains(event.target)) return;
+            menuOpen.value = false;
+        }
+        onMounted(() => {
+            window.addEventListener('keydown', onEscKey);
+            document.addEventListener('pointerdown', onOutsideClick);
+        });
+        onBeforeUnmount(() => {
+            window.removeEventListener('keydown', onEscKey);
+            document.removeEventListener('pointerdown', onOutsideClick);
+        });
 
         return {
             applySnapshot, audioState, closeNews, codexData, codexDialogRef, codexLoading, codexOpen, exitGame, exportFeedback,
-            gameUi, menuOpen, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
+            gameUi, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
             saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, snapshotsList, snapshotsOpen, testAi
         };
     },
@@ -434,7 +446,7 @@ const GameToolbar = defineComponent({
                 </button>
                 <button type="button" :title="audioState.muted ? '开启和风音效' : '静音'" @click="onToggleMute">{{ audioState.muted ? '静' : '音' }}</button>
                 <button v-if="snapshot.gm" type="button" title="高级控制台" @click="openConsole">控</button>
-                <div class="th-toolbar-menu-wrap">
+                <div ref="menuWrapRef" class="th-toolbar-menu-wrap">
                     <button type="button" class="th-menu-trigger" :aria-expanded="menuOpen" title="更多菜单" @click="menuOpen = !menuOpen">⋯</button>
                     <div v-if="menuOpen" class="th-toolbar-dropdown" role="menu">
                         <button type="button" role="menuitem" @click="openSnapshots">时序分支快照</button>
@@ -1100,6 +1112,8 @@ export const GameScreen = defineComponent({
                 }
                 if (res?.current_scene) {
                     state.currentSession.currentScene = res.current_scene;
+                    sessionStorage.setItem('ghost_current_scene', res.current_scene);
+                    renderCharacterInfo();
                 }
                 playSfx('bell');
                 if (action === 'banquet' && res?.banquet?.summary) {
@@ -1140,7 +1154,10 @@ export const GameScreen = defineComponent({
                 const character = res?.character || {};
                 const recovery = res?.recovery || {};
                 state.currentSession.isDead = false;
-                if (recovery.destination) state.currentSession.currentScene = recovery.destination;
+                if (recovery.destination) {
+                    state.currentSession.currentScene = recovery.destination;
+                    sessionStorage.setItem('ghost_current_scene', recovery.destination);
+                }
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.time) state.currentSession.time = character.time;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
@@ -1159,7 +1176,7 @@ export const GameScreen = defineComponent({
                     });
                 }
                 playSfx('bell');
-                updateTimeDisplay();
+                renderCharacterInfo();
                 await refreshNPCList();
                 showToast(`已由${destination}救护苏醒，可以继续行动`, 2600, 'success');
             } catch (error) {

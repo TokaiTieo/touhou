@@ -10,17 +10,39 @@ from backend.version import SAVE_SCHEMA_VERSION
 LATEST_SAVE_VERSION = SAVE_SCHEMA_VERSION
 
 
+def _parse_schema_int(value, default: int = 1) -> int:
+    if value is None or isinstance(value, bool):
+        return int(default)
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def _ensure_dict(character: Dict, key: str, default: Dict = None) -> Dict:
+    val = character.get(key)
+    if not isinstance(val, dict):
+        val = copy.deepcopy(default) if default is not None else {}
+        character[key] = val
+    return val
+
+
+def _ensure_list(character: Dict, key: str) -> list:
+    val = character.get(key)
+    if not isinstance(val, list):
+        val = []
+        character[key] = val
+    return val
+
+
 def migrate_save_schema(character: Dict) -> bool:
     from backend.services.storage_paths import require_supported_save
     require_supported_save(character)
     changed = False
-    try:
-        version = int(character.get("save_version", 1) or 1)
-    except (TypeError, ValueError):
-        version = 1
+    version = _parse_schema_int(character.get("save_version"), 1)
 
     if version < 5:
-        experience = character.setdefault("skill_experience", {})
+        experience = _ensure_dict(character, "skill_experience")
         for name in ("弹幕熟练度", "调查熟练度", "交涉熟练度", "生存熟练度"):
             experience.setdefault(name, 0)
         incident = character.get("incident_state")
@@ -28,7 +50,7 @@ def migrate_save_schema(character: Dict) -> bool:
             incident.setdefault("resolution_path", None)
             incident.setdefault("resolution_path_title", "")
             incident.setdefault("aftermath", "")
-        history = character.setdefault("migration_history", [])
+        history = _ensure_list(character, "migration_history")
         if not any(item.get("version") == 5 for item in history if isinstance(item, dict)):
             history.append({
                 "version": 5,
@@ -37,7 +59,7 @@ def migrate_save_schema(character: Dict) -> bool:
             })
         character["content_schema_version"] = max(
             2,
-            int(character.get("content_schema_version", 1) or 1)
+            _parse_schema_int(character.get("content_schema_version"), 1)
         )
         character["save_version"] = 5
         changed = True
@@ -60,7 +82,7 @@ def migrate_save_schema(character: Dict) -> bool:
             "estimated_tokens": 0,
             "last_error": None,
         })
-        history = character.setdefault("migration_history", [])
+        history = _ensure_list(character, "migration_history")
         if not any(item.get("version") == 6 for item in history if isinstance(item, dict)):
             history.append({
                 "version": 6,
@@ -89,7 +111,7 @@ def migrate_save_schema(character: Dict) -> bool:
         character.setdefault("spellcard_mastery", {})
         character.setdefault("opponent_adaptation", {})
         character.setdefault("npc_simulation", {"last_simulated_hour": 0, "events": []})
-        history = character.setdefault("migration_history", [])
+        history = _ensure_list(character, "migration_history")
         if not any(item.get("version") == 7 for item in history if isinstance(item, dict)):
             history.append({
                 "version": 7,
@@ -137,7 +159,7 @@ def migrate_save_schema(character: Dict) -> bool:
         character.setdefault("onboarding", {
             "version": 1, "enabled": False, "dismissed": True, "completed_steps": [], "current_step": None,
         })
-        history = character.setdefault("migration_history", [])
+        history = _ensure_list(character, "migration_history")
         if not any(item.get("version") == 8 for item in history if isinstance(item, dict)):
             history.append({
                 "version": 8,
@@ -155,7 +177,7 @@ def migrate_save_schema(character: Dict) -> bool:
 
     if version < 9:
         character["save_version"] = 9
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 9, "applied_at": datetime.now().isoformat(),
             "summary": "记忆档案、操作回执、人物计划与历史消息定位升级",
         })
@@ -163,7 +185,7 @@ def migrate_save_schema(character: Dict) -> bool:
 
     if version < 10:
         character["save_version"] = 10
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 10, "applied_at": datetime.now().isoformat(),
             "summary": "帕秋莉身份合并，旧记忆与关系冲突快照保留",
         })
@@ -175,7 +197,7 @@ def migrate_save_schema(character: Dict) -> bool:
             if isinstance(receipt, dict) and isinstance(receipt.get("result"), dict):
                 receipt["result"] = command_result(receipt["result"])
         character["save_version"] = 11
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 11, "applied_at": datetime.now().isoformat(),
             "summary": "完整剧情分块归档、跨人物记忆排序与统一身份映射升级",
         })
@@ -193,7 +215,7 @@ def migrate_save_schema(character: Dict) -> bool:
             if isinstance(character["story_summary"], dict):
                 character["story_summary"]["version"] = 1
         character["save_version"] = 12
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 12, "applied_at": datetime.now().isoformat(),
             "summary": "人物归属、记忆来源标记及纠错回档保护；保留全部旧原文",
         })
@@ -207,20 +229,22 @@ def migrate_save_schema(character: Dict) -> bool:
         if character.get("story_summary"):
             character.setdefault("attribution_legacy_story_summary", copy.deepcopy(character["story_summary"]))
         ensure_life_state(character)
-        names = set(character.get("relationship_progress", {})) | set(character.get("relationships_map", {}))
+        rel_progress = _ensure_dict(character, "relationship_progress")
+        rel_map = _ensure_dict(character, "relationships_map")
+        names = set(rel_progress) | set(rel_map)
         for name in names:
-            progress = character.get("relationship_progress", {}).get(name, {})
+            progress = rel_progress.get(name) if isinstance(rel_progress.get(name), dict) else {}
             dimensions = relationship_dimensions(character, name)
-            label = str(progress.get("stage", "")) + str(character.get("relationships_map", {}).get(name, ""))
+            label = str(progress.get("stage", "")) + str(rel_map.get(name, ""))
             if any(word in label for word in ("恋人", "伴侣", "热恋", "深爱")):
                 dimensions["status"] = "legacy_confirmed"
-        for event in character.get("open_events", []):
+        for event in _ensure_list(character, "open_events"):
             if isinstance(event, dict):
                 register_event(character, event)
         upgrade_legacy_discoveries(character)
-        character.setdefault("relationship_proposals", [])
+        _ensure_list(character, "relationship_proposals")
         character["save_version"] = 13
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 13, "applied_at": datetime.now().isoformat(),
             "summary": "日常生活、人物实际计划、多维关系与主动邀约、事件状态和归属日记；保留旧关系原值",
         })
@@ -234,7 +258,7 @@ def migrate_save_schema(character: Dict) -> bool:
             character.setdefault("attribution_legacy_story_summary", copy.deepcopy(character["story_summary"]))
         character.setdefault("agent_state", default_agent_state())
         character["save_version"] = 14
-        character.setdefault("migration_history", []).append({
+        _ensure_list(character, "migration_history").append({
             "version": 14, "applied_at": datetime.now().isoformat(),
             "summary": "可选 NPC 独立协作、权限版本与待处理互动；默认保持原模式，保留旧存档全部内容",
         })

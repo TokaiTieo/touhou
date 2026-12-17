@@ -173,6 +173,7 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = Fal
         "banquet": None,
         "variant": {},
         "final_chapter": False,
+        "ending_id": None,
         "chronicle": None,
         "peace_mode": False,
         "hard_mode": bool(hard_mode),

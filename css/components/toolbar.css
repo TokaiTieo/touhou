@@ -138,7 +138,8 @@
     padding: 6px;
     border-radius: 10px;
     background: var(--panel, #fbf7ef);
-    border: 1px solid rgba(90, 68, 52, 0.22);
+    border: 1px solid var(--line, rgba(90, 68, 52, 0.22));
+    color: var(--ink);
     box-shadow: 0 10px 26px rgba(32, 22, 14, 0.18);
     display: grid;
     gap: 4px;

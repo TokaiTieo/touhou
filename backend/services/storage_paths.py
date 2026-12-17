@@ -11,6 +11,10 @@ class FutureSaveVersion(ValueError):
     pass
 
 
+class CorruptSaveError(ValueError):
+    pass
+
+
 def safe_identifier(value):
     if not isinstance(value, str) or not value or value != value.strip():
         return False

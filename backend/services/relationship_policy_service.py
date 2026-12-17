@@ -96,11 +96,27 @@ def relationship_update_policy(
     if character.get("gm_mode"):
         return {"score": requested_score, "clamped": False, "reason": "producer_override"}
     if boundary.get("last_signal") == "refusal" and _number(boundary.get("cooldown_until_hour"), 0) >= _absolute_hour(character):
-        return {
-            "score": max(-100, min(requested_score, old_score - 15)),
-            "clamped": True,
-            "reason": "explicit_refusal",
-        }
+        is_explicit_refusal_turn = any(word in text for word in REFUSAL_WORDS)
+        pushes_romance = (
+            any(word in text for word in RELATIONSHIP_WORDS + MATURE_CUES)
+            or (requested_score > old_score and requested_score >= 65)
+        )
+        if is_explicit_refusal_turn or pushes_romance:
+            return {
+                "score": max(-100, min(requested_score, old_score - 15)),
+                "clamped": True,
+                "reason": "explicit_refusal",
+            }
+        # Friendly/ordinary interaction during friendship/refusal cooldown: never penalize,
+        # only cap upward progression below romantic threshold.
+        if requested_score > old_score:
+            ceiling = max(old_score, 59.0)
+            capped = min(requested_score, old_score + 6.0, ceiling)
+            return {
+                "score": capped,
+                "clamped": capped != requested_score,
+                "reason": "friendship_boundary" if capped != requested_score else "accepted",
+            }
     if requested_score <= old_score:
         return {
             "score": max(-100, max(requested_score, old_score - 30)),

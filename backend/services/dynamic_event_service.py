@@ -154,6 +154,9 @@ def select_npc_initiative(character: Dict, events_path: Path, scene: str, scene_
         "type": "来信与邀约", "scene": scene, "npc_name": npc,
         "description": f"{npc}主动送来消息，提到「{event.get('title')}」：{event.get('description', '')}",
         "hooks": event.get("hooks", []), "source": "npc_initiative_v1",
+        "chain": event.get("chain"),
+        "stage": event.get("stage"),
+        "activity_id": event.get("activity_id"),
         "created_at": datetime.now().isoformat(),
     }
     runtime.setdefault("seen", {})[event.get("id")] = now_hour

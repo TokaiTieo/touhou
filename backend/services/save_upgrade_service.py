@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterable
@@ -28,12 +30,23 @@ def _write_once(path: Path, data: Dict) -> None:
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    temporary.replace(path)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            try:
+                os.fsync(handle.fileno())
+            except OSError:
+                pass
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def write_upgrade_artifacts(
@@ -54,8 +67,8 @@ def write_upgrade_artifacts(
 
     before_paths = set(_field_paths(before))
     after_paths = set(_field_paths(after))
-    before_history = before.get("migration_history", [])
-    after_history = after.get("migration_history", [])
+    before_history = before.get("migration_history") if isinstance(before.get("migration_history"), list) else []
+    after_history = after.get("migration_history") if isinstance(after.get("migration_history"), list) else []
     added_history = [
         item for item in after_history
         if isinstance(item, dict) and item not in before_history

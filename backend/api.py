@@ -19,7 +19,7 @@ from backend.security import (
 )
 from backend.utils.logging_config import configure_logging
 from backend.version import APP_VERSION
-from backend.services.storage_paths import InvalidStoragePath, FutureSaveVersion
+from backend.services.storage_paths import CorruptSaveError, InvalidStoragePath, FutureSaveVersion
 
 configure_logging(DATA_DIR, DEBUG)
 logger = logging.getLogger(__name__)
@@ -64,9 +64,15 @@ app.middleware("http")(build_local_cors_middleware(_allowed_cors_origins))
 # 全局异常处理器
 @app.exception_handler(InvalidStoragePath)
 @app.exception_handler(FutureSaveVersion)
+@app.exception_handler(CorruptSaveError)
 async def storage_exception_handler(request: Request, exc: ValueError):
-    return JSONResponse(status_code=409 if isinstance(exc, FutureSaveVersion) else 400,
-                        content={"detail": str(exc)})
+    if isinstance(exc, FutureSaveVersion):
+        status_code = 409
+    elif isinstance(exc, CorruptSaveError):
+        status_code = 422
+    else:
+        status_code = 400
+    return JSONResponse(status_code=status_code, content={"detail": str(exc)})
 
 
 @app.exception_handler(Exception)

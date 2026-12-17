@@ -112,9 +112,12 @@ DEEPSEEK_API_KEY, DEEPSEEK_API_KEY_SOURCE = _resolve_api_key(
 )
 if IS_FROZEN and DEEPSEEK_API_KEY_SOURCE == "env_file" and not SECRET_PATH.exists():
     try:
+        import re as _re
+
         save_secret(SECRET_PATH, DEEPSEEK_API_KEY)
         if ENV_PATH.exists():
-            safe_lines = [line for line in ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if not line.startswith("DEEPSEEK_API_KEY=")]
+            _key_line_re = _re.compile(r"^\s*(?:export\s+)?DEEPSEEK_API_KEY\s*=")
+            safe_lines = [line for line in ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if not _key_line_re.match(line)]
             safe_lines.insert(0, "DEEPSEEK_API_KEY=")
             ENV_PATH.write_text("\n".join(safe_lines) + "\n", encoding="utf-8")
     except OSError as exc:

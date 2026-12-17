@@ -56,15 +56,16 @@ def resolve_final_ending_id(character: Dict, incident: Optional[Dict] = None) ->
     if bool(inc.get("hard_mode") or campaign.get("hard_mode")):
         return "ending_hard_cycle"
     history = [item for item in (character.get("incident_history") or []) if isinstance(item, dict)]
-    paths = [str(item.get("path") or "").lower() for item in history]
     cur_cycle = max(1, int(campaign.get("cycle", 1) or 1))
+    cycle_history = [
+        item for item in history
+        if int(item.get("cycle", 1) or 1) == cur_cycle
+    ]
+    paths = [str(item.get("path") or "").lower() for item in cycle_history]
     cur_id = inc.get("id")
     cur_in_history = bool(
         cur_id
-        and any(
-            item.get("id") == cur_id and int(item.get("cycle", 1) or 1) == cur_cycle
-            for item in history
-        )
+        and any(item.get("id") == cur_id for item in cycle_history)
     )
     cur_path = str(inc.get("resolution_path") or "").lower()
     if cur_path and not cur_in_history:
@@ -78,10 +79,12 @@ def resolve_final_ending_id(character: Dict, incident: Optional[Dict] = None) ->
     )
     if spellcard_hits >= max(3, diplomacy_hits, invest_hits) and spellcard_hits > 0:
         return "ending_danmaku_master"
-    if diplomacy_hits >= max(2, invest_hits) or deep_bonds >= 3:
+    if diplomacy_hits >= max(2, invest_hits) and diplomacy_hits > 0:
         return "ending_true_harmony"
     if invest_hits >= 2:
         return "ending_sage_investigator"
+    if deep_bonds >= 3 and diplomacy_hits >= 1:
+        return "ending_true_harmony"
     return "ending_shrine_guardian"
 
 

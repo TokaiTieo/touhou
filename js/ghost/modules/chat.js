@@ -575,8 +575,6 @@ export async function handleDeleteHistory(fromIndex) {
 
     if (delRes && typeof delRes.is_dead === 'boolean') {
         state.currentSession.isDead = delRes.is_dead;
-    } else if (wasDead) {
-        state.currentSession.isDead = false;
     }
     if (delRes?.player_state && typeof delRes.player_state === 'object') {
         state.currentSession.playerState = { ...delRes.player_state };

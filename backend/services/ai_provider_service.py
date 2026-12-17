@@ -1,11 +1,14 @@
 """Validation and display metadata for OpenAI-compatible providers."""
 
 import ipaddress
+import re
+import socket
 from typing import Iterable, List
 from urllib.parse import urlparse
 
 
 DEFAULT_MODELS = ["deepseek-v4-flash", "deepseek-v4-pro"]
+_INT_LIKE_LABEL_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]+|0[0-7]+|[0-9]+)$")
 _BLOCKED_METADATA_HOSTS = {
     "metadata.google.internal",
     "metadata.goog",
@@ -49,20 +52,59 @@ def _is_local_or_lan_host(host: str) -> bool:
     return ip.is_loopback or ip.is_private
 
 
+def _is_nonstandard_ip_host(lowered: str) -> bool:
+    """Detect decimal, hex, octal, or shorthand IPv4 literals rejected by strict ipaddress."""
+    if not lowered or ":" in lowered:
+        return False
+    labels = lowered.split(".")
+    if not labels or not all(_INT_LIKE_LABEL_RE.match(label) for label in labels):
+        return False
+    return _unwrap_ip(lowered) is None
+
+
+def _is_forbidden_resolved_ip(ip) -> bool:
+    if ip is None:
+        return False
+    if str(ip) in _BLOCKED_METADATA_HOSTS:
+        return True
+    return bool(ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_loopback or ip.is_private or ip.is_reserved)
+
+
 def _assert_safe_host(host: str, scheme: str) -> None:
     lowered = (host or "").strip().lower().rstrip(".")
     if not lowered:
         raise ValueError("接口地址缺少有效主机名")
     if lowered in _BLOCKED_METADATA_HOSTS:
         raise ValueError("禁止访问云元数据或受限内网端点")
+    if _is_nonstandard_ip_host(lowered):
+        raise ValueError("禁止使用非标准 IP 地址格式")
     ip = _unwrap_ip(lowered)
     if ip is not None:
         if str(ip) in _BLOCKED_METADATA_HOSTS:
             raise ValueError("禁止访问云元数据或受限内网端点")
         if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
             raise ValueError("禁止访问链路本地或元数据 IP 地址")
+    elif not _is_local_or_lan_host(lowered):
+        # DNS resolution check for non-local hostnames to prevent DNS rebinding / metadata SSRF
+        try:
+            addrinfos = socket.getaddrinfo(lowered, None, type=socket.SOCK_STREAM)
+        except OSError:
+            addrinfos = []
+        for entry in addrinfos:
+            resolved_ip = _unwrap_ip(entry[4][0])
+            if _is_forbidden_resolved_ip(resolved_ip):
+                raise ValueError("域名解析到受限的本机、内网或云元数据地址")
     if scheme == "http" and not _is_local_or_lan_host(lowered):
         raise ValueError("公网接口必须使用 HTTPS，明文 HTTP 仅允许本机或局域网模型服务")
+
+
+def url_origin_key(url: str) -> tuple[str, str, int]:
+    """Return normalized (scheme, hostname, effective_port) for strict origin comparison."""
+    parsed = urlparse(normalize_base_url(url))
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
+    port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
+    return (scheme, host, port)
 
 
 def normalize_base_url(value: str) -> str:
