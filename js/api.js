@@ -334,10 +334,30 @@ async function validateCharacter(userInput, chapterIndex) {
 }
 
 // 创建自定义角色
-async function createCharacter(profile, chapterIndex) {
+// Keep an uncertain first write tied to this open form only. A different
+// profile or a newly opened form may intentionally start a namesake. Never
+// persist the character sheet or a one-use grant in browser command storage.
+export function characterStartForm() {
+    let pending;
+    return async (profile, chapterIndex) => {
+        const key = JSON.stringify([chapterIndex, { ...profile, gm_grant: undefined }]);
+        if (pending?.key !== key) pending = { key, id: safeRandomUUID() };
+        try {
+            const result = await createCharacter(profile, chapterIndex, pending.id);
+            pending = null;
+            return result;
+        } catch (error) {
+            if (error.status && error.status < 500) throw error;
+            throw new Error('还没收到开局回执。请保留当前资料重试，或返回角色列表查看。', { cause: error });
+        }
+    };
+}
+
+async function createCharacter(profile, chapterIndex, operationId = safeRandomUUID()) {
     return await apiCall('/ghost/create_character', {
         method: 'POST',
         body: {
+            operation_id: operationId,
             profile: profile,
             chapter_index: chapterIndex
         }

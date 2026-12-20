@@ -7,7 +7,7 @@ import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
-import { applyStoryTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, readTravellerPage, unavailable } from './lantern-session.js';
+import { applyStoryTurn, clock, cost, itinerary, travellerForm, enterTraveller, followLantern, readLantern, readTravellerPage, unavailable } from './lantern-session.js';
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',
@@ -46,6 +46,7 @@ export const LanternDialog = defineComponent({
         const trial = ref(Boolean(appUi.modalPayload?.trial));
         const sound = trial.value && Boolean(appUi.modalPayload?.sound);
         const name = ref('');
+        const createTraveller = travellerForm(sound ? 'soundwalk' : 'lantern');
         const owner = ref(trial.value ? '' : state.currentSession.characterId);
         let active = true;
         const boardKey = computed(() => page.value?.board ? draftKey(owner.value, page.value) : '');
@@ -95,7 +96,7 @@ export const LanternDialog = defineComponent({
             error.value = '';
             try {
                 if (trial.value) {
-                    if (!owner.value) owner.value = (await createTraveller(name.value, sound ? 'soundwalk' : 'lantern')).character_id;
+                    if (!owner.value) owner.value = (await createTraveller(name.value)).character_id;
                     if (!active) return;
                     await enterTraveller(owner.value);
                     if (!active) return;

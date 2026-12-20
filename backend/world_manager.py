@@ -873,6 +873,15 @@ def ensure_character_fields(character: Dict) -> Dict:
     from backend.services.character_fields_service import ensure_character_fields as _ensure_fields
     return _ensure_fields(character)
 
+def has_character_files(character_id: str, world_id: str = None) -> bool:
+    """Check for existing or interrupted saves inside the same storage root as load_character."""
+    require_identifier(character_id)
+    root = get_characters_dir(world_id)
+    return (contained_path(root, f"{character_id}.json").exists()
+            or contained_path(root, "_transactions", f"{character_id}.json").exists()
+            or get_tasks_path(character_id, world_id).exists())
+
+
 def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
     """加载角色数据（自动补全缺失字段）"""
     characters_dir = get_characters_dir(world_id)

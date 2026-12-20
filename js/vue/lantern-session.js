@@ -1,5 +1,5 @@
 import { computed, defineComponent } from '../vendor/vue.esm-browser.prod.js';
-import { apiCall, createCharacter } from '../api.js';
+import { apiCall, characterStartForm } from '../api.js';
 import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { loadAndEnterGhostMode, saveGhostSessionToStorage } from '../ghost/core/session.js';
 import { state } from '../ghost/core/state.js';
@@ -73,10 +73,11 @@ export const LanternEntry = defineComponent({
     `
 });
 
-export function createTraveller(name, mode = 'lantern') {
+export function travellerForm(mode = 'lantern') {
+    const submit = characterStartForm();
     const sound = mode === 'soundwalk';
     const press = mode === 'press';
-    return createCharacter({
+    return name => submit({
         name: name.trim() || (press ? '送报人' : sound ? '听风客' : '拾灯客'), origin_preset: 'outsider_shrine', age: 24,
         identity: '外界迷途者', background: press ? '门缝里塞进一张印着明天日期的报纸。'
             : sound ? '在博丽神社醒来，手里有只空八音盒。' : '醒来时身在博丽神社。石阶上有一盏湿淋淋的走马灯。'

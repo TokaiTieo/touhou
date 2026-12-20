@@ -4,7 +4,7 @@ import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
-import { applyStoryTurn, createTraveller, enterTraveller, readTravellerPage, unavailable } from './lantern-session.js';
+import { applyStoryTurn, travellerForm, enterTraveller, readTravellerPage, unavailable } from './lantern-session.js';
 import { useModalA11y } from './modal-a11y.js';
 
 // Chapter transitions change tasks, rosters, rewards and sometimes location.
@@ -25,6 +25,7 @@ export async function changeChapter(action, options = {}, page = null) {
 export function usePress() {
     const trial = ref(!!appUi.modalPayload?.trial);
     let returnTo = appUi.modalPayload?.article;
+    const createTraveller = travellerForm('press');
     const owner = ref(trial.value ? '' : state.currentSession.characterId);
     const name = ref('');
     const dialog = ref(null);
@@ -109,7 +110,7 @@ export function usePress() {
         error.value = notice.value = '';
         try {
             if (trial.value) {
-                if (!owner.value) owner.value = (await createTraveller(name.value, 'press')).character_id;
+                if (!owner.value) owner.value = (await createTraveller(name.value)).character_id;
                 if (!active()) return;
                 await enterTraveller(owner.value);
                 trial.value = false;

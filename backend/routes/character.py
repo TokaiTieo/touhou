@@ -2,11 +2,12 @@ import logging
 # backend/routes/character.py
 # 角色管理相关路由
 
+import hashlib
 import uuid
 import json
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Dict, Optional, Any
 
 from backend.world_manager import (
@@ -19,7 +20,10 @@ from backend.world_manager import (
     load_tasks,
     get_locations_dir,
     get_current_world_path,
-    save_tasks
+    character_write_lock,
+    has_character_files,
+    get_tasks_path,
+    save_turn_bundle,
 )
 from backend.services.ai_service import call_ai_async, clean_json_response
 from backend.services.incident_service import sync_incident_from_tasks
@@ -210,6 +214,7 @@ def _build_touhou_initial_tasks() -> Dict[str, Any]:
 
 
 class CreateCharacterRequest(BaseModel):
+    operation_id: Optional[str] = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{12,128}$")
     profile: Dict[str, Any]
     chapter_index: int = 1
 
@@ -421,14 +426,37 @@ async def list_origin_presets():
 
 @router.post("/create_character")
 async def create_character_endpoint(request: CreateCharacterRequest):
-    """创建角色"""
+    """Retry a single submitted form without reusing names as save identities."""
+    operation = request.operation_id
+    # Only the server chooses filenames. Modern forms keep one random operation
+    # per attempt. Old clients deliberately get a new record on every request.
+    character_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"touhou:start:{get_current_world()}:{operation}")
+                       if operation else uuid.uuid4())
+    public = {k: v for k, v in request.profile.items() if k != "gm_grant"}
+    signature = hashlib.sha256(json.dumps([request.chapter_index, public], sort_keys=True).encode()).hexdigest()
+    with character_write_lock(character_id):
+        if has_character_files(character_id):
+            # load_character also finishes interrupted first writes. Never
+            # overwrite an unrelated or partial record, even on a collision.
+            saved = load_character(character_id)
+            first = (saved or {}).get("creation_receipt")
+            if not (operation and isinstance(first, dict) and first.get("signature") == signature
+                    and saved.get("character_id") == character_id and isinstance(first.get("fields"), dict)
+                    and first.get("scene") and get_tasks_path(character_id).is_file()):
+                raise HTTPException(status_code=409, detail="这次开局的资料已变化，请返回角色列表核对。")
+            public.pop("gm_mode", None)
+            return {"status": "ok", "character_id": character_id, "profile": {**public, **first["fields"]},
+                    "starting_location": first["scene"]}
+        return _create_record(request, character_id, signature)
+
+
+def _create_record(request: CreateCharacterRequest, character_id: str, signature: str):
     from backend.services.world_economy_service import (
         ORIGIN_PRESET_MAP,
         apply_origin_preset,
         ensure_aya_news_edition,
     )
-    character_id = str(uuid.uuid4())
-    
+
     # 获取当前世界的起始地点
     world_path = get_current_world_path()
     world_config_path = world_path / "world.json"
@@ -565,8 +593,15 @@ async def create_character_endpoint(request: CreateCharacterRequest):
     character_data = ensure_character_fields(character_data)
     character_data.pop("_migrated", None)
     
-    save_character(character_id, character_data)
-    save_tasks(character_id, _build_touhou_initial_tasks())
+    if request.operation_id:
+        # Preserve the response even if the player moves or edits the profile.
+        # Do not persist the grant or a second copy of their biography.
+        character_data["creation_receipt"] = {
+            "signature": signature, "scene": starting_location,
+            "fields": {k: request.profile[k] for k in ("age", "adult_verified", "origin_type") if k in request.profile},
+        }
+    save_turn_bundle(character_id, character_data, _build_touhou_initial_tasks(),
+                     expected_character_revision=0, expected_tasks_revision=0)
     
     if gm_mode:
         logger.info(f"🎮 角色 {character_id} 已创建并启用高权限模式")

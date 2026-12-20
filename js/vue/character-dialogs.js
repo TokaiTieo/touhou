@@ -1,6 +1,6 @@
 import { computed, defineComponent, onMounted, reactive, ref } from '../vendor/vue.esm-browser.prod.js';
 import {
-    createCharacter,
+    characterStartForm,
     getOriginPresets,
     importCharacter,
     listCharacters,
@@ -118,6 +118,7 @@ export const CharacterCreationDialog = defineComponent({
         const phase = ref('describe');
         const description = ref('');
         const selectedPresetId = ref('');
+        const createCharacter = characterStartForm();
         const profile = reactive(emptyProfile());
         const busy = ref(false);
         const message = ref('');
