@@ -33,15 +33,11 @@
 .lt-ticket small { font: .73rem/1.6 var(--font-body); color: #f5e8cc; text-shadow: 0 1px 2px #121723; }
 .lt-ticket b { flex: none; margin-left: auto; color: #ffdf96; font: 600 .92rem/1.5 var(--font-display); }
 .lt-ticket i { font: 1.3em/1 var(--font-body); }
-.lt-ticket.lt-trial {
-    padding: 14px clamp(16px, 3vw, 48px) 14px clamp(70px, 8vw, 110px);
-    margin-bottom: 22px;
-    min-height: 95px;
-}
-.lt-trial img { width: 56px; left: clamp(10px, 2vw, 30px); }
-.lt-trial strong { font-size: 1.5rem; }
-.lt-trial small { font-size: .85rem; }
-.lt-trial b { padding: 7px 14px; font-size: 1.03rem; border: 1px solid #f7d382a6; border-radius: 4px; background: #131f31b5; }
+.lt-stories .lt-ticket { min-height: 95px; margin: 0; padding-right: 18px; padding-left: 90px; }
+.lt-stories .lt-ticket img { width: 56px; left: 18px; }
+.lt-stories .lt-ticket strong { font-size: 1.5rem; }
+.lt-stories .lt-ticket small { font-size: .85rem; }
+.lt-stories .lt-ticket b { padding: 7px 14px; font-size: 1.03rem; border: 1px solid #f7d382a6; border-radius: 4px; background: #131f31b5; }
 .th-toolbar-actions button.lt-shortcut { font: bold .85rem var(--font-display); color: var(--shu); border: 1px solid var(--accent-line); }
 .lt-backdrop {
     --lt-night: #132436;
@@ -127,6 +123,7 @@
 .lt-head .lt-book { margin-left: auto; border: 1px solid #bca17199; font-size: .88rem; padding: 3px 12px; }
 .lt-book span { margin-left: 8px; font: .78rem/1.4 var(--font-body); }
 .lt-head .lt-close { width: 36px; font: 1.58rem/1 var(--font-body); }
+.lt-head h1 + .lt-close { margin-left: auto; }
 .lt-head button:enabled:hover { background: #faf3dc1a; }
 .lt-sheet {
     min-height: 0;
@@ -469,7 +466,7 @@
     .lt-sheet { display: block; overflow-y: auto; overflow-x: hidden; }
     .lt-scene { height: clamp(170px, 26dvh, 300px); }
     .lt-scene::after { inset: 8px; }
-    .lt-hanging { width: auto; height: 92%; }
+    .lt-hanging { width: auto; max-width: 31%; height: 92%; object-fit: contain; object-position: top; }
     .lt-place, .lt-interactive .lt-place { bottom: 16px; left: 20px; }
     .lt-place strong { font-size: 1.85rem; }
     .lt-place small { font-size: .78rem; }
@@ -497,11 +494,6 @@
     .lt-album nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 9px 15px; gap: 2px; }
     .lt-album h2 { display: none; }
     .lt-album nav button { font-size: .96rem; margin: 0; text-align: center; padding: 8px 2px; }
-    .lt-trial strong { font-size: 1.17rem; }
-    .lt-trial small { font-size: .75rem; }
-    .lt-trial b { padding: 6px 9px; font-size: .88rem; }
-    .lt-ticket.lt-trial { padding: 9px 14px 9px 62px; min-height: 78px; }
-    .lt-trial img { width: 45px; }
 }
 @media (max-width: 400px) {
     .lt-head { gap: 4px; padding-inline: 10px; }
@@ -514,10 +506,6 @@
     .lt-tide strong { font-size: 1.02rem; }
     .lt-key { font-size: .74rem; }
     .lt-key svg { width: 17px; height: 17px; }
-    .lt-ticket.lt-trial { padding-left: 54px; gap: 5px; }
-    .lt-trial img { left: 7px; width: 42px; }
-    .lt-trial b { border: 0; padding-inline: 2px; }
-    .lt-trial strong { letter-spacing: .03em; }
 }
 .touhou-high-contrast .lt-backdrop {
     --lt-ink: #fff;
@@ -620,3 +608,64 @@ button.lt-nearby {
 .lt-nearby:enabled:hover { border-color: currentColor; }
 .lt-record .lt-go { color: var(--lt-green); }
 .lt-record .lt-secondary { margin-top: 8px; }
+
+/* Each story can begin from a clean record, or resume from a bookmark below. */
+.lt-stories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-bottom: 22px; }
+.lt-stories .sw-trial {
+    background: linear-gradient(100deg, #132a2c 4%, #153d3ad1 46%, #102d37a8 90%),
+        url('/static/scene-human-village-v1.webp') 60% 52% / cover;
+}
+.lt-stories .sw-trial img, .lt-hanging.sw-chime { filter: drop-shadow(0 0 14px #85fadb8c); }
+.lt-bookmarks { display: grid; width: 100%; gap: 5px; margin-top: 9px; }
+.lt-bookmarks button {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--shu);
+    background: var(--accent-soft);
+    font: 600 .81rem/1.5 var(--font-mincho);
+    min-height: 34px;
+    border: 1px solid var(--accent-line);
+    padding: 5px 9px;
+    border-radius: 4px;
+    text-align: left;
+}
+.lt-bookmarks button::after { content: '›'; font: 1.2rem/1 var(--font-body); }
+.lt-bookmarks button:enabled:hover { border-color: currentColor; }
+.lt-bookmarks button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+@media (max-width: 1050px) {
+    .lt-stories .lt-ticket { padding: 9px 12px 9px 62px; min-height: 80px; }
+    .lt-stories .lt-ticket img { left: 10px; width: 42px; }
+    .lt-stories .lt-ticket strong { font-size: 1.19rem; }
+    .lt-stories .lt-ticket small { font-size: .76rem; }
+    .lt-stories .lt-ticket b { padding: 6px 8px; font-size: .87rem; }
+}
+@media (max-width: 850px) {
+    .lt-stories { grid-template-columns: minmax(0, 1fr); gap: 9px; margin-bottom: 16px; }
+}
+@media (max-width: 420px) {
+    .lt-stories .lt-ticket { gap: 5px; padding-left: 51px; }
+    .lt-stories .lt-ticket img { left: 6px; width: 38px; }
+    .lt-stories .lt-ticket b { padding: 5px 2px; border: 0; background: none; }
+    .lt-stories .lt-ticket strong { letter-spacing: .03em; }
+    .lt-bookmarks button { min-height: 42px; }
+}
+.touhou-high-contrast .lt-stories .lt-ticket { background: #000; }
+
+.th-local-guide { display: grid; gap: 12px; color: var(--ink-soft); line-height: 1.75; }
+.th-local-guide h3 { color: var(--shu); font: 600 1.25rem/1.45 var(--font-display); }
+.th-local-guide button {
+    display: grid;
+    text-align: left;
+    gap: 4px;
+    color: var(--ink);
+    background: var(--panel);
+    padding: 12px 16px;
+    border: 1px solid var(--accent-line);
+    border-left: 3px solid var(--shu);
+    border-radius: 4px;
+    line-height: 1.65;
+}
+.th-local-guide button:is(:hover, :focus-visible) { background: var(--accent-soft); border-color: var(--shu); }
+.th-local-guide strong { color: var(--shu); font: 600 1.06rem/1.45 var(--font-display); }

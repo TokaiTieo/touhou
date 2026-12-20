@@ -67,6 +67,7 @@ async function startGame() {
             console.log('检测到未完成的幽灵模式会话，正在恢复...', characterId);
             if (module.loadAndEnterGhostMode) {
                 // Always restore the authoritative persisted scene from disk rather than stale sessionStorage.
+                await module.refreshNarrationStatus();
                 await module.loadAndEnterGhostMode(characterId, null);
                 window.dispatchEvent(new CustomEvent('touhou:ready'));
                 return;

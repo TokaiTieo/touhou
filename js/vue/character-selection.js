@@ -1,5 +1,6 @@
 import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
 import { convertToNPC as apiConvertToNPC, deleteCharacter, listCharacters, listSnapshots, restoreSnapshot } from '../api.js';
+import { state } from '../ghost/core/state.js';
 import { appUi, openAppModal } from './app-store.js';
 import { LanternEntry } from './lantern-session.js';
 import { useConditionalModalA11y } from './modal-a11y.js';
@@ -36,10 +37,15 @@ export const CharacterSelection = defineComponent({
             appUi.characters = result.characters || [];
         }
 
-        async function play(character) {
+        async function play(character, story = '') {
+            if (busyId.value) return;
             busyId.value = character.character_id;
             try {
-                await props.onPlay(character.character_id, character.current_scene || null);
+                // The menu is a snapshot. Loading with a scene would write a trip made elsewhere back to the old location.
+                await props.onPlay(character.character_id, null);
+                if (story && appUi.view === 'game' && state.currentSession.characterId === character.character_id) {
+                    openAppModal(story);
+                }
             } finally {
                 busyId.value = '';
             }
@@ -183,6 +189,7 @@ export const CharacterSelection = defineComponent({
         }
 
         return {
+            appUi,
             branchName,
             busyId,
             characters,
@@ -222,10 +229,13 @@ export const CharacterSelection = defineComponent({
             <div class="world-info touhou-world-info">
                 <span class="world-info-label">当前舞台</span>
                 <span class="world-info-name">{{ world.name || '幻想乡 - 东方Project' }}</span>
-                <span class="world-info-note">十二章异变自由探索 · {{ characters.length }} 份记录</span>
+                <span class="world-info-note">{{ appUi.offlineHint && !appUi.aiConfigured ? '离线游玩 · AI 叙事可选' : '十二章异变自由探索' }} · {{ characters.length }} 份记录</span>
             </div>
 
-            <LanternEntry trial />
+            <div class="lt-stories" role="group" aria-label="离线故事 · 新建角色试玩">
+                <LanternEntry trial />
+                <LanternEntry trial sound />
+            </div>
 
             <div v-if="!characters.length" class="empty-character-state">尚无异变记录。创建角色后，你会在博丽神社醒来。</div>
 
@@ -241,9 +251,21 @@ export const CharacterSelection = defineComponent({
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
                         <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
+                        <div v-if="!character.is_dead && (character.bookmarks?.lantern || character.bookmarks?.soundwalk)" class="lt-bookmarks" aria-label="接续故事">
+                            <button v-if="character.bookmarks.lantern" type="button" :disabled="!!busyId"
+                                    @click="play(character, 'lantern')" data-resume="lantern">
+                                灯路 · {{ character.bookmarks.lantern.chapter }}
+                                {{ character.bookmarks.lantern.letters ? ' · ' + character.bookmarks.lantern.letters + ' 封信' : ' · ' + character.bookmarks.lantern.scene }}
+                            </button>
+                            <button v-if="character.bookmarks.soundwalk" type="button" :disabled="!!busyId"
+                                    @click="play(character, 'soundwalk')" data-resume="soundwalk">
+                                采音 · {{ character.bookmarks.soundwalk.count }}/5
+                                {{ character.bookmarks.soundwalk.returning ? ' · 回去合奏' : character.bookmarks.soundwalk.destination ? ' · ' + character.bookmarks.soundwalk.destination : ' · 续曲' }}
+                            </button>
+                        </div>
                     </div>
                     <div class="character-card-actions">
-                        <button class="character-play-btn" :disabled="busyId === character.character_id" @click="play(character)">继续异变<span class="title-icon icon-arrow" aria-hidden="true"></span></button>
+                        <button class="character-play-btn" :disabled="!!busyId" @click="play(character)">继续异变<span class="title-icon icon-arrow" aria-hidden="true"></span></button>
                         <button class="character-snapshot-btn" title="时序" aria-label="时序" @click="openSnapshots(character)"><span class="title-icon icon-history" aria-hidden="true"></span><span>时序</span></button>
                         <button class="character-export-btn" title="导出" aria-label="导出" @click="exportCharacter(character)"><span class="title-icon icon-download" aria-hidden="true"></span><span>导出</span></button>
                         <button class="character-to-npc-btn" title="转为NPC" aria-label="转为NPC" @click="convertToNPC(character)"><span class="title-icon icon-person" aria-hidden="true"></span><span>转为NPC</span></button>

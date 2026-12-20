@@ -2,6 +2,8 @@ import { reactive } from '../vendor/vue.esm-browser.prod.js';
 
 export const appUi = reactive({
     view: 'boot',
+    aiConfigured: null,
+    offlineHint: false,
     characters: [],
     world: {
         id: 'world_touhou',
@@ -30,4 +32,11 @@ export function openAppModal(type, payload = null) {
 export function closeAppModal() {
     appUi.modal = null;
     appUi.modalPayload = null;
+}
+
+// Only an explicit action requiring the model should interrupt play.
+export function requireNarration() {
+    if (appUi.aiConfigured !== false) return true;
+    openAppModal('settings');
+    return false;
 }

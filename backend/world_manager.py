@@ -1036,6 +1036,31 @@ def get_all_characters(world_id: str = None) -> List[Dict]:
     return characters
 
 
+def _story_bookmarks(data: Dict) -> Dict:
+    """Project optional books onto the menu without loading, repairing or saving the character."""
+    life = data.get("life_state")
+    if not isinstance(life, dict):
+        return {}
+    result = {}
+    if isinstance(life.get("lantern_trail"), dict):
+        from backend.services.lantern.presentation import summary as lantern_summary
+        try:
+            lamp = lantern_summary(data)
+            if lamp and lamp["stage"] != "invalid" and (lamp["endings"] or lamp["stage"] != "invitation"):
+                result["lantern"] = {key: lamp[key] for key in ("chapter", "scene", "endings", "letters")}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            logger.warning("无法读取灯路书签，保留原记录")
+    if isinstance(life.get("soundwalk"), dict):
+        from backend.services.soundwalk.presentation import summary as sound_summary
+        try:
+            song = sound_summary(data)
+            if song["destination"] or song["count"]:
+                result["soundwalk"] = {key: song[key] for key in ("count", "destination", "returning")}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            logger.warning("无法读取采音书签，保留原记录")
+    return result
+
+
 def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
     """从指定目录加载角色"""
     chars = []
@@ -1077,6 +1102,7 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                     chars.append({
                         "character_id": data.get("character_id"),
                         "profile": data.get("profile", {}),
+                        "bookmarks": _story_bookmarks(data),
                         "current_scene": data.get("status", {}).get("current_scene", "unknown"),
                         "is_dead": data.get("status", {}).get("is_dead", False),
                         "created_at": data.get("created_at"),

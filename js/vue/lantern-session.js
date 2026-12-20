@@ -36,7 +36,7 @@ export function unavailable() {
 
 export const LanternEntry = defineComponent({
     name: 'LanternEntry',
-    props: { trial: Boolean, compact: Boolean },
+    props: { trial: Boolean, compact: Boolean, sound: Boolean },
     setup(props) {
         const progress = computed(() => props.trial ? null : state.currentSession.lantern);
         const nearby = computed(() => progress.value?.letter_scenes?.includes(state.currentSession.currentScene)
@@ -45,13 +45,18 @@ export const LanternEntry = defineComponent({
         function open(letters = false) {
             if (reason.value) return;
             playSfx('page');
-            openAppModal('lantern', { trial: props.trial, letters });
+            openAppModal('lantern', { trial: props.trial, letters, sound: props.sound });
         }
         return { open, progress, reason, nearby };
     },
     template: `
         <button v-if="compact" type="button" class="lt-shortcut" :disabled="!!reason"
                 :title="reason || '借一盏明天 · 灯路'" aria-label="打开灯路" @click="open()">灯</button>
+        <button v-else-if="sound" type="button" class="lt-ticket sw-trial" @click="open()">
+            <img src="/static/ui/chime.svg" alt="">
+            <span><strong>窗外有多远</strong><small>五音解谜 · 旅途合奏 · 可静音</small></span>
+            <b>采音试玩 <i aria-hidden="true">›</i></b>
+        </button>
         <button v-else type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open()">
             <img src="/static/ui/lantern.svg" alt="">
             <span><strong>借一盏明天</strong>
@@ -68,10 +73,10 @@ export const LanternEntry = defineComponent({
     `
 });
 
-export function createTraveller(name) {
+export function createTraveller(name, sound = false) {
     return createCharacter({
-        name: name.trim() || '拾灯客', origin_preset: 'outsider_shrine', age: 24,
-        identity: '外界迷途者', background: '醒来时身在博丽神社。石阶上有一盏湿淋淋的走马灯。'
+        name: name.trim() || (sound ? '听风客' : '拾灯客'), origin_preset: 'outsider_shrine', age: 24,
+        identity: '外界迷途者', background: sound ? '在博丽神社醒来，手里有只空八音盒。' : '醒来时身在博丽神社。石阶上有一盏湿淋淋的走马灯。'
     }, CURRENT_CHAPTER_INDEX);
 }
 

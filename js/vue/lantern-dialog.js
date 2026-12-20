@@ -2,7 +2,7 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref } 
 import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
-import { appUi, closeAppModal } from './app-store.js';
+import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
@@ -44,6 +44,7 @@ export const LanternDialog = defineComponent({
         const notes = ref([]);
         const page = ref(null);
         const trial = ref(Boolean(appUi.modalPayload?.trial));
+        const sound = trial.value && Boolean(appUi.modalPayload?.sound);
         const name = ref('');
         const owner = ref(trial.value ? '' : state.currentSession.characterId);
         let active = true;
@@ -59,7 +60,7 @@ export const LanternDialog = defineComponent({
             playSfx(key ? 'bell' : 'page');
             toTop();
         }
-        const artwork = computed(() => getSceneArtwork(page.value?.current || '博丽神社'));
+        const artwork = computed(() => getSceneArtwork(sound ? '人间之里' : page.value?.current || '博丽神社'));
         const entries = computed(() => page.value?.actions.filter(action => action.id !== 'cross' && !action.id.startsWith('letter.')) || []);
         const searching = computed(() => spots.value.length > 0);
 
@@ -94,9 +95,14 @@ export const LanternDialog = defineComponent({
             error.value = '';
             try {
                 if (trial.value) {
-                    if (!owner.value) owner.value = (await createTraveller(name.value)).character_id;
+                    if (!owner.value) owner.value = (await createTraveller(name.value, sound)).character_id;
                     if (!active) return;
                     await enterTraveller(owner.value);
+                    if (!active) return;
+                    if (sound) {
+                        openAppModal('soundwalk');
+                        return;
+                    }
                     trial.value = false;
                 }
                 const result = await readLantern(owner.value);
@@ -159,7 +165,7 @@ export const LanternDialog = defineComponent({
 
         onMounted(() => { if (!trial.value) load(); });
         return {
-            dialog, sheet, book, page, busy, error, notes, trial, name, owner, boardKey, artwork,
+            sound, dialog, sheet, book, page, busy, error, notes, trial, name, owner, boardKey, artwork,
             inbox, spots, night, nightKey, backToLetters, openChart,
             entries, searching, cost, itinerary, clock, showBook, load, close, choose, select, route, progress, skipping, playBoard
         };
@@ -168,7 +174,7 @@ export const LanternDialog = defineComponent({
         <div class="lt-backdrop" @click.self="close">
             <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="lt-heading" class="lt-shell">
                 <header class="lt-head">
-                    <h1 id="lt-heading">借一盏明天</h1>
+                    <h1 id="lt-heading">{{ sound ? '窗外有多远' : '借一盏明天' }}</h1>
                     <ol v-if="page && !night" class="lt-progress" aria-label="灯路进度">
                         <li v-for="(chapter,i) in page.chapters" :key="chapter" :title="chapter"
                             :class="{ 'is-past': i + 1 < page.chapter }" :aria-current="i + 1 === page.chapter ? 'step' : null">
@@ -180,7 +186,7 @@ export const LanternDialog = defineComponent({
                         {{ book ? '返回灯路' : '灯册' }}<span v-if="!book">{{ page.album.endings.length }}/3</span>
                     </button>
                     <button type="button" class="lt-close" :disabled="busy" @click="close"
-                            :aria-label="night ? '退出夜航' : book ? '收起灯册返回' : '关闭灯路'">×</button>
+                            :aria-label="sound ? '关闭采音序章' : night ? '退出夜航' : book ? '收起灯册返回' : '关闭灯路'">×</button>
                 </header>
                 <div ref="sheet" class="lt-sheet" tabindex="-1" :aria-busy="busy"
                      :class="{ 'lt-has-board': night || page?.board && !page.blocked, 'lt-has-book': book && !night }">
@@ -192,7 +198,8 @@ export const LanternDialog = defineComponent({
                         <div class="lt-scene" :class="{ 'lt-interactive': searching }">
                             <img :src="artwork" :key="artwork" alt="" class="lt-landscape">
                             <template v-if="!page?.board || page.blocked">
-                                <img class="lt-hanging" src="/static/ui/lantern.svg" alt="">
+                                <img v-if="sound" class="lt-hanging sw-chime" src="/static/ui/chime.svg" alt="">
+                                <img v-else class="lt-hanging" src="/static/ui/lantern.svg" alt="">
                                 <i v-for="n in 9" :key="n" class="lt-spark" aria-hidden="true" :style="{ '--n': n }"></i>
                                 <div v-if="searching" class="lt-hunt">
                                     <button type="button" v-for="action in spots" :key="action.id" :data-spot="action.id"
@@ -204,23 +211,31 @@ export const LanternDialog = defineComponent({
                                 </div>
                                 <div class="lt-place">
                                     <small v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }}<span v-if="page.guide && !page.letter">　与{{ page.guide.name }}同行</span></small>
-                                    <small v-else>幻想乡 · 灯路奇谭</small>
-                                    <strong>{{ page?.current || '博丽神社' }}</strong>
+                                    <small v-else>{{ sound ? '来自鞋铺的信' : '幻想乡 · 灯路奇谭' }}</small>
+                                    <strong>{{ sound ? '人间之里' : page?.current || '博丽神社' }}</strong>
                                 </div>
                             </template>
                             <LanternBoard v-else :key="boardKey" :board="page.board" :busy="busy" :storage-key="boardKey" @progress="progress" @land="choose('cross', $event)" />
                         </div>
                         <div class="lt-leaf">
                             <form v-if="trial" class="lt-prologue" @submit.prevent="load">
-                                <div class="lt-rubric"><b>序</b>灯路奇谭 · 离线可玩</div>
-                                <h2>谁在替她答应？</h2>
-                                <p>神社的第七级石阶上，一盏走马灯偷偷练了一夜，想学会说一个「不」字。</p>
-                                <p>挑一位同行者，从村里的旧告示或林间的火苗查起。你替谁捎话、在湖上捞起什么，都会改变渡口的重逢。</p>
-                                <label for="lt-name">你在灯上留下的名字</label>
-                                <input id="lt-name" v-model="name" maxlength="20" placeholder="拾灯客" autocomplete="off" :disabled="busy || !!owner">
-                                <small>新建一份独立角色记录，自动保存。已有角色可在游戏内点「灯」继续。</small>
+                                <template v-if="sound">
+                                    <div class="lt-rubric"><b>序</b>风物采音 · 离线可玩</div>
+                                    <h2>借我五种脚步声吧。</h2>
+                                    <p>鞋匠小满做过几百双鞋，自己却没走出过这条街。她把空八音盒寄到了神社，托你把远方带回来。</p>
+                                    <p>听风铃，或看亮起的数字。敲回曲子，选一条路。遇到声音的主人，还能听见另一半故事。</p>
+                                </template>
+                                <template v-else>
+                                    <div class="lt-rubric"><b>序</b>灯路奇谭 · 离线可玩</div>
+                                    <h2>谁在替她答应？</h2>
+                                    <p>神社的第七级石阶上，一盏走马灯偷偷练了一夜，想学会说一个「不」字。</p>
+                                    <p>挑一位同行者，从村里的旧告示或林间的火苗查起。你替谁捎话、在湖上捞起什么，都会改变渡口的重逢。</p>
+                                </template>
+                                <label for="lt-name">{{ sound ? '你在盒盖上留下的名字' : '你在灯上留下的名字' }}</label>
+                                <input id="lt-name" v-model="name" maxlength="20" :placeholder="sound ? '听风客' : '拾灯客'" autocomplete="off" :disabled="busy || !!owner">
+                                <small>新建一份独立角色记录，自动保存。已有角色可在游戏内{{ sound ? '点「地图 → 采音帖」' : '点「灯」' }}继续。</small>
                                 <button type="submit" :disabled="busy" class="lt-primary">
-                                    {{ busy ? '正在展开灯图…' : owner ? '打开已建记录' : '新建记录，提灯出发' }}
+                                    {{ busy ? '正在翻开记录…' : owner ? '打开已建记录' : sound ? '新建记录，带上八音盒' : '新建记录，提灯出发' }}
                                 </button>
                             </form>
                             <template v-else-if="page">

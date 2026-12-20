@@ -1,5 +1,6 @@
 // js/ghost/modules/chat.js
 import { state } from '../core/state.js';
+import { requireNarration } from '../../vue/app-store.js';
 import { CURRENT_CHAPTER_INDEX } from '../core/constants.js';
 import { events, Events } from '../core/events.js';
 import { renderChatHistory, refreshTasksPanel, updateTimeDisplay, refreshNPCList, renderActionSuggestions, renderCharacterInfo } from '../../vue/game-controller.js';
@@ -39,6 +40,7 @@ export async function handleSendMessage() {
         return;
     }
     
+    if (!requireNarration()) return;
     const action = gameUi.actionDraft.trim();
     const speech = gameUi.speechDraft.trim();
     
@@ -538,6 +540,7 @@ function formatTimeCost(cost) {
 
 // 继续按钮处理
 export async function handleContinue() {
+    if (!requireNarration()) return;
     if (state.isWaitingForAI) {
         showToast('请等待上一条消息处理完成', 1500);
         return;
@@ -595,6 +598,7 @@ export async function handleDeleteHistory(fromIndex) {
 
 // 测试AI连接
 export async function testAIConnection() {
+    if (!requireNarration()) return;
     try {
         const response = await fetch('/api/ghost/test_ai');
         const data = await response.json();

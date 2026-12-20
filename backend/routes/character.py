@@ -651,6 +651,7 @@ async def list_characters_endpoint():
         result.append({
             "character_id": char_data.get("character_id", ""),
             "profile": char_data.get("profile", {}),
+            "bookmarks": char_data.get("bookmarks", {}),
             "is_dead": char_data.get("is_dead", False),
             "created_at": char_data.get("created_at", ""),
             "last_played": char_data.get("last_played", ""),

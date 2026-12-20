@@ -19,7 +19,7 @@ import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
 import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, speakText } from './accessibility.js';
-import { appUi, openAppModal } from './app-store.js';
+import { appUi, openAppModal, requireNarration } from './app-store.js';
 import { hasOpenModal, useConditionalModalA11y } from './modal-a11y.js';
 import {
     fillComposer,
@@ -141,6 +141,15 @@ function buildSuggestions() {
                 action: `呼唤在场的${duel.eligible_ally}施展盟友援护，协同打乱${opponent}的适应节奏`,
                 speech: `${duel.eligible_ally}，助我一臂之力！`
             }] : [])
+        ];
+    }
+
+    if (appUi.aiConfigured === false && !state.currentSession.isDead) {
+        return [
+            { label: '走灯路', mark: '灯', panel: 'lantern', title: '寻线索，渡过灯河' },
+            { label: '采音帖', mark: '音', panel: 'soundwalk', title: '寻找五地的声音' },
+            { label: '行旅图', mark: '图', panel: 'atlas', title: '查找人物、地点与路程' },
+            { label: '过日常', mark: '常', panel: 'life', title: '在当地活动，或歇一歇' }
         ];
     }
 
@@ -754,7 +763,7 @@ const NpcPanel = defineComponent({
     name: 'NpcPanel',
     props: { npcs: Array },
     emits: ['helper', 'detail', 'observe', 'talk', 'add'],
-    setup() { return { npcAccent, resolveNpcAvatarUrl }; },
+    setup() { return { appUi, npcAccent, resolveNpcAvatarUrl }; },
     template: `
         <div class="th-encounters">
             <button type="button" class="th-helper-record" @click="$emit('helper')">
@@ -768,8 +777,8 @@ const NpcPanel = defineComponent({
                 <div class="th-npc-copy"><strong>{{ npc.name }}</strong><small>{{ npc.profile?.identity || '幻想乡居民' }}</small><small v-if="npc.schedule_status">{{ npc.schedule_status }}</small></div>
                 <div class="th-npc-actions">
                     <button type="button" title="人物详情" @click="$emit('detail', npc)">详</button>
-                    <button type="button" title="观察" @click="$emit('observe', npc)">察</button>
-                    <button type="button" class="primary" title="开始对话" @click="$emit('talk', npc)">话</button>
+                    <button type="button" :title="appUi.aiConfigured === false ? '观察需要配置 AI' : '观察'" @click="$emit('observe', npc)">察</button>
+                    <button type="button" class="primary" :title="appUi.aiConfigured === false ? '对话需要配置 AI' : '开始对话'" @click="$emit('talk', npc)">话</button>
                 </div>
             </article>
             <button type="button" class="th-add-npc" @click="$emit('add')">＋ 添加自定义角色</button>
@@ -951,7 +960,7 @@ export const GameScreen = defineComponent({
                     group: activeDuel.value ? '对决战术' : '快捷建议',
                     label: s.label,
                     hint: `Alt+${['Q', 'W', 'E', 'R'][idx] || ''}`,
-                    run: () => { selectSuggestion(s); closePalette(); actionRef.value?.focus(); }
+                    run: () => { closePalette(); selectSuggestion(s); if (!s.panel) actionRef.value?.focus(); }
                 });
             });
             (npcs.value || []).forEach(npc => {
@@ -1240,6 +1249,7 @@ export const GameScreen = defineComponent({
         async function reroll(index) {
             const message = state.chatHistory[index];
             if (!message || message.isRewriting || message.conversationIndex === undefined) return;
+            if (!requireNarration()) return;
             message.isRewriting = true;
             refreshGameUi();
             try {
@@ -1318,6 +1328,7 @@ export const GameScreen = defineComponent({
         }
         async function describeArrival(arrivalCard) {
             if (!arrivalCard || arrivalCard.described || state.isWaitingForAI) return;
+            if (!requireNarration()) return;
             arrivalCard.described = true;
             try {
                 const { callAIAndRespond } = await import('../ghost/modules/chat.js');
@@ -1327,10 +1338,18 @@ export const GameScreen = defineComponent({
                 arrivalCard.described = false;
             }
         }
-        function selectSuggestion(item) { fillComposer(item.action, item.speech); }
+        function selectSuggestion(item) {
+            if (!item.panel) return fillComposer(item.action, item.speech);
+            if (item.panel === 'life') {
+                gameUi.sidebarTab = 'life';
+                gameUi.mobileSidebarOpen = true;
+                return;
+            }
+            openAppModal(item.panel);
+        }
 
         return {
-            actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1349,7 +1368,7 @@ export const GameScreen = defineComponent({
                     </header>
                     <HistorySearch />
                     <button v-if="hasEarlier" type="button" class="th-history-more" :disabled="earlierLoading" @click="earlier">{{ earlierLoading ? '正在翻阅' : '翻阅更早记录' }}</button>
-                    <div v-if="!messages.length" class="th-opening"><span>東</span><strong>异变记录尚未落笔</strong><small>第一段叙事正在生成</small></div>
+                    <div v-if="!messages.length" class="th-opening"><span>東</span><strong>异变记录尚未落笔</strong><small>{{ appUi.aiConfigured === false ? '从下方选一条路，写下今天的见闻。' : '第一段叙事正在生成' }}</small></div>
                     <VirtualHistory :items="messages" :scroll-parent="chatRef" v-slot="{ message, index }">
                         <ChatMessage :message="message" :index="index"
                             @delete="deleteMessage" @reroll="reroll"
@@ -1361,6 +1380,11 @@ export const GameScreen = defineComponent({
                 <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ turnAnnouncement }}</p>
 
                 <TurnRecovery v-if="gameUi.recovery" />
+                <aside v-else-if="appUi.aiConfigured === false && !session.isDead && !activeDuel && onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
+                    <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>提灯寻人，或去各地采音。自由行动与对话需要配置 AI。</p></div>
+                    <button type="button" class="primary" @click="selectSuggestion({ panel: 'atlas' })">看地图</button>
+                    <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
+                </aside>
                 <aside v-else-if="onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
                     <span class="th-onboarding-seal">初</span><div><strong>{{ onboarding.step.title }}</strong><p>{{ onboarding.step.description }}</p></div>
                     <button type="button" class="primary" @click="onboardingPrimary">{{ onboarding.step.id === 'first_action' ? '填入行动' : onboarding.step.id === 'first_dialogue' ? '查看人物' : onboarding.step.id === 'check_news_or_incident' ? '查看异变' : onboarding.step.id === 'try_world_service' ? '日常服务' : '打开档案' }}</button>
@@ -1406,11 +1430,11 @@ export const GameScreen = defineComponent({
                         <button v-for="item in suggestions" :key="item.label" type="button" :title="item.title || item.action" @click="selectSuggestion(item)"><span>{{ item.mark }}</span>{{ item.label }}</button>
                     </div>
                     <div class="th-composer-fields">
-                        <label><span>行动</span><textarea ref="actionRef" v-model="gameUi.actionDraft" rows="2" :disabled="gameUi.inputDisabled" placeholder="观察、移动、调查或宣言符卡" @keydown="keydown"></textarea></label>
+                        <label><span>行动</span><textarea ref="actionRef" v-model="gameUi.actionDraft" rows="2" :disabled="gameUi.inputDisabled" :placeholder="appUi.aiConfigured === false ? '自由行动需要 AI，可先写下草稿' : '观察、移动、调查或宣言符卡'" @keydown="keydown"></textarea></label>
                         <label><span>台词</span><textarea ref="speechRef" v-model="gameUi.speechDraft" rows="2" :disabled="gameUi.inputDisabled" placeholder="输入你想说的话" @keydown="keydown"></textarea><button type="button" class="th-voice" :disabled="!speechRecognitionSupported" :title="speechRecognitionSupported ? '语音输入' : '当前系统浏览器不支持语音输入'" @click="voice">音</button></label>
                     </div>
                     <button ref="sendRef" type="button" class="th-send" :class="{ cancel: gameUi.allowCancel }" :disabled="gameUi.inputDisabled && !gameUi.allowCancel" @click="send">
-                        <span>{{ gameUi.allowCancel ? '止' : '宣' }}</span><strong>{{ gameUi.allowCancel ? '停止生成' : '宣言行动' }}</strong>
+                        <span>{{ gameUi.allowCancel ? '止' : appUi.aiConfigured === false ? '钥' : '宣' }}</span><strong>{{ gameUi.allowCancel ? '停止生成' : appUi.aiConfigured === false ? '设置 AI' : '宣言行动' }}</strong>
                     </button>
                 </div>
             </section>

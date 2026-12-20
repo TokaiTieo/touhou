@@ -7,7 +7,7 @@ import {
     refreshGameUi,
     scrollGameChatToBottom
 } from './game-ui.js';
-import { showGameScreen } from './app-store.js';
+import { appUi, showGameScreen } from './app-store.js';
 
 function buildTreeFromLocations(data = {}) {
     const regionMap = new Map();
@@ -141,7 +141,7 @@ export async function showGameInterface() {
     renderCharacterInfo();
     if (state.chatHistory.length > 0) {
         renderChatHistory();
-    } else {
+    } else if (appUi.aiConfigured !== false) {
         const { callAIAndRespond } = await import('../ghost/modules/chat.js');
         await callAIAndRespond({ action: '', speech: '' });
     }

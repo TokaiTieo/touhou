@@ -16,7 +16,7 @@ import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
 import { refreshNpcAvatarMap } from '../ghost/core/session.js';
-import { appUi, closeAppModal } from './app-store.js';
+import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { readPngCharacterData } from './character-dialogs.js';
 import { useModalA11y } from './modal-a11y.js';
 
@@ -685,6 +685,7 @@ export const HelperDialog = defineComponent({
         }
 
         return {
+            appUi, openAppModal, session: state.currentSession,
             acceptTask, answer, ask, busy, chooseCommand, closeAppModal,
             commands, dialogRef, message, pendingTask, query
         };
@@ -694,15 +695,36 @@ export const HelperDialog = defineComponent({
             <section ref="dialogRef" class="record-dialog helper-record-dialog" role="dialog" aria-modal="true" aria-label="异变手札">
                 <header class="record-dialog__header"><div><small>调查辅助</small><strong>异变手札</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
-                    <div class="helper-command-strip"><button v-for="item in commands" :key="item[0]" type="button" @click="chooseCommand(item)">{{ item[0] }}</button></div>
-                    <label class="field-stack"><span>询问手札</span><textarea v-model="query" rows="4" placeholder="询问状态、线索，或让手札记录一个自由目标"></textarea></label>
-                    <button class="primary-command helper-submit" type="button" :disabled="busy || !query.trim()" @click="ask">{{ busy ? '正在检索记录...' : '翻阅手札' }}</button>
-                    <div v-if="answer" class="helper-answer" v-html="answer"></div>
-                    <section v-if="pendingTask" class="pending-task">
-                        <small>可选目标</small><strong>{{ pendingTask.name || '新的个人目标' }}</strong><p>{{ pendingTask.description }}</p>
-                        <div><button class="primary-command" :disabled="busy" @click="acceptTask">写入线索板</button><button :disabled="busy" @click="pendingTask = null">暂不记录</button></div>
-                    </section>
-                    <p v-if="message" class="dialog-status is-error">{{ message }}</p>
+                    <template v-if="appUi.aiConfigured === false">
+                        <section class="th-local-guide">
+                            <h3>{{ session.currentScene }} · 离线手札</h3>
+                            <p>先找一位同行者，或从这里采下一段声音。途中随时可以绕路，回到记录页就能看到书签。</p>
+                            <button type="button" @click="openAppModal('lantern')">
+                                <strong>借一盏明天</strong>
+                                <span v-if="session.lantern?.scene">{{ session.lantern.chapter }} · {{ session.lantern.scene }} · 已得 {{ session.lantern.endings }}/3 个结局</span>
+                                <span v-else>跟随灯火寻访两条线索，再决定追哪一条。渡河时不妨试着捎上那封信。</span>
+                            </button>
+                            <button type="button" @click="openAppModal('soundwalk')">
+                                <strong>窗外有多远</strong><span>每区选一段。按 1 到 5 或点风铃，拿不准时可以看谱。收音后去见声音的主人。</span>
+                            </button>
+                            <button type="button" @click="openAppModal('atlas')">
+                                <strong>行旅绘卷</strong><span>用人名查去处。出发前先看预计谁在，抵达后以现场为准。</span>
+                            </button>
+                            <p>日常、买卖和探索都能离线进行。想自由输入行动、与人交谈或询问手札，可先配置 AI。</p>
+                            <button type="button" @click="openAppModal('settings')">AI 服务设置</button>
+                        </section>
+                    </template>
+                    <template v-else>
+                        <div class="helper-command-strip"><button v-for="item in commands" :key="item[0]" type="button" @click="chooseCommand(item)">{{ item[0] }}</button></div>
+                        <label class="field-stack"><span>询问手札</span><textarea v-model="query" rows="4" placeholder="询问状态、线索，或让手札记录一个自由目标"></textarea></label>
+                        <button class="primary-command helper-submit" type="button" :disabled="busy || !query.trim()" @click="ask">{{ busy ? '正在检索记录...' : '翻阅手札' }}</button>
+                        <div v-if="answer" class="helper-answer" v-html="answer"></div>
+                        <section v-if="pendingTask" class="pending-task">
+                            <small>可选目标</small><strong>{{ pendingTask.name || '新的个人目标' }}</strong><p>{{ pendingTask.description }}</p>
+                            <div><button class="primary-command" :disabled="busy" @click="acceptTask">写入线索板</button><button :disabled="busy" @click="pendingTask = null">暂不记录</button></div>
+                        </section>
+                        <p v-if="message" class="dialog-status is-error">{{ message }}</p>
+                    </template>
                 </div>
             </section>
         </div>

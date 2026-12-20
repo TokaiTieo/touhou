@@ -1,5 +1,4 @@
 import { events, Events } from '../core/events.js';
-import { openSettingsDialog } from '../../vue/settings-dialog.js';
 import { appUi, showCharacterScreen } from '../../vue/app-store.js';
 import { deactivateGameUi } from '../../vue/game-ui.js';
 
@@ -12,8 +11,7 @@ export async function showWorldSelection() {
     deactivateGameUi();
     window.dispatchEvent(new CustomEvent('touhou:developer-mode', { detail: { enabled: false } }));
     syncModelSetting();
-    checkAndPromptApiKey();
-    await selectWorld('world_touhou');
+    await Promise.all([refreshNarrationStatus(), selectWorld('world_touhou')]);
 }
 
 
@@ -79,7 +77,7 @@ async function syncModelSetting() {
 }
 
 
-async function checkAndPromptApiKey() {
+export async function refreshNarrationStatus() {
     if (apiKeyPromptTimer) {
         clearTimeout(apiKeyPromptTimer);
         apiKeyPromptTimer = null;
@@ -87,11 +85,14 @@ async function checkAndPromptApiKey() {
     try {
         const { getApiKey } = await import('../../api.js');
         const data = await getApiKey();
-        if (!data?.has_key) {
+        if (typeof data?.has_key !== 'boolean') return;
+        appUi.aiConfigured = data.has_key;
+        appUi.offlineHint = false;
+        if (!data.has_key) {
             apiKeyPromptTimer = setTimeout(() => {
                 apiKeyPromptTimer = null;
                 if (appUi.modal || appUi.view === 'game') return;
-                openSettingsDialog();
+                appUi.offlineHint = appUi.aiConfigured === false;
             }, 800);
         }
     } catch (err) {

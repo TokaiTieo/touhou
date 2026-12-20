@@ -6,6 +6,7 @@ import { renderChatHistory, refreshNPCList, refreshTasksPanel, renderActionSugge
 import { showToast } from '../ui/components.js';
 import { appendToConversationHistory, loadRelationships, npcDialogue, npcDialogueStream, waitForTurnResult } from '../../api.js';
 import { callAIAndRespond } from './chat.js';
+import { requireNarration } from '../../vue/app-store.js';
 import { switchScene } from './location.js';
 import { getTaskDisplayName } from '../ui/text.js';
 import { refreshCharacterTime } from '../core/session.js';
@@ -19,6 +20,7 @@ import {
 
 // 开始NPC对话
 export async function startNPCDialogue(npcId, npcName) {
+    if (!requireNarration()) return;
     if (state.isWaitingForAI) {
         showToast('请等待上一条消息处理完成', 1500);
         return;
@@ -62,6 +64,7 @@ export async function startNPCDialogue(npcId, npcName) {
 
 // 继续对话（不说话，让NPC继续说）
 export async function continueDialogue(npcId, npcName) {
+    if (!requireNarration()) return;
     if (state.isWaitingForAI) {
         showToast('请等待上一条消息处理完成', 1500);
         return;
@@ -110,6 +113,7 @@ export async function endDialogue() {
 
 // 观察NPC
 export async function observeNPC(npcId, npcName) {
+    if (!requireNarration()) return;
     if (state.isWaitingForAI) {
         showToast('请等待上一条消息处理完成', 1500);
         return;

@@ -7,7 +7,7 @@ import {
     ttsVoices,
     updateAccessibilitySettings
 } from './accessibility.js';
-import { openAppModal } from './app-store.js';
+import { appUi, openAppModal } from './app-store.js';
 import { apiCall, loadCharacterJournal, updateNarrativePreferences } from '../api.js';
 import { audioState, playSfx, setBgmVolume, setSfxVolume } from '../ghost/ui/audio.js';
 import { useModalA11y } from './modal-a11y.js';
@@ -87,6 +87,7 @@ export const SettingsDialog = defineComponent({
                 const response = await fetch('/api/ghost/get_api_key');
                 const data = await response.json();
                 hasKey.value = Boolean(data.has_key);
+                if (typeof data.has_key === 'boolean') appUi.aiConfigured = data.has_key;
                 maskedKey.value = data.masked_key || '';
                 keySource.value = data.key_source || 'none';
                 if (data.model) model.value = data.model;
@@ -169,6 +170,8 @@ export const SettingsDialog = defineComponent({
                     });
                     if (!saveResponse.ok) throw new Error('保存 API Key 失败');
                     hasKey.value = true;
+                    appUi.aiConfigured = true;
+                    appUi.offlineHint = false;
                     keySource.value = 'encrypted_store';
                 }
                 const providerResponse = await fetch('/api/ghost/provider', {
