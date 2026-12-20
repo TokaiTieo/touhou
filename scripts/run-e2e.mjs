@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 
 // Each suite owns one loopback port and one directory. Never start against
 // an existing game, clear a neighbour's cache or read the user's model key.
+const testEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/_API_KEY$/i.test(key)));
 const host = '127.0.0.1';
 const port = await new Promise((resolvePort, reject) => {
     const probe = createServer();
@@ -28,7 +29,7 @@ const server = spawn(
     {
         cwd: process.cwd(),
         env: {
-            ...process.env,
+            ...testEnv,
             PYTHONUNBUFFERED: '1',
             DEBUG: 'False',
             PRIVATE_DEBUG: 'False',
@@ -68,7 +69,7 @@ function runPlaywright() {
             {
                 cwd: process.cwd(),
                 stdio: 'inherit',
-                env: { ...process.env, PWTEST_CACHE_DIR: playwrightCacheDir, TOUHOU_E2E_PORT: String(port) }
+                env: { ...testEnv, PWTEST_CACHE_DIR: playwrightCacheDir, TOUHOU_E2E_PORT: String(port) }
             }
         );
         const timer = setTimeout(() => {

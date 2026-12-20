@@ -166,7 +166,13 @@ class TestRound3LiveRegressions(unittest.TestCase):
         self.assertIn("filter({ hasText: '今日闲事' })", life_src)
 
         runner_src = (REPO_ROOT / "scripts" / "run-e2e.mjs").read_text(encoding="utf-8")
-        self.assertIn("DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || 'sk-e2e-mock-key'", runner_src)
+        # An external model key must never override the isolated fixture.
+        self.assertIn("TOUHOU_E2E_MOCK_AI: '1'", runner_src)
+        self.assertIn("DEEPSEEK_API_KEY: 'sk-e2e-mock-key'", runner_src)
+        self.assertNotIn("process.env.DEEPSEEK_API_KEY", runner_src)
+        self.assertNotIn("...process.env", runner_src)
+        self.assertIn("!/_API_KEY$/i.test(key)", runner_src)
+        self.assertIn("TOUHOU_DATA_DIR: dataDir", runner_src)
 
 
 if __name__ == "__main__":
