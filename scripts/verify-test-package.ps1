@@ -1,4 +1,4 @@
-param([string]$ZipPath = "release\touhou-test-package.zip")
+﻿param([string]$ZipPath = "release\touhou-test-package.zip")
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -18,15 +18,15 @@ try {
 } finally { $Archive.Dispose() }
 try {
     Expand-Archive -LiteralPath $Zip -DestinationPath $Extract
-    $Manifest = Get-Content -LiteralPath (Join-Path $Extract 'release-manifest.json') -Raw | ConvertFrom-Json
-    $Build = Get-Content -LiteralPath (Join-Path $ProjectRoot 'release\build-info.json') -Raw | ConvertFrom-Json
+    $Manifest = Get-Content -LiteralPath (Join-Path $Extract 'release-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $Build = Get-Content -LiteralPath (Join-Path $ProjectRoot 'release\build-info.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($Manifest.build_id -ne $Build.build_id) { throw "ZIP manifest build identity mismatch" }
     foreach ($File in $Manifest.files) {
         if ($File.path -cnotin $Allowed) { throw "Unexpected manifest path" }
         $Hash = (Get-FileHash -LiteralPath (Join-Path $Extract $File.path) -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($Hash -ne $File.sha256) { throw "ZIP entry hash mismatch: $($File.path)" }
     }
-    $EnvLines = Get-Content -LiteralPath (Join-Path $Extract '.env')
+    $EnvLines = Get-Content -LiteralPath (Join-Path $Extract '.env') -Encoding UTF8
     if (@($EnvLines | Where-Object { $_ -match '^DEEPSEEK_API_KEY=\s*$' }).Count -ne 1) { throw "Package Key is not blank" }
     & (Join-Path $PSScriptRoot 'smoke-exe.ps1') -ExePath (Join-Path $Extract 'touhou.exe')
     [pscustomobject]@{

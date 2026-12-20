@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$OutputPath = "release\touhou-test-package.zip"
 )
 
@@ -6,8 +6,8 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $Output = Join-Path $ProjectRoot $OutputPath
 $Staging = Join-Path ([System.IO.Path]::GetTempPath()) ("touhou-package-" + [guid]::NewGuid().ToString("N"))
-$Verified = Get-Content -LiteralPath (Join-Path $ProjectRoot "release\verified-exe.json") -Raw | ConvertFrom-Json
-$Build = Get-Content -LiteralPath (Join-Path $ProjectRoot "release\build-info.json") -Raw | ConvertFrom-Json
+$Verified = Get-Content -LiteralPath (Join-Path $ProjectRoot "release\verified-exe.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$Build = Get-Content -LiteralPath (Join-Path $ProjectRoot "release\build-info.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $CurrentBuild = & python (Join-Path $ProjectRoot "build_identity.py")
 if ($LASTEXITCODE -ne 0 -or $CurrentBuild.Trim() -ne $Build.build_id) { throw "Release inputs changed after verification" }
 if ($Verified.build_id -ne $Build.build_id -or (Get-FileHash -LiteralPath (Join-Path $ProjectRoot "touhou.exe") -Algorithm SHA256).Hash -ne $Verified.sha256) {

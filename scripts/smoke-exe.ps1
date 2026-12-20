@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $false)]
     [string]$ExePath = ".\dist\touhou.exe"
 )
@@ -8,7 +8,7 @@ $resolvedExe = (Resolve-Path -LiteralPath $ExePath).Path
 $projectRoot = Split-Path -Parent $PSScriptRoot
 & python (Join-Path $PSScriptRoot 'verify-exe-icon.py') $resolvedExe
 if ($LASTEXITCODE -ne 0) { throw 'EXE icon verification failed.' }
-$expectedBuild = Get-Content -LiteralPath (Join-Path $projectRoot "release\build-info.json") -Raw | ConvertFrom-Json
+$expectedBuild = Get-Content -LiteralPath (Join-Path $projectRoot "release\build-info.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $currentBuild = & python (Join-Path $projectRoot "build_identity.py")
 if ($LASTEXITCODE -ne 0 -or $currentBuild.Trim() -ne $expectedBuild.build_id) {
     throw "Release inputs changed after building. Rebuild before verification."
@@ -57,7 +57,7 @@ PRIVATE_DEBUG=False
         }
         if (Test-Path -LiteralPath $runtimePath) {
             try {
-                $runtime = Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json
+                $runtime = Get-Content -LiteralPath $runtimePath -Raw -Encoding UTF8 | ConvertFrom-Json
             } catch {
                 $runtime = $null
             }
