@@ -174,3 +174,88 @@ test('a single trip can carry three threads, a new drawing and two genuine meeti
     expect(calls).toEqual(['listen', 'invite', 'paper', '雾之湖', 'collect', 'draw', '人间之里', 'answer', 'meet', '雾之湖', 'meet', '人间之里']);
     expect(errors).toEqual([]);
 });
+
+test('an existing traveller can share a destination with the press and recover an interview moved by another window', async ({ page }) => {
+    test.setTimeout(45_000);
+    page.setDefaultTimeout(8500);
+    const name = '两份明天';
+    const calls = [];
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', req => {
+        if (req.method() === 'POST' && req.url().endsWith('/ghost/press')) calls.push(req.postDataJSON().command);
+    });
+    await openTravellerMap(page, name);
+    const side = title => page.locator('.th-side-tabs button').filter({ hasText: title }).click();
+    await side('线索');
+    await page.locator('.pr-open').click();
+    await page.locator('[data-lead="0"]').click();
+    await expect(btn(page, '当面采访')).toBeEnabled();
+    const first = await externalTrip(page, '人间之里');
+    await btn(page, '当面采访').click();
+    await expect(page.locator('.pr-alert')).toContainText('存档已有变化');
+    await expect(btn(page, '就地取证')).toBeEnabled();
+    await expect(page.locator('.pr-shell .lt-head')).toContainText('人间之里');
+    await btn(page, '关闭明日勘误').click();
+    await checkSave(page, '人间之里', [first]);
+    await expect(page.locator('.ow-cue')).toContainText('继续勘误');
+    await btn(page, '打开灯路').click();
+    await page.locator('[data-choice=return]').click({ timeout: 5000 });
+    await page.locator('[data-choice=paper]').click();
+    await expect(page.locator('[data-spot=ticket]')).toBeEnabled();
+    await btn(page, '关闭灯路').click();
+    await side('地图');
+    await page.locator('.at-open').filter({ hasText: '行旅图' }).click();
+    await page.locator('.at-filters button').filter({ hasText: '故事' }).click();
+    const place = page.locator('.at-list [data-place="人间之里"]');
+    await expect(place).toContainText('灯路');
+    await expect(place).toContainText('勘误 · 查现场');
+    await place.click();
+    await expect(btn(page, '继续灯路')).toBeEnabled();
+    await btn(page, '继续勘误').click();
+    await btn(page, '就地取证').click();
+    await expect(page.locator('.pr-paper')).toContainText('已取证');
+    await btn(page, '关闭明日勘误').click();
+    const back = await externalTrip(page, '博丽神社');
+    await side('线索');
+    await page.locator('.pr-open').click();
+    await expect(page.locator('.pr-paper[aria-busy="false"]')).toContainText('已取证');
+    await checkSave(page, '博丽神社', [back]);
+    // Crossing the 25% threshold changes the roster. Do not assume the
+    // witness will still be in the same place as the invitation.
+    if (await btn(page, '找人').count()) {
+        await btn(page, '找人').click();
+        await expect(page.locator('.at-body')).toContainText('采访博丽灵梦');
+        await page.locator('.at-foot').getByRole('button', { name: /^前往/ }).click();
+        await btn(page, '继续勘误').click();
+    }
+    await expect(btn(page, '当面采访')).toBeEnabled();
+    await btn(page, '当面采访').click();
+    await expect(page.locator('[data-piece="1"]')).toBeEnabled();
+    await btn(page, '关闭明日勘误').click();
+    await expect(page.locator('.ow-cue')).toContainText('校样');
+    await page.locator('.ow-cue').click();
+    await page.locator('[data-piece="1"]').click();
+    await btn(page, '提交校样').click();
+    await page.locator('[data-decision="0"]').click();
+    await btn(page, '确认刊出').click();
+    await expect(page.locator('.pr-next')).toBeEnabled();
+    await btn(page, '关闭明日勘误').click();
+    await expect(page.locator('.ow-cue')).toHaveCount(0);
+    await side('线索');
+    const feast = page.waitForResponse('**/api/ghost/incident_command');
+    const banquet = page.locator('.th-tasks').getByRole('button', { name: /庆功宴|前往博丽神社并开宴/ });
+    await banquet.click();
+    const id = (await (await feast).json()).entry.message_id;
+    await expect(banquet).toHaveCount(0);
+    await expect(page.locator('.th-tasks')).toContainText('开启下一章');
+    await checkSave(page, '博丽神社', [id]);
+    await page.reload();
+    await expect(page.locator('.th-composer')).toBeVisible();
+    await checkSave(page, '博丽神社', [id]);
+    await btn(page, '打开灯路').click();
+    await page.locator('[data-choice=return]').click({ timeout: 5000 });
+    await expect(page.locator('[data-spot=ticket]')).toBeEnabled();
+    expect(calls).toEqual(['follow', 'interview', 'inspect', 'interview', 'prove', 'issue']);
+    expect(errors).toEqual([]);
+});
