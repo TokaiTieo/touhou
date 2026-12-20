@@ -74,7 +74,8 @@ def validate(state):
         raise ValueError("灯册中的信件或夜航记录不完整")
     key, side = state.get("letter", ""), state.get("reply", "")
     if (not isinstance(key, str) or not isinstance(side, str)
-            or (key and (not state["visited"] or key not in post))
+            or (key and key not in post)
+            or (not state["visited"] and any(m["run"] == state["run"] for m in post.values()))
             or (side and (not key or side not in post[key]["seen"]))):
         raise ValueError("来信和回信未能对应")
 

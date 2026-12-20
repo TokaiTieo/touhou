@@ -8,6 +8,20 @@ import { appUi, openAppModal } from './app-store.js';
 import { refreshNPCList, refreshTasksPanel, renderCharacterInfo } from './game-controller.js';
 import { gameUi, scrollGameChatToBottom } from './game-ui.js';
 
+export function cost(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return (hours ? hours + ' 小时' : '') + (rest ? rest + ' 分' : '');
+}
+
+export function itinerary(action) {
+    if (!action.minutes) return action.scene ? '原地' : '';
+    const parts = [cost(action.minutes)];
+    if (action.fatigue) parts.push('疲劳 +' + action.fatigue);
+    if (action.pollution) parts.push('异变污染 +' + action.pollution);
+    return parts.join(' · ');
+}
+
 export function unavailable() {
     if (state.isInDialogue) return '请先结束当前对话。';
     if (gameUi.recovery) return '请先处理未完成的回合。';
@@ -20,18 +34,20 @@ export const LanternEntry = defineComponent({
     props: { trial: Boolean, compact: Boolean },
     setup(props) {
         const progress = computed(() => props.trial ? null : state.currentSession.lantern);
+        const nearby = computed(() => progress.value?.letter_scenes?.includes(state.currentSession.currentScene)
+            && !['letter', 'reply'].includes(progress.value.stage));
         const reason = computed(() => props.trial ? '' : unavailable());
-        function open() {
+        function open(letters = false) {
             if (reason.value) return;
             playSfx('page');
-            openAppModal('lantern', { trial: props.trial });
+            openAppModal('lantern', { trial: props.trial, letters });
         }
-        return { open, progress, reason };
+        return { open, progress, reason, nearby };
     },
     template: `
         <button v-if="compact" type="button" class="lt-shortcut" :disabled="!!reason"
-                :title="reason || '借一盏明天 · 灯路'" aria-label="打开灯路" @click="open">灯</button>
-        <button v-else type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open">
+                :title="reason || '借一盏明天 · 灯路'" aria-label="打开灯路" @click="open()">灯</button>
+        <button v-else type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open()">
             <img src="/static/ui/lantern.svg" alt="">
             <span><strong>借一盏明天</strong>
                 <small v-if="reason">{{ reason }}</small>
@@ -40,6 +56,9 @@ export const LanternEntry = defineComponent({
             </span>
             <b v-if="progress?.stage === 'afterword' && progress.letters">{{ progress.letters }} 封信 <i aria-hidden="true">›</i></b>
             <b v-else>{{ trial ? '提灯试玩' : progress ? '续行' : '提灯' }} <i aria-hidden="true">›</i></b>
+        </button>
+        <button type="button" v-if="nearby && !compact" class="lt-nearby" :disabled="!!reason" @click="open(true)">
+            此处有信　<span>就地拆阅 ›</span>
         </button>
     `
 });

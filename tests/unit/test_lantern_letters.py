@@ -115,3 +115,17 @@ class LetterTests(unittest.TestCase):
             changed["post"]["ledger"].update(changes)
             with self.assertRaises(ValueError):
                 story.validate(changed)
+
+    def test_detour_is_reversible_at_every_chapter(self):
+        start, _ = story.advance(finish(), "again")
+        route = list(play(start, "spark", ("ticket", "doll"), "doll", "lamp", "letter", "relay"))
+        for node, state, _, _ in route:
+            with self.subTest(node=node):
+                original = copy.deepcopy(state)
+                visit, _ = story.advance(state, "letter.ledger")
+                self.assertEqual(story.stage(visit), "letter")
+                self.assertEqual(story.destination(visit), "人间之里")
+                back, _ = story.advance(visit, "fold")
+                self.assertEqual(story.choices(back), story.choices(state))
+                self.assertEqual(story.destination(back), story.destination(state))
+                self.assertEqual(state, original)

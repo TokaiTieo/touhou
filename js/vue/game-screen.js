@@ -714,7 +714,7 @@ const ChatMessage = defineComponent({
 
 const MapPanel = defineComponent({
     name: 'MapPanel',
-    props: { regions: Array, scene: String, isNight: Boolean },
+    props: { regions: Array, scene: String, isNight: Boolean, lantern: Object },
     emits: ['travel', 'detail'],
     setup() { return { dangerTone }; },
     template: `
@@ -727,6 +727,10 @@ const MapPanel = defineComponent({
                     <span class="th-location-mark">{{ location.icon || '・' }}</span>
                     <span class="th-location-copy">
                         <strong>{{ location.name }}</strong>
+                        <span v-if="lantern?.scene === location.name && lantern.stage !== 'afterword'" class="lt-on-map">
+                            灯路 · {{ lantern.chapter }}
+                        </span>
+                        <span v-else-if="lantern?.letter_scenes?.includes(location.name)" class="lt-on-map">此处有信</span>
                         <small>{{ location.dangerNote || location.danger_note || '可自由探索' }}<template v-if="isNight && (location.dangerLevel || location.danger_level || '').includes('危')"> · 夜行注意</template></small>
                     </span>
                     <span class="th-danger" :class="dangerTone(location.dangerLevel || location.danger_level)">{{ location.dangerLevel || location.danger_level || '未知' }}</span>
@@ -1406,7 +1410,7 @@ export const GameScreen = defineComponent({
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
-                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
+                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :lantern="session.lantern" :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>

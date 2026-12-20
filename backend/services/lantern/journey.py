@@ -17,7 +17,7 @@ class OutdatedPage(ValueError):
 def _follow_page(character, page, choice, path):
     """Resolve only a choice visible at the player's actual location."""
     state = presentation.read_state(character)
-    if page["away"] and choice != "fold" and not choice.startswith("night."):
+    if page["away"] and choice != "fold" and not choice.startswith(("night.", "letter.")):
         if choice != "return" or path:
             raise ValueError(f"请先回到{page['target']}")
         return {**state, "revision": state["revision"] + 1}, {

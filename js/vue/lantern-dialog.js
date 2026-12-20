@@ -7,21 +7,7 @@ import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
-import { applyLanternTurn, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
-
-function cost(minutes) {
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return (hours ? hours + ' 小时' : '') + (rest ? rest + ' 分' : '');
-}
-
-function itinerary(action) {
-    if (!action.minutes) return action.scene ? '原地' : '';
-    const parts = [cost(action.minutes)];
-    if (action.fatigue) parts.push('疲劳 +' + action.fatigue);
-    if (action.pollution) parts.push('异变污染 +' + action.pollution);
-    return parts.join(' · ');
-}
+import { applyLanternTurn, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
 
 function clock(hour) {
     const minutes = Math.round(Number(hour) * 60);
@@ -34,6 +20,7 @@ export const LanternDialog = defineComponent({
     setup() {
         const dialog = ref(null);
         const sheet = ref(null);
+        const wantsLetters = Boolean(appUi.modalPayload?.letters);
         const book = ref(false);
         const nightId = ref('');
         const backToLetters = ref(false);
@@ -120,6 +107,10 @@ export const LanternDialog = defineComponent({
                 const result = await readLantern(owner.value);
                 if (!active || owner.value !== state.currentSession.characterId) return;
                 page.value = result;
+                if (wantsLetters && result.album.letters.length && !result.letter) {
+                    backToLetters.value = true;
+                    book.value = true;
+                }
                 toTop();
             } catch (err) {
                 error.value = err.message || '灯路暂时打不开，请稍后重试。';
@@ -136,7 +127,11 @@ export const LanternDialog = defineComponent({
             try {
                 const result = await followLantern(owner.value, page.value, choice, path);
                 if (!active || owner.value !== state.currentSession.characterId) return;
-                const storedRoute = nightKey.value || boardKey.value;
+                const storedRoute = nightKey.value || (['cross', 'guided'].includes(choice) ? boardKey.value : '');
+                if (choice.startsWith('letter.')) {
+                    book.value = false;
+                    backToLetters.value = false;
+                }
                 if (storedRoute) {
                     try { sessionStorage.removeItem(storedRoute); } catch { /* Private mode */ }
                 }
@@ -152,6 +147,8 @@ export const LanternDialog = defineComponent({
                     try {
                         await enterTraveller(owner.value);
                         page.value = await readLantern(owner.value);
+                        book.value = false;
+                        nightId.value = '';
                         notes.value = [];
                         toTop();
                     } catch {
@@ -194,7 +191,8 @@ export const LanternDialog = defineComponent({
                      :class="{ 'lt-has-board': night || page?.board && !page.blocked, 'lt-has-book': book && !night }">
                     <LanternNight v-if="night" :letter="night" :storage-key="nightKey" :busy="busy"
                                   @submit="choose" @locate="playBoard" @back="openChart('')" />
-                    <LanternAlbum v-else-if="book" :page="page" :start-with-letters="backToLetters" @back="showBook(false)" @night="openChart" />
+                    <LanternAlbum v-else-if="book" :page="page" :busy="busy" :start-with-letters="backToLetters"
+                                  @back="showBook(false)" @take="choose" @night="openChart" />
                     <template v-else>
                         <div class="lt-scene" :class="{ 'lt-interactive': searching }">
                             <img :src="artwork" :key="artwork" alt="" class="lt-landscape">
@@ -299,7 +297,7 @@ export const LanternDialog = defineComponent({
                         </div>
                     </template>
                 </div>
-                <p v-if="night && error" role="alert" class="lt-night-alert">{{ error }}</p>
+                <p v-if="(night || book) && error" role="alert" class="lt-night-alert">{{ error }}</p>
             </section>
         </div>
     `

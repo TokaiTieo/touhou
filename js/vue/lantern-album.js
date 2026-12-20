@@ -1,4 +1,5 @@
 import { defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
+import { itinerary } from './lantern-session.js';
 import { state } from '../ghost/core/state.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 
@@ -18,12 +19,13 @@ export const LanternAlbum = defineComponent({
     components: { InkPortrait },
     props: {
         page: { type: Object, required: true },
-        startWithLetters: Boolean
+        startWithLetters: Boolean,
+        busy: Boolean
     },
-    emits: ['back', 'night'],
+    emits: ['back', 'night', 'take'],
     setup(props) {
         const section = ref(props.startWithLetters ? 'post' : 'now');
-        return { section, getSceneArtwork };
+        return { section, getSceneArtwork, itinerary };
     },
     template: `
         <section class="lt-album">
@@ -71,8 +73,9 @@ export const LanternAlbum = defineComponent({
                 </template>
                 <template v-else-if="section === 'post'">
                     <h3>风中来信</h3>
-                    <p>结局回访后，同行者和两条线索会各带来一封信。赴约后，这里会多一幅可反复游玩的夜航图。</p>
-                    <article v-for="mail in page.album.letters" :key="mail.id" class="lt-record">
+                    <p>回访时，同行者和两条线索会各带来一封信。随时可循信赴约，当前灯路会为你留着。</p>
+                    <p v-if="page.letter">先收好手中的信，就能再拆一封。</p>
+                    <article v-for="mail in [...page.album.letters].sort((a,b) => a.minutes - b.minutes)" :key="mail.id" class="lt-record">
                         <strong><InkPortrait :name="mail.sender"/>{{ mail.title }}</strong>
                         <p>第 {{ mail.run }} 回 · {{ mail.source }} · {{ mail.sender }}<span v-if="!mail.encounters.length">　待赴约</span></p>
                         <details v-for="visit in mail.encounters" :key="visit.name">
@@ -80,7 +83,11 @@ export const LanternAlbum = defineComponent({
                             <p>{{ visit.scene_text }}</p><p>「{{ visit.line }}」</p>
                         </details>
                         <p v-if="mail.postscript">{{ mail.postscript }}</p>
-                        <button type="button" v-if="mail.board" class="lt-secondary" :disabled="!!page.blocked"
+                        <button v-if="!page.letter && !page.blocked" type="button" class="lt-secondary lt-go"
+                                :data-letter="mail.id" :disabled="busy" @click="$emit('take', 'letter.' + mail.id)">
+                            {{ mail.minutes ? '去' + mail.scene + '拆信 · ' + itinerary(mail) : '就地拆信 · ' + mail.scene }}
+                        </button>
+                        <button type="button" v-if="mail.board" class="lt-secondary" :disabled="!!page.blocked || busy"
                                 :data-night="mail.id" @click="$emit('night', mail.id)">
                             夜航 · {{ mail.board.title }}　{{ mail.grade.stars }}/3
                         </button>

@@ -303,3 +303,54 @@ test('letters from the unused clue lead to two people, two routes and three pers
     await expect(page.locator('[data-night=bell]')).toContainText('3/3');
     expect(errors).toEqual([]);
 });
+
+test.describe('travelling on the world map between two crossings', () => {
+    test.use({ hasTouch: true });
+
+    test('a detour preserves a touch route and marks actual letters on the map', async ({ page }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await start(page, '循信归来');
+        for (const choice of ['paper', 'ledger', 'bell', 'ledger', 'voice', 'guided', 'home', 'visit', 'again']) {
+            await action(page, choice).tap();
+        }
+        await expect(action(page, 'spark')).toBeEnabled();
+        await close(page);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator('.th-side-tabs button').filter({ hasText: '地图' }).click();
+        const at = place => page.locator('button.th-location').filter({ hasText: place });
+        await expect(at('妖怪之山')).toContainText('此处有信');
+        await page.locator('.lt-nearby:visible').click();
+        await expect(page.locator('[data-letter=paper]')).toContainText('就地拆信');
+        await page.locator('[data-letter=paper]').click();
+        await expect(page.locator('.lt-leaf h2')).toHaveText('不响的赛钱箱');
+        await action(page, 'fold').click();
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const choice of ['spark', 'ticket', 'doll', 'doll', 'voice']) await action(page, choice).tap();
+        await btn(page, '自己提灯渡湖').tap();
+        await tile(page, 21).tap();
+        await expect(tile(page, 21)).toHaveClass(/is-current/);
+        await page.locator('.lt-book').tap();
+        await page.getByRole('button', { name: /^来信/ }).tap();
+        await page.locator('[data-letter=bell]').tap();
+        await action(page, 'right').tap();
+        await action(page, 'fold').tap();
+        await expect(action(page, 'return')).toContainText('雾之湖');
+        await close(page);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(at('雾之湖')).toContainText('灯路 · 渡雾');
+        await expect(at('妖怪之山')).not.toContainText('此处有信');
+        await at('雾之湖').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: 'test-results/visual/lantern-map.png', animations: 'disabled' });
+        await at('雾之湖').locator('strong').click();
+        await expect(page.locator('.th-scene-name')).toContainText('雾之湖');
+        await open(page);
+        await expect(tile(page, 21)).toHaveClass(/is-current/);
+        await expect(page.locator('.lt-tide')).toContainText('灯 1 / 2');
+        await expect(page.locator('.lt-leaf blockquote')).toContainText('雾雨魔理沙');
+        await page.setViewportSize({ width: 390, height: 844 });
+        await btn(page, '接着走灯图').tap();
+        await btn(page, '撤步').tap();
+        await expect(tile(page, 20)).toHaveClass(/is-current/);
+    });
+});

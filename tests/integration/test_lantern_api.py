@@ -366,3 +366,35 @@ class LanternAPITests(unittest.TestCase):
         arrival = storage.load_character(self.cid)["player_state"]
         self.assertEqual(arrival["疲劳"], 20 + equipped["fatigue"])
         self.assertEqual(arrival["异变污染"], before["player_state"]["异变污染"] + equipped["pollution"])
+
+    def test_roadside_letters_dont_consume_the_new_main_story(self):
+        page = self.move(self.post_ready(), "again")
+        self.assertEqual(page["stage"], "invitation")
+        mail = {item["id"]: item for item in page["album"]["letters"]}
+        self.assertEqual(mail["paper"]["minutes"], 0)
+        self.assertEqual(mail["bell"]["minutes"], 60)
+        page = self.move(page, "letter.paper")
+        self.assertIsNone(page["guide"])
+        self.assertIn("博丽灵梦的来信", life_context(storage.load_character(self.cid), "博丽神社"))
+        # Already looking into one letter: a different one must wait.
+        self.assertEqual(self.submit(**self.request(page, "letter.bell")).status_code, 400)
+        page = self.move(self.move(page, "left"), "fold")
+        self.assertEqual((page["stage"], page["away"]), ("invitation", True))
+        for choice in ("return", "spark", "ticket", "doll", "doll", "voice"):
+            page = self.move(page, choice)
+        self.assertEqual(page["stage"], "crossing")
+        chart = page["board"]
+        previous = storage.load_character(self.cid)["life_state"]["lantern_trail"]
+        for choice in ("letter.bell", "right", "fold"):
+            page = self.move(page, choice)
+        self.assertEqual((page["stage"], page["current"], page["target"]), ("crossing", "地灵殿", "雾之湖"))
+        self.assertTrue(page["away"])
+        page = self.move(page, "return")
+        self.assertEqual(page["board"], chart)
+        now = storage.load_character(self.cid)
+        info = presentation.summary(now)
+        self.assertEqual(info["letter_scenes"], ["人间之里"])
+        after = now["life_state"]["lantern_trail"]
+        for key in ("run", "guide", "clues", "witness", "vow", "passage", "ending", "visited"):
+            self.assertEqual(previous[key], after[key])
+        self.assertEqual(self.move(page, "guided")["stage"], "choice")

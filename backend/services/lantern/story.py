@@ -52,6 +52,9 @@ def validate(state):
 
 
 def stage(state):
+    # A detour does not replace the main story or decide its next choice.
+    if state.get("letter"):
+        return "reply" if state.get("reply") else "letter"
     if not state["guide"]:
         return "invitation"
     if len(state["clues"]) < 2:
@@ -64,8 +67,6 @@ def stage(state):
         return "crossing"
     if not state["ending"]:
         return "choice"
-    if state.get("letter"):
-        return "reply" if state.get("reply") else "letter"
     return "afterword" if state["visited"] else "ending"
 
 
@@ -147,7 +148,11 @@ def advance(state, choice, path=None):
         new["revision"] += 1
         validate(new)
         return new, effect
-    option = next((item for item in choices(state) if item["id"] == choice), None)
+    if choice.startswith("letter.") and not state.get("letter"):
+        available = correspondence.invitations(state)
+    else:
+        available = choices(state)
+    option = next((item for item in available if item["id"] == choice), None)
     if option is None:
         raise ValueError("这一步不属于当前灯路，请重新查看手记")
     if path and choice != "cross":

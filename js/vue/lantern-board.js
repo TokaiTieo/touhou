@@ -8,7 +8,7 @@ const directions = {
 };
 
 export function draftKey(characterId, page) {
-    return ['lantern-path', characterId, page.epoch, page.revision, page.board.title].join('/');
+    return ['lantern-path', characterId, page.epoch, page.run, page.guide.name, page.board.title].join('/');
 }
 
 function restore(key, board) {

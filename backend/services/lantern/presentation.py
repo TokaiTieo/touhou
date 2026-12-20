@@ -40,9 +40,10 @@ def summary(character):
         return {"chapter": "手记缺页", "stage": "invalid", "scene": "", "endings": 0}
     node = story.stage(state)
     chapters, index = story.chapters(node)
-    return {"chapter": chapters[index], "stage": node, "scene": story.destination(state),
-            "endings": len(state["endings"]),
-            "letters": sum(not entry["seen"] for entry in state.get("post", {}).values())}
+    waiting = [LETTERS[key].scene for key, entry in state.get("post", {}).items() if not entry["seen"]]
+    return {"chapter": chapters[index], "stage": node,
+            "scene": _scene(character) if node == "afterword" else story.destination(state),
+            "endings": len(state["endings"]), "letters": len(waiting), "letter_scenes": waiting}
 
 
 def context_line(character):
@@ -51,13 +52,17 @@ def context_line(character):
     if not info or info["stage"] in ("invitation", "invalid"):
         return ""
     state = read_state(character)
-    notes = [f"与{tale.GUIDES[state['guide']].name}查过一盏会替阿澄答到的纸灯"]
+    notes = []
+    if state["guide"]:
+        notes.append(f"与{tale.GUIDES[state['guide']].name}查过一盏会替阿澄答到的纸灯")
     if state["witness"]:
         notes.append(tale.WITNESSES[state["witness"]].finding)
     if state["vow"]:
         notes.append(tale.VOWS[state["vow"]])
     if state["ending"]:
         notes.append(tale.ENDINGS[state["ending"]].lines[1])
+    if state.get("letter"):
+        notes.append(f"已拆开{LETTERS[state['letter']].sender}的来信。")
     if state.get("reply"):
         notes.append(getattr(LETTERS[state["letter"]], state["reply"]).memory)
     return "已发生的灯路见闻（不代表人物当前在场，不重复结算）：" + " ".join(notes)
@@ -181,8 +186,13 @@ def view(character):
     else:
         page = _chapter(state)
         options = story.choices(state)
-    for option in options:
-        option.update(preview_travel(character, option.get("scene")))
+    album = _album(state)
+    costs = {}
+    for option in [*options, *album["letters"]]:
+        scene = option.get("scene")
+        if scene not in costs:
+            costs[scene] = preview_travel(character, scene)
+        option.update(costs[scene])
     return {
         "revision": state["revision"], "epoch": str(character.get("timeline_epoch") or ""),
         "run": state["run"], "stage": node, "chapter": index + 1,
@@ -191,6 +201,6 @@ def view(character):
         "guide": guide._asdict() if guide else None, "witness": witness.name if witness else "",
         "clues": [{"id": key, **tale.TRACES[state["guide"]][key]._asdict()} for key in state["clues"]],
         "vow": tale.VOWS.get(state["vow"], ""), "passage": state["passage"], "ending": state["ending"],
-        "album": _album(state), "blocked": blocked, "actions": [] if blocked else options,
+        "album": album, "blocked": blocked, "actions": [] if blocked else options,
         **page,
     }
