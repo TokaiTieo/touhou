@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional, Tuple
 from backend.services.npc_identity_service import normalize_npcs, npc_aliases, npc_registry
 from backend.services.turn_service import absolute_hour as _absolute_hour
+from backend.services.outings.rules import follows
 
 
 FALLBACK_SCHEDULES = {
@@ -23,6 +24,7 @@ FALLBACK_SCHEDULES = {
 
 TRAVELLING_TO_MEET = "正在赴约"
 MEETING_IN_PROGRESS = "刚刚如约相见"
+WALKING_TOGETHER = "与你同行"
 
 LOCATION_ALIASES = {
     "迷途竹林": "永远亭",
@@ -160,6 +162,10 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
                 met = appointment["scene"]
         if met:
             return met, MEETING_IN_PROGRESS
+        if follows(character, name, now):
+            # Existing commitments win. A forecast without a fixed destination
+            # keeps the companion apart from the roster of stationary guests.
+            return (character.get("status") or {}).get("current_scene") or "", WALKING_TOGETHER
     schedule = tables.schedules.get(name) or {}
     period = period_for_hour(hour)
     location = resolve_location_name(schedule.get(period, default_location), locations=tables.locations)
@@ -225,7 +231,7 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
             if note:
                 item["schedule_status"] = note
             scheduled.append(item)
-        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS):
+        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER):
             elsewhere.add(npc.get("id") or npc.get("name"))
 
     # Respect fixed appointments even in an otherwise empty scene; the

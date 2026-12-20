@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 
 from backend.services.npc_schedule_service import period_for_hour, schedule_snapshot, scheduled_location
 from backend.services.npc_agency_service import record_npc_activity
+from backend.services.outings.rules import follows
 from backend.services.npc_identity_service import load_npc_document, normalize_npcs
 
 
@@ -95,7 +96,7 @@ def simulate_offscreen_npcs(
         )
         for npc in ranked[:max_events_per_tick]:
             name = str(npc.get("name") or "").strip()
-            if not name:
+            if not name or follows(character, name, tick_hour):
                 continue
             default_location = npc.get("location_name") or npc.get("location_id") or "幻想乡"
             location, _ = scheduled_location(name, tick_hour % 24, default_location, tables=tables)

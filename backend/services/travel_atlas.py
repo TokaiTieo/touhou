@@ -7,7 +7,7 @@ appointments. Incidents and spontaneous encounters only advance on a trip.
 from collections import defaultdict
 
 from backend.services.lantern.presentation import summary as lantern_summary
-from backend.services.npc_schedule_service import scheduled_location, schedule_snapshot
+from backend.services.npc_schedule_service import WALKING_TOGETHER, scheduled_location, schedule_snapshot
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
@@ -37,8 +37,8 @@ def _schedule(character, roster, tables, day, hour, *, departing=False):
         projected["status"] = {**(character.get("status") or {}), "current_scene": None}
     cast = defaultdict(list)
     for name, home in roster:
-        scene, _ = scheduled_location(name, hour, home, projected, tables=tables)
-        cast[scene].append(name)
+        scene, note = scheduled_location(name, hour, home, projected, tables=tables)
+        cast[None if departing and note == WALKING_TOGETHER else scene].append(name)
     return cast
 
 
@@ -90,6 +90,7 @@ def travel_atlas(character, catalog):
         if when not in by_arrival:
             by_arrival[when] = _schedule(character, roster, tables, *when, departing=True)
         expected = by_arrival[when].get(scene, [])
+        companions = by_arrival[when].get(None, [])
         appointments = [
             {**event, "late": event["remaining"] * 60 < estimate["minutes"]}
             for event in meetings.get(scene, [])
@@ -98,6 +99,7 @@ def travel_atlas(character, catalog):
             **item, **estimate, "visited": scene == current or _entered(entered, item),
             "expected": expected, "leaving": [n for n in present.get(scene, []) if n not in expected],
             "activities": activities.get(scene, []), "meetings": appointments,
+            **({"together": companions[0]} if companions else {}),
         })
     return {
         "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
