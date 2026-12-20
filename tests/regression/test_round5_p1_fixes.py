@@ -121,8 +121,23 @@ class Round5FrontendP1StaticTests(unittest.TestCase):
 
     def test_m7_game_screen_incident_action_and_defeat_recovery_sync_scene(self):
         src = (REPO_ROOT / "js" / "vue" / "game-screen.js").read_text(encoding="utf-8")
-        self.assertGreaterEqual(src.count("sessionStorage.setItem('ghost_current_scene'"), 2)
-        self.assertIn("res?.current_scene || res?.character?.status?.current_scene", src)
+        # Both actions reload the committed save. Check the shared path, not
+        # the number of independent local guesses about the destination.
+        vue = REPO_ROOT / "js" / "vue"
+        chapter = (vue / "press-journal.js").read_text(encoding="utf-8")
+        shared = (vue / "lantern-session.js").read_text(encoding="utf-8")
+        session = (REPO_ROOT / "js/ghost/core/session.js").read_text(encoding="utf-8")
+        self.assertIn("await changeChapter(action, options)", src)
+        self.assertIn("await applySavedCommand((owner, plan) => recoverFromDefeat", src)
+        self.assertIn("await applySavedCommand((owner, plan) => performIncidentCommand", chapter)
+        command = shared.split("async function applySavedCommand", 1)[1].split("\n}", 1)[0]
+        self.assertIn("await enterTraveller(owner);", command.split("throw error;", 1)[1])
+        self.assertIn("await loadAndEnterGhostMode(id)", shared)
+        load = session.split("async function loadAndEnterGhostMode", 1)[1].split("\n}", 1)[0]
+        self.assertIn("result.current_scene || sceneId", load)
+        self.assertLess(load.index("state.updateSession("), load.index("saveGhostSessionToStorage();"))
+        self.assertLess(load.index("saveGhostSessionToStorage();"), load.index("await showGameInterface();"))
+        self.assertIn("sessionStorage.setItem('ghost_current_scene', state.currentSession.currentScene)", session)
 
 
 class Round5BackendStorageP1Tests(unittest.TestCase):

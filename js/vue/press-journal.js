@@ -4,21 +4,17 @@ import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
-import { applyStoryTurn, travellerForm, enterTraveller, readTravellerPage, unavailable } from './lantern-session.js';
+import { applySavedCommand, applyStoryTurn, travellerForm, enterTraveller, readTravellerPage, unavailable } from './lantern-session.js';
 import { useModalA11y } from './modal-a11y.js';
 
 // Chapter transitions change tasks, rosters, rewards and sometimes location.
 // Load the saved message and its server index, including on a delayed retry.
 export async function changeChapter(action, options = {}, page = null) {
-    const s = state.currentSession;
-    const owner = s.characterId;
-    const plan = page && { revision: page.revision, epoch: page.epoch };
-    const result = await performIncidentCommand(owner, action, {
-        ...options, plan, travel_to_shrine: action === 'banquet' && (page?.current || s.currentScene) !== '博丽神社'
-    });
-    if (state.currentSession.characterId !== owner) return;
-    await enterTraveller(owner);
-    playSfx('bell');
+    const here = page?.current || state.currentSession.currentScene;
+    const result = await applySavedCommand((owner, plan) => performIncidentCommand(owner, action, {
+        ...options, plan, travel_to_shrine: action === 'banquet' && here !== '博丽神社'
+    }), page);
+    if (result) playSfx('bell');
     return result;
 }
 

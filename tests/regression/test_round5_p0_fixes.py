@@ -722,7 +722,7 @@ class TestRound5P0FrontendContracts(unittest.TestCase):
 
         for rel_path in (
             "js/ghost/modules/location.js",
-            "js/vue/game-screen.js",
+            "js/ghost/core/session.js",
             "js/vue/producer-console.js",
         ):
             text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")

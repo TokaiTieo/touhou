@@ -411,10 +411,7 @@ async def travel_to_location(request: TravelRequest):
         from datetime import datetime
         import uuid
 
-        if request.plan and (
-            request.plan.revision != character.get("state_revision", 0)
-            or request.plan.epoch != str(character.get("timeline_epoch") or "")
-        ):
+        if request.plan and not request.plan.matches(character):
             raise HTTPException(409, detail="旅途有变，请看过最新的地点与费用后再动身。")
         try:
             travel_result = perform_travel(

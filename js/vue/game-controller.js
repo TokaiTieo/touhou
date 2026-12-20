@@ -4,6 +4,7 @@ import { events, Events } from '../ghost/core/events.js';
 import { applySceneArtwork } from '../ghost/ui/scene-art.js';
 import {
     activateGameUi,
+    setComposerDisabled,
     refreshGameUi,
     scrollGameChatToBottom
 } from './game-ui.js';
@@ -136,15 +137,14 @@ export async function refreshTasksPanel() {
 
 export async function showGameInterface() {
     activateGameUi();
+    setComposerDisabled(state.currentSession.isDead);
     showGameScreen();
     await Promise.all([renderSidebarLocations(), refreshNPCList(), refreshTasksPanel()]);
     renderCharacterInfo();
     if (state.chatHistory.length > 0) {
         renderChatHistory();
-    } else if (appUi.aiConfigured !== false) {
+    } else if (!state.currentSession.isDead && appUi.aiConfigured !== false) {
         const { callAIAndRespond } = await import('../ghost/modules/chat.js');
         await callAIAndRespond({ action: '', speech: '' });
     }
-    const { saveGhostSessionToStorage } = await import('../ghost/core/session.js');
-    saveGhostSessionToStorage();
 }

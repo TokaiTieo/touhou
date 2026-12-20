@@ -605,7 +605,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
         # 死亡检查：GM模式下跳过，让AI有机会处理复活指令
         if character["status"].get("is_dead") and not is_gm_mode:
             return {
-                "description": character["status"].get("death_cause", "你已经死亡，无法继续互动。"),
+                "description": character["status"].get("death_cause", "你已昏迷，接受救护后可以继续行动。"),
                 "is_dead": True,
                 "new_location": None
             }
@@ -820,7 +820,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
     
     # 死亡检查：GM模式下跳过，让AI有机会处理复活指令
     if character["status"].get("is_dead") and not is_gm_mode:
-        return {"description": "你已经死亡，无法对话。"}
+        return {"description": "你已昏迷，接受救护后可以继续交谈。"}
     
     from backend.services.agent_scheduler import maybe_agent_turn
     agent_result = await maybe_agent_turn(turn_context)

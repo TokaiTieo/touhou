@@ -36,7 +36,7 @@ export async function handleSendMessage() {
     }
     
     if (state.currentSession.isDead) {
-        showToast('角色已死亡，无法互动', 2000);
+        showToast('请先选择救护地点，再继续行动', 2000);
         return;
     }
     
@@ -276,7 +276,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         }
         
         // 处理时间与状态变化（合并为单次刷新，避免同一回合重复拉取）
-        const needsStateRefresh = (response.time_cost !== undefined && response.time_cost > 0) || Boolean(response.player_state_delta);
+        const needsStateRefresh = isDead || (response.time_cost !== undefined && response.time_cost > 0) || Boolean(response.player_state_delta);
         if (response.new_energy_state && state.currentSession.time) {
             state.currentSession.time.energy_state = response.new_energy_state;
         }
@@ -324,7 +324,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         // 处理死亡
         if (isDead) {
             state.currentSession.isDead = true;
-            showToast('💀 角色死亡，无法继续互动', 5000);
+            showToast('你失去了意识。选择救护地点，休养六小时后可以继续。', 5000);
             updateInputsDisabled(true);
         }
         
@@ -510,7 +510,7 @@ function buildTurnSummary(response, userInput) {
     }
 
     if (response.is_dead === true) {
-        parts.push('角色死亡：可以删除历史回溯');
+        parts.push('重伤昏迷，可接受救护或回溯存档');
     }
 
     return parts.length > 0 ? parts.join('；') : '';
@@ -547,7 +547,7 @@ export async function handleContinue() {
     }
     
     if (state.currentSession.isDead) {
-        showToast('角色已死亡，无法继续', 2000);
+        showToast('请先选择救护地点，再继续行动', 2000);
         return;
     }
     

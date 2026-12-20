@@ -40,6 +40,14 @@ export async function refreshNpcAvatarMap(characterId = null) {
     return state.npcAvatarMap;
 }
 
+// New history records carry an explicit role. Older saves only have the
+// speaker. A named system notice is still a notice after paging or reloading.
+function lineIdentity(msg) {
+    const role = ['system', 'user', 'assistant'].includes(msg.role) ? msg.role :
+        msg.speaker === state.currentSession.profile?.name ? 'user' : msg.speaker === '系统' ? 'system' : 'assistant';
+    return { role, isDialogue: role === 'assistant' && !['旁白', '系统'].includes(msg.speaker) };
+}
+
 // 加载角色进入幽灵模式
 export async function loadAndEnterGhostMode(characterId, sceneId) {
     console.log('loadAndEnterGhostMode called with:', characterId, sceneId);
@@ -107,6 +115,9 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
                 last_rest_hour: 20
             }
         });
+        // Publish the cursor in the same tick as the new state. Rendering,
+        // roster queries and task refresh must never race a quick reload.
+        saveGhostSessionToStorage();
         window.dispatchEvent(new CustomEvent('touhou:developer-mode', {
             detail: { enabled: state.currentSession.gmMode === true }
         }));
@@ -116,23 +127,9 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         state.historyStart = result.history_start || 0;
         for (let i = 0; i < state.currentSession.conversationHistory.length; i++) {
             const msg = state.currentSession.conversationHistory[i];
-            let role = 'assistant';
-            let isDialogue = false;
-            
-            if (msg.speaker === state.currentSession.profile?.name) {
-                role = 'user';
-            } else if (msg.speaker === '旁白') {
-                role = 'assistant';
-            } else if (msg.speaker === '系统') {
-                role = 'system';
-            } else {
-                role = 'assistant';
-                isDialogue = true;
-            }
-            
             state.addChatMessage({
-                role, speaker: msg.speaker, content: msg.content,
-                timestamp: Date.now(), isDead: msg.is_dead || false, isDialogue,
+                ...lineIdentity(msg), speaker: msg.speaker, content: msg.content,
+                timestamp: Date.now(), isDead: msg.is_dead || false,
                 conversationIndex: state.historyStart + i,
                 messageId: msg.message_id || null,
                 npcId: msg.npc_id || null,
@@ -184,8 +181,7 @@ export async function loadEarlierHistory() {
             incidentCard: msg.cards?.incident || null,
             eventCard: msg.cards?.event || null,
             canonicalDecision: Boolean(msg.canonical_decision),
-            role: msg.speaker === state.currentSession.profile?.name ? 'user' : msg.speaker === '系统' ? 'system' : 'assistant',
-            isDialogue: ![state.currentSession.profile?.name, '系统', '旁白'].includes(msg.speaker),
+            ...lineIdentity(msg),
             speaker: msg.speaker, content: msg.content, timestamp: msg.timestamp, isDead: msg.is_dead,
             rating: msg.rating, rewriteCandidates: msg.rewrite_candidates || [], activeRewrite: -1
         }));

@@ -9,12 +9,24 @@ test('archived history can be searched, rated, exported and reimported through t
         const created = await apiCall('/ghost/import_character', { method: 'POST', body: { character_data: {
             character_id: '../unsafe-history', profile: { name: '完整往事测试' }, save_version: 9,
             conversation_history: Array.from({ length: 1200 }, (_, i) => ({
-                message_id: `archive-${i}`, speaker: '旁白', content: i === 10 ? '最初约定：绯色御守' : `第${i}段记录`
+                message_id: `archive-${i}`,
+                ...(i % 4 === 1 ? { role: 'system', speaker: '行旅记' } : { speaker: '旁白' }),
+                content: i === 10 ? '最初约定：绯色御守' : `第${i}段记录`
             }))
         } } });
         await loadAndEnterGhostMode(created.character_id, '博丽神社');
         return created;
     });
+    const earlier = await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { loadEarlierHistory } = await import('/js/ghost/core/session.js');
+        const boundary = state.historyStart;
+        await loadEarlierHistory();
+        const rows = state.chatHistory.filter(m => m.conversationIndex < boundary);
+        const notices = rows.filter(m => m.speaker === '行旅记');
+        return [rows.length, notices.length, notices.every(m => m.role === 'system' && !m.isDialogue)];
+    });
+    expect(earlier).toEqual([80, 20, true]);
     const scroll = page.locator('.th-chat-scroll');
     await expect(scroll).toBeVisible();
     await scroll.evaluate(element => { element.scrollTop = 0; });

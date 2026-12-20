@@ -27,7 +27,7 @@ export async function startNPCDialogue(npcId, npcName) {
     }
     
     if (state.currentSession.isDead) {
-        showToast('角色已死亡，无法对话', 2000);
+        showToast('请先接受救护，再与人互动', 2000);
         return;
     }
     
@@ -71,7 +71,7 @@ export async function continueDialogue(npcId, npcName) {
     }
     
     if (state.currentSession.isDead) {
-        showToast('角色已死亡，无法继续对话', 2000);
+        showToast('请先接受救护，再与人互动', 2000);
         return;
     }
     
@@ -120,7 +120,7 @@ export async function observeNPC(npcId, npcName) {
     }
     
     if (state.currentSession.isDead) {
-        showToast('角色已死亡，无法观察', 2000);
+        showToast('请先接受救护，再与人互动', 2000);
         return;
     }
 
@@ -411,7 +411,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             state.currentSession.isDead = true;
             state.currentDialogueNPC = null;
             state.isInDialogue = false;
-            showToast('💀 角色死亡，无法继续互动', 5000);
+            showToast('你失去了意识。选择救护地点，休养六小时后可以继续。', 5000);
             updateInputsDisabled(true);
             renderChatHistory();
             scrollChatToBottom();
@@ -470,7 +470,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
             state.currentSession.onboarding = data.onboarding;
         }
 
-        if (data.player_state_delta) {
+        if (data.player_state_delta || data.is_dead) {
             await refreshCharacterTime();
         }
 
@@ -618,7 +618,7 @@ function buildDialogueSummary(data) {
     );
     if (echoes.length) parts.push(`世界回响：${echoes.join('，')}`);
     if (data.is_dead === true) {
-        parts.push('角色死亡：可以删除历史回溯');
+        parts.push('重伤昏迷，可接受救护或回溯存档');
     }
     return parts.join('；');
 }

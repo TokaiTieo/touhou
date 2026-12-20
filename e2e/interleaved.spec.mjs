@@ -16,10 +16,12 @@ async function checkSave(page, scene, ids) {
         const { state } = await import('/js/ghost/core/state.js');
         return {
             scene: state.currentSession.currentScene,
+            savedScene: sessionStorage.getItem('ghost_current_scene'),
             messages: state.chatHistory.filter(m => m.messageId).map(m => [m.messageId, m.conversationIndex])
         };
     });
     expect(state.scene).toEqual(scene);
+    expect(state.savedScene).toEqual(scene);
     const messages = state.messages;
     expect(messages.slice(-ids.length).map(([id]) => id)).toEqual(ids);
     expect(new Set(messages.map(([id]) => id)).size).toEqual(messages.length);
@@ -247,12 +249,21 @@ test('an existing traveller can share a destination with the press and recover a
     const banquet = page.locator('.th-tasks').getByRole('button', { name: /庆功宴|前往博丽神社并开宴/ });
     await banquet.click();
     const id = (await (await feast).json()).entry.message_id;
+    const checkFeast = async () => {
+        await checkSave(page, '博丽神社', [id]);
+        const latest = await page.evaluate(async () => {
+            const { state } = await import('/js/ghost/core/state.js');
+            const last = state.chatHistory.at(-1);
+            return [last.role, last.speaker, last.isDialogue];
+        });
+        expect(latest).toEqual(['system', '博丽神社庆功宴', false]);
+    };
     await expect(banquet).toHaveCount(0);
     await expect(page.locator('.th-tasks')).toContainText('开启下一章');
-    await checkSave(page, '博丽神社', [id]);
+    await checkFeast();
     await page.reload();
     await expect(page.locator('.th-composer')).toBeVisible();
-    await checkSave(page, '博丽神社', [id]);
+    await checkFeast();
     await btn(page, '打开灯路').click();
     await page.locator('[data-choice=return]').click({ timeout: 5000 });
     await expect(page.locator('[data-spot=ticket]')).toBeEnabled();

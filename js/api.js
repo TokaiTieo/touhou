@@ -947,13 +947,13 @@ async function performIncidentCommand(characterId, action, options = {}) {
     });
 }
 
-async function recoverFromDefeat(characterId, destination = '永远亭') {
+async function recoverFromDefeat(characterId, destination = '永远亭', plan = null) {
     return apiCall('/ghost/recover_defeat', {
         method: 'POST',
         body: {
             character_id: characterId,
             destination,
-            operation_id: safeRandomUUID()
+            ...(plan ? { plan } : { operation_id: safeRandomUUID() })
         }
     });
 }

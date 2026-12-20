@@ -1125,6 +1125,8 @@ async def recover_defeat(request: RecoverDefeatRequest):
     character_id = request.character_id.strip()
 
     def change(character, tasks):
+        if request.plan and not request.plan.matches(character):
+            raise HTTPException(409, detail="救护记录已有变化，请核对最新状态后再决定。")
         try:
             recovery = recover_from_defeat(character, destination=request.destination)
         except ValueError as exc:
@@ -1134,7 +1136,10 @@ async def recover_defeat(request: RecoverDefeatRequest):
     return await execute_character_command(
         character_id,
         request.operation_id,
-        {"command": "recover_defeat", "character_id": character_id, "destination": request.destination},
+        {
+            "command": "recover_defeat", "character_id": character_id, "destination": request.destination,
+            **({"plan": request.plan.model_dump()} if request.plan else {}),
+        },
         change,
     )
 
@@ -1185,10 +1190,7 @@ async def incident_command(request: IncidentCommandRequest):
     action = request.action
 
     def transition(character, tasks):
-        if request.plan and (
-            request.plan.revision != character.get("state_revision", 0)
-            or request.plan.epoch != str(character.get("timeline_epoch") or "")
-        ):
+        if request.plan and not request.plan.matches(character):
             raise HTTPException(status_code=409, detail="存档已有变化，请核对当前异变后再决定。")
         if (character.get("status") or {}).get("is_dead") is True:
             raise HTTPException(

@@ -91,6 +91,24 @@ export async function enterTraveller(id) {
     }
 }
 
+// A rescue or new chapter changes more than the visible scene. Reopen the
+// committed save, even on a lost-reply retry. Never apply it to a new owner.
+export async function applySavedCommand(submit, page = null) {
+    const { characterId: owner, saveRevision, timelineEpoch } = state.currentSession;
+    const plan = page ? { revision: page.revision, epoch: page.epoch }
+        : { revision: saveRevision, epoch: timelineEpoch || '' };
+    let result;
+    try {
+        result = await submit(owner, plan);
+    } catch (error) {
+        if (error.status === 409 && owner === state.currentSession.characterId) await enterTraveller(owner);
+        throw error;
+    }
+    if (owner !== state.currentSession.characterId) return;
+    await enterTraveller(owner);
+    return result;
+}
+
 // Reading a fresh book in a stale window must not leave the on-screen
 // cast, clock and message indices on the previous save. Never repeat a choice.
 export async function readTravellerPage(id, fetchPage, active) {

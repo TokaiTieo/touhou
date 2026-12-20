@@ -33,6 +33,10 @@ class SaveCursor(BaseModel):
     revision: int = Field(ge=0, strict=True)
     epoch: str = Field(max_length=160)
 
+    def matches(self, character: Dict) -> bool:
+        return (self.revision == character.get("state_revision", 0)
+                and self.epoch == str(character.get("timeline_epoch") or ""))
+
 
 class IncidentCommandRequest(BaseModel):
     plan: Optional[SaveCursor] = None
@@ -85,6 +89,7 @@ class CustomNpcManageRequest(BaseModel):
 
 
 class RecoverDefeatRequest(BaseModel):
+    plan: Optional[SaveCursor] = None
     character_id: str = Field(..., min_length=1, max_length=128)
     destination: Literal["永远亭", "博丽神社"] = "永远亭"
     operation_id: Optional[str] = Field(default=None, max_length=128)

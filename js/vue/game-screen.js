@@ -13,7 +13,7 @@ import { apiCall } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
-import { cost as travelDuration, LanternEntry } from './lantern-session.js';
+import { applySavedCommand, cost as travelDuration, LanternEntry } from './lantern-session.js';
 import { journeyCue, storyAt } from './journey-signs.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
@@ -29,7 +29,7 @@ import {
     scrollGameChatToBottom
 } from './game-ui.js';
 import { changeChapter } from './press-journal.js';
-import { refreshNPCList, refreshTasksPanel, renderCharacterInfo } from './game-controller.js';
+import { refreshTasksPanel } from './game-controller.js';
 import {
     openLocationDetail,
     openNPCCreationDialog,
@@ -1177,36 +1177,11 @@ export const GameScreen = defineComponent({
             defeatBusy.value = true;
             try {
                 const { recoverFromDefeat } = await import('../api.js');
-                const res = await recoverFromDefeat(state.currentSession.characterId, destination);
-                const character = res?.character || {};
-                const recovery = res?.recovery || {};
-                state.currentSession.isDead = false;
-                if (recovery.destination) {
-                    state.currentSession.currentScene = recovery.destination;
-                    sessionStorage.setItem('ghost_current_scene', recovery.destination);
+                const restored = await applySavedCommand((owner, plan) => recoverFromDefeat(owner, destination, plan));
+                if (restored && !state.currentSession.isDead) {
+                    playSfx('bell');
+                    showToast('已在' + state.currentSession.currentScene + '苏醒，可以继续行动', 2600, 'success');
                 }
-                if (character.player_state) state.currentSession.playerState = character.player_state;
-                if (character.time) state.currentSession.time = character.time;
-                state.syncSceneActions(character);
-                if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
-                if (character.season_weather) state.currentSession.seasonWeather = character.season_weather;
-                if ('active_festival' in character) state.currentSession.activeFestival = character.active_festival || null;
-                state.currentSession.activeDuel = null;
-                gameUi.inputDisabled = false;
-                const rescueText = recovery.narration || recovery.summary;
-                if (rescueText) {
-                    state.addChatMessage({
-                        role: 'system',
-                        speaker: '幻想乡救护',
-                        content: rescueText,
-                        timestamp: Date.now(),
-                        isDead: false
-                    });
-                }
-                playSfx('bell');
-                renderCharacterInfo();
-                await refreshNPCList();
-                showToast(`已由${destination}救护苏醒，可以继续行动`, 2600, 'success');
             } catch (error) {
                 showToast(error?.message || '救护休养失败', 2600, 'error');
             } finally {
