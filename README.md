@@ -126,7 +126,10 @@ npm run test:e2e
 python scripts/evaluate-turns.py
 python scripts/benchmark-turn-workflow.py
 python scripts/benchmark-travel.py
+python scripts/playtest-journey.py
 ```
+
+`playtest-journey.py` 用临时角色走完同游、寄景、采音、灯路、纸鸢、十二章调查和十二次花火赴约。之后从最早的同游节点另开分支，检查新后话和原存档。它通过本地接口操作，使用模拟 AI，不运行浏览器。
 
 测试覆盖 Python/API、JavaScript 语法、内容 Schema 与引用、浏览器主流程、旧存档升级、回合幂等、故障恢复和发布版冒烟验证。
 
