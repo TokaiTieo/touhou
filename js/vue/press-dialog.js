@@ -2,6 +2,7 @@ import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { clock } from './lantern-session.js';
 import { InkPortrait } from './lantern-album.js';
+import { PhotoCall } from './sky-dialog.js';
 import { usePress } from './press-journal.js';
 
 const MovableType = defineComponent({
@@ -39,7 +40,7 @@ const Evidence = defineComponent({
 
 export const PressDialog = defineComponent({
     name: 'PressDialog',
-    components: { InkPortrait, Evidence, MovableType },
+    components: { InkPortrait, Evidence, MovableType, PhotoCall },
     setup() {
         const formats = { cut: '划掉错句', time: '还原先后', pair: '对号入座', find: '补上结论' };
         return { ...usePress(), getSceneArtwork, clock, formats };
@@ -86,7 +87,9 @@ export const PressDialog = defineComponent({
                                     @click="showBook(true,item)" :data-edition="item.number">
                                 <InkPortrait :name="item.witness" />
                                 <span><small>第 {{ item.cycle }} 周目　/　第 {{ item.number }} 期</small>
-                                    <b>{{ item.headline }}</b><small>{{ item.witness }} · {{ item.decision ? '私信' : '公开' }}</small></span>
+                                    <b>{{ item.headline }}</b><small>{{ item.witness }} · {{ item.decision ? '私信' : '公开' }}</small>
+                                    <small v-if="item.photo" class="sk-result">{{ item.photo.actor }} · {{ item.photo.count ? '留影 ' + item.photo.count + '/2' : '花火之约' }}</small>
+                                </span>
                                 <strong>{{ item.letter }}</strong>
                             </button>
                         </div>
@@ -114,6 +117,9 @@ export const PressDialog = defineComponent({
                                 <blockquote v-else-if="page.step === 'choose'" class="pr-echo">
                                     <b>夹在报纸里的字条</b>{{ page.opening[1] }}
                                 </blockquote>
+                                <PhotoCall v-if="plate?.photo" :invitation="plate.photo" :busy="busy" :article="!!article" />
+                                <PhotoCall v-else-if="page.step === 'choose' && page.archive[0]?.photo?.count === 0"
+                                           :invitation="page.archive[0].photo" :busy="busy" />
                             </div>
                             <section class="pr-desk">
                                 <template v-if="!article">
@@ -193,7 +199,7 @@ export const PressDialog = defineComponent({
                                         <span><strong>{{ label }}</strong></span><em aria-hidden="true">›</em>
                                     </button>
                                     <div v-if="confirm" class="pr-verify">
-                                        <p>这会平息本章异变，后续传闻会记住你的做法。</p>
+                                        <p>这会平息本章异变。{{ confirm.pick ? '只有' + lead.witness + '会收到信，她还会再约你见面。' : '消息传开后，' + page.leads[1-page.route].witness + '也会来信。' }}</p>
                                         <div class="pr-actions">
                                             <button class="lt-secondary" :disabled="busy" @click="confirm = null">再想想</button>
                                             <button class="lt-primary" :disabled="busy || !!locked"

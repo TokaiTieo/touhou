@@ -17,6 +17,7 @@ export const AtlasDialog = defineComponent({
     setup() {
         const owner = state.currentSession.characterId;
         const request = appUi.modalPayload || {};
+        const fromPhoto = request.photo;
         const fromPress = !!request.press;
         const fromWalk = !!request.walk;
         const waiting = ref(false);
@@ -233,7 +234,7 @@ export const AtlasDialog = defineComponent({
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
-            waiting, waitHere, fromPress, fromWalk, picture, walkAction, openWalk,
+            waiting, waitHere, fromPhoto, fromPress, fromWalk, picture, walkAction, openWalk,
             centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
         };
     },
@@ -244,7 +245,8 @@ export const AtlasDialog = defineComponent({
                     <h1 id="at-title">行旅绘卷</h1>
                     <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
                     <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
-                    <button v-if="fromPress" class="at-sound" :disabled="busy" @click="openAppModal('press')">回到报纸</button>
+                    <button v-if="fromPhoto" class="at-sound" :disabled="busy" @click="openAppModal('photo', fromPhoto)">回到花火</button>
+                    <button v-else-if="fromPress" class="at-sound" :disabled="busy" @click="openAppModal('press')">回到报纸</button>
                     <button v-else-if="fromWalk" class="at-sound" :disabled="busy" @click="openWalk">{{ picture ? '看寄景' : '同游手帖' }}</button>
                     <button v-else class="at-sound" :disabled="busy" @click="openAppModal('soundwalk')">采音帖<span v-if="atlas"> · {{ atlas.soundwalk.count }}/5</span></button>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭行旅图" @click="close">×</button>
@@ -293,7 +295,7 @@ export const AtlasDialog = defineComponent({
                                         :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
                                         <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
                                         <b v-if="p.signs.length || p.meetings.length">{{ p.signs.length > 1 ? p.signs.length :
-                                            p.report ? '报' : p.cards.length ? '寄' : p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
+                                            p.report ? '报' : p.photos.length ? '光' : p.cards.length ? '寄' : p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
                                     </button>
                                 </template>
                             </div>
@@ -347,6 +349,12 @@ export const AtlasDialog = defineComponent({
                                 </template>
                             </div>
                             <p v-if="picked.report" class="at-note">明日勘误 · {{ picked.report }}</p>
+                            <template v-for="c in picked.photos" :key="c.id">
+                                <button v-if="picked.here" class="sk-stop" :disabled="busy" @click="openAppModal('photo', c)">
+                                    与{{ c.actor }}合拍 · {{ c.title }} ›
+                                </button>
+                                <p v-else class="at-note sk-stop">花火之约 · {{ c.actor }}「{{ c.title }}」</p>
+                            </template>
                             <p v-if="picture?.clue" class="at-note">{{ picture.guest }}的线索 · {{ picture.clue }}
                                 <b v-if="picked.here && picture.scene !== picked.name">与此处的风景不符。可以继续找，也可翻回寄景看提示。</b>
                             </p>
@@ -394,7 +402,8 @@ export const AtlasDialog = defineComponent({
                                 </p>
                                 <button class="lt-primary" :disabled="busy" @click="travel">{{ busy ? '途中…' : '前往' + picked.name }}</button>
                             </template>
-                            <div v-else :class="{ 'ow-links': walkAction || picked.report || fromPress }">
+                            <div v-else :class="{ 'ow-links': walkAction || picked.report || fromPress || fromPhoto }">
+                                <button v-if="fromPhoto" class="lt-primary" :disabled="busy" @click="openAppModal('photo', fromPhoto)">继续取景</button>
                                 <button v-if="picked.report || fromPress" class="lt-primary" :disabled="busy" @click="openAppModal('press')">继续勘误</button>
                                 <button v-if="walkAction" class="lt-primary" :disabled="busy" @click="openWalk">{{ walkAction }}</button>
                                 <button v-if="picked.letter || picked.trail" class="lt-primary" :disabled="busy"
@@ -405,7 +414,7 @@ export const AtlasDialog = defineComponent({
                                         @click="openAppModal('soundwalk', { voice: picked.sound ? '' : picked.voices[0] })">
                                     {{ picked.sound ? (atlas.soundwalk.returning ? '准备合奏' : '继续采音') : '问起回声' }}
                                 </button>
-                                <button v-else-if="!picked.letter && !picked.trail && !walkAction && !picked.report && !fromPress" class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
+                                <button v-else-if="!picked.letter && !picked.trail && !walkAction && !picked.report && !fromPress && !fromPhoto" class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
                                 <button class="lt-secondary" :disabled="busy" @click="visit('life')">当地日常</button>
                             </div>
                         </footer>

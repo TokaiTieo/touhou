@@ -18,16 +18,18 @@ export function storyAt(data, scene, people = []) {
     const press = currentReport(data);
     const report = [press?.place === scene ? '查现场' : '',
         press?.witness && people.includes(press.witness) ? '采访' + press.witness : ''].filter(Boolean).join('、');
+    const photos = (data.photo_calls || data.photoCalls || []).filter(c => people.includes(c.actor));
     const signs = [];
     if (report) signs.push('勘误 · ' + report);
     if (cards.length) signs.push('拼回寄景 · ' + cards.map(c => c.guest).join('、'));
+    if (photos.length) signs.push('花火 · ' + photos.map(c => c.actor).join('、'));
     if (walk) signs.push('同游 · ' + outings.actor);
     if (guests.length) signs.push('后话 · ' + guests.join('、'));
     if (sound) signs.push(soundwalk.returning ? '回去合奏' : '收下回声');
     if (voices.length) signs.push('回声 · ' + voices.join('、'));
     if (letter) signs.push('此处有信');
     if (trail) signs.push('灯路 · ' + lantern.chapter);
-    return { walk, guests, sound, voices, letter, trail, signs, cards, report };
+    return { walk, guests, sound, voices, letter, trail, signs, cards, report, photos };
 }
 
 export function journeyCue(session, cast, duration) {

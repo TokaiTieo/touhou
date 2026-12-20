@@ -767,7 +767,10 @@ const NpcPanel = defineComponent({
     name: 'NpcPanel',
     props: { npcs: Array },
     emits: ['helper', 'detail', 'observe', 'talk', 'add'],
-    setup() { return { appUi, state, npcAccent, resolveNpcAvatarUrl, openAppModal }; },
+    setup() {
+        const invitation = actor => state.currentSession.photoCalls?.find(c => c.actor === actor);
+        return { appUi, state, npcAccent, resolveNpcAvatarUrl, openAppModal, invitation };
+    },
     template: `
         <div class="th-encounters">
             <button type="button" class="th-helper-record" @click="$emit('helper')">
@@ -787,6 +790,8 @@ const NpcPanel = defineComponent({
                             @click="openAppModal('outings', { guest: npc.name })">后话</button>
                     <button v-else-if="npc.can_walk && !state.currentSession.outings?.actor" type="button" class="ow-ask"
                             :data-walker="npc.name" @click="openAppModal('outings', { person: npc.name })">邀游</button>
+                    <button v-if="invitation(npc.name)" type="button" class="ow-ask" :data-portrait="npc.name"
+                            @click="openAppModal('photo', invitation(npc.name))">花火</button>
                 </div>
             </article>
             <button type="button" class="th-add-npc" @click="$emit('add')">＋ 添加自定义角色</button>

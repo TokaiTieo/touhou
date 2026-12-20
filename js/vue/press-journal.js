@@ -24,6 +24,7 @@ export async function changeChapter(action, options = {}, page = null) {
 
 export function usePress() {
     const trial = ref(!!appUi.modalPayload?.trial);
+    let returnTo = appUi.modalPayload?.article;
     const owner = ref(trial.value ? '' : state.currentSession.characterId);
     const name = ref('');
     const dialog = ref(null);
@@ -94,7 +95,13 @@ export function usePress() {
     }
     async function read() {
         const data = await readTravellerPage(owner.value, () => fetchPage(), active);
-        if (active()) update(data);
+        if (!active()) return;
+        update(data);
+        if (returnTo) {
+            const record = data.archive.find(item => item.photo?.id === returnTo);
+            if (record) showBook(true, record);
+            returnTo = '';
+        }
     }
     async function load() {
         if (busy.value) return;

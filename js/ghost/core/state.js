@@ -27,6 +27,7 @@ export const GhostState = reactive({
         activeDuel: null,
         localActivity: null,
         lantern: null,
+        photoCalls: [],
         press: null,
         outings: null,
         soundwalk: null,
@@ -85,6 +86,7 @@ export const GhostState = reactive({
             activeDuel: null,
             localActivity: null,
             lantern: null,
+            photoCalls: [],
             press: null,
             outings: null,
             soundwalk: null,
@@ -110,6 +112,7 @@ export const GhostState = reactive({
         if (!payload || (payload.character_id && payload.character_id !== this.currentSession.characterId)) return;
         if (Number.isInteger(payload.state_revision)) this.currentSession.saveRevision = payload.state_revision;
         if ('soundwalk' in payload) this.currentSession.soundwalk = payload.soundwalk;
+        if ('photo_calls' in payload) this.currentSession.photoCalls = payload.photo_calls;
         if ('press' in payload) this.currentSession.press = payload.press;
         if ('outings' in payload) this.currentSession.outings = payload.outings;
         if ('lantern' in payload) this.currentSession.lantern = payload.lantern;
