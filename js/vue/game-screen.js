@@ -13,6 +13,7 @@ import { apiCall } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
+import { LanternEntry } from './lantern-session.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
@@ -222,6 +223,7 @@ function buildSuggestions() {
 
 const GameToolbar = defineComponent({
     name: 'GameToolbar',
+    components: { LanternEntry },
     setup() {
         const newsOpen = ref(false);
         const newsDialogRef = ref(null);
@@ -443,6 +445,7 @@ const GameToolbar = defineComponent({
                 <strong>{{ snapshot.time }}</strong><span>{{ snapshot.energy }}</span><small>{{ snapshot.node }}</small>
             </div>
             <div class="th-toolbar-actions">
+                <LanternEntry compact />
                 <button type="button" class="th-palette-btn" title="快捷行动面板 (Ctrl/⌘+K)" aria-label="快捷行动面板" @click="gameUi.quickPaletteOpen = !gameUi.quickPaletteOpen">快</button>
                 <button type="button" class="th-news-btn" title="阅读《文文。新闻》" @click="openNews">
                     报<span v-if="snapshot.unreadNews" class="th-news-badge">{{ snapshot.unreadNews }}</span>
@@ -807,7 +810,7 @@ const TaskPanel = defineComponent({
 
 export const GameScreen = defineComponent({
     name: 'GameScreen',
-    components: { ChatMessage, MapPanel, NpcPanel, TaskPanel, VirtualHistory, HistorySearch, TurnRecovery, LifePanel },
+    components: { ChatMessage, LanternEntry, MapPanel, NpcPanel, TaskPanel, VirtualHistory, HistorySearch, TurnRecovery, LifePanel },
     setup() {
         const chatRef = ref(null);
         const actionRef = ref(null);
@@ -1402,7 +1405,7 @@ export const GameScreen = defineComponent({
                 </nav>
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
-                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">

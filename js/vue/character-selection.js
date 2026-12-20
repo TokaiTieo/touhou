@@ -1,10 +1,12 @@
 import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
 import { convertToNPC as apiConvertToNPC, deleteCharacter, listCharacters, listSnapshots, restoreSnapshot } from '../api.js';
 import { appUi, openAppModal } from './app-store.js';
+import { LanternEntry } from './lantern-session.js';
 import { useConditionalModalA11y } from './modal-a11y.js';
 
 export const CharacterSelection = defineComponent({
     name: 'CharacterSelection',
+    components: { LanternEntry },
     props: {
         initialCharacters: { type: Array, default: () => [] },
         world: { type: Object, default: () => ({}) },
@@ -222,6 +224,8 @@ export const CharacterSelection = defineComponent({
                 <span class="world-info-name">{{ world.name || '幻想乡 - 东方Project' }}</span>
                 <span class="world-info-note">十二章异变自由探索 · {{ characters.length }} 份记录</span>
             </div>
+
+            <LanternEntry trial />
 
             <div v-if="!characters.length" class="empty-character-state">尚无异变记录。创建角色后，你会在博丽神社醒来。</div>
 

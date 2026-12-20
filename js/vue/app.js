@@ -12,6 +12,7 @@ import { DetailDialog, HelperDialog, NpcCreationDialog, RelationshipsDialog } fr
 import { gameUi } from './game-ui.js';
 import { ProducerConsole } from './producer-console.js';
 import { SettingsDialog } from './settings-dialog.js';
+import { LanternDialog } from './lantern-dialog.js';
 import { appUi, closeAppModal } from './app-store.js';
 
 const THEME_KEY = 'touhou_theme';
@@ -26,6 +27,7 @@ export const TouhouApp = defineComponent({
         GameToolbar,
         DetailDialog,
         HelperDialog,
+        LanternDialog,
         NpcCreationDialog,
         RelationshipsDialog,
         ProducerConsole,
@@ -234,6 +236,7 @@ export const TouhouApp = defineComponent({
             <DetailDialog v-if="appUi.modal === 'detail'" />
             <RelationshipsDialog v-if="appUi.modal === 'relationships'" />
             <NpcCreationDialog v-if="appUi.modal === 'npc-create'" />
+            <LanternDialog v-if="appUi.modal === 'lantern'" />
             <HelperDialog v-if="appUi.modal === 'helper'" />
 
             <Transition name="toast">

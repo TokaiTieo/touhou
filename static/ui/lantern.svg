@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 320" fill="none">
+  <defs>
+    <radialGradient id="silk" cx=".47" cy=".53" r=".58">
+      <stop stop-color="#fffdcc"/><stop offset=".48" stop-color="#ffcd65"/>
+      <stop offset=".82" stop-color="#f06438"/><stop offset="1" stop-color="#922831"/>
+    </radialGradient>
+    <linearGradient id="cap" x2="0" y2="1">
+      <stop stop-color="#623536"/><stop offset=".45" stop-color="#371e28"/><stop offset="1" stop-color="#9a3e2f"/>
+    </linearGradient>
+    <path id="shell" d="M59 46C31 54 21 82 21 120s10 65 38 75h62c28-10 38-37 38-75s-10-66-38-74z"/>
+    <clipPath id="cut"><use href="#shell"/></clipPath>
+  </defs>
+  <g stroke="#ffd88b" stroke-width="2">
+    <path d="M90 0v24M66 42c7-22 41-22 48 0"/>
+    <path d="M90 15q-16 4 0 16 16-12 0-16z" fill="#db4731"/>
+  </g>
+  <use href="#shell" fill="url(#silk)" stroke="#ffbd76" stroke-width="2"/>
+  <g clip-path="url(#cut)" stroke="#9f312a">
+    <path d="M15 54q75 20 150 0M15 64q75 20 150 0M15 74q75 18 150 0M15 84q75 16 150 0M15 94q75 13 150 0M15 104q75 10 150 0M15 114q75 6 150 0M15 125q75 3 150 0M15 136q75-1 150 0M15 147q75-4 150 0M15 158q75-6 150 0M15 169q75-10 150 0M15 180q75-12 150 0M15 190q75-14 150 0" opacity=".29" stroke-width="1.3"/>
+    <path d="M68 43c-39 26-40 123 0 154M112 43c40 26 40 123 0 154M77 43c-20 30-20 127 0 154M103 43c20 30 20 127 0 154" opacity=".28"/>
+    <circle cx="90" cy="120" r="34" fill="#ffe7a0" stroke-width="1.4"/>
+    <circle cx="90" cy="120" r="30" stroke-width=".8"/>
+    <g fill="#a33226" stroke="none">
+      <path id="petal" d="M90 115C85 111 77 98 85 96l5 3 5-3c8 3 0 15-5 19Z"/>
+      <use href="#petal" transform="rotate(72 90 120)"/><use href="#petal" transform="rotate(144 90 120)"/>
+      <use href="#petal" transform="rotate(216 90 120)"/><use href="#petal" transform="rotate(288 90 120)"/>
+      <circle cx="90" cy="120" r="3"/>
+    </g>
+  </g>
+  <g fill="url(#cap)" stroke="#ffcf7b" stroke-width="1.8">
+    <path d="M57 37h66l4 10q-37 8-74 0z"/><path d="M53 193q37 5 74 0l-4 11H57z"/>
+    <path d="M54 43h72M54 199h71M90 204v31"/>
+    <circle cx="90" cy="212" r="4"/><circle cx="90" cy="241" r="5"/>
+    <path d="M89 226q-23-22-23-7t23 7q23-22 23-7t-23 7l-15 15m15-15 17 15"/>
+  </g>
+  <path d="M89 246c3 22-16 35-9 62l6-7 2 13c18-23 3-51 7-68z" fill="#d83e26"/>
+  <path d="M91 247c0 18-12 41-6 56m8-55c-2 13 4 28 0 43M86 252h11" stroke="#ffb456" stroke-width="1.5"/>
+</svg>

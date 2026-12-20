@@ -1,0 +1,109 @@
+import { computed, defineComponent } from '../vendor/vue.esm-browser.prod.js';
+import { apiCall, createCharacter } from '../api.js';
+import { CURRENT_CHAPTER_INDEX } from '../ghost/core/constants.js';
+import { loadAndEnterGhostMode, saveGhostSessionToStorage } from '../ghost/core/session.js';
+import { state } from '../ghost/core/state.js';
+import { playSfx, syncSceneBgm } from '../ghost/ui/audio.js';
+import { appUi, openAppModal } from './app-store.js';
+import { refreshNPCList, refreshTasksPanel, renderCharacterInfo } from './game-controller.js';
+import { gameUi, scrollGameChatToBottom } from './game-ui.js';
+
+export function unavailable() {
+    if (state.isInDialogue) return '请先结束当前对话。';
+    if (gameUi.recovery) return '请先处理未完成的回合。';
+    if (state.isWaitingForAI || gameUi.inputDisabled) return '正在结算这一回合，稍后再提灯。';
+    return '';
+}
+
+export const LanternEntry = defineComponent({
+    name: 'LanternEntry',
+    props: { trial: Boolean, compact: Boolean },
+    setup(props) {
+        const progress = computed(() => props.trial ? null : state.currentSession.lantern);
+        const reason = computed(() => props.trial ? '' : unavailable());
+        function open() {
+            if (reason.value) return;
+            playSfx('page');
+            openAppModal('lantern', { trial: props.trial });
+        }
+        return { open, progress, reason };
+    },
+    template: `
+        <button v-if="compact" type="button" class="lt-shortcut" :disabled="!!reason"
+                :title="reason || '借一盏明天 · 灯路'" aria-label="打开灯路" @click="open">灯</button>
+        <button v-else type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open">
+            <img src="/static/ui/lantern.svg" alt="">
+            <span><strong>借一盏明天</strong>
+                <small v-if="reason">{{ reason }}</small>
+                <small v-else-if="progress">{{ progress.chapter }} · {{ progress.scene }} · 结局 {{ progress.endings }}/3</small>
+                <small v-else>探索奇谭 · 三种结局 · 无需密钥</small>
+            </span>
+            <b>{{ trial ? '提灯试玩' : progress ? '续行' : '提灯' }} <i aria-hidden="true">›</i></b>
+        </button>
+    `
+});
+
+export function createTraveller(name) {
+    return createCharacter({
+        name: name.trim() || '拾灯客', origin_preset: 'outsider_shrine', age: 24,
+        identity: '外界迷途者', background: '醒来时身在博丽神社。石阶上有一盏湿淋淋的走马灯。'
+    }, CURRENT_CHAPTER_INDEX);
+}
+
+export async function enterTraveller(id) {
+    await loadAndEnterGhostMode(id);
+    if (appUi.view !== 'game' || state.currentSession.characterId !== id) {
+        throw new Error('暂时无法打开这份记录，请重试。');
+    }
+}
+
+export function readLantern(id) {
+    return apiCall('/ghost/lantern?character_id=' + encodeURIComponent(id));
+}
+
+export function followLantern(id, { revision, current, epoch }, choice, path = []) {
+    return apiCall('/ghost/lantern', {
+        method: 'POST', body: { character_id: id, revision, current, epoch, choice, path }
+    });
+}
+
+// The server has already saved the line. Never send a second chat action to
+// display it. On a concurrent change, re-read the archived history instead.
+export async function applyLanternTurn({ character, page, receipt }) {
+    const session = state.currentSession;
+    if (session.characterId !== character.character_id) return;
+    const line = receipt.entry;
+    const seen = state.chatHistory.some(m => m.messageId === line.message_id);
+    if (page.revision !== receipt.revision) {
+        await enterTraveller(session.characterId);
+        return;
+    }
+
+    const moved = session.currentScene !== page.current;
+    session.currentScene = page.current;
+    state.syncSceneActions(character);
+    const fields = {
+        time: 'time', player_state: 'playerState', inventory_state: 'inventoryState',
+        season_weather: 'seasonWeather', active_festival: 'activeFestival', active_duel: 'activeDuel',
+        incident_state: 'incidentState', relationships_map: 'relationshipsMap', aya_news: 'ayaNews',
+        campaign_state: 'campaignState', resources: 'resources', reputation: 'reputation',
+        current_goals: 'currentGoals', onboarding: 'onboarding'
+    };
+    for (const [key, field] of Object.entries(fields)) {
+        if (key in character) session[field] = character[key];
+    }
+    if (!seen) {
+        session.conversationHistory.push(line);
+        state.addChatMessage({
+            role: 'system', speaker: line.speaker, content: line.content, messageId: line.message_id,
+            isDialogue: false, timestamp: Date.now(), conversationIndex: character.history_total - 1
+        });
+        scrollGameChatToBottom();
+    }
+    renderCharacterInfo();
+    saveGhostSessionToStorage();
+    if (moved) {
+        syncSceneBgm(page.current, false);
+        await Promise.all([refreshNPCList(), refreshTasksPanel()]);
+    }
+}

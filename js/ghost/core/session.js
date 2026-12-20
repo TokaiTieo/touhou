@@ -80,6 +80,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             spellcardLoadout: Array.isArray(result.spellcard_loadout) ? result.spellcard_loadout : [],
             activeDuel: result.active_duel || null,
             localActivity: result.local_activity || null,
+            lantern: result.lantern || null,
             ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
             seasonWeather: result.season_weather || null,
             activeFestival: result.active_festival || null,
