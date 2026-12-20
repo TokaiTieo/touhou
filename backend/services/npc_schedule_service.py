@@ -2,10 +2,12 @@
 
 import json
 import hashlib
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional, Tuple
-from backend.services.npc_identity_service import canonical_npc_name, normalize_npcs
+from typing import NamedTuple, Optional, Tuple
+from backend.services.npc_identity_service import normalize_npcs, npc_aliases, npc_registry
+from backend.services.turn_service import absolute_hour as _absolute_hour
 
 
 FALLBACK_SCHEDULES = {
@@ -56,11 +58,11 @@ def _load_location_id_map() -> dict:
     return {}
 
 
-def resolve_location_name(value: Optional[str]) -> str:
+def resolve_location_name(value: Optional[str], *, locations=None) -> str:
     raw = str(value or "").strip()
     if not raw:
         return ""
-    resolved = _load_location_id_map().get(raw, raw)
+    resolved = (_load_location_id_map() if locations is None else locations).get(raw, raw)
     return LOCATION_ALIASES.get(resolved, resolved)
 
 
@@ -71,13 +73,14 @@ def _load_schedules_cached(path_str: str, mtime_ns: int) -> dict:
     schedules = data.get("schedules", {})
     if not isinstance(schedules, dict) or not schedules:
         return FALLBACK_SCHEDULES
-    canonical = {key: value for key, value in schedules.items() if canonical_npc_name(key) == key}
-    for key, value in schedules.items():
-        canonical.setdefault(canonical_npc_name(key), value)
-    return canonical
+    return schedules
 
 
-def load_schedules(path: Path = None) -> dict:
+def load_schedules(path: Path = None, *, aliases=None) -> dict:
+    # Cache raw JSON only. A changed identity table can rename an otherwise
+    # untouched schedule file on the very next placement.
+    if aliases is None:
+        aliases = npc_aliases()
     candidates = []
     if path is not None:
         candidates.append(Path(path))
@@ -94,10 +97,14 @@ def load_schedules(path: Path = None) -> dict:
         try:
             resolved = candidate.resolve()
             stat_result = resolved.stat()
-            return _load_schedules_cached(str(resolved), stat_result.st_mtime_ns)
+            schedules = _load_schedules_cached(str(resolved), stat_result.st_mtime_ns)
+            canonical = {k: v for k, v in schedules.items() if aliases.get(k, k) == k}
+            for key, value in schedules.items():
+                canonical.setdefault(aliases.get(key, key), value)
+            return deepcopy(canonical)
         except (OSError, TypeError, json.JSONDecodeError, AttributeError):
             continue
-    return FALLBACK_SCHEDULES
+    return deepcopy(FALLBACK_SCHEDULES)
 
 
 def period_for_hour(hour: float) -> str:
@@ -111,30 +118,42 @@ def period_for_hour(hour: float) -> str:
     return "night"
 
 
-from backend.services.turn_service import absolute_hour as _absolute_hour
+class ScheduleSnapshot(NamedTuple):
+    registry: tuple
+    schedules: dict
+    locations: dict
 
 
-def scheduled_location(name: str, hour: float, default_location: str, character: dict = None) -> Tuple[str, Optional[str]]:
-    name = canonical_npc_name(name)
+def schedule_snapshot() -> ScheduleSnapshot:
+    """One coherent set of reference tables per synchronous placement pass."""
+    registry = npc_registry()
+    return ScheduleSnapshot(registry, load_schedules(aliases=registry[2]), dict(_load_location_id_map()))
+
+
+def scheduled_location(name: str, hour: float, default_location: str, character: dict = None,
+                       *, tables: ScheduleSnapshot | None = None) -> Tuple[str, Optional[str]]:
+    tables = tables or schedule_snapshot()
+    name = tables.registry[2].get(name, name)
     if character:
         now = _absolute_hour(character)
-        from backend.services.npc_identity_service import resolve_npc
-        person = resolve_npc(name) or next((row for row in character.get("custom_npcs", []) if row.get("name") == name), {})
+        person_id = tables.registry[1].get(name)
+        if not person_id:
+            person_id = next((row.get("id") for row in character.get("custom_npcs", []) if row.get("name") == name), None)
         for event in character.get("agent_state", {}).get("events", []):
             if (event.get("kind") == "invite" and event.get("status") in ("accepted", "completed")
-                    and person.get("id") in (event.get("actor_id"), event.get("target_id"))
+                    and person_id and person_id in (event.get("actor_id"), event.get("target_id"))
                     and event["hour"] - 1 <= now <= event["hour"] + 2):
                 return event["scene"], "正在赴约"
         for appointment in character.get("life_state", {}).get("appointments", []):
             if appointment.get("npc_name") == name and appointment.get("status") == "scheduled" and appointment["hour"] - 1 <= now <= appointment["hour"] + 2:
                 return appointment["scene"], "正在赴约"
-    schedule = load_schedules().get(name) or {}
+    schedule = tables.schedules.get(name) or {}
     period = period_for_hour(hour)
-    location = resolve_location_name(schedule.get(period, default_location))
+    location = resolve_location_name(schedule.get(period, default_location), locations=tables.locations)
     labels = {"morning": "清晨", "day": "白天", "evening": "黄昏", "night": "夜间"}
     note = f"{labels[period]}通常在{location}活动" if schedule else None
     if character:
-        runtime = character.setdefault("npc_runtime", {}).get(name, {})
+        runtime = character.get("npc_runtime", {}).get(name, {})
         if (
             runtime.get("simulated_location")
             and _absolute_hour(character) <= float(runtime.get("simulated_until_hour", -1))
@@ -174,18 +193,21 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
 
 
 def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matches: list = None, character: dict = None) -> list:
-    npcs = normalize_npcs(npcs)
-    static_matches = normalize_npcs(static_matches or [])
-    schedules = load_schedules()
+    tables = schedule_snapshot()
+    npcs = normalize_npcs(npcs, registry=tables.registry)
+    static_matches = normalize_npcs(static_matches or [], registry=tables.registry)
+    schedules = tables.schedules
     placed = [dict(npc) for npc in static_matches if npc.get("name") not in schedules]
+    placed_ids = {npc.get("id") for npc in placed}
     for npc in npcs:
-        default = resolve_location_name(npc.get("location_name") or npc.get("location_id") or "")
-        location, note = scheduled_location(npc.get("name", ""), hour, default, character)
+        default = npc.get("location_name") or npc.get("location_id") or ""
+        location, note = scheduled_location(npc.get("name", ""), hour, default, character, tables=tables)
         if location == scene_name:
             item = dict(npc)
             if note:
                 item["schedule_status"] = note
-            if not any(existing.get("id") == item.get("id") for existing in placed):
+            if item.get("id") not in placed_ids:
+                placed_ids.add(item.get("id"))
                 placed.append(item)
     # Never leave a previously populated scene empty because of schedule metadata.
     return placed or static_matches

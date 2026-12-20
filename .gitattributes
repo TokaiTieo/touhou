@@ -1,0 +1,2 @@
+# Keep the SVG source byte-identical to the static/branding.json manifest.
+/static/touhou-favicon.svg text eol=lf

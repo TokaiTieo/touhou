@@ -21,7 +21,7 @@ def digest(value):
 
 
 def catalogue(character):
-    records = copy.deepcopy(npc_registry()[0])
+    records = npc_registry()[0]
     # Save-local custom characters must have stable IDs and cannot shadow built-ins.
     custom = character.get("custom_npcs", [])
     for item in custom if isinstance(custom, list) else []:

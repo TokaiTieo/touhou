@@ -63,7 +63,7 @@ def _registry(path, modified):
     return _parse_registry_document(document)
 
 
-def npc_registry():
+def _registry_data():
     from backend.config import WORLDS_DIR, BASE_DIR, DEFAULT_WORLD_ID
     candidates = [
         WORLDS_DIR / DEFAULT_WORLD_ID / "npcs" / "npc_index.json",
@@ -83,17 +83,26 @@ def npc_registry():
     return _parse_registry_document({})
 
 
+def npc_registry():
+    """Return a caller-owned snapshot. Cached source records never escape."""
+    return copy.deepcopy(_registry_data())
+
+
+def npc_aliases():
+    return dict(_registry_data()[2])
+
+
 def canonical_npc_name(name):
-    return npc_registry()[2].get(name, name) if isinstance(name, str) else name
+    return _registry_data()[2].get(name, name) if isinstance(name, str) else name
 
 
 def canonical_npc_id(identity):
-    return npc_registry()[3].get(identity, identity) if isinstance(identity, str) else identity
+    return _registry_data()[3].get(identity, identity) if isinstance(identity, str) else identity
 
 
 def normalize_npc_references(value):
     """Normalize explicit metadata, never rewrite narrative or evidence originals."""
-    _, _, names, ids = npc_registry()
+    _, _, names, ids = _registry_data()
 
     def visit(value):
         if isinstance(value, list):
@@ -123,14 +132,19 @@ def normalize_npc_references(value):
     return visit(value)
 
 
+def _record_key(identity, registry):
+    records, names, aliases, ids = registry
+    key = ids.get(identity, identity)
+    return key if key in records else names.get(aliases.get(identity, identity))
+
+
 def resolve_npc(identity):
-    records, names, _, _ = npc_registry()
-    key = canonical_npc_id(identity)
-    key = key if key in records else names.get(canonical_npc_name(identity))
-    if key not in records:
+    registry = _registry_data()
+    key = _record_key(identity, registry)
+    if key is None:
         return None
-    result = copy.deepcopy(records[key])
-    result["avatar_url"] = _resolve_avatar_url(records[key], key)
+    result = copy.deepcopy(registry[0][key])
+    result["avatar_url"] = _resolve_avatar_url(result, key)
     return result
 
 
@@ -151,23 +165,25 @@ def _merge(primary, secondary, *, text=False):
     return copy.deepcopy(secondary if primary is None or primary == "" else primary)
 
 
-def normalize_npcs(npcs):
+def normalize_npcs(npcs, *, registry=None):
     """Only coalesce known built-in IDs, never unrelated player-created NPCs."""
     if not isinstance(npcs, list):
         return []
+    registry = registry or _registry_data()
     result, positions = [], {}
     for npc in npcs:
         if not isinstance(npc, dict):
             continue
         item = copy.deepcopy(npc)
-        identity = canonical_npc_id(item.get("id"))
-        registered = resolve_npc(identity)
+        identity = registry[3].get(item.get("id"), item.get("id"))
+        registered_key = _record_key(identity, registry)
+        registered = registry[0].get(registered_key)
         if not registered:
             if _is_custom_npc_record(item) and not isinstance(item.get("avatar_url"), str):
                 item["avatar_url"] = ""
             result.append(item)
             continue
-        item.update(id=identity, name=registered["name"], avatar_url=registered["avatar_url"])
+        item.update(id=identity, name=registered["name"], avatar_url=_resolve_avatar_url(registered, registered_key))
         if npc.get("id") != identity:
             item.setdefault("legacy_identity_records", []).append(copy.deepcopy(npc))
         if identity not in positions:
@@ -192,12 +208,13 @@ def migrate_npc_identities(character):
     """Archive conflicting originals; union memories, prefer latest dated state."""
     changed = False
     affected = set()
+    registry = _registry_data()
 
     def reconcile(mapping, path, *, text=False, identity_keys=False):
         nonlocal changed
         if not isinstance(mapping, dict):
             return
-        aliases = npc_registry()[3] if identity_keys else npc_registry()[2]
+        aliases = registry[3] if identity_keys else registry[2]
         for alias, name in aliases.items():
             if alias == name:
                 continue

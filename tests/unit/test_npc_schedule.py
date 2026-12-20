@@ -1,4 +1,14 @@
+import copy
+import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from backend import config
+from backend.services import npc_schedule_service as schedules
+from backend.services.npc_identity_service import npc_registry
 
 from backend.services.npc_schedule_service import period_for_hour, place_scheduled_npcs, scheduled_location
 
@@ -19,6 +29,62 @@ class NPCScheduleTests(unittest.TestCase):
         sanae = {"id": "sanae", "name": "东风谷早苗", "location_name": "博丽神社"}
         placed = place_scheduled_npcs([sanae], "博丽神社", 8, [sanae])
         self.assertEqual([item["id"] for item in placed], ["sanae"])
+
+    def test_all_schedules_are_read_once_without_modifying_caller_or_cache(self):
+        roster = list(npc_registry()[0].values())
+        self.assertEqual(len(roster), 94)
+        character = {"character_id": "test_day", "time": {"current_day": 1, "current_hour": 11},
+                     "status": {"current_scene": "人间之里"}}
+        before = copy.deepcopy(character)
+        with patch.object(schedules, "npc_registry", wraps=npc_registry) as identities, patch.object(
+            schedules, "load_schedules", wraps=schedules.load_schedules
+        ) as schedule, patch.object(schedules, "_load_location_id_map", wraps=schedules._load_location_id_map) as locations:
+            batch = place_scheduled_npcs(roster, "人间之里", 11, character=character)
+        self.assertEqual([identities.call_count, schedule.call_count, locations.call_count], [1, 1, 1])
+        self.assertEqual(character, before)
+        self.assertEqual(len(batch), 25)
+        original = copy.deepcopy(batch)
+        batch[0]["profile"]["species"] = "不应回写"
+        roster[0]["name"] = "外部修改"
+        tables = schedules.schedule_snapshot()
+        tables.schedules["博丽灵梦"]["morning"] = "外部改写"
+        fresh = list(npc_registry()[0].values())
+        self.assertNotEqual(fresh[0]["name"], "外部修改")
+        self.assertEqual(place_scheduled_npcs(fresh, "人间之里", 11, character=character), original)
+        self.assertEqual(scheduled_location("博丽灵梦", 8, "空地")[0], "博丽神社")
+
+    def test_between_batches_registry_location_and_schedule_hot_reload_independently(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "WORLDS_DIR", Path(tmp)):
+            root = Path(tmp) / config.DEFAULT_WORLD_ID
+
+            def write(name, data):
+                path = root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                old = path.stat().st_mtime_ns if path.exists() else 0
+                path.write_text(json.dumps(data), encoding="utf-8")
+                stamp = max(path.stat().st_mtime_ns, old + 10_000_000)
+                os.utime(path, ns=(stamp, stamp))
+
+            actor = {"id": "npc_a", "name": "小灯"}
+            write("npcs/npc_index.json", {"npcs": [actor]})
+            write("npc_schedules.json", {"schedules": {"别称": {"day": "loc_a"}}})
+            write("locations/location_base.json", {"locations": [{"id": "loc_a", "name": "栈桥"}]})
+            self.assertEqual(place_scheduled_npcs([actor], "栈桥", 11), [])
+            write("npcs/npc_index.json", {"npcs": [actor], "aliases": {"别称": "小灯"}})
+            self.assertEqual(place_scheduled_npcs([actor], "栈桥", 11)[0]["name"], "小灯")
+            write("locations/location_base.json", {"locations": [{"id": "loc_a", "name": "水边"}]})
+            self.assertEqual(place_scheduled_npcs([actor], "水边", 11)[0]["name"], "小灯")
+            write("npc_schedules.json", {"schedules": {"小灯": {"day": "林间"}, "别称": {"day": "旧地"}}})
+            self.assertEqual(place_scheduled_npcs([actor], "林间", 11)[0]["name"], "小灯")
+
+    def test_private_npc_invite_wins_without_overwriting_another_save(self):
+        guest = {"id": "npc_custom_light", "name": "守灯人", "location_id": "loc_human_village"}
+        first = {"custom_npcs": [guest], "time": {"current_day": 1, "current_hour": 11},
+                 "agent_state": {"events": [{"kind": "invite", "status": "accepted", "actor_id": guest["id"],
+                                            "hour": 11, "scene": "博丽神社"}]}}
+        placed = place_scheduled_npcs([guest], "博丽神社", 11, character=first)
+        self.assertEqual(placed[0]["schedule_status"], "正在赴约")
+        self.assertFalse(place_scheduled_npcs([guest], "博丽神社", 11, character={"custom_npcs": [guest]}))
 
     def test_temporary_and_personal_event_locations_override_schedule(self):
         character = {

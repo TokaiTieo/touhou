@@ -196,7 +196,7 @@ def _clause_targets(clause, names, preferred):
 def server_presence(character, records, scene):
     from backend.location_manager import get_location_manager
     from backend.world_manager import get_locations_dir
-    from backend.services.npc_schedule_service import scheduled_location
+    from backend.services.npc_schedule_service import schedule_snapshot, scheduled_location
     manager = get_location_manager(get_locations_dir())
     location = manager.get_location_by_name(scene)
     aliases = {scene, location.id if location else scene}
@@ -215,9 +215,10 @@ def server_presence(character, records, scene):
     }
     if isinstance(character.get("npc_runtime"), dict):
         snapshot["npc_runtime"] = copy.deepcopy(character["npc_runtime"])
+    tables = schedule_snapshot()
     for key, npc in records.items():
         default = npc.get("location_name") or npc.get("location_id") or ""
-        actual, _ = scheduled_location(npc["name"], hour, default, snapshot)
+        actual, _ = scheduled_location(npc["name"], hour, default, snapshot, tables=tables)
         if actual in aliases:
             result.append(key)
     return result

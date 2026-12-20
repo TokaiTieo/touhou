@@ -3,7 +3,7 @@
 import json
 import re
 
-from backend.services.npc_identity_service import canonical_npc_name, npc_registry, resolve_npc
+from backend.services.npc_identity_service import canonical_npc_name, npc_aliases, resolve_npc
 
 
 ATTRIBUTION_RULES = """## 人物归属与知识边界
@@ -79,7 +79,7 @@ def interaction_targets(action_text, npc_name=None, scene_npcs=()):
             return []
         action = action.replace("【动作】", "").removeprefix("动作:").removeprefix("动作：").strip()
     candidates = {canonical_npc_name(item.get("name")) for item in scene_npcs or () if isinstance(item, dict) and item.get("name")}
-    aliases = npc_registry()[2]
+    aliases = npc_aliases()
     targets = []
     for name in sorted(candidates):
         forms = [name, *(alias for alias, target in aliases.items() if target == name and not alias.startswith("npc_"))]
