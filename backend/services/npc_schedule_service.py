@@ -21,6 +21,9 @@ FALLBACK_SCHEDULES = {
     "藤原妹红": {"morning": "迷途竹林", "day": "人间之里", "evening": "迷途竹林", "night": "迷途竹林"},
 }
 
+TRAVELLING_TO_MEET = "正在赴约"
+MEETING_IN_PROGRESS = "刚刚如约相见"
+
 LOCATION_ALIASES = {
     "迷途竹林": "永远亭",
     "旧地狱": "地灵殿",
@@ -143,10 +146,20 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
             if (event.get("kind") == "invite" and event.get("status") in ("accepted", "completed")
                     and person_id and person_id in (event.get("actor_id"), event.get("target_id"))
                     and event["hour"] - 1 <= now <= event["hour"] + 2):
-                return event["scene"], "正在赴约"
+                return event["scene"], TRAVELLING_TO_MEET
+        # Stay at the meeting until its window ends. A later appointment
+        # takes precedence over lingering at one that already happened.
+        met = None
         for appointment in character.get("life_state", {}).get("appointments", []):
-            if appointment.get("npc_name") == name and appointment.get("status") == "scheduled" and appointment["hour"] - 1 <= now <= appointment["hour"] + 2:
-                return appointment["scene"], "正在赴约"
+            if appointment.get("npc_name") != name:
+                continue
+            when = appointment.get("hour", -10)
+            if appointment.get("status") == "scheduled" and when - 1 <= now <= when + 2:
+                return appointment["scene"], TRAVELLING_TO_MEET
+            if appointment.get("status") == "completed" and when <= now <= when + 2:
+                met = appointment["scene"]
+        if met:
+            return met, MEETING_IN_PROGRESS
     schedule = tables.schedules.get(name) or {}
     period = period_for_hour(hour)
     location = resolve_location_name(schedule.get(period, default_location), locations=tables.locations)
@@ -196,18 +209,33 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
     tables = schedule_snapshot()
     npcs = normalize_npcs(npcs, registry=tables.registry)
     static_matches = normalize_npcs(static_matches or [], registry=tables.registry)
-    schedules = tables.schedules
-    placed = [dict(npc) for npc in static_matches if npc.get("name") not in schedules]
-    placed_ids = {npc.get("id") for npc in placed}
+
+    def available(item):
+        return not item.get("dead") and item.get("active") is not False
+
+    elsewhere = set()
+    scheduled = []
     for npc in npcs:
+        if not available(npc):
+            continue
         default = npc.get("location_name") or npc.get("location_id") or ""
         location, note = scheduled_location(npc.get("name", ""), hour, default, character, tables=tables)
         if location == scene_name:
             item = dict(npc)
             if note:
                 item["schedule_status"] = note
-            if item.get("id") not in placed_ids:
-                placed_ids.add(item.get("id"))
-                placed.append(item)
-    # Never leave a previously populated scene empty because of schedule metadata.
+            scheduled.append(item)
+        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS):
+            elsewhere.add(npc.get("id") or npc.get("name"))
+
+    # Respect fixed appointments even in an otherwise empty scene; the
+    # historical fallback for ordinary schedule metadata still applies.
+    static_matches = [n for n in static_matches if available(n) and (n.get("id") or n.get("name")) not in elsewhere]
+    placed = [dict(npc) for npc in static_matches if npc.get("name") not in tables.schedules]
+    placed_ids = {npc.get("id") or npc.get("name") for npc in placed}
+    for item in scheduled:
+        identity = item.get("id") or item.get("name")
+        if identity not in placed_ids:
+            placed_ids.add(identity)
+            placed.append(item)
     return placed or static_matches

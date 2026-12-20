@@ -263,6 +263,7 @@ def update_appointment(character, identity, choice, day=None, hour=None):
 
 
 def advance_calendar(character, scene, present_names):
+    met = []
     state = ensure_life_state(character)
     hour = absolute_hour(character)
     from backend.services.agent_rules_service import advance_agent_calendar
@@ -279,9 +280,11 @@ def advance_calendar(character, scene, present_names):
                 item["status"] = "scheduled"
         if item["status"] == "scheduled" and item["hour"] <= hour <= item["hour"] + 2 and item["scene"] == scene and item["npc_name"] in present_names:
             item["status"] = "completed"
+            met.append(item["npc_name"])
             record_experience(character, item["id"], "如约相见", [item["npc_name"]], scene, "双方在约定时段见面")
         if item["status"] in ("proposed", "scheduled") and hour > item["hour"] + 2:
             item["status"] = "missed"
+    return met
 
 
 def advance_npc_plan(character, event, fallback):

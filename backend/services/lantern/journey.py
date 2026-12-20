@@ -44,6 +44,8 @@ def settle(character, tasks, *, revision, current, epoch, choice, path):
     notes = []
     if travel:
         notes.append(f"{target} · {format_time_cost(travel['time_cost'])}")
+        if travel.get("met"):
+            notes.append("如约相见 · " + "、".join(travel["met"]))
         if travel["fatigue_delta"]:
             notes.append(f"疲劳 {travel['fatigue_delta']:+g}")
         if travel.get("pollution_delta"):

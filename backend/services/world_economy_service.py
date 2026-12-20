@@ -518,9 +518,11 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
     try:
         from backend.world_manager import get_locations_dir, get_npcs_dir
         from backend.location_manager import get_location_manager
-        from backend.services.npc_identity_service import canonical_npc_name, load_npc_document
-        from backend.services.npc_schedule_service import scheduled_location
+        from backend.services.npc_identity_service import load_npc_document
+        from backend.services.npc_schedule_service import scheduled_location, schedule_snapshot
 
+        tables = schedule_snapshot()
+        aliases = tables.registry[2]
         lm = get_location_manager(get_locations_dir())
         loc = lm.get_location_by_name(scene)
         scene_aliases = {scene}
@@ -538,13 +540,14 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
             for npc in doc.get("npcs", []):
                 if not isinstance(npc, dict) or npc.get("dead") or npc.get("active") is False:
                     continue
-                name = canonical_npc_name(str(npc.get("name") or "").strip())
+                name = str(npc.get("name") or "").strip()
+                name = aliases.get(name, name)
                 if not name:
                     continue
                 default_loc = str(npc.get("location_id") or "")
                 loc_obj = lm.get_location_by_name(default_loc) if default_loc else None
                 default_scene = loc_obj.name if loc_obj else default_loc
-                actual_scene, _ = scheduled_location(name, hour, default_scene, character)
+                actual_scene, _ = scheduled_location(name, hour, default_scene, character, tables=tables)
                 if actual_scene in scene_aliases:
                     present.add(name)
         for custom_npc in (character.get("custom_npcs") or []):
@@ -552,7 +555,10 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
                 continue
             cname = str(custom_npc.get("name") or "").strip()
             cloc = str(custom_npc.get("location_name") or custom_npc.get("location_id") or "").strip()
-            if cname and cloc in scene_aliases:
+            if not cname or cname in tables.registry[1]:
+                continue
+            actual_scene, _ = scheduled_location(cname, hour, cloc, character, tables=tables)
+            if actual_scene in scene_aliases:
                 present.add(cname)
     except Exception as exc:
         from backend.utils.runtime_diagnostics import record_suppressed_error
@@ -1093,6 +1099,20 @@ def travel_hours(origin: str, target: str) -> float:
     return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
 
 
+def _advance_arrival_calendar(character, scene):
+    from backend.services.life_simulation_service import advance_calendar
+    from backend.services.relationship_dynamics_service import absolute_hour
+
+    # Most trips have no appointment to check. Never load the whole cast
+    # just to expire an old invitation or to move the world clock forward.
+    now = absolute_hour(character)
+    pending = (character.get("life_state") or {}).get("appointments", [])
+    due = any(item.get("status") in ("proposed", "scheduled") and item.get("scene") == scene
+              and item["hour"] <= now <= item["hour"] + 2 for item in pending)
+    present = _scene_present_npc_names(character, scene) if due else set()
+    return advance_calendar(character, scene, present)
+
+
 def perform_travel(
     character: Dict,
     target_scene: str,
@@ -1112,6 +1132,7 @@ def perform_travel(
         day = get_current_day(character, default=1)
         return {
             "moved": False,
+            "met": [],
             "from_scene": origin,
             "to_scene": target,
             "time_cost": 0,
@@ -1173,9 +1194,9 @@ def perform_travel(
 
     # Synchronize incident threat escalation, offscreen NPC simulation, and calendar appointments
     incident_escalation = None
+    met = []
     try:
         from backend.services.incident_service import advance_incident_state, sync_incident_from_tasks
-        from backend.services.life_simulation_service import advance_calendar
         from backend.services.npc_simulation_service import simulate_offscreen_npcs
 
         travel_sync: Dict[str, Any] = {"time_cost": 0, "player_state_delta": {}}
@@ -1184,7 +1205,7 @@ def perform_travel(
         advance_incident_state(character, travel_sync, f"行旅前往{target}", tasks_data or {})
         incident_escalation = travel_sync.get("incident_escalation")
         simulate_offscreen_npcs(character, elapsed_hours=time_cost)
-        advance_calendar(character, target, [])
+        met = _advance_arrival_calendar(character, target)
     except Exception:
         logger.warning("Travel world simulation sync failed for %s", target, exc_info=True)
 
@@ -1196,8 +1217,11 @@ def perform_travel(
     if retreat_note:
         travel_note = f"{retreat_note}\n{travel_note}"
 
+    if met:
+        travel_note += "\n〔如约相见〕" + "、".join(met)
     news_issue = ensure_aya_news_edition(character)
     return {
+        "met": met,
         "moved": True,
         "from_scene": origin,
         "to_scene": target,
@@ -1259,12 +1283,12 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
         unlocked[dest]["status"] = "entered"
     character["last_played"] = now_iso
 
+    met = []
     try:
-        from backend.services.life_simulation_service import advance_calendar
         from backend.services.npc_simulation_service import simulate_offscreen_npcs
 
         simulate_offscreen_npcs(character, elapsed_hours=6.0)
-        advance_calendar(character, dest, [])
+        met = _advance_arrival_calendar(character, dest)
     except Exception:
         logger.warning("Defeat recovery simulation sync failed for %s", dest, exc_info=True)
 
@@ -1282,6 +1306,8 @@ def recover_from_defeat(character: Dict, destination: str = "永远亭") -> Dict
             f"{fee_text}你在鸟居的微风中重新恢复了行动能力。"
         )
 
+    if met:
+        narration += "\n〔如约相见〕" + "、".join(met)
     history = character.setdefault("conversation_history", [])
     history.append({
         "message_id": f"rescue_{uuid.uuid4().hex[:12]}",

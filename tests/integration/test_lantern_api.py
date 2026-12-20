@@ -333,3 +333,17 @@ class LanternAPITests(unittest.TestCase):
         self.assertEqual(self.submit(**self.request(away, "left")).status_code, 400)
         closed = self.move(away, "fold")
         self.assertEqual((closed["current"], closed["stage"]), ("雾之湖", "afterword"))
+
+    def test_lantern_travel_can_also_keep_a_calendar_appointment(self):
+        from backend.services.life_simulation_service import create_appointment
+
+        save = storage.load_character(self.cid)
+        slot = create_appointment(save, "博丽灵梦", 3, 0, "人间之里")
+        slot["status"] = "scheduled"
+        storage.save_character(self.cid, save)
+        page = self.move(self.read(), "paper")
+        self.assertEqual((page["day"], page["hour"]), (3, 0))
+        saved = storage.load_character(self.cid)
+        self.assertEqual(saved["life_state"]["appointments"][0]["status"], "completed")
+        self.assertIn("如约相见 · 博丽灵梦", saved["conversation_history"][-1]["content"])
+        self.assertEqual(saved["life_state"]["shared_experiences"][-1]["id"], slot["id"])
