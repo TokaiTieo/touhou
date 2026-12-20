@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 
@@ -34,14 +35,28 @@ DEFAULT_WATCHDOG_FAILURES = 3
 _LOCAL_URL_RE = re.compile(r"^http://(127\.0\.0\.1|localhost):(\d{1,5})/?$")
 
 
+# HTTP navigation can fail even after a successful bind and health check.
+# See https://fetch.spec.whatwg.org/#port-blocking.
+_BROWSER_BLOCKED = frozenset({
+    1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
+    87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139,
+    143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548,
+    554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659,
+    4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+})
+
+
+def _browser_port(port: int) -> bool:
+    return 1 <= port <= 65535 and port not in _BROWSER_BLOCKED
+
+
 def _is_valid_local_url(value: object) -> bool:
     if not isinstance(value, str):
         return False
     match = _LOCAL_URL_RE.match(value.strip())
     if not match:
         return False
-    port = int(match.group(2))
-    return 1 <= port <= 65535
+    return _browser_port(int(match.group(2)))
 
 
 def _write_json_atomic(path: Path, payload: dict) -> None:
@@ -77,19 +92,32 @@ def _write_startup_diagnostic(data_dir: Path, phase: str, status: str, **details
 
 def _reserve_port_socket(host: str, preferred: int) -> tuple[int, socket.socket]:
     """Bind and return a listening-ready socket to eliminate port-probe TOCTOU races."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    if sys.platform != "win32":
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        try:
-            sock.bind((host, preferred))
-        except OSError:
-            sock.bind((host, 0))
-        sock.listen(128)
-        return int(sock.getsockname()[1]), sock
-    except BaseException:
-        sock.close()
-        raise
+    target = preferred if _browser_port(preferred) else 0
+    # Hold rejected kernel assignments until a usable port is reserved.
+    # Otherwise bind(0) can immediately hand out the same port again.
+    with ExitStack() as rejected:
+        for _ in range(len(_BROWSER_BLOCKED) + 1):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                if sys.platform != "win32":
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    sock.bind((host, target))
+                except OSError:
+                    if not target:
+                        raise
+                    sock.bind((host, 0))
+                port = int(sock.getsockname()[1])
+                if not _browser_port(port):
+                    rejected.callback(sock.close)
+                    target = 0
+                    continue
+                sock.listen(128)
+                return port, sock
+            except BaseException:
+                sock.close()
+                raise
+    raise OSError("没有可供浏览器访问的本地端口，请关闭闲置的本地服务后重试。")
 
 
 def _available_port(host: str, preferred: int) -> int:
