@@ -1,44 +1,16 @@
-import tempfile
-import unittest
 import uuid
-from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from backend import world_manager as storage
-from backend.api import app
-from backend.security import SESSION_TOKEN, TOKEN_HEADER
 from backend.services import travel_atlas
+from tests.integration.traveller import TravellerAPICase
 
 URL = "/api/ghost/locations/atlas"
 
 
-class TravelAtlasTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.context = TestClient(app)
-        cls.client = cls.context.__enter__()
-        cls.headers = {TOKEN_HEADER: SESSION_TOKEN}
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.context.__exit__(None, None, None)
-
-    def create(self):
-        response = self.client.post("/api/ghost/create_character", headers=self.headers,
-            json={"profile": {"name": "看图人", "origin_preset": "outsider_shrine", "age": 24,
-                              "identity": "旅行者", "background": "在渡口等人"}})
-        self.assertEqual(response.status_code, 200, response.text)
-        return response.json()["character_id"]
-
+class TravelAtlasTests(TravellerAPICase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        directory = patch("backend.world_manager.get_characters_dir", return_value=Path(tmp.name))
-        directory.start()
-        self.addCleanup(directory.stop)
-        self.cid = self.create()
+        super().setUp()
         value = storage.load_character(self.cid)
         value["status"]["current_scene"] = "人间之里"
         value["time"].update(current_day=2, current_hour=16.5, chapter_time_remaining=48)

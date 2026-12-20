@@ -1,46 +1,23 @@
 import copy
 import json
-import tempfile
-import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from backend import world_manager as storage
-from backend.api import app
-from backend.security import SESSION_TOKEN, TOKEN_HEADER
 from backend.services.lantern import presentation
 from backend.services.life_simulation_service import life_context
+from tests.integration.traveller import TravellerAPICase
 from tests.unit.test_lantern_crossing import solutions
 
 URL = "/api/ghost/lantern"
 
 
-class LanternAPITests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.context = TestClient(app)
-        cls.client = cls.context.__enter__()
-        cls.headers = {TOKEN_HEADER: SESSION_TOKEN}
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.context.__exit__(None, None, None)
+class LanternAPITests(TravellerAPICase):
+    player_name = "渡口试灯"
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.directory = patch("backend.world_manager.get_characters_dir", return_value=Path(self.tmp.name))
-        self.directory.start()
-        self.addCleanup(self.directory.stop)
-        response = self.client.post("/api/ghost/create_character", headers=self.headers,
-            json={"profile": {"name": "渡口试灯", "origin_preset": "outsider_shrine", "age": 24,
-                              "identity": "旅行者", "background": "在桥头收集迷路的声音"}})
-        self.assertEqual(response.status_code, 200, response.text)
-        self.cid = response.json()["character_id"]
+        super().setUp()
         value = storage.load_character(self.cid)
         value["status"]["current_scene"] = "博丽神社"
         value["time"].update(current_day=2, current_hour=23.5, anomaly_state="active", chapter_time_remaining=48)

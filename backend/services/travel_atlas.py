@@ -9,6 +9,7 @@ from collections import defaultdict
 from backend.services.lantern.presentation import summary as lantern_summary
 from backend.services.npc_schedule_service import scheduled_location, schedule_snapshot
 from backend.services.relationship_dynamics_service import life_content
+from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
 from backend.services.world_economy_service import preview_travel
 
@@ -101,7 +102,7 @@ def travel_atlas(character, catalog):
     return {
         "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),
-        "lantern": lantern_summary(character),
+        "lantern": lantern_summary(character), "soundwalk": sound_summary(character),
         "dead": bool((character.get("status") or {}).get("is_dead")),
         "duel": (character.get("active_duel") or {}).get("status") == "active",
     }
