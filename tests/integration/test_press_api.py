@@ -104,7 +104,13 @@ class PressAPITests(RouteAPICase):
                     state = self.incident("start_next")
                     self.assertEqual(state["variant"]["previous_path"], previous)
                     self.assertEqual(state["id"], key)
+                # Opening an edition cannot be the operation that finishes a chapter change.
+                path = storage.get_characters_dir() / f"{self.cid}.json"
+                saved = path.read_bytes()
                 start = self.read()
+                self.assertTrue(saved == path.read_bytes(), f"unexpected write on opening {key}, lap {lap + 1}")
+                if i:
+                    self.assertEqual(state["final_chapter"], i == len(ISSUES) - 1)
                 self.assertEqual((start["step"], start["cycle"], start["key"]), ("choose", lap + 1, key))
                 page = self.prove(route)
                 char = self.load()

@@ -605,6 +605,7 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
         "related_locations": list(definition.get("related_locations", []) or []),
         "related_npcs": list(definition.get("related_npcs", []) or []),
         "has_next_incident": nxt is not None,
+        "final_chapter": nxt is None,
         "next_incident_title": nxt.get("title") if nxt else None,
         "next_incident_rumor": nxt.get("rumor", "") if nxt else "",
     })
