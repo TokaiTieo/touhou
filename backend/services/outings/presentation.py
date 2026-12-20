@@ -1,11 +1,11 @@
 """Small HUD projections and spoiler-free pages for the companion journal."""
 
 from backend.services.npc_identity_service import npc_registry
+from backend.services.npc_schedule_service import meeting_conflict
 from backend.services.outings import puzzle, rules
 from backend.services.outings.stories import COMPANIONS, WALKS
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
 from backend.services.world_economy_service import _scene_present_npc_names, preview_travel
-from backend.utils.numbers import safe_float
 
 MEDIA = {"pencil": "铅笔速写", "lamp": "借灯描影", "music": "听曲落笔"}
 NAMES = frozenset(c.name for c in COMPANIONS.values())
@@ -24,25 +24,7 @@ def blocked(character):
 
 
 def availability(character, name, now, ids):
-    boundaries = character.get("relationship_boundaries") or {}
-    if safe_float((boundaries.get(name) or {}).get("cooldown_until_hour"), -1) >= now:
-        return "她想独处一会儿，改日再约吧。"
-
-    def overlaps(event):
-        # The same early arrival and two-hour grace period as scheduled_location.
-        when = safe_float(event.get("hour"), -10)
-        return when + 2 >= now and when - 1 <= now + rules.HOURS
-
-    for date in (character.get("life_state") or {}).get("appointments", []):
-        if (date.get("npc_name") == name and date.get("status") in ("scheduled", "completed")
-                and overlaps(date)):
-            return "她在这段时间已有约定，等她回来自由活动再约吧。"
-    identity = ids.get(name)
-    for event in (character.get("agent_state") or {}).get("events", []):
-        if (identity and event.get("kind") == "invite" and event.get("status") in ("accepted", "completed")
-                and identity in (event.get("actor_id"), event.get("target_id")) and overlaps(event)):
-            return "她另有约定，等她赴完约再来吧。"
-    return ""
+    return meeting_conflict(character, name, now, ids, rules.HOURS)
 
 
 def inks(character):

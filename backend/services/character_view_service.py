@@ -13,6 +13,7 @@ STATE_FIELDS = (
 
 
 def story_summaries(character):
+    from backend.services.kites.album import summary as kite_summary
     from backend.services.lantern.presentation import summary as lantern_summary
     from backend.services.outings.presentation import summary as walk_summary
     from backend.services.press.presentation import photo_calls, summary as press_summary
@@ -23,6 +24,7 @@ def story_summaries(character):
         "outings": walk_summary(character),
         "press": press_summary(character),
         "photo_calls": photo_calls(character),
+        "kites": kite_summary(character),
         "soundwalk": sound_summary(character) if "soundwalk" in (character.get("life_state") or {}) else None,
     }
 
@@ -52,7 +54,7 @@ def _receipt_character(value):
     # from that response would drop the journal and reset the chat index.
     if value.get("response_version") == 1 and "conversation_history" not in value:
         public = STATE_FIELDS + ("history_total", "response_version", "season_weather", "active_festival",
-                                 "local_activity", "lantern", "outings", "soundwalk", "press", "photo_calls")
+                                 "local_activity", "lantern", "outings", "soundwalk", "press", "photo_calls", "kites")
         return {key: copy.deepcopy(value[key]) for key in public if key in value}
     return character_state(value)
 

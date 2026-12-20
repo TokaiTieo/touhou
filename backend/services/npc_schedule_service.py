@@ -9,6 +9,7 @@ from typing import NamedTuple, Optional, Tuple
 from backend.services.npc_identity_service import normalize_npcs, npc_aliases, npc_registry
 from backend.services.turn_service import absolute_hour as _absolute_hour
 from backend.services.outings.rules import follows
+from backend.utils.numbers import safe_float
 
 
 FALLBACK_SCHEDULES = {
@@ -245,3 +246,25 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
             placed_ids.add(identity)
             placed.append(item)
     return placed or static_matches
+
+
+def meeting_conflict(character, name, now, ids, hours):
+    boundaries = character.get("relationship_boundaries") or {}
+    if safe_float((boundaries.get(name) or {}).get("cooldown_until_hour"), -1) >= now:
+        return "她想独处一会儿，改日再约吧。"
+
+    def overlaps(event):
+        # The same early arrival and two-hour grace period as scheduled_location.
+        when = safe_float(event.get("hour"), -10)
+        return when + 2 >= now and when - 1 <= now + hours
+
+    for date in (character.get("life_state") or {}).get("appointments", []):
+        if (date.get("npc_name") == name and date.get("status") in ("scheduled", "completed")
+                and overlaps(date)):
+            return "她在这段时间已有约定，等她回来自由活动再约吧。"
+    identity = ids.get(name)
+    for event in (character.get("agent_state") or {}).get("events", []):
+        if (identity and event.get("kind") == "invite" and event.get("status") in ("accepted", "completed")
+                and identity in (event.get("actor_id"), event.get("target_id")) and overlaps(event)):
+            return "她另有约定，等她赴完约再来吧。"
+    return ""
