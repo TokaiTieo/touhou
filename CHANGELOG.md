@@ -1,5 +1,14 @@
 # TouHou Changelog
 
+## v0.19.0
+
+- Play all twelve incidents offline as an editor. Choose a lead, travel, interview the witness, check a proof and decide whom to tell. Your decisions change the next invitation, the photo challenge and the campaign path.
+- Explore the lantern story and night routes, collect melodies, invite six companions on outings, rebuild their postcards and carry the results of three-act spellcard duels to other characters.
+- Use the travel atlas, schedule forecasts, itinerary and save bookmarks to pick up a story. Keep a manual marker before a choice and fork it without overwriting the original character.
+- Separate the last 40 new manual markers from the automatic history. Retrying a lost character, fork or travel response no longer creates duplicate progress. Keep unsent drafts separate by character and timeline within the current tab.
+- Fix item stacking, battle classification, NPC schedule lookups, Windows save and desktop reliability, and script encoding. Reduce repeated work in long saves and isolate browser tests from player data.
+- Keep the save format at V14 and support the existing optional AI dialogue path.
+
 ## v0.18.0
 
 - Merge duplicate Chimata and Hisami records through stable IDs and legacy aliases, preserving memories and existing relationships.
