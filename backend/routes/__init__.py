@@ -10,6 +10,7 @@ from backend.routes.system import router as system_router
 from backend.routes.settings import router as settings_router
 from backend.routes.producer import router as producer_router
 from backend.routes.records import router as records_router
+from backend.routes.lantern import router as lantern_router
 
 
 def register_routes(app: FastAPI):
@@ -17,6 +18,7 @@ def register_routes(app: FastAPI):
     app.include_router(world_router, prefix="/api", tags=["world"])
     app.include_router(ghost_router, prefix="/api/ghost", tags=["ghost"])
     app.include_router(records_router, prefix="/api/ghost", tags=["records"])
+    app.include_router(lantern_router, prefix="/api/ghost", tags=["lantern"])
     app.include_router(character_router, prefix="/api/ghost", tags=["character"])
     app.include_router(location_router, prefix="/api/ghost", tags=["location"])
     app.include_router(system_router, prefix="/api", tags=["system"])
@@ -34,4 +36,5 @@ __all__ = [
     'settings_router',
     'producer_router',
     'records_router',
+    'lantern_router',
 ]

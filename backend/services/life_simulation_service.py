@@ -389,6 +389,11 @@ def life_context(character, scene):
     pollution = float((character.get("player_state") or {}).get("异变污染", 0) or 0)
     if pollution >= 40 and not character.get("gm_mode"):
         parts.append("异变污染影响：耳畔隐约回荡异变低语，容易感到倦意，宜回博丽神社参拜或去永远亭求药净化。")
+    if "lantern_trail" in state:
+        from backend.services.lantern.presentation import context_line
+        note = context_line(character)
+        if note:
+            parts.append(note)
     return "；".join(parts)
 
 

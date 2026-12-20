@@ -1086,6 +1086,13 @@ def perform_world_service_action(
     raise ValueError(f"不支持的世界服务操作：{action}")
 
 
+def travel_hours(origin: str, target: str) -> float:
+    """Shared by the travel command and pre-departure route previews."""
+    if origin == target:
+        return 0.0
+    return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
+
+
 def perform_travel(
     character: Dict,
     target_scene: str,
@@ -1127,8 +1134,8 @@ def perform_travel(
         character["duel_preparation"] = None
         retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
-    same_region = REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target)
-    time_cost = 0.5 if same_region else 1.0
+    time_cost = travel_hours(origin, target)
+    same_region = time_cost == 0.5
 
     new_day, new_hour = _advance_character_time(character, time_cost)
 

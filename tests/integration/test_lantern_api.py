@@ -1,0 +1,246 @@
+import copy
+import json
+import tempfile
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from backend import world_manager as storage
+from backend.api import app
+from backend.security import SESSION_TOKEN, TOKEN_HEADER
+from backend.services.lantern import presentation
+from backend.services.life_simulation_service import life_context
+from tests.unit.test_lantern_crossing import solutions
+
+URL = "/api/ghost/lantern"
+
+
+class LanternAPITests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.context = TestClient(app)
+        cls.client = cls.context.__enter__()
+        cls.headers = {TOKEN_HEADER: SESSION_TOKEN}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.context.__exit__(None, None, None)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = patch("backend.world_manager.get_characters_dir", return_value=Path(self.tmp.name))
+        self.directory.start()
+        self.addCleanup(self.directory.stop)
+        response = self.client.post("/api/ghost/create_character", headers=self.headers,
+            json={"profile": {"name": "渡口试灯", "origin_preset": "outsider_shrine", "age": 24,
+                              "identity": "旅行者", "background": "在桥头收集迷路的声音"}})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.cid = response.json()["character_id"]
+        value = storage.load_character(self.cid)
+        value["status"]["current_scene"] = "博丽神社"
+        value["time"].update(current_day=2, current_hour=23.5, anomaly_state="active", chapter_time_remaining=48)
+        value["inventory_state"].update(currency=50, items=[], capacity=1)
+        storage.save_character(self.cid, value)
+
+    def read(self):
+        response = self.client.get(URL, params={"character_id": self.cid}, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def submit(self, **payload):
+        return self.client.post(URL, json=payload, headers=self.headers)
+
+    def request(self, page, choice, path=None):
+        return dict(character_id=self.cid, operation_id=uuid.uuid4().hex,
+                    revision=page["revision"], current=page["current"], epoch=page["epoch"],
+                    choice=choice, path=path or [])
+
+    def move(self, page, choice, path=None):
+        payload = self.request(page, choice, path)
+        response = self.submit(**payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertNotIn("conversation_history", data["character"])
+        self.assertNotIn("life_state", data["character"])
+        self.assertEqual(data["page"]["revision"], page["revision"] + 1)
+        self.assertEqual(data["page"], self.read())
+        self.assertEqual(data["character"]["lantern"]["stage"], data["page"]["stage"])
+        self.assertEqual(data["character"]["status"]["current_scene"], data["page"]["current"])
+        return data["page"]
+
+    def test_unstarted_save_get_is_private_and_side_effect_free(self):
+        before = storage.load_character(self.cid)
+        self.assertNotIn("lantern_trail", before["life_state"])
+        self.assertEqual(self.client.get(URL, params={"character_id": self.cid}).status_code, 403)
+        page = self.read()
+        self.assertEqual(storage.load_character(self.cid), before)
+        self.assertEqual(page["stage"], "invitation")
+        self.assertEqual([o["minutes"] for o in page["actions"]], [30, 60])
+        for private in ("diaries", "relationship_progress", "command_receipts", "一桥万盏", "上白泽慧音"):
+            self.assertNotIn(private, json.dumps(page, ensure_ascii=False))
+        bad = self.request(page, "paper")
+        self.assertEqual(self.client.post(URL, json=bad).status_code, 403)
+        self.assertEqual(self.submit(**bad, currency=999).status_code, 422)
+        self.assertEqual(self.submit(**{**bad, "path": [True]}).status_code, 422)
+        self.assertEqual(self.submit(**{**bad, "path": [1] * 40}).status_code, 422)
+        self.assertEqual(storage.load_character(self.cid), before)
+
+    def test_choices_travel_at_midnight_and_commit_new_ending_only_once(self):
+        page = self.read()
+        page = self.move(page, "paper")
+        self.assertEqual((page["day"], page["hour"], page["current"]), (3, 0, "人间之里"))
+        self.assertEqual(storage.load_character(self.cid)["time"]["chapter_time_remaining"], 47.5)
+        for choice in ("ledger", "bell"):
+            page = self.move(page, choice)
+        self.assertEqual([r["id"] for r in page["actions"]], ["ledger", "bell"])
+        page = self.move(page, "ledger")
+        self.assertEqual(page["speaker"], "上白泽慧音")
+        self.assertEqual(page["current"], "命莲寺")
+        saved = storage.load_character(self.cid)
+        self.assertEqual(saved["relationship_progress"]["上白泽慧音"]["score"], 2)
+        self.assertIn("只有亲口答应", life_context(saved, page["current"]))
+        self.assertNotIn("小渡初生", life_context(saved, page["current"]))
+        page = self.move(page, "lamp")
+        self.assertEqual(page["current"], "雾之湖")
+        chart = page["board"]
+        path = next(path for path, step in solutions(chart) if step.letter)
+        page = self.move(page, "cross", path)
+        self.assertIn("铜铃", "".join(page["lines"]))
+        self.assertIn("小灯抢先", "".join(page["lines"]))
+        self.assertIn("relay", {r["id"] for r in page["actions"]})
+        initial_score = storage.load_character(self.cid)["relationship_progress"]["博丽灵梦"]["score"]
+        self.assertEqual(initial_score, 12)  # 外界迷途者出身的初始渊源
+        payload = self.request(page, "relay")
+        first = self.submit(**payload)
+        self.assertEqual(first.status_code, 200, first.text)
+        before = storage.load_character(self.cid)
+        self.assertEqual(before["inventory_state"]["currency"], 80)
+        self.assertEqual(before["relationship_progress"]["博丽灵梦"]["score"], initial_score + 4)
+        self.assertIn("npc_reimu", before["life_state"]["diaries"])
+        self.assertEqual(len(before["life_state"]["shared_experiences"]), 2)
+        self.assertEqual(first.json(), self.submit(**payload).json())
+        self.assertEqual(before, storage.load_character(self.cid))
+        page = self.move(first.json()["page"], "visit")
+        self.assertEqual(page["album"]["endings"][0]["keepsake"], "一张百家灯谱")
+        self.assertEqual(page["current"], "人间之里")
+        self.assertEqual(len(storage.load_character(self.cid)["inventory_state"]["items"]), 0)
+        self.assertEqual(self.submit(**payload).json()["page"], page)
+        page = self.move(page, "again")
+        self.assertEqual(page["run"], 2)
+        self.assertEqual(page["clues"], [])
+        self.assertEqual(len(page["album"]["endings"]), 1)
+        self.assertEqual(storage.load_character(self.cid)["inventory_state"]["currency"], 80)
+        self.assertTrue(all(len(json.dumps(i["result"], ensure_ascii=False)) < 1024
+                            for i in storage.load_character(self.cid)["command_receipts"]))
+
+    def test_wrong_path_and_locked_ending_do_not_charge_or_overwrite(self):
+        page = self.read()
+        for choice in ("spark", "doll", "ticket", "doll", "voice"):
+            page = self.move(page, choice)
+        before = storage.load_character(self.cid)
+        for invalid in ([], [0, 1], [20], [2, 2, 3], [0, -1, 4]):
+            response = self.submit(**self.request(page, "cross", invalid))
+            self.assertEqual(response.status_code, 400, response.text)
+            self.assertEqual(before, storage.load_character(self.cid))
+        page = self.move(page, "guided")
+        self.assertEqual({r["id"] for r in page["actions"]}, {"home", "name"})
+        before = storage.load_character(self.cid)
+        self.assertEqual(self.submit(**self.request(page, "relay")).status_code, 400)
+        self.assertEqual(before, storage.load_character(self.cid))
+        page = self.move(page, "name")
+        self.assertEqual(page["speaker"], "雾雨魔理沙")
+        self.assertIn("爱丽丝", {w["name"] for w in page["album"]["witnesses"]})
+        page = self.move(page, "visit")
+        self.assertIn("阿澄", page["quote"])
+
+    def test_reject_stale_or_conflicting_choice_and_resume_after_detour(self):
+        original = self.read()
+        request = self.request(original, "paper")
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            retries = list(pool.map(lambda _: self.submit(**request), range(3)))
+        self.assertEqual([r.status_code for r in retries], [200] * 3)
+        self.assertEqual(len({r.json()["receipt"]["entry"]["message_id"] for r in retries}), 1)
+        settled = storage.load_character(self.cid)
+        self.assertEqual(len(settled["command_receipts"]), 1)
+        self.assertEqual(self.submit(**{**request, "choice": "spark"}).status_code, 409)
+        self.assertEqual(self.submit(**self.request(original, "spark")).status_code, 409)
+        self.assertEqual(settled, storage.load_character(self.cid))
+        before = self.read()
+        detour = self.client.post("/api/ghost/travel", headers=self.headers,
+            json={"character_id": self.cid, "target_scene": "白玉楼", "operation_id": uuid.uuid4().hex})
+        self.assertEqual(detour.status_code, 200, detour.text)
+        self.assertEqual(self.submit(**self.request(before, "ledger")).status_code, 409)
+        away = self.read()
+        self.assertTrue(away["away"])
+        self.assertEqual(len(away["actions"]), 1)
+        back = self.move(away, "return")
+        self.assertEqual(back["current"], "人间之里")
+        self.assertEqual(back["stage"], "search")
+        self.assertEqual(back["clues"], [])
+
+    def test_snapshot_branches_preserve_exact_fork_and_diverge(self):
+        page = self.read()
+        for choice in ("spark", "bell", "doll"):
+            page = self.move(page, choice)
+        original = self.cid
+        snapshot = storage.create_character_snapshot(original, storage.load_character(original), label="去找谁", force=True)
+        future = self.move(page, "doll")
+        self.assertEqual(future["current"], "雾雨魔法店")
+        resp = self.client.post("/api/ghost/snapshots/restore", headers=self.headers, json={
+            "character_id": self.cid, "snapshot_id": snapshot["snapshot_id"], "branch": True})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.cid = resp.json()["character_id"]
+        fork = self.read()
+        self.assertEqual(fork["clues"], page["clues"])
+        self.assertEqual(fork["album"]["witnesses"], [])
+        self.assertNotEqual(page["epoch"], fork["epoch"])
+        self.assertEqual(self.submit(**self.request(page, "doll")).status_code, 409)
+        other = self.move(fork, "bell")
+        self.assertEqual(other["current"], "妖怪之山")
+        self.assertEqual(other["witness"], "河城荷取")
+        self.assertEqual(storage.load_character(original)["status"]["current_scene"], "雾雨魔法店")
+
+    def test_death_and_active_duel_block_writes_even_for_valid_actions(self):
+        page = self.read()
+        for dead in (False, True):
+            value = storage.load_character(self.cid)
+            value["status"]["is_dead"] = dead
+            value["active_duel"] = None if dead else {"status": "active", "opponent": "博丽灵梦"}
+            storage.save_character(self.cid, value)
+            before = storage.load_character(self.cid)
+            self.assertTrue(self.read()["blocked"])
+            self.assertEqual(self.read()["actions"], [])
+            self.assertEqual(self.submit(**self.request(page, "paper")).status_code, 400)
+            self.assertEqual(before, storage.load_character(self.cid))
+
+    def test_stale_storage_conflict_leaves_no_partial_lantern_or_travel_state(self):
+        payload = self.request(self.read(), "spark")
+        before = storage.load_character(self.cid)
+        tasks = storage.load_tasks(self.cid)
+        with patch.object(storage, "save_turn_bundle", side_effect=storage.StaleTurnError("另一回合刚提交")):
+            conflict = self.submit(**payload)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(storage.load_character(self.cid), before)
+        self.assertEqual(storage.load_tasks(self.cid), tasks)
+        response = self.submit(**payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["page"]["current"], "魔法之森")
+        self.assertEqual(response.json()["page"]["revision"], 1)
+
+    def test_invalid_trail_never_prevents_normal_load_or_creates_new_rewards(self):
+        save = storage.load_character(self.cid)
+        save["life_state"]["lantern_trail"] = {"version": 2, "future": ["保留"]}
+        storage.save_character(self.cid, save)
+        before = copy.deepcopy(storage.load_character(self.cid))
+        self.assertEqual(presentation.summary(before)["stage"], "invalid")
+        response = self.client.get(URL, params={"character_id": self.cid}, headers=self.headers)
+        self.assertEqual(response.status_code, 422)
+        loaded = self.client.post("/api/ghost/load_character", headers=self.headers, json={"character_id": self.cid})
+        self.assertEqual(loaded.status_code, 200, loaded.text)
+        self.assertEqual(loaded.json()["lantern"]["stage"], "invalid")
+        self.assertEqual(storage.load_character(self.cid)["life_state"], before["life_state"])

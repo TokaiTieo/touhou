@@ -1,0 +1,74 @@
+"""Settle an expedition choice inside the standard character command transaction."""
+
+import uuid
+from datetime import datetime
+
+from backend.services.lantern import presentation, story, tale
+from backend.services.life_simulation_service import ensure_life_state, record_experience
+from backend.services.relationship_service import apply_relationship_delta
+from backend.services.turn_service import format_time_cost
+from backend.services.world_economy_service import adjust_currency, perform_travel
+
+
+class OutdatedPage(ValueError):
+    pass
+
+
+def _follow_page(character, page, choice, path):
+    """Resolve only a choice visible at the player's actual location."""
+    state = presentation.read_state(character)
+    if page["away"]:
+        if choice != "return" or path:
+            raise ValueError(f"请先回到{page['target']}")
+        return {**state, "revision": state["revision"] + 1}, {
+            "title": "重拾灯路", "detail": f"沿着折痕回到了{page['target']}。", "currency": 0,
+            "bond": "", "amount": 0, "keepsake": "",
+        }
+    return story.advance(state, choice, path)
+
+
+def settle(character, tasks, *, revision, current, epoch, choice, path):
+    page = presentation.view(character)
+    if (page["revision"], page["current"], page["epoch"]) != (revision, current, epoch):
+        raise OutdatedPage("这页手记已经翻过，已为你重新读取进度。")
+    if page["blocked"]:
+        raise ValueError(page["blocked"])
+
+    state, effect = _follow_page(character, page, choice, path)
+    target = story.destination(state)
+    travel = {}
+    if target != current:
+        travel = perform_travel(character, target, tasks_data=tasks, retreat_duel=False)
+    ensure_life_state(character)["lantern_trail"] = state
+
+    notes = []
+    if travel:
+        notes.append(f"{target} · {format_time_cost(travel['time_cost'])}")
+        if travel["fatigue_delta"]:
+            notes.append(f"疲劳 {travel['fatigue_delta']:+g}")
+        if travel.get("pollution_delta"):
+            notes.append(f"异变污染 {travel['pollution_delta']:+g}")
+    if effect["currency"]:
+        adjust_currency(character, effect["currency"])
+        notes.append(f"新结局 · 铜钱 +{effect['currency']}")
+    if effect["bond"]:
+        name = effect["bond"]
+        change = apply_relationship_delta(character, name, effect["amount"], f"灯路·{effect['title']}")
+        record_experience(character, f"lantern:{name}", tale.TITLE, [name], target, effect["detail"])
+        notes.append(f"{name} · 好感 {change['delta']:+g}" if change["delta"] else f"与{name}留下共同经历")
+    if effect["keepsake"]:
+        notes.append("收藏 · " + effect["keepsake"])
+
+    content = f"〔灯路 · {effect['title']}〕{effect['detail']}"
+    if notes:
+        content += "\n" + "　".join(notes)
+    if travel.get("danger_note"):
+        content += "\n" + travel["danger_note"]
+    entry = {
+        "message_id": uuid.uuid4().hex, "role": "system", "speaker": "系统", "content": content,
+        "scene": target, "timestamp": datetime.now().isoformat(), "is_dead": False,
+    }
+    character.setdefault("conversation_history", []).append(entry)
+    # Receipts stay small even on long saves. The endpoint re-reads the current
+    # projection after commit rather than replaying a stale character snapshot.
+    return {"entry": entry, "notes": notes, "revision": state["revision"]}

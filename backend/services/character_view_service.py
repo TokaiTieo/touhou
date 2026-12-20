@@ -13,6 +13,7 @@ STATE_FIELDS = (
 
 
 def _derived_hud_fields(character):
+    from backend.services.lantern.presentation import summary as lantern_summary
     from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
@@ -21,6 +22,7 @@ def _derived_hud_fields(character):
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(day),
         "local_activity": suggested_activity(character),
+        "lantern": lantern_summary(character),
     }
 
 
