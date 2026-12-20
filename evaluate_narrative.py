@@ -5,6 +5,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from report_console import print_report
 from backend.services.narrative_evaluation_service import (
     DEFAULT_CASES_PATH,
     evaluate_narrative_text,
@@ -50,11 +51,7 @@ def main() -> int:
         report = run_multi_turn_evaluation(turns=args.turns)
     else:
         report = run_narrative_evaluation(args.cases)
-    serialized = json.dumps(report, ensure_ascii=False, indent=2)
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(serialized + "\n", encoding="utf-8")
-    print(serialized)
+    print_report(report, output=args.output)
     return 0 if not report.get("failed") else 1
 
 

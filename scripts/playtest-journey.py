@@ -5,7 +5,6 @@ The test drives the same FastAPI endpoints as the game, using the integration
 helpers for each story. Nothing is written to a player's profile.
 """
 
-import json
 import logging
 import os
 import sys
@@ -14,6 +13,8 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from report_console import print_report
 
 
 def walk(press, outings, answer):
@@ -174,6 +175,6 @@ if __name__ == "__main__":
                 del os.environ[key]
         os.environ.update(TOUHOU_DATA_DIR=directory, TOUHOU_E2E_MOCK_AI="1")
         try:
-            print(json.dumps(play(directory), ensure_ascii=False, indent=2))
+            print_report(play(directory))
         finally:
             logging.shutdown()

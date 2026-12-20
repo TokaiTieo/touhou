@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# Python subprocesses also read and write Chinese on redirected Windows pipes.
+env:
+  PYTHONUTF8: "1"
+
 jobs:
   quality:
     runs-on: windows-latest
