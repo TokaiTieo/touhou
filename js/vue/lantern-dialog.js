@@ -7,7 +7,7 @@ import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
-import { applyStoryTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
+import { applyStoryTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, readTravellerPage, unavailable } from './lantern-session.js';
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',
@@ -105,7 +105,8 @@ export const LanternDialog = defineComponent({
                     }
                     trial.value = false;
                 }
-                const result = await readLantern(owner.value);
+                const result = await readTravellerPage(owner.value, () => readLantern(owner.value),
+                    () => active && owner.value === state.currentSession.characterId);
                 if (!active || owner.value !== state.currentSession.characterId) return;
                 page.value = result;
                 if (wantsLetters && result.album.letters.length && !result.letter) {
@@ -138,7 +139,8 @@ export const LanternDialog = defineComponent({
                 }
                 progress(null);
                 page.value = result.page;
-                notes.value = result.receipt.notes;
+                notes.value = result.receipt.save_revision === page.value.save_revision
+                    ? result.receipt.notes : ['已取回先前的结果，并翻到最新一页。'];
                 playSfx(night.value || ['ending', 'afterword', 'reply'].includes(page.value.stage) ? 'chime' : 'page');
                 toTop();
                 await applyStoryTurn(result);

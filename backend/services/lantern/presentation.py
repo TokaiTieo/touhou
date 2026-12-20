@@ -194,6 +194,8 @@ def view(character):
             costs[scene] = preview_travel(character, scene)
         option.update(costs[scene])
     return {
+        # Several systems can advance the day while leaving the lamp and scene unchanged.
+        "save_revision": character.get("state_revision", 0),
         "revision": state["revision"], "epoch": str(character.get("timeline_epoch") or ""),
         "run": state["run"], "stage": node, "chapter": index + 1,
         "letter": state.get("letter", ""), "chapters": chapters, "current": current, "target": target, "away": away,

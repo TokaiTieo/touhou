@@ -613,6 +613,8 @@ async def load_character_endpoint(request: LoadCharacterRequest):
     return {
         "character_id": request.character_id,
         "save_version": character.get("save_version", SAVE_SCHEMA_VERSION),
+        "state_revision": character.get("state_revision", 0),
+        "timeline_epoch": str(character.get("timeline_epoch") or ""),
         "content_schema_version": character.get("content_schema_version", CONTENT_SCHEMA_VERSION),
         "migration_history": character.get("migration_history", []),
         "profile": character.get("profile", {}),

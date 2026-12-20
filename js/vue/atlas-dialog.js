@@ -7,7 +7,7 @@ import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { gameUi, scrollGameChatToBottom } from './game-ui.js';
 import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
-import { clock, cost, enterTraveller, itinerary, unavailable } from './lantern-session.js';
+import { clock, cost, enterTraveller, itinerary, readTravellerPage, unavailable } from './lantern-session.js';
 import { atlasIndex, filters, matchPlace, routeLine } from './atlas-index.js';
 
 export const AtlasDialog = defineComponent({
@@ -123,7 +123,8 @@ export const AtlasDialog = defineComponent({
         onBeforeUnmount(() => { mounted = false; });
 
         async function read(preferred = '') {
-            const page = await apiCall('/ghost/locations/atlas?character_id=' + encodeURIComponent(owner));
+            const page = await readTravellerPage(owner,
+                () => apiCall('/ghost/locations/atlas?character_id=' + encodeURIComponent(owner)), active);
             if (!active()) return;
             atlas.value = page;
             target.value = preferred || page.current;

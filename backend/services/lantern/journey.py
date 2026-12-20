@@ -27,12 +27,14 @@ def _follow_page(character, page, choice, path):
     return story.advance(state, choice, path)
 
 
-def settle(character, tasks, *, revision, current, epoch, choice, path):
+def settle(character, tasks, *, revision, save_revision, current, epoch, choice, path):
     page = presentation.view(character)
     if (page["revision"], page["current"], page["epoch"]) != (revision, current, epoch):
         raise OutdatedPage("这页手记已经翻过，已为你重新读取进度。")
     if page["blocked"]:
         raise ValueError(page["blocked"])
+    if page["save_revision"] != save_revision:
+        raise OutdatedPage("旅途或时间已有变化，请核对最新的灯路与路费。")
 
     state, effect = _follow_page(character, page, choice, path)
     target = current if effect.get('stationary') else story.destination(state)
@@ -76,4 +78,4 @@ def settle(character, tasks, *, revision, current, epoch, choice, path):
     character.setdefault("conversation_history", []).append(entry)
     # Receipts stay small even on long saves. The endpoint re-reads the current
     # projection after commit rather than replaying a stale character snapshot.
-    return {"entry": entry, "notes": notes, "revision": state["revision"]}
+    return {"entry": entry, "notes": notes, "revision": state["revision"], "save_revision": save_revision + 1}

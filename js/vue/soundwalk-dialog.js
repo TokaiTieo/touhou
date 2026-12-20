@@ -7,7 +7,7 @@ import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { closeAppModal, openAppModal } from './app-store.js';
 import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
-import { applyStoryTurn, clock, unavailable } from './lantern-session.js';
+import { applyStoryTurn, clock, readTravellerPage, unavailable } from './lantern-session.js';
 import { solvePhrase, useScore } from './soundwalk-player.js';
 import { SoundwalkBook } from './soundwalk-book.js';
 
@@ -125,7 +125,8 @@ export const SoundwalkDialog = defineComponent({
         onBeforeUnmount(() => { mounted = false; });
 
         async function read() {
-            const data = await apiCall('/ghost/soundwalk?character_id=' + encodeURIComponent(owner));
+            const data = await readTravellerPage(owner,
+                () => apiCall('/ghost/soundwalk?character_id=' + encodeURIComponent(owner)), active);
             if (!active()) return;
             page.value = data;
             const first = nearby.value[0];

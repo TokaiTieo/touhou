@@ -5,7 +5,7 @@ import { playSfx } from '../ghost/ui/audio.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { useModalA11y } from './modal-a11y.js';
 import { refreshNPCList } from './game-controller.js';
-import { applyStoryTurn, enterTraveller, unavailable } from './lantern-session.js';
+import { applyStoryTurn, readTravellerPage, unavailable } from './lantern-session.js';
 
 export function useOuting() {
     const owner = state.currentSession.characterId;
@@ -88,9 +88,8 @@ export function useOuting() {
         openAppModal('atlas', { place, search, walk: true });
     }
     async function read(request) {
-        const data = await apiCall('/ghost/outings?character_id=' + encodeURIComponent(owner));
-        if (!active()) return;
-        if (state.currentSession.currentScene !== data.current) await enterTraveller(owner);
+        const data = await readTravellerPage(owner,
+            () => apiCall('/ghost/outings?character_id=' + encodeURIComponent(owner)), active);
         if (!active()) return;
         page.value = data;
         state.currentSession.outings = data.summary || null;
@@ -137,8 +136,7 @@ export function useOuting() {
             if (!active()) return;
             if (err.status === 409) {
                 try {
-                    await enterTraveller(owner);
-                    if (active()) await read({});
+                    await read({});
                 } catch { /* Do not submit a changed decision on a partial read. */ }
             }
             error.value = err.message || '行程暂时无法确认。请重试，或重新核对记录。';

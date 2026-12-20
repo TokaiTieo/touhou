@@ -34,7 +34,8 @@ class LanternAPITests(TravellerAPICase):
 
     def request(self, page, choice, path=None):
         return dict(character_id=self.cid, operation_id=uuid.uuid4().hex,
-                    revision=page["revision"], current=page["current"], epoch=page["epoch"],
+                    revision=page["revision"], save_revision=page["save_revision"],
+                    current=page["current"], epoch=page["epoch"],
                     choice=choice, path=path or [])
 
     def move(self, page, choice, path=None):
@@ -45,6 +46,8 @@ class LanternAPITests(TravellerAPICase):
         self.assertNotIn("conversation_history", data["character"])
         self.assertNotIn("life_state", data["character"])
         self.assertEqual(data["page"]["revision"], page["revision"] + 1)
+        self.assertEqual(data["page"]["save_revision"], data["character"]["state_revision"])
+        self.assertEqual(data["page"]["save_revision"], page["save_revision"] + 1)
         self.assertEqual(data["page"], self.read())
         self.assertEqual(data["character"]["lantern"]["stage"], data["page"]["stage"])
         self.assertEqual(data["character"]["status"]["current_scene"], data["page"]["current"])
@@ -159,6 +162,39 @@ class LanternAPITests(TravellerAPICase):
         self.assertEqual(back["current"], "人间之里")
         self.assertEqual(back["stage"], "search")
         self.assertEqual(back["clues"], [])
+
+    def _trip(self, scene):
+        response = self.client.post("/api/ghost/travel", headers=self.headers, json={
+            "character_id": self.cid, "target_scene": scene, "operation_id": uuid.uuid4().hex,
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["travel"]["moved"])
+
+    def test_round_trip_back_to_same_place_expires_lantern_preview(self):
+        preview = self.read()
+        self._trip("人间之里")
+        self._trip("博丽神社")
+        before = storage.load_character(self.cid)
+        self.assertEqual(before["status"]["current_scene"], preview["current"])
+        self.assertNotEqual(before["time"]["current_day"], preview["day"])
+        self.assertEqual(self.submit(**self.request(preview, "paper")).status_code, 409)
+        self.assertEqual(before, storage.load_character(self.cid))
+        fresh = self.read()
+        self.assertEqual(fresh["save_revision"], before["state_revision"])
+        self.move(fresh, "paper")
+
+    def test_replayed_lantern_receipt_names_its_own_commit_after_normal_travel(self):
+        request = self.request(self.read(), "paper")
+        first = self.submit(**request).json()
+        self._trip("雾之湖")
+        current = storage.load_character(self.cid)
+        replay = self.submit(**request).json()
+        self.assertEqual(current, storage.load_character(self.cid))
+        self.assertEqual(replay["receipt"], first["receipt"])
+        self.assertEqual(replay["page"]["current"], "雾之湖")
+        self.assertLess(replay["receipt"]["save_revision"], replay["page"]["save_revision"])
+        self.assertEqual(replay["page"]["save_revision"], current["state_revision"])
+        self.assertEqual(first["receipt"]["save_revision"], first["character"]["state_revision"])
 
     def test_lantern_steps_do_not_need_save_migration_on_next_read(self):
         before = storage.load_character(self.cid)

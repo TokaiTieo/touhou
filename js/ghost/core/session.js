@@ -69,6 +69,8 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         
         state.updateSession({
             characterId: result.character_id,
+            saveRevision: result.state_revision,
+            timelineEpoch: result.timeline_epoch,
             profile: result.profile,
             currentScene: currentScene,
             conversationHistory: result.conversation_history || [],
@@ -147,6 +149,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         console.log('Loading chat interface...');
         const { showGameInterface } = await import('../../vue/game-controller.js');
         await showGameInterface();
+        return true;
         
     } catch (err) {
         console.error('加载角色失败:', err);

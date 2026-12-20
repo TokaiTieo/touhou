@@ -81,19 +81,36 @@ export function createTraveller(name, sound = false) {
 }
 
 export async function enterTraveller(id) {
-    await loadAndEnterGhostMode(id);
-    if (appUi.view !== 'game' || state.currentSession.characterId !== id) {
+    const loaded = await loadAndEnterGhostMode(id);
+    if (!loaded || appUi.view !== 'game' || state.currentSession.characterId !== id) {
         throw new Error('暂时无法打开这份记录，请重试。');
     }
+}
+
+// Reading a fresh book in a stale window must not leave the on-screen
+// cast, clock and message indices on the previous save. Never repeat a choice.
+export async function readTravellerPage(id, fetchPage, active) {
+    const page = await fetchPage();
+    const matches = () => {
+        const s = state.currentSession;
+        return s.currentScene === page.current && s.timelineEpoch === page.epoch &&
+            s.saveRevision === (page.save_revision ?? page.revision);
+    };
+    if (!active() || matches() || unavailable()) return page;
+    await enterTraveller(id);
+    if (!active() || matches()) return page;
+    // A second write landed while loading. The next submit still carries
+    // the revision of the view that the player actually saw.
+    return fetchPage();
 }
 
 export function readLantern(id) {
     return apiCall('/ghost/lantern?character_id=' + encodeURIComponent(id));
 }
 
-export function followLantern(id, { revision, current, epoch }, choice, path = []) {
+export function followLantern(id, { revision, save_revision, current, epoch }, choice, path = []) {
     return apiCall('/ghost/lantern', {
-        method: 'POST', body: { character_id: id, revision, current, epoch, choice, path }
+        method: 'POST', body: { character_id: id, revision, save_revision, current, epoch, choice, path }
     });
 }
 
@@ -104,7 +121,7 @@ export async function applyStoryTurn({ character, page, receipt }) {
     if (session.characterId !== character.character_id) return;
     const line = receipt.entry;
     const seen = !line || state.chatHistory.some(m => m.messageId === line.message_id);
-    if (page.revision !== receipt.revision) {
+    if (page.revision !== receipt.revision || page.save_revision !== receipt.save_revision) {
         await enterTraveller(session.characterId);
         return;
     }

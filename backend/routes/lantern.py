@@ -18,6 +18,7 @@ class LanternCommand(BaseModel):
     character_id: str = Field(min_length=1, max_length=160)
     operation_id: str = Field(min_length=1, max_length=160)
     revision: StrictInt = Field(ge=0)
+    save_revision: StrictInt = Field(ge=0)
     current: str = Field(min_length=1, max_length=200)
     epoch: str = Field(max_length=160)
     choice: str = Field(min_length=1, max_length=32)
