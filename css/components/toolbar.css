@@ -169,3 +169,11 @@
 .th-toolbar-actions .th-toolbar-dropdown button.is-danger {
     color: #b52f3d;
 }
+
+@media (max-width: 400px) {
+    .th-player-summary { flex-direction: column; align-items: start; gap: 1px; }
+    .th-player-summary .th-player-seal { display: none; }
+    .th-player-summary .th-player-copy, .th-player-summary .th-scene-name { max-width: 100%; }
+    .th-player-summary:has(.th-gm-badge) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .th-player-summary .th-gm-badge { grid-row: 1 / 3; grid-column: 2; }
+}

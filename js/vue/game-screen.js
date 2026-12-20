@@ -239,6 +239,19 @@ function buildSuggestions() {
     return items.slice(0, 4);
 }
 
+function travelClock(session) {
+    const time = session.time || {};
+    const hourRaw = Number(time.current_hour ?? 8);
+    const baseDay = Math.max(1, Number(time.current_day || 1));
+    const totalMinutes = Math.round((baseDay - 1) * 1440 + hourRaw * 60);
+    const day = Math.floor(totalMinutes / 1440) + 1;
+    const dayMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+    const hour = Math.floor(dayMinutes / 60);
+    const minute = String(dayMinutes % 60).padStart(2, '0');
+    const currency = Number(session.inventoryState?.currency ?? gameUi.lifeData?.currency ?? 0);
+    return { day, label: `第${day}天 ${hour}:${minute}`, currency: Math.round(currency) };
+}
+
 const GameToolbar = defineComponent({
     name: 'GameToolbar',
     components: { LanternEntry },
@@ -262,15 +275,8 @@ const GameToolbar = defineComponent({
         const snapshot = computed(() => {
             const session = state.currentSession;
             const time = session.time || {};
-            const hourRaw = Number(time.current_hour ?? 8);
-            const baseDay = Math.max(1, Number(time.current_day || 1));
-            const totalMinutes = Math.round((baseDay - 1) * 1440 + hourRaw * 60);
-            const day = Math.floor(totalMinutes / 1440) + 1;
-            const dayMinutes = ((totalMinutes % 1440) + 1440) % 1440;
-            const hour = Math.floor(dayMinutes / 60);
-            const minute = String(dayMinutes % 60).padStart(2, '0');
+            const { day, label: currentTime, currency } = travelClock(session);
             const resolved = session.incidentState?.status === 'resolved' || time.anomaly_state === 'waiting' || time.chapter_status === 'resolved';
-            const currency = Number(session.inventoryState?.currency ?? gameUi.lifeData?.currency ?? 0);
             const news = Array.isArray(session.ayaNews) ? session.ayaNews : [];
             const unreadNews = news.filter(item => item && !item.read).length;
             const fullMoon = (((Math.max(1, day) - 1) % 28) + 1) === 15;
@@ -282,9 +288,9 @@ const GameToolbar = defineComponent({
                 scene: session.currentScene || '未知地点',
                 dead: session.isDead === true,
                 gm: session.gmMode === true,
-                time: `第${day}天 ${hour}:${minute}`,
+                time: currentTime,
                 energy: time.energy_state || '精力充沛',
-                currency: Number.isInteger(currency) ? currency : currency.toFixed(0),
+                currency,
                 unreadNews,
                 newsList: [...news].reverse(),
                 fullMoon,
@@ -779,7 +785,7 @@ const NpcPanel = defineComponent({
     template: `
         <div class="th-encounters">
             <button type="button" class="th-helper-record" @click="$emit('helper')">
-                <span>札</span><span><strong>异变手札</strong><small>线索、目标与游玩帮助</small></span><i>打开</i>
+                <span>札</span><span><strong>异变手札</strong><small>我的行程与游玩帮助</small></span><i>打开</i>
             </button>
             <article v-for="npc in npcs" :key="npc.id" class="th-npc" :style="{ '--npc-accent': npcAccent(npc.name || npc.id) }">
                 <div class="th-npc-avatar">
@@ -895,6 +901,7 @@ export const GameScreen = defineComponent({
         }
         const locations = computed(() => state.locationTree || []);
         const npcs = computed(() => state.currentSceneNPCs || []);
+        const mobileClock = computed(() => travelClock(state.currentSession));
         const routeCue = computed(() => journeyCue(state.currentSession, npcs.value, travelDuration));
         const activeTasks = computed(() => [...(state.tasks?.active || [])].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100)));
         const completedTasks = computed(() => state.tasks?.completed || []);
@@ -982,7 +989,7 @@ export const GameScreen = defineComponent({
                     id: `sug:${idx}`,
                     group: activeDuel.value ? '对决战术' : '快捷建议',
                     label: s.label,
-                    hint: `Alt+${['Q', 'W', 'E', 'R'][idx] || ''}`,
+                    hint: idx < 4 ? 'Alt+' + 'QWER'[idx] : s.title || '',
                     run: () => { closePalette(); selectSuggestion(s); if (!s.panel) actionRef.value?.focus(); }
                 });
             });
@@ -996,6 +1003,8 @@ export const GameScreen = defineComponent({
                     run: () => { closePalette(); npcAction('talk', npc); }
                 });
             });
+            items.push({ id: 'cmd:guide', group: '出行', label: '我的行程 · 身边的故事与下一站', hint: '手札',
+                run: () => { closePalette(); openAppModal('helper', { guide: true }); } });
             items.push({ id: 'cmd:kites', group: '符卡', label: '纸鸢会 · 对决与交线', hint: '战术',
                 run: () => { closePalette(); openAppModal('kites'); } });
             items.push({ id: 'cmd:outings', group: '出行', label: '同游手帖 · 相邀与后话', hint: '同游',
@@ -1112,7 +1121,14 @@ export const GameScreen = defineComponent({
             stopFocusWatch();
         });
 
+        const showGuide = computed(() => appUi.aiConfigured === false && !gameUi.allowCancel &&
+            !gameUi.actionDraft.trim() && !gameUi.speechDraft.trim());
         async function send() {
+            if (showGuide.value) {
+                if (activeDuel.value) openAppModal('kites');
+                else openAppModal('helper', { guide: true });
+                return;
+            }
             const { handleSendMessage } = await import('../ghost/modules/chat.js');
             await handleSendMessage();
         }
@@ -1320,7 +1336,7 @@ export const GameScreen = defineComponent({
         }
 
         return {
-            appUi, openAppModal, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1331,6 +1347,12 @@ export const GameScreen = defineComponent({
     },
     template: `
         <div class="th-game" :data-period="ambiance.period" :data-moon="ambiance.fullMoon ? 'full' : 'normal'" :data-weather="ambiance.weatherCss">
+            <div class="th-mobile-bar">
+                <strong>{{ mobileClock.label }}</strong><span>钱 {{ mobileClock.currency }}</span>
+                <span>{{ session.time?.energy_state || '' }}</span>
+                <button type="button" class="th-mobile-side-toggle" :aria-expanded="gameUi.mobileSidebarOpen" aria-controls="th-side"
+                        @click="gameUi.mobileSidebarOpen = !gameUi.mobileSidebarOpen">{{ gameUi.mobileSidebarOpen ? '收起侧栏' : '人物与地图' }}</button>
+            </div>
             <section class="th-story-stage">
                 <div ref="chatRef" class="th-chat-scroll" aria-label="剧情记录" @scroll.passive="onChatScroll">
                     <header class="th-scene-heading">
@@ -1356,7 +1378,7 @@ export const GameScreen = defineComponent({
                     <strong>{{ routeCue.heading }}</strong><span>{{ routeCue.note }}</span><b>{{ routeCue.action }} ›</b>
                 </button>
                 <aside v-else-if="appUi.aiConfigured === false && !session.isDead && !activeDuel && onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
-                    <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>提灯寻人、采音，或约在场的人同游。自由行动与对话需要配置 AI。</p></div>
+                    <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>在「我的行程」查下一站，或邀身边的人同游。</p></div>
                     <button type="button" class="primary" @click="selectSuggestion({ panel: 'atlas' })">看地图</button>
                     <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
                 </aside>
@@ -1406,16 +1428,17 @@ export const GameScreen = defineComponent({
                         <button v-for="item in suggestions" :key="item.label" type="button" :title="item.title || item.action" @click="selectSuggestion(item)"><span>{{ item.mark }}</span>{{ item.label }}</button>
                     </div>
                     <div class="th-composer-fields">
-                        <label><span>行动</span><textarea ref="actionRef" v-model="gameUi.actionDraft" rows="2" :disabled="gameUi.inputDisabled" :placeholder="appUi.aiConfigured === false ? '自由行动需要 AI，可先写下草稿' : '观察、移动、调查或宣言符卡'" @keydown="keydown"></textarea></label>
-                        <label><span>台词</span><textarea ref="speechRef" v-model="gameUi.speechDraft" rows="2" :disabled="gameUi.inputDisabled" placeholder="输入你想说的话" @keydown="keydown"></textarea><button type="button" class="th-voice" :disabled="!speechRecognitionSupported" :title="speechRecognitionSupported ? '语音输入' : '当前系统浏览器不支持语音输入'" @click="voice">音</button></label>
+                        <label><span>行动</span><textarea ref="actionRef" v-model="gameUi.actionDraft" rows="2" :disabled="gameUi.inputDisabled" :placeholder="appUi.aiConfigured === false ? '先写草稿' : '观察、移动、调查或宣言符卡'" @keydown="keydown"></textarea></label>
+                        <label><span>台词</span><textarea ref="speechRef" v-model="gameUi.speechDraft" rows="2" :disabled="gameUi.inputDisabled" :placeholder="appUi.aiConfigured === false ? '发送需 AI' : '输入你想说的话'" @keydown="keydown"></textarea><button type="button" class="th-voice" :disabled="!speechRecognitionSupported" :title="speechRecognitionSupported ? '语音输入' : '当前系统浏览器不支持语音输入'" @click="voice">音</button></label>
                     </div>
                     <button ref="sendRef" type="button" class="th-send" :class="{ cancel: gameUi.allowCancel }" :disabled="gameUi.inputDisabled && !gameUi.allowCancel" @click="send">
-                        <span>{{ gameUi.allowCancel ? '止' : appUi.aiConfigured === false ? '钥' : '宣' }}</span><strong>{{ gameUi.allowCancel ? '停止生成' : appUi.aiConfigured === false ? '设置 AI' : '宣言行动' }}</strong>
+                        <template v-if="showGuide"><span>{{ activeDuel ? '决' : '札' }}</span><strong>{{ activeDuel ? '看战术' : '我的行程' }}</strong></template>
+                        <template v-else><span>{{ gameUi.allowCancel ? '止' : appUi.aiConfigured === false ? '钥' : '宣' }}</span><strong>{{ gameUi.allowCancel ? '停止生成' : appUi.aiConfigured === false ? '设置 AI' : '宣言行动' }}</strong></template>
                     </button>
                 </div>
             </section>
 
-            <aside class="th-side" :class="{ open: gameUi.mobileSidebarOpen }">
+            <aside id="th-side" class="th-side" :class="{ open: gameUi.mobileSidebarOpen }">
                 <nav class="th-side-tabs" aria-label="侧栏视图">
                     <button v-for="tab in [{id:'encounter',label:'人物'},{id:'map',label:'地图'},{id:'tasks',label:'线索'},{id:'life',label:'日常'},{id:'status',label:'状态'}]" :key="tab.id" type="button" :class="{ active: gameUi.sidebarTab === tab.id }" @click="gameUi.sidebarTab = tab.id">{{ tab.label }}</button>
                 </nav>
@@ -1447,7 +1470,6 @@ export const GameScreen = defineComponent({
                     </section>
                 </div>
             </aside>
-            <button type="button" class="th-mobile-side-toggle" @click="gameUi.mobileSidebarOpen = !gameUi.mobileSidebarOpen">{{ gameUi.mobileSidebarOpen ? '收起' : '人物与地图' }}</button>
             <div v-if="gameUi.quickPaletteOpen" class="vue-modal-backdrop th-palette-backdrop" @click.self="closePalette">
                 <section ref="paletteDialogRef" class="record-dialog th-quick-palette" role="dialog" aria-modal="true" aria-label="快捷行动面板">
                     <header class="record-dialog__header">

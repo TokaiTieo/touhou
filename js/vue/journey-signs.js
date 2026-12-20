@@ -77,3 +77,71 @@ export function journeyCue(session, cast, duration) {
     };
     return null;
 }
+
+// The handbook lists only facts already revealed to this character. In particular,
+// a postcard's destination stays hidden until the player has found the scene.
+export function fieldPlans(session, people, duration) {
+    const { currentScene: scene, outings, soundwalk, lantern, kites, activeDuel } = session;
+    const local = storyAt(session, scene, people);
+    const here = [];
+    const route = [];
+    const later = [];
+    function add(rows, tag, text, action, panel, request = null) {
+        rows.push({ tag, text, action, panel, request });
+    }
+    function visit(names, tag, action, panel, field, source = '') {
+        for (const name of names || []) {
+            if (people.includes(name)) add(here, tag, name, action, panel, { [field]: name });
+            else add(later, tag, name, '找人', 'atlas', { search: name, ...(source ? { [source]: name } : {}) });
+        }
+    }
+    if (activeDuel?.status === 'active') {
+        add(here, '符卡', activeDuel.opponent || '对决未完', '看战术', 'kites');
+        return [{ title: '对决中', rows: here }];
+    }
+    if (outings?.actor) {
+        const remaining = duration(outings.remaining) || '即将分别';
+        const action = !people.includes(outings.actor) ? '看行程' :
+            local.walk && outings.can_finish ? '看约定' : outings.can_draw ? '画速写' : '看行程';
+        add(here, '同游', outings.actor + ' → ' + outings.destination + ' · ' + remaining, action, 'outings');
+    }
+    const report = currentReport(session);
+    if (report) {
+        if (local.report) add(here, '勘误', local.report, '继续调查', 'press');
+        if (report.step === 'prove' || report.step === 'decide') {
+            add(here, '勘误', report.lead, report.step === 'prove' ? '校样' : '定稿', 'press');
+        }
+        if (report.place && report.place !== scene) {
+            add(route, '取证', report.place, '看路线', 'atlas', { place: report.place, press: true });
+        }
+        if (report.witness && !people.includes(report.witness)) {
+            add(route, '采访', report.witness, '找人', 'atlas', { search: report.witness, press: true });
+        }
+    }
+    if (lantern?.scene && !['afterword', 'invitation', 'invalid'].includes(lantern.stage)) {
+        add(local.trail ? here : route, '灯路', lantern.chapter + ' · ' + lantern.scene, '续行', 'lantern');
+    }
+    if (lantern?.letters && !['letter', 'reply'].includes(lantern.stage)) {
+        add(local.letter ? here : later, '来信', lantern.letters + ' 封未读', '看信笺', 'lantern', { letters: true });
+    }
+    if (soundwalk?.destination) {
+        if (local.sound) add(here, '采音', scene, soundwalk.returning ? '合奏' : '收音', 'soundwalk');
+        else add(route, soundwalk.returning ? '合奏' : '采音', soundwalk.destination, '看路线', 'atlas',
+            { place: soundwalk.destination });
+    }
+    visit(kites?.waiting, '交线', '送线', 'kites', 'actor', 'kite');
+    visit(outings?.waiting, '后话', '听后话', 'outings', 'guest', 'walk');
+    visit(soundwalk?.waiting, '回声', '听回应', 'soundwalk', 'voice');
+    for (const c of local.cards) add(here, '寄景', c.guest, '拼回寄景', 'outings', { picture: c.key });
+    const unknown = (outings?.pending_cards || 0) - local.cards.length;
+    if (unknown > 0) add(later, '寄景', unknown + ' 张风景待寻', '翻旧游', 'outings', { book: true });
+    for (const photo of session.photoCalls || []) {
+        const near = people.includes(photo.actor);
+        add(near ? here : later, '花火', photo.actor + ' · ' + photo.title, near ? '取景' : '看邀约', 'photo', photo);
+    }
+    return [
+        { title: '此刻', rows: here },
+        { title: '下一站', rows: route },
+        { title: '等你赴约', rows: later, fold: later.length > 4 }
+    ].filter(group => group.rows.length);
+}

@@ -244,7 +244,7 @@ export const CharacterSelection = defineComponent({
                 <LanternEntry trial sound />
             </div>
 
-            <div v-if="!characters.length" class="empty-character-state">尚无异变记录。创建角色后，你会在博丽神社醒来。</div>
+            <div v-if="!characters.length" class="empty-character-state">选一则故事，从博丽神社出发。也可以创建角色，自选出身与起点。</div>
 
             <div class="vue-character-list">
                 <article v-for="(character, index) in characters" :key="character.character_id" class="character-card" :class="character.is_dead ? 'dead' : 'alive'">

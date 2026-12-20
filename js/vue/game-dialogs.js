@@ -19,6 +19,7 @@ import { refreshNpcAvatarMap } from '../ghost/core/session.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { readPngCharacterData } from './character-dialogs.js';
 import { useModalA11y } from './modal-a11y.js';
+import FieldGuide from './field-guide.js';
 
 function displayValue(value) {
     if (Array.isArray(value)) return value.map(displayValue);
@@ -598,7 +599,9 @@ export const NpcCreationDialog = defineComponent({
 
 export const HelperDialog = defineComponent({
     name: 'HelperDialog',
+    components: { FieldGuide },
     setup() {
+        const guide = ref(!!appUi.modalPayload?.guide);
         const dialogRef = ref(null);
         useModalA11y(dialogRef, closeAppModal);
         const query = ref('');
@@ -685,43 +688,21 @@ export const HelperDialog = defineComponent({
         }
 
         return {
-            appUi, openAppModal, session: state.currentSession,
-            acceptTask, answer, ask, busy, chooseCommand, closeAppModal,
+            appUi, guide, acceptTask, answer, ask, busy, chooseCommand, closeAppModal,
             commands, dialogRef, message, pendingTask, query
         };
     },
     template: `
         <div class="vue-modal-backdrop" @click.self="closeAppModal">
             <section ref="dialogRef" class="record-dialog helper-record-dialog" role="dialog" aria-modal="true" aria-label="异变手札">
-                <header class="record-dialog__header"><div><small>调查辅助</small><strong>异变手札</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
+                <header class="record-dialog__header">
+                    <div><small>异变手札</small><strong>{{ guide || appUi.aiConfigured === false ? '我的行程' : '询问手札' }}</strong></div>
+                    <button v-if="appUi.aiConfigured !== false" type="button" class="th-guide-toggle"
+                            :disabled="busy" @click="guide = !guide">{{ guide ? '询问手札' : '我的行程' }}</button>
+                    <button type="button" class="icon-button" aria-label="关闭手札" title="关闭" @click="closeAppModal">×</button>
+                </header>
                 <div class="record-dialog__body">
-                    <template v-if="appUi.aiConfigured === false">
-                        <section class="th-local-guide">
-                            <h3>{{ session.currentScene }} · 离线手札</h3>
-                            <p>想追查异变，可以先接下今天的头条。途中随时能绕路，回到记录页就能看到书签。</p>
-                            <button type="button" @click="openAppModal('press')">
-                                <strong>明日勘误</strong>
-                                <span v-if="session.press?.lead">{{ session.press.lead }} · 回到本期</span>
-                                <span v-else>逐章调查异变。挑一条消息，去现场取证、找人采访，再决定公开还是私下寄信。</span>
-                            </button>
-                            <button type="button" @click="openAppModal('lantern')">
-                                <strong>借一盏明天</strong>
-                                <span v-if="session.lantern?.scene">{{ session.lantern.chapter }} · {{ session.lantern.scene }} · 已得 {{ session.lantern.endings }}/3 个结局</span>
-                                <span v-else>跟随灯火寻访两条线索，再决定追哪一条。渡河时不妨试着捎上那封信。</span>
-                            </button>
-                            <button type="button" @click="openAppModal('soundwalk')">
-                                <strong>窗外有多远</strong><span>每区选一段。按 1 到 5 或点风铃，拿不准时可以看谱。收音后去见声音的主人。</span>
-                            </button>
-                            <button type="button" @click="openAppModal('outings')">
-                                <strong>同游手帖</strong><span>相邀同行，绕路取景。抵达时的回答会改变你后来遇见的故事。</span>
-                            </button>
-                            <button type="button" @click="openAppModal('atlas')">
-                                <strong>行旅绘卷</strong><span>用人名查去处。出发前先看预计谁在，抵达后以现场为准。</span>
-                            </button>
-                            <p>日常、买卖和探索都能离线进行。想自由输入行动、与人交谈或询问手札，可先配置 AI。</p>
-                            <button type="button" @click="openAppModal('settings')">AI 服务设置</button>
-                        </section>
-                    </template>
+                    <FieldGuide v-if="guide || appUi.aiConfigured === false" />
                     <template v-else>
                         <div class="helper-command-strip"><button v-for="item in commands" :key="item[0]" type="button" @click="chooseCommand(item)">{{ item[0] }}</button></div>
                         <label class="field-stack"><span>询问手札</span><textarea v-model="query" rows="4" placeholder="询问状态、线索，或让手札记录一个自由目标"></textarea></label>

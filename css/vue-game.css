@@ -174,7 +174,6 @@
 }
 
 @media (max-width: 820px) {
-    .th-game { display: block; }
     .th-story-stage { width: 100%; height: 100%; }
     .th-chat-scroll { padding: 62px 16px 34px; }
 }
@@ -690,6 +689,9 @@ label.file-drop:focus-within {
     gap: 0;
     background: var(--washi);
     grid-template-columns: minmax(0, 1fr) clamp(340px, 27vw, 400px);
+}
+@media (max-width: 820px) {
+    .th-game { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 }
 
 .th-story-stage {
@@ -1473,7 +1475,7 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 820px) {
     .th-currency-pill {
         display: none;
     }
