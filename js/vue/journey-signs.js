@@ -1,5 +1,11 @@
 // The visible place, clock and people all come from the server. These cues
 // never settle an encounter or infer an NPC's presence from an earlier trip.
+function currentReport(data) {
+    const { press, incidentState } = data;
+    if (incidentState && (incidentState.status !== 'active' || press?.key !== incidentState.id)) return null;
+    return press;
+}
+
 export function storyAt(data, scene, people = []) {
     const { lantern, soundwalk, outings } = data;
     const walk = outings?.destination === scene;
@@ -9,7 +15,11 @@ export function storyAt(data, scene, people = []) {
     const letter = lantern?.letter_scenes?.includes(scene) || false;
     const trail = lantern?.stage !== 'afterword' && lantern?.scene === scene;
     const cards = scene === (data.current ?? data.currentScene) ? outings?.cards_here || [] : [];
+    const press = currentReport(data);
+    const report = [press?.place === scene ? '查现场' : '',
+        press?.witness && people.includes(press.witness) ? '采访' + press.witness : ''].filter(Boolean).join('、');
     const signs = [];
+    if (report) signs.push('勘误 · ' + report);
     if (cards.length) signs.push('拼回寄景 · ' + cards.map(c => c.guest).join('、'));
     if (walk) signs.push('同游 · ' + outings.actor);
     if (guests.length) signs.push('后话 · ' + guests.join('、'));
@@ -17,7 +27,7 @@ export function storyAt(data, scene, people = []) {
     if (voices.length) signs.push('回声 · ' + voices.join('、'));
     if (letter) signs.push('此处有信');
     if (trail) signs.push('灯路 · ' + lantern.chapter);
-    return { walk, guests, sound, voices, letter, trail, signs, cards };
+    return { walk, guests, sound, voices, letter, trail, signs, cards, report };
 }
 
 export function journeyCue(session, cast, duration) {
@@ -33,6 +43,12 @@ export function journeyCue(session, cast, duration) {
             action: together && info.can_finish ? '回答她' : together && info.can_draw ? '画速写' : '看行程'
         };
     }
+    const press = currentReport(session);
+    if (press && (local.report || press.step === 'prove' || press.step === 'decide')) return {
+        panel: 'press', heading: press.lead,
+        note: local.report || (press.step === 'prove' ? '两份材料已齐' : '本期等你落款'),
+        action: local.report ? '继续勘误' : press.step === 'prove' ? '校样' : '定稿'
+    };
     const guest = local.guests[0];
     if (guest) return {
         panel: 'outings', request: { guest }, heading: guest + '就在这里', note: '她还记得那段旧游', action: '听后话'

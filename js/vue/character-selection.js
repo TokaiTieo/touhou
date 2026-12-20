@@ -207,6 +207,7 @@ export const CharacterSelection = defineComponent({
             exportCharacter,
             formatSnapshotTime,
             importCharacter,
+            openAppModal,
             openSnapshots,
             play,
             removeCharacter,
@@ -234,6 +235,11 @@ export const CharacterSelection = defineComponent({
             </div>
 
             <div class="lt-stories" role="group" aria-label="离线故事 · 新建角色试玩">
+                <button type="button" class="lt-ticket pr-trial" @click="openAppModal('press', { trial: true })">
+                    <img src="/static/ui/press.svg" alt="">
+                    <span><strong>明日勘误</strong><small>十二章主线 · 取证推理 · 可离线</small></span>
+                    <b>主线开局 <i aria-hidden="true">›</i></b>
+                </button>
                 <LanternEntry trial />
                 <LanternEntry trial sound />
             </div>
@@ -252,7 +258,11 @@ export const CharacterSelection = defineComponent({
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
                         <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
-                        <div v-if="!character.is_dead && (character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
+                        <div v-if="!character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
+                            <button v-if="character.bookmarks.press" type="button" :disabled="!!busyId"
+                                    @click="play(character, 'press')" data-resume="press">
+                                勘误 · {{ character.bookmarks.press.lead || '过刊 ' + character.bookmarks.press.count + ' 份' }}
+                            </button>
                             <button v-if="character.bookmarks.lantern" type="button" :disabled="!!busyId"
                                     @click="play(character, 'lantern')" data-resume="lantern">
                                 灯路 · {{ character.bookmarks.lantern.chapter }}

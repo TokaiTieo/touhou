@@ -116,13 +116,13 @@ test('sound trial, lamp and song bookmarks share one life, survive exit and resu
     expect(errors).toEqual([]);
 });
 
-test('small screens can start either story without horizontal scrolling', async ({ page }) => {
+test('small screens can start all three stories without horizontal scrolling', async ({ page }) => {
     await noKey(page);
     await page.goto('/');
     for (const width of [920, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 640 : 780 });
         await page.locator('.sw-trial').scrollIntoViewIfNeeded();
-        await expect(page.locator('.lt-stories button')).toHaveCount(2);
+        await expect(page.locator('.lt-stories button')).toHaveCount(3);
         await page.evaluate(() => document.fonts.ready);
         expect(await page.locator('.lt-stories, .lt-stories button, .lt-stories span').evaluateAll(
             nodes => nodes.filter(n => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth + 1).map(n => n.outerHTML)

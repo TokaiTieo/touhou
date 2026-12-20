@@ -6,8 +6,9 @@ import unittest
 from pathlib import Path
 
 from backend.services.lantern import story
+from backend.services.press import rules
 from backend.services.soundwalk import game
-from backend.world_manager import _load_characters_from_dir
+from backend.world_manager import _load_characters_from_dir, _story_bookmarks
 
 
 class BookmarkTests(unittest.TestCase):
@@ -46,6 +47,23 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual(set(a), {"lantern"})
         self.assertEqual(set(b), {"soundwalk"})
         self.assertEqual((c, d), ({}, {}))
+
+    def test_press_card_tracks_the_active_lead_or_counts_distinct_editions(self):
+        fresh = rules.initial()
+        page, _ = rules.advance(fresh, key="touhou_rift", cycle=1, command="follow",
+                                here="博丽神社", present=set(), pick=0)
+        char = {"life_state": {"press": page},
+                "incident_state": {"id": "touhou_rift", "status": "active"}}
+        self.assertEqual(_story_bookmarks(char), {"press": {"lead": "退了两次的信", "count": 0}})
+        char["incident_state"]["status"] = "resolved"
+        self.assertEqual(_story_bookmarks(char), {})
+        past = rules.initial()
+        past["archive"].append({"cycle": 1, "key": "touhou_rift", "route": 0, "interview": "博丽神社", "decision": 1})
+        old, menu, bad = self.entries({"press": fresh}, {"press": past},
+                                      {"press": {"archive": []}, "lantern_trail": self.lamp})
+        self.assertEqual(old, {})
+        self.assertEqual(menu, {"press": {"lead": "", "count": 1}})
+        self.assertEqual(set(bad), {"lantern"})
 
     def test_no_pending_destination_after_collection(self):
         collected, _ = game.advance(self.sound, "雾之湖", "collect")

@@ -922,7 +922,7 @@ async function performIncidentCommand(characterId, action, options = {}) {
             action,
             travel_to_shrine: Boolean(options?.travel_to_shrine),
             hard_mode: Boolean(options?.hard_mode),
-            operation_id: safeRandomUUID()
+            ...(options?.plan ? { plan: options.plan } : { operation_id: safeRandomUUID() })
         }
     });
 }

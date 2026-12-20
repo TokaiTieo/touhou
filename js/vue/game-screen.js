@@ -28,7 +28,8 @@ import {
     refreshGameUi,
     scrollGameChatToBottom
 } from './game-ui.js';
-import { refreshNPCList, refreshTasksPanel, renderCharacterInfo, updateTimeDisplay } from './game-controller.js';
+import { changeChapter } from './press-journal.js';
+import { refreshNPCList, refreshTasksPanel, renderCharacterInfo } from './game-controller.js';
 import {
     openLocationDetail,
     openNPCCreationDialog,
@@ -147,6 +148,7 @@ function buildSuggestions() {
 
     if (appUi.aiConfigured === false && !state.currentSession.isDead) {
         return [
+            { label: '查异变', mark: '报', panel: 'press', title: '明日勘误 · 追查十二章异变' },
             { label: '走灯路', mark: '灯', panel: 'lantern', title: '寻线索，渡过灯河' },
             { label: '采音帖', mark: '音', panel: 'soundwalk', title: '寻找五地的声音' },
             { label: '同游', mark: '伴', panel: 'outings', title: '相邀、绕路取景与重逢' },
@@ -796,9 +798,13 @@ const TaskPanel = defineComponent({
     name: 'TaskPanel',
     props: { active: Array, completed: Array, incident: Object, currentScene: String, busy: { type: Boolean, default: false } },
     emits: ['delete', 'banquet', 'next-incident', 'ng-plus', 'peace-mode'],
-    setup() { return { gameUi, softenPublicText }; },
+    setup() { return { gameUi, openAppModal, softenPublicText }; },
     template: `
         <div class="th-tasks">
+            <button type="button" class="pr-open" :disabled="busy || gameUi.inputDisabled" @click="openAppModal('press')">
+                <img src="/static/ui/press.svg" alt="">
+                <span><b>明日勘误</b><small>主线调查 · 取证、采访与过刊</small></span><strong aria-hidden="true">›</strong>
+            </button>
             <div class="th-chapter-note">
                 <span>异</span>
                 <div>
@@ -984,6 +990,8 @@ export const GameScreen = defineComponent({
                 run: () => { closePalette(); openAppModal('outings'); } });
             items.push({ id: 'cmd:soundwalk', group: '出行', label: '风物采音 · 窗外有多远', hint: '采音帖',
                 run: () => { closePalette(); openAppModal('soundwalk'); } });
+            items.push({ id: 'cmd:press', group: '异变', label: '明日勘误 · 主线调查与过刊', hint: '线索',
+                run: () => { closePalette(); openAppModal('press'); } });
             items.push({ id: 'cmd:atlas', group: '出行', label: '展开行旅图 · 找人物与邀约', hint: '地图',
                 run: () => { closePalette(); openAppModal('atlas'); } });
             const currentScene = session.value.currentScene || '';
@@ -1134,52 +1142,17 @@ export const GameScreen = defineComponent({
             if (incidentBusy.value || !state.currentSession.characterId) return;
             incidentBusy.value = true;
             try {
-                const { performIncidentCommand } = await import('../api.js');
-                const effectiveOptions = { ...options };
-                if (action === 'banquet' && state.currentSession.currentScene !== '博丽神社') {
-                    effectiveOptions.travel_to_shrine = true;
-                }
-                const res = await performIncidentCommand(state.currentSession.characterId, action, effectiveOptions);
-                if (res?.character) {
-                    if (res.character.incident_state) state.currentSession.incidentState = res.character.incident_state;
-                    if (res.character.campaign_state) state.currentSession.campaignState = res.character.campaign_state;
-                    if (res.character.player_state) state.currentSession.playerState = res.character.player_state;
-                    if (res.character.time) state.currentSession.time = res.character.time;
-                    state.syncSceneActions(res.character);
-                    if (res.character.inventory_state) state.currentSession.inventoryState = res.character.inventory_state;
-                    if (Array.isArray(res.character.aya_news)) state.currentSession.ayaNews = res.character.aya_news;
-                    if (res.character.season_weather) state.currentSession.seasonWeather = res.character.season_weather;
-                    if ('active_festival' in res.character) state.currentSession.activeFestival = res.character.active_festival || null;
-                }
-                const nextScene = res?.current_scene || res?.character?.status?.current_scene;
-                if (nextScene) {
-                    state.currentSession.currentScene = nextScene;
-                    sessionStorage.setItem('ghost_current_scene', nextScene);
-                    renderCharacterInfo();
-                }
-                playSfx('bell');
+                const res = await changeChapter(action, options);
                 if (action === 'banquet' && res?.banquet?.summary) {
-                    state.addChatMessage({ role: 'system', speaker: '博丽神社庆功宴', content: res.banquet.summary, timestamp: Date.now(), isDead: false });
                     showToast('庆功宴圆满落幕！', 2400, 'success');
                 } else if ((action === 'start_next' || action === 'start_ng_plus') && res?.new_incident) {
                     const label = action === 'start_ng_plus'
                         ? (res.new_incident.hard_mode ? `第 ${res.new_incident.cycle || 2} 周目（高难）启幕` : `第 ${res.new_incident.cycle || 2} 周目启幕`)
                         : '新章启幕';
-                    state.addChatMessage({
-                        role: 'system',
-                        speaker: '新异变传闻',
-                        content: `〔${label}〕${res.new_incident.title}：${res.new_incident.rumor || '幻想乡某处泛起了新的异变波纹。'}`,
-                        timestamp: Date.now(),
-                        isDead: false
-                    });
                     showToast(`${label}：${res.new_incident.title}`, 2600, 'success');
                 } else if (action === 'enter_peace_mode' && res?.peace_mode?.summary) {
-                    state.addChatMessage({ role: 'system', speaker: '和平日常', content: res.peace_mode.summary, timestamp: Date.now(), isDead: false });
                     showToast('已进入和平日常模式', 2400, 'success');
                 }
-                updateTimeDisplay();
-                await refreshTasksPanel();
-                await refreshNPCList();
             } catch (error) {
                 showToast(error?.message || '异变操作失败', 2600, 'error');
             } finally {

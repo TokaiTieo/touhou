@@ -698,7 +698,12 @@ export const HelperDialog = defineComponent({
                     <template v-if="appUi.aiConfigured === false">
                         <section class="th-local-guide">
                             <h3>{{ session.currentScene }} · 离线手札</h3>
-                            <p>先找一位同行者，或从这里采下一段声音。途中随时可以绕路，回到记录页就能看到书签。</p>
+                            <p>想追查异变，可以先接下今天的头条。途中随时能绕路，回到记录页就能看到书签。</p>
+                            <button type="button" @click="openAppModal('press')">
+                                <strong>明日勘误</strong>
+                                <span v-if="session.press?.lead">{{ session.press.lead }} · 回到本期</span>
+                                <span v-else>逐章调查异变。挑一条消息，去现场取证、找人采访，再决定公开还是私下寄信。</span>
+                            </button>
                             <button type="button" @click="openAppModal('lantern')">
                                 <strong>借一盏明天</strong>
                                 <span v-if="session.lantern?.scene">{{ session.lantern.chapter }} · {{ session.lantern.scene }} · 已得 {{ session.lantern.endings }}/3 个结局</span>

@@ -1058,6 +1058,16 @@ def _story_bookmarks(data: Dict) -> Dict:
                 result["lantern"] = {key: lamp[key] for key in ("chapter", "scene", "endings", "letters")}
         except (KeyError, TypeError, ValueError, AttributeError):
             logger.warning("无法读取灯路书签，保留原记录")
+    if isinstance(life.get("press"), dict):
+        from backend.services.press.presentation import summary as press_summary
+        from backend.services.press.rules import read as read_press
+        try:
+            report = press_summary(data) or {}
+            count = len(read_press(data)["archive"])
+            if report or count:
+                result["press"] = {"lead": report.get("lead", ""), "count": count}
+        except (AttributeError, TypeError, ValueError):
+            logger.warning("无法读取勘误书签，保留原记录")
     if isinstance(life.get("outings"), dict):
         from backend.services.outings.presentation import summary as walk_summary
         walk = walk_summary(data)

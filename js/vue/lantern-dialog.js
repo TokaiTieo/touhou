@@ -95,7 +95,7 @@ export const LanternDialog = defineComponent({
             error.value = '';
             try {
                 if (trial.value) {
-                    if (!owner.value) owner.value = (await createTraveller(name.value, sound)).character_id;
+                    if (!owner.value) owner.value = (await createTraveller(name.value, sound ? 'soundwalk' : 'lantern')).character_id;
                     if (!active) return;
                     await enterTraveller(owner.value);
                     if (!active) return;
