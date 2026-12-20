@@ -1,3 +1,4 @@
+import { ChoicePoint } from './choice-point.js';
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
@@ -11,7 +12,7 @@ import { applyStoryTurn, clock, cost, itinerary, travellerForm, enterTraveller, 
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',
-    components: { InkPortrait, LanternAlbum, LanternBoard, LanternNight },
+    components: { ChoicePoint, InkPortrait, LanternAlbum, LanternBoard, LanternNight },
     setup() {
         const dialog = ref(null);
         const sheet = ref(null);
@@ -300,6 +301,8 @@ export const LanternDialog = defineComponent({
                                             <span aria-hidden="true" class="lt-arrow">›</span>
                                         </button>
                                     </div>
+                                    <ChoicePoint v-if="!page.away && ['lead', 'promise', 'choice', 'letter'].includes(page.stage)"
+                                                 :page="page" :owner="owner" :disabled="busy" :label="'提灯 · ' + page.title"/>
                                     <button type="button" v-if="page.stage === 'afterword'" class="lt-primary" @click="close" :disabled="busy">留在{{ page.current }}自由探索</button>
                                     <small class="lt-save">{{ busy ? '正在落笔…' : page.board ? '未登岸的路线只在当前标签页暂存' : '每次选择后自动保存，可随时退出' }}</small>
                                 </template>

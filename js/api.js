@@ -972,10 +972,10 @@ async function getOriginPresets() {
     return apiCall('/ghost/origin_presets');
 }
 
-async function createSnapshot(characterId, label) {
+async function createSnapshot(characterId, label, plan = null) {
     return apiCall('/ghost/snapshots/create', {
         method: 'POST',
-        body: { character_id: characterId, label }
+        body: { character_id: characterId, label, ...(plan ? { plan } : {}) }
     });
 }
 

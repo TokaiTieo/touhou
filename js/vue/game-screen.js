@@ -262,6 +262,9 @@ const GameToolbar = defineComponent({
         const snapshotsOpen = ref(false);
         const snapshotsDialogRef = ref(null);
         const snapshotsList = ref([]);
+        const onlyMarkers = ref(false);
+        const markers = computed(() => snapshotsList.value.filter(item => item.manual));
+        const visibleSnapshots = computed(() => onlyMarkers.value ? markers.value : snapshotsList.value);
         const snapshotLabel = ref('');
         const snapshotBusy = ref(false);
         const codexOpen = ref(false);
@@ -357,6 +360,9 @@ const GameToolbar = defineComponent({
         }
         async function openSnapshots() {
             menuOpen.value = false;
+            if (snapshotBusy.value) return;
+            onlyMarkers.value = false;
+            snapshotsList.value = [];
             snapshotsOpen.value = true;
             const id = state.currentSession.characterId;
             if (!id) return;
@@ -364,7 +370,7 @@ const GameToolbar = defineComponent({
             try {
                 const { listSnapshots } = await import('../api.js');
                 const res = await listSnapshots(id);
-                snapshotsList.value = Array.isArray(res?.snapshots) ? [...res.snapshots].reverse() : [];
+                snapshotsList.value = Array.isArray(res?.snapshots) ? res.snapshots : [];
             } catch (error) {
                 showToast(error?.message || '读取分支快照失败', 2400, 'error');
             } finally {
@@ -372,14 +378,16 @@ const GameToolbar = defineComponent({
             }
         }
         async function saveNamedSnapshot() {
+            if (snapshotBusy.value) return;
             const id = state.currentSession.characterId;
             const label = snapshotLabel.value.trim() || `第${state.currentSession.time?.current_day || 1}天 · ${state.currentSession.currentScene || '博丽神社'}`;
             if (!id) return;
             snapshotBusy.value = true;
             try {
                 const { createSnapshot } = await import('../api.js');
-                const res = await createSnapshot(id, label);
-                snapshotsList.value = Array.isArray(res?.snapshots) ? [...res.snapshots].reverse() : snapshotsList.value;
+                const { saveRevision, timelineEpoch } = state.currentSession;
+                const res = await createSnapshot(id, label, { revision: saveRevision, epoch: timelineEpoch || '' });
+                snapshotsList.value = Array.isArray(res?.snapshots) ? res.snapshots : snapshotsList.value;
                 snapshotLabel.value = '';
                 playSfx('bell');
                 showToast(`已创建分支节点「${label}」`, 2000, 'success');
@@ -391,7 +399,7 @@ const GameToolbar = defineComponent({
         }
         async function applySnapshot(snap, asBranch = false) {
             const id = state.currentSession.characterId;
-            if (!id || !snap?.snapshot_id) return;
+            if (!id || !snap?.snapshot_id || snap.character_id !== id || snapshotBusy.value) return;
             const promptMsg = asBranch
                 ? `基于节点「${snap.label || snap.snapshot_id}」创建平行分支存档并进入？`
                 : `确定回退当前存档至节点「${snap.label || snap.snapshot_id}」？（当前节点会先自动备份）`;
@@ -404,7 +412,12 @@ const GameToolbar = defineComponent({
                 snapshotsOpen.value = false;
                 const targetId = res?.character_id || id;
                 const { loadAndEnterGhostMode } = await import('../ghost/core/session.js');
-                await loadAndEnterGhostMode(targetId, null);
+                const entered = await loadAndEnterGhostMode(targetId, null);
+                if (!entered) {
+                    showToast('存档已写入，请从异变记录重新进入。', 3200, 'error');
+                    return;
+                }
+                snapshotLabel.value = '';
                 showToast(asBranch ? '已切入平行分支存档' : '已回退至所选节点', 2200, 'success');
             } catch (error) {
                 showToast(error?.message || '恢复快照失败', 2600, 'error');
@@ -448,7 +461,7 @@ const GameToolbar = defineComponent({
         return {
             applySnapshot, audioState, closeNews, codexData, codexDialogRef, codexLoading, codexOpen, exitGame, exportFeedback,
             gameUi, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
-            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, snapshotsList, snapshotsOpen, testAi
+            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, onlyMarkers, markers, visibleSnapshots, snapshotsOpen, testAi
         };
     },
     template: `
@@ -517,16 +530,20 @@ const GameToolbar = defineComponent({
                     </header>
                     <div class="record-dialog__body th-aya-news-body">
                         <div class="th-inline-form">
-                            <input v-model="snapshotLabel" maxlength="60" placeholder="给当前节点命名（如：红魔馆决战前）" @keydown.enter.prevent="saveNamedSnapshot">
+                            <input v-model="snapshotLabel" maxlength="60" aria-label="节点名称" placeholder="给当前节点命名" :disabled="snapshotBusy" @keydown.enter.prevent="saveNamedSnapshot">
                             <button type="button" class="primary-command" :disabled="snapshotBusy" @click="saveNamedSnapshot">记录节点</button>
                         </div>
-                        <p v-if="!snapshotsList.length" class="th-empty">尚无快照节点，可点击上方按钮记录。</p>
-                        <article v-for="snap in snapshotsList" :key="snap.snapshot_id" class="th-snapshot-row">
+                        <div class="th-snapshot-filter">
+                            <label><input type="checkbox" v-model="onlyMarkers"> 只看手动节点（{{ markers.length }}/40）</label>
+                            <small>手动和自动各保留最近 40 个。创建分支会保留原存档。</small>
+                        </div>
+                        <p v-if="!visibleSnapshots.length" class="th-empty">{{ snapshotBusy ? '正在读取…' : onlyMarkers ? '还没有手动节点。' : '尚无节点，可点击上方按钮记录。' }}</p>
+                        <article v-for="snap in visibleSnapshots" :key="snap.snapshot_id" class="th-snapshot-row" :class="{ 'is-manual': snap.manual }">
                             <div>
-                                <strong>{{ snap.label || snap.snapshot_id }}</strong>
+                                <strong><em v-if="snap.manual">手动</em>{{ snap.label || snap.snapshot_id }}</strong>
                                 <small>{{ snap.scene || '幻想乡' }} · {{ (snap.created_at || '').slice(0, 16).replace('T', ' ') }}</small>
                             </div>
-                            <div class="th-snapshot-actions">
+                            <div class="th-snapshot-actions snapshot-actions">
                                 <button type="button" :disabled="snapshotBusy" @click="applySnapshot(snap, false)">回退至此</button>
                                 <button type="button" class="primary" :disabled="snapshotBusy" @click="applySnapshot(snap, true)">创建分支</button>
                             </div>
@@ -1445,7 +1462,7 @@ export const GameScreen = defineComponent({
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
-                        <button type="button" class="ow-open kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
+                        <button type="button" class="kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
                     </header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>

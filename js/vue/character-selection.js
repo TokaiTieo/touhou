@@ -304,7 +304,7 @@ export const CharacterSelection = defineComponent({
                         <div v-else-if="!snapshots.length" class="snapshot-empty">尚无可恢复节点</div>
                         <div v-else class="snapshot-list">
                             <div v-for="item in snapshots" :key="item.snapshot_id" class="snapshot-item">
-                                <div><strong>{{ item.label }}</strong><span>{{ item.scene }} · {{ formatSnapshotTime(item.created_at) }}</span></div>
+                                <div><strong><em v-if="item.manual">手动</em>{{ item.label }}</strong><span>{{ item.scene }} · {{ formatSnapshotTime(item.created_at) }}</span></div>
                                 <div class="snapshot-actions">
                                     <button @click="restore(item, false)">恢复</button>
                                     <button @click="restore(item, true)">创建分支</button>

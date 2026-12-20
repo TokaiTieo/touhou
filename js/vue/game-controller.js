@@ -136,7 +136,7 @@ export async function refreshTasksPanel() {
 }
 
 export async function showGameInterface() {
-    activateGameUi();
+    activateGameUi(state.currentSession);
     setComposerDisabled(state.currentSession.isDead);
     showGameScreen();
     await Promise.all([renderSidebarLocations(), refreshNPCList(), refreshTasksPanel()]);

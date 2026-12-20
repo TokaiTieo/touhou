@@ -1,3 +1,4 @@
+import { ChoicePoint } from './choice-point.js';
 import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { InkPortrait } from './lantern-album.js';
 import { KiteField } from './kite-field.js';
@@ -5,7 +6,7 @@ import { useKites } from './kite-journal.js';
 
 export const KiteDialog = defineComponent({
     name: 'KiteDialog',
-    components: { InkPortrait, KiteField },
+    components: { ChoicePoint, InkPortrait, KiteField },
     setup: useKites,
     template: `
         <div class="lt-backdrop kt-backdrop" @click.self="close">
@@ -135,6 +136,8 @@ export const KiteDialog = defineComponent({
                                             <small>{{ item.id === 'ally_assist' ? page.ally + ' · ' : '' }}{{ item.detail }}</small>
                                         </button>
                                     </div>
+                                    <ChoicePoint v-if="duel?.phase >= 2" :page="page" :owner="owner" :disabled="busy"
+                                                 :label="'纸鸢 · ' + actor + ' · 第三幕'"/>
                                 </template>
                                 <template v-if="duel && !pending">
                                     <section v-if="leaving" class="kt-offer">

@@ -1,3 +1,4 @@
+import { ChoicePoint } from './choice-point.js';
 import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { clock } from './lantern-session.js';
@@ -40,7 +41,7 @@ const Evidence = defineComponent({
 
 export const PressDialog = defineComponent({
     name: 'PressDialog',
-    components: { InkPortrait, Evidence, MovableType, PhotoCall },
+    components: { ChoicePoint, InkPortrait, Evidence, MovableType, PhotoCall },
     setup() {
         const formats = { cut: '划掉错句', time: '还原先后', pair: '对号入座', find: '补上结论' };
         return { ...usePress(), getSceneArtwork, clock, formats };
@@ -206,6 +207,8 @@ export const PressDialog = defineComponent({
                                                     @click="act('issue', {pick:confirm.pick})">{{ confirm.pick ? '确认寄信' : '确认刊出' }}</button>
                                         </div>
                                     </div>
+                                    <ChoicePoint :page="page" :owner="owner" :disabled="busy || !!locked"
+                                                 :label="'勘误 · ' + (page.headline || page.incident) + ' · 落印前'"/>
                                 </template>
                                 <template v-else>
                                     <div class="pr-section"><b>{{ article ? '阅' : '终' }}</b>

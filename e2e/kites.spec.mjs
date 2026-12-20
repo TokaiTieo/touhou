@@ -81,6 +81,8 @@ test('real counters, page reload mid-duel, exactly one finale after loss and a p
     await expect(panel(page).locator('.kt-marks')).toContainText('反制 +6');
     await fits(page);
     await shot(page, 'last');
+    await page.locator('.lt-choice-point button').click();
+    await expect(page.locator('.lt-choice-point')).toContainText('已记下');
 
     const results = [];
     await page.route('**/api/ghost/kites', async route => {

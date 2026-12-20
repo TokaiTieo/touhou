@@ -157,7 +157,7 @@
 .kt-shell :is(.lt-primary,.lt-secondary) { min-height: 44px; white-space: normal; }
 .kt-shell .lt-primary { background: #973627; color: #fff4d7; border-color: #96331e; }
 .kt-shell .lt-primary:enabled:hover { background: #b44130; }
-.th-side-panel > header .ow-open.kt-open { margin-left: 0; }
+.th-side-panel > header .kt-open { margin-left: 0; }
 .th-side-panel > header:has(.kt-open) { flex-wrap: wrap; }
 .th-duel-hud:has(.kt-resume) { flex-wrap: wrap; }
 .th-duel-hud .kt-resume { font-weight: 700; }

@@ -27,17 +27,37 @@ export function pulseRelationshipsUi(durationMs = 5000) {
     }, durationMs);
 }
 
-export function activateGameUi() {
+// A draft belongs to this tab and the timeline the player wrote it on.
+// Re-entering the same timeline for an offline action should not disturb it.
+const drafts = new Map();
+let composerOwner = '';
+
+export function activateGameUi({ characterId, timelineEpoch }) {
+    const key = JSON.stringify([characterId, timelineEpoch || '']);
+    if (composerOwner !== key) {
+        deactivateGameUi();
+        composerOwner = key;
+        const draft = drafts.get(key);
+        if (draft) {
+            gameUi.actionDraft = draft.action;
+            gameUi.speechDraft = draft.speech;
+            drafts.delete(key);
+        }
+    }
     gameUi.active = true;
 }
 
 export function deactivateGameUi() {
+    if (composerOwner && (gameUi.actionDraft || gameUi.speechDraft)) {
+        drafts.set(composerOwner, { action: gameUi.actionDraft, speech: gameUi.speechDraft });
+        if (drafts.size > 12) drafts.delete(drafts.keys().next().value);
+    }
+    composerOwner = '';
     clearTimeout(relationshipPulseTimer);
     gameUi.active = false;
     gameUi.inputDisabled = false;
     gameUi.allowCancel = false;
-    gameUi.actionDraft = '';
-    gameUi.speechDraft = '';
+    clearComposer();
     gameUi.mobileSidebarOpen = false;
     gameUi.relationshipPulse = false;
     gameUi.quickPaletteOpen = false;

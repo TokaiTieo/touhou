@@ -1,3 +1,4 @@
+import { ChoicePoint } from './choice-point.js';
 import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { clock, cost, itinerary } from './lantern-session.js';
@@ -11,7 +12,7 @@ function when(at) {
 
 export const OutingDialog = defineComponent({
     name: 'OutingDialog',
-    components: { InkPortrait, PostcardPage },
+    components: { ChoicePoint, InkPortrait, PostcardPage },
     setup() { return { ...useOuting(), getSceneArtwork, clock, cost, itinerary, when }; },
     template: `
         <div class="lt-backdrop ow-backdrop" @click.self="close">
@@ -131,6 +132,8 @@ export const OutingDialog = defineComponent({
                                         <span><strong>{{ choice.label }}</strong><small>之后能和{{ choice.guest }}聊起这件事</small></span><i>›</i>
                                     </button>
                                 </div>
+                                <ChoicePoint :page="page" :owner="owner" :disabled="busy || !!blocked"
+                                             :label="'同游 · ' + trip.title + ' · 作答前'"/>
                             </template>
                             <template v-else>
                                 <blockquote>「{{ trip.proposal }}」</blockquote>

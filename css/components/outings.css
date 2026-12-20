@@ -165,7 +165,7 @@
 .ow-guest :is(h3, p) { margin-bottom: 5px; }
 .ow-leaf :is(.ow-options, .ow-people, .ow-inks, .ow-pages) button:enabled:hover { border-color: var(--lt-green); box-shadow: inset 3px 0 var(--lt-green); }
 
-.th-side-panel > header .ow-open, .th-npc-actions button.ow-ask {
+.th-side-panel > header :is(.ow-open, .kt-open), .th-npc-actions button.ow-ask {
     margin-left: auto;
     flex: none;
     height: auto;
@@ -181,7 +181,7 @@
 }
 .th-npc-actions:has(.ow-ask) { flex-wrap: wrap; }
 .th-npc-actions button.ow-ask { padding: 3px 8px; }
-.th-side-panel button:is(.ow-open, .ow-ask):hover { border-color: currentColor; background: var(--accent-soft); }
+.th-side-panel button:is(.ow-open, .ow-ask, .kt-open):hover { border-color: currentColor; background: var(--accent-soft); }
 .th-story-stage .ow-cue {
     display: flex;
     margin-inline: clamp(10px, 3vw, 42px);

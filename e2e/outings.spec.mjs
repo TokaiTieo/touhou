@@ -66,6 +66,8 @@ test('take a detour with Reimu, preserve one sketch and discuss the chosen respo
     await expect(page.locator('[data-answer="0"]')).toContainText('上白泽慧音');
     await expect(page.locator('[data-answer="1"]')).toContainText('秦心');
     await shot(page, 'answer');
+    await page.locator('.lt-choice-point button').click();
+    await expect(page.locator('.lt-choice-point')).toContainText('已记下');
     await page.locator('[data-answer="0"]').click();
     await expect(page.locator('[data-walk=meet]')).toContainText('上白泽慧音');
     await btn(page, '关闭同游手帖').click();
@@ -96,7 +98,7 @@ test('an interrupted invitation resumes from the save and the other answer opens
             await route.abort('failed');
         } else await route.continue();
     });
-    await page.locator('.ow-open').click();
+    await btn(page, '同游手帖').click();
     await page.locator('[data-person="博丽灵梦"]').click();
     await page.locator('[data-invite=coin]').click();
     await expect(page.locator('.ow-alert')).toBeVisible();
@@ -138,7 +140,7 @@ test.describe('mobile journal', () => {
         const errors = [];
         page.on('pageerror', err => errors.push(err.message));
         await start(page, '远足', true);
-        await page.locator('.ow-open').tap();
+        await btn(page, '同游手帖').tap();
         await expect(page.locator('[data-invite=coin]')).toBeEnabled();
         await shot(page, 'mobile');
         await page.locator('[data-person="雾雨魔理沙"]').tap();

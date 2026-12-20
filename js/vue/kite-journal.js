@@ -134,7 +134,7 @@ export function useKites() {
     onMounted(load);
     onBeforeUnmount(() => { mounted = false; });
     return {
-        dialog, scroll, page, duel, enemy, actor, guest, stats, summary, now, line, offers, collected,
+        owner, dialog, scroll, page, duel, enemy, actor, guest, stats, summary, now, line, offers, collected,
         book, busy, error, tactics, card, availableCards, leaving, reason, result, pending,
         close, map, show, flip, choose, send, load
     };

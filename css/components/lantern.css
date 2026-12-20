@@ -745,3 +745,18 @@ button.lt-nearby {
     .helper-record-dialog .record-dialog__header { gap: 6px; padding: 8px; }
     .th-guide-toggle { padding: 5px 7px; }
 }
+
+.lt-choice-point {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+    margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--lt-crease);
+    text-align: left;
+}
+.lt-shell .lt-choice-point .lt-secondary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 12px; margin: 0; min-height: 42px; width: auto;
+    font: 600 .86rem/1.5 var(--font-body);
+}
+.lt-shell .lt-choice-point small {
+    flex: 1 1 12em; margin: 0; overflow-wrap: anywhere;
+    font: .84rem/1.55 var(--font-body); color: var(--lt-dim);
+}

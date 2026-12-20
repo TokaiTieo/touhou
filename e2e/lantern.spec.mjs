@@ -66,6 +66,8 @@ test('lantern story travels, resumes a gesture route, unlocks the letter and rem
     await expect(page.locator('.lt-leaf blockquote')).toContainText('上白泽慧音');
     await expect(page.locator('.lt-place')).toContainText('命莲寺');
     await shot(page, 'promise');
+    await page.locator('.lt-choice-point button').click();
+    await expect(page.locator('.lt-choice-point')).toContainText('已记下');
     await action(page, 'voice').click();
     await expect(tile(page, 10)).toBeEnabled();
     await shot(page, 'crossing');

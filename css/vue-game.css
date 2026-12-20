@@ -1586,6 +1586,20 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     background: var(--surface, rgba(255, 255, 255, 0.55));
     color: var(--ink);
 }
+.th-snapshot-row { flex-wrap: wrap; padding: 12px; }
+.th-snapshot-row > div:first-child { flex: 1 1 190px; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.th-snapshot-row.is-manual { border-left: 3px solid var(--shu); }
+.th-snapshot-row em, .snapshot-item em {
+    font: 600 .78rem/1.4 var(--font-body);
+    color: var(--shu);
+    margin-right: .6em;
+}
+.th-snapshot-row .th-snapshot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.th-snapshot-row .th-snapshot-actions button { min-height: 40px; padding: 7px 11px; }
+.th-snapshot-filter { display: grid; gap: 4px; }
+.th-snapshot-filter label { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 34px; }
+.th-snapshot-filter input { accent-color: var(--shu); width: 17px; height: 17px; }
+.th-snapshot-row small, .th-snapshot-filter small { color: var(--ink-faint); line-height: 1.55; }
 .th-workshop-list > div.is-fulfilled {
     opacity: 0.65;
     text-decoration: line-through;
