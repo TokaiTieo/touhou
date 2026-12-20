@@ -135,6 +135,7 @@ export async function applyStoryTurn({ character, page, receipt }) {
     state.syncSceneActions(character);
     const fields = {
         time: 'time', player_state: 'playerState', inventory_state: 'inventoryState',
+        spellcard_loadout: 'spellcardLoadout',
         season_weather: 'seasonWeather', active_festival: 'activeFestival', active_duel: 'activeDuel',
         incident_state: 'incidentState', relationships_map: 'relationshipsMap', aya_news: 'ayaNews',
         campaign_state: 'campaignState', resources: 'resources', reputation: 'reputation',
@@ -147,6 +148,7 @@ export async function applyStoryTurn({ character, page, receipt }) {
         session.conversationHistory.push(line);
         state.addChatMessage({
             role: 'system', speaker: line.speaker, content: line.content, messageId: line.message_id,
+            spellcardCard: line.cards?.spellcard || null,
             isDialogue: false, timestamp: Date.now(), conversationIndex: character.history_total - 1
         });
         scrollGameChatToBottom();

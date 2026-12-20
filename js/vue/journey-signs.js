@@ -19,8 +19,10 @@ export function storyAt(data, scene, people = []) {
     const report = [press?.place === scene ? '查现场' : '',
         press?.witness && people.includes(press.witness) ? '采访' + press.witness : ''].filter(Boolean).join('、');
     const photos = (data.photo_calls || data.photoCalls || []).filter(c => people.includes(c.actor));
+    const kites = people.filter(n => data.kites?.waiting?.includes(n));
     const signs = [];
     if (report) signs.push('勘误 · ' + report);
+    if (kites.length) signs.push('纸鸢交线 · ' + kites.join('、'));
     if (cards.length) signs.push('拼回寄景 · ' + cards.map(c => c.guest).join('、'));
     if (photos.length) signs.push('花火 · ' + photos.map(c => c.actor).join('、'));
     if (walk) signs.push('同游 · ' + outings.actor);
@@ -29,7 +31,7 @@ export function storyAt(data, scene, people = []) {
     if (voices.length) signs.push('回声 · ' + voices.join('、'));
     if (letter) signs.push('此处有信');
     if (trail) signs.push('灯路 · ' + lantern.chapter);
-    return { walk, guests, sound, voices, letter, trail, signs, cards, report, photos };
+    return { walk, guests, sound, voices, letter, trail, signs, cards, report, photos, kites };
 }
 
 export function journeyCue(session, cast, duration) {
@@ -50,6 +52,10 @@ export function journeyCue(session, cast, duration) {
         panel: 'press', heading: press.lead,
         note: local.report || (press.step === 'prove' ? '两份材料已齐' : '本期等你落款'),
         action: local.report ? '继续勘误' : press.step === 'prove' ? '校样' : '定稿'
+    };
+    if (local.kites.length) return {
+        panel: 'kites', request: { actor: local.kites[0] }, heading: local.kites[0] + '就在这里',
+        note: '线轴上的纸条是给她的', action: '交线'
     };
     const guest = local.guests[0];
     if (guest) return {

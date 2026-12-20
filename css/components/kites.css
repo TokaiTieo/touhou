@@ -1,0 +1,212 @@
+/* Two folded leaves, a painted kite on dyed silk and a tactical score sheet. */
+.lt-shell.kt-shell {
+    width: min(1060px, 96vw);
+    height: auto;
+    max-height: min(920px, 95dvh);
+    border-color: #bb9356;
+}
+.kt-shell .lt-head { background: #233c43; }
+.kt-shell .lt-head span { color: #ddf0eb; font-size: .91rem; min-width: 0; overflow-wrap: anywhere; }
+.kt-scroll { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; outline: none; }
+.kt-hall { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); }
+.kt-shell :is(h2, h3) { font-family: var(--font-display); line-height: 1.3; }
+.kt-shell h2 { font-size: clamp(1.45rem, 2.3vw, 2.05rem); font-weight: 700; }
+.kt-shell h3 { font-size: 1.19rem; }
+.kt-shell .kt-wait { padding: 64px; text-align: center; }
+.kt-sky {
+    position: relative;
+    min-width: 0;
+    isolation: isolate;
+    padding: clamp(20px, 3vw, 40px);
+    display: flex;
+    flex-direction: column;
+    background: #10363c;
+    color: #fff3da;
+    overflow: hidden;
+}
+.kt-sky::after {
+    content: "";
+    position: absolute;
+    inset: 12px;
+    border: 1px solid #ecd89a77;
+    box-shadow: 0 0 0 4px #f6d98f12;
+    pointer-events: none;
+}
+.kt-field { display: grid; align-content: center; flex: 1; margin: -12px -8% 0; min-height: 195px; }
+.kt-field img { position: absolute; inset: 0; object-fit: cover; width: 100%; height: 100%; z-index: -2; }
+.kt-field::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg,#06445285,#16445655 30%,#113940ea 62%,#0e2e31 94%);
+}
+.kt-field svg { width: 100%; overflow: visible; pointer-events: none; }
+.kt-field .kt-glider { transform-origin: 0 0; filter: drop-shadow(0 8px 4px #16181665); }
+.kt-rival { display: flex; gap: 16px; align-items: center; position: relative; text-shadow: 0 2px 3px #0009; }
+.kt-rival .lt-portrait { width: 62px; height: 62px; outline: 1px solid #f3da93; outline-offset: 3px; flex: none; }
+.kt-rival small { font-size: .9rem; color: #fbe1a7; }
+.kt-rival h2 { margin-top: 4px; letter-spacing: .04em; }
+.kt-sky .kt-voice { margin: 20px 0; font-size: 1.02rem; line-height: 1.85; position: relative; }
+.kt-gauges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid #dfc37f80;
+    padding-top: 13px;
+    font-size: .91rem;
+}
+.kt-gauges b { color: #ffe294; margin-left: 4px; font: bold 1.14rem/1 Georgia, serif; }
+.kt-desk, .kt-album { min-width: 0; padding: clamp(22px, 2.6vw, 38px); background: var(--lt-paper); }
+.kt-desk { display: flex; flex-direction: column; justify-content: center; gap: 15px; }
+.kt-desk > * { min-width: 0; }
+.kt-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kt-people button, .kt-moves button {
+    text-align: left;
+    border: 1px solid var(--lt-crease);
+    border-radius: 4px;
+    min-width: 0;
+    min-height: 44px;
+    line-height: 1.46;
+    padding: 9px;
+    background-color: var(--lt-light);
+}
+.kt-people button { display: flex; align-items: center; gap: 9px; font-size: .94rem; }
+.kt-people button > span:last-child { min-width: 0; }
+.kt-people .lt-portrait { flex: none; width: 37px; height: 37px; }
+.kt-people button[aria-pressed="true"] {
+    background: var(--lt-wash);
+    border-color: var(--lt-seal);
+    color: var(--lt-seal);
+    box-shadow: inset 0 0 0 1px var(--lt-seal);
+}
+.kt-shell small { display: block; }
+.kt-desk small, .kt-album small { color: var(--lt-dim); font-size: .84rem; }
+.kt-rule {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    color: var(--lt-green);
+    padding-block: 8px;
+    border-block: 1px dashed var(--lt-crease);
+    font-size: .93rem;
+}
+.kt-equipment { display: grid; gap: 5px; font-size: .91rem; color: var(--lt-dim); }
+.kt-equipment:empty { display: none; }
+.kt-equipment label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kt-equipment select {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    padding-inline: 6px;
+    background-color: var(--lt-light);
+    font: inherit;
+    color: var(--lt-ink);
+    border: 1px solid var(--lt-crease);
+    border-radius: 3px;
+}
+.kt-equipment select:focus-visible { outline: 3px solid var(--lt-green); }
+.kt-desk .kt-cost, .kt-brief { color: var(--lt-dim); font-size: .88rem; }
+.kt-desk .kt-ahead, .kt-warning { color: var(--lt-seal); font-weight: 700; }
+.kt-moves, .kt-letters { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 10px; }
+.kt-moves button { position: relative; padding: 10px 14px; }
+.kt-moves strong { font-family: var(--font-display); font-size: 1.12rem; }
+.kt-moves small { margin-top: 2px; }
+.kt-moves button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.kt-moves .counter { border-color: var(--lt-green); box-shadow: inset 4px 0 var(--lt-green); }
+.kt-moves .counter i {
+    font: .76rem/1.6 var(--font-body);
+    display: inline-block;
+    margin-left: 8px;
+    padding-inline: 6px;
+    border: 1px solid currentColor;
+    color: var(--lt-green);
+    vertical-align: middle;
+}
+.kt-moves button:is([data-kite-move="final"],[data-kite-move="peace"]) {
+    border-color: var(--lt-seal);
+    color: var(--lt-seal);
+    background-color: var(--lt-wash);
+}
+.kt-moves button:enabled:hover, .kt-people button:enabled:hover { border-color: var(--lt-seal); background: var(--lt-wash); }
+.kt-round, .kt-album, .kt-thread { display: grid; gap: 12px; }
+.kt-round .kt-meter {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    text-align: center;
+    font-size: .88rem;
+    color: var(--lt-dim);
+}
+.kt-meter span { border-bottom: 3px solid var(--lt-crease); padding-bottom: 5px; }
+.kt-meter .done { color: var(--lt-seal); border-color: currentColor; font-weight: bold; }
+.kt-marks, .kt-buttons, .kt-error { display: flex; flex-wrap: wrap; gap: 8px; }
+.kt-marks:empty { display: none; }
+.kt-marks span { color: var(--lt-green); padding-inline: 7px; background-color: var(--lt-wash); font-size: .86rem; }
+.kt-desk .kt-withdraw { align-self: center; padding: 7px 14px; color: var(--lt-dim); text-decoration: underline; }
+.kt-stamp { color: var(--lt-seal); font-family: var(--font-display); font-size: 1.2rem; border: 3px double; padding: 2px 12px; align-self: start; transform: rotate(-3deg); }
+.kt-desk .kt-result { white-space: pre-line; font-size: 1.08rem; line-height: 1.95; }
+.kt-error { padding: 15px; color: var(--lt-seal); align-items: center; background-color: var(--lt-light); }
+.kt-shell .kt-seal { padding: 12px 16px; color: var(--lt-green); border-left: 3px solid; background-color: var(--lt-wash); }
+.kt-shell .kt-offer { display: grid; gap: 10px; padding: 15px; background-color: var(--lt-wash); border: 1px solid var(--lt-crease); }
+.kt-thread { align-content: start; padding: 20px; background: var(--lt-light); border-top: 2px solid var(--lt-green); }
+.kt-thread header { display: flex; gap: 12px; align-items: center; }
+.kt-thread blockquote { color: var(--lt-green); }
+.kt-shell :is(.lt-primary,.lt-secondary) { min-height: 44px; white-space: normal; }
+.kt-shell .lt-primary { background: #973627; color: #fff4d7; border-color: #96331e; }
+.kt-shell .lt-primary:enabled:hover { background: #b44130; }
+.th-side-panel > header .ow-open.kt-open { margin-left: 0; }
+.th-side-panel > header:has(.kt-open) { flex-wrap: wrap; }
+.th-duel-hud:has(.kt-resume) { flex-wrap: wrap; }
+.th-duel-hud .kt-resume { font-weight: 700; }
+.th-duel-hud:has(.kt-resume) .th-duel-tags { display: flex; align-items: center; flex-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) {
+    html:not(.touhou-reduce-motion) .kt-glider { animation: kt-flight 5.6s ease-in-out infinite alternate; }
+    html:not(.touhou-reduce-motion) .kt-pattern { animation: kt-burst .42s ease-out; }
+}
+@keyframes kt-flight { from { transform: rotate(4deg) translate(1px, 4px); } to { transform: rotate(-3deg) translate(-6px, -5px); } }
+@keyframes kt-burst { from { opacity: .1; } to { opacity: 1; } }
+.touhou-high-contrast .kt-sky, .touhou-high-contrast .kt-shell .lt-head { background: #000; color: #fff; }
+.touhou-high-contrast .kt-field img { visibility: hidden; }
+.touhou-high-contrast .kt-field::before { display: none; }
+.touhou-high-contrast .kt-shell .lt-primary { color: black; background: #ffdb75; border-color: white; }
+@media (max-width: 960px) {
+    .kt-people { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .kt-letters { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+    .lt-shell.kt-shell { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+    .kt-shell .lt-head { padding: 8px 12px; gap: 8px; }
+    .kt-shell .lt-head h1 { font-size: 1.1rem; }
+    .kt-shell .lt-head .lt-book { padding: 2px 8px; }
+    .kt-shell .lt-head span { display: none; }
+    .kt-hall { grid-template-columns: minmax(0,1fr); }
+    .kt-sky { padding: 17px 18px; gap: 12px; display: grid; grid-template-columns: minmax(0, 1fr) 30%; align-items: center; }
+    .kt-sky::after { inset: 6px; }
+    .kt-field { grid-area: 1 / 2; margin: -18px -12px; min-height: 76px; }
+    .kt-field svg { max-height: 110px; }
+    .kt-field img { opacity: .48; }
+    .kt-field::before { background: linear-gradient(90deg,#113940fb,#1139407a); }
+    .kt-rival { grid-area: 1 / 1; gap: 10px; text-shadow: none; }
+    .kt-rival .lt-portrait { width: 37px; height: 37px; }
+    .kt-rival h2 { font-size: 1.19rem; }
+    .kt-rival small { font-size: .78rem; }
+    .kt-sky .kt-voice, .kt-gauges { grid-column: 1 / -1; margin: 0; font-size: .93rem; line-height: 1.58; }
+    .kt-gauges { padding-top: 8px; }
+    .kt-desk, .kt-album { padding: 18px; gap: 12px; }
+    .kt-desk h2 { font-size: 1.34rem; }
+    .kt-people button { padding: 6px; }
+    .kt-moves button { padding: 9px; }
+    .kt-rule { font-size: .85rem; }
+    .kt-equipment label { flex-direction: column; align-items: stretch; gap: 4px; }
+    .kt-desk .kt-result { font-size: 1rem; }
+}
+@media (max-width: 360px) {
+    .kt-desk, .kt-album { padding: 14px; }
+    .kt-people .lt-portrait { display: none; }
+    .kt-gauges { gap: 2px; }
+    .kt-moves, .kt-people { gap: 6px; }
+    .kt-people button { font-size: .87rem; }
+}

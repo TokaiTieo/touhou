@@ -12,6 +12,7 @@ import { DetailDialog, HelperDialog, NpcCreationDialog, RelationshipsDialog } fr
 import { gameUi } from './game-ui.js';
 import { ProducerConsole } from './producer-console.js';
 import { SettingsDialog } from './settings-dialog.js';
+import { KiteDialog } from './kite-dialog.js';
 import { SkyDialog } from './sky-dialog.js';
 import { PressDialog } from './press-dialog.js';
 import { OutingDialog } from './outing-dialog.js';
@@ -33,6 +34,7 @@ export const TouhouApp = defineComponent({
         DetailDialog,
         HelperDialog,
         AtlasDialog,
+        KiteDialog,
         SkyDialog,
         PressDialog,
         OutingDialog,
@@ -246,6 +248,7 @@ export const TouhouApp = defineComponent({
             <DetailDialog v-if="appUi.modal === 'detail'" />
             <RelationshipsDialog v-if="appUi.modal === 'relationships'" />
             <NpcCreationDialog v-if="appUi.modal === 'npc-create'" />
+            <KiteDialog v-if="appUi.modal === 'kites'" />
             <SkyDialog v-if="appUi.modal === 'photo'" />
             <PressDialog v-if="appUi.modal === 'press'" />
             <OutingDialog v-if="appUi.modal === 'outings'" />

@@ -109,6 +109,10 @@ function buildSuggestions() {
 
     // 符卡对决进行中：切换为 4 个弹幕战术按钮
     if (duel && duel.status === 'active') {
+        if (appUi.aiConfigured === false) return [
+            { label: '继续对决', mark: '决', panel: 'kites', title: '查看对方起势，选择下一招' },
+            { label: '收手', mark: '止', panel: 'kites', request: { leave: true }, title: '确认是否停战撤离' }
+        ];
         const opponent = duel.opponent || npc?.name || '对手';
         return [
             {
@@ -152,6 +156,7 @@ function buildSuggestions() {
             { label: '走灯路', mark: '灯', panel: 'lantern', title: '寻线索，渡过灯河' },
             { label: '采音帖', mark: '音', panel: 'soundwalk', title: '寻找五地的声音' },
             { label: '同游', mark: '伴', panel: 'outings', title: '相邀、绕路取景与重逢' },
+            { label: '纸鸢会', mark: '决', panel: 'kites', title: '三幕符卡对决，替六位对手传线' },
             { label: '行旅图', mark: '图', panel: 'atlas', title: '查找人物、地点与路程' },
             { label: '过日常', mark: '常', panel: 'life', title: '在当地活动，或歇一歇' }
         ];
@@ -991,6 +996,8 @@ export const GameScreen = defineComponent({
                     run: () => { closePalette(); npcAction('talk', npc); }
                 });
             });
+            items.push({ id: 'cmd:kites', group: '符卡', label: '纸鸢会 · 对决与交线', hint: '战术',
+                run: () => { closePalette(); openAppModal('kites'); } });
             items.push({ id: 'cmd:outings', group: '出行', label: '同游手帖 · 相邀与后话', hint: '同游',
                 run: () => { closePalette(); openAppModal('outings'); } });
             items.push({ id: 'cmd:soundwalk', group: '出行', label: '风物采音 · 窗外有多远', hint: '采音帖',
@@ -1208,11 +1215,13 @@ export const GameScreen = defineComponent({
         }
 
         function retreatFromDuel() {
+            if (appUi.aiConfigured === false) return openAppModal('kites', { leave: true });
             const opponent = activeDuel.value?.opponent || '对手';
             fillComposer(`向${opponent}示意停战撤离，按符卡规则体面脱离对决`, '今日先到此为止，改日再切磋吧。');
             playSfx('clack');
         }
         function quickCastSpellcard(card) {
+            if (appUi.aiConfigured === false) return openAppModal('kites', { card });
             const opponent = activeDuel.value?.opponent || state.currentDialogueNPC?.name || state.currentSceneNPCs?.[0]?.name || '对手';
             const verb = activeDuel.value ? '切卡变阵，展开' : '按符卡规则展开';
             fillComposer(`${verb}符卡「${card}」迎战${opponent}`, `符卡宣言——「${card}」！`);
@@ -1332,7 +1341,7 @@ export const GameScreen = defineComponent({
                 gameUi.mobileSidebarOpen = true;
                 return;
             }
-            openAppModal(item.panel);
+            openAppModal(item.panel, item.request);
         }
 
         return {
@@ -1404,6 +1413,7 @@ export const GameScreen = defineComponent({
                         <span v-if="activeDuel.observed_pattern" class="is-ready">已识破弹道</span>
                         <span v-if="activeDuel.graze_stacks">擦弹 ×{{ activeDuel.graze_stacks }}</span>
                         <span v-if="activeDuel.adaptation_reset">已破对手适应</span>
+                        <button type="button" class="th-duel-retreat kt-resume" @click="openAppModal('kites')">看战术</button>
                         <button type="button" class="th-duel-retreat" @click="retreatFromDuel">停战撤离</button>
                     </div>
                 </div>
@@ -1436,7 +1446,9 @@ export const GameScreen = defineComponent({
                 </nav>
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
-                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
+                        <button type="button" class="ow-open kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
+                    </header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">

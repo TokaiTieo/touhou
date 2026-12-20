@@ -84,6 +84,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             localActivity: result.local_activity || null,
             lantern: result.lantern || null,
             photoCalls: result.photo_calls || [],
+            kites: result.kites || null,
             press: result.press || null,
             outings: result.outings || null,
             soundwalk: result.soundwalk || null,
