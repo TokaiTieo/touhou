@@ -9,7 +9,6 @@ import logging
 import os
 import sys
 import tempfile
-import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -125,7 +124,9 @@ def play(folder):
         for book in books:
             book.client = client
             book.headers = {TOKEN_HEADER: SESSION_TOKEN}
-        original = press.create()
+        # A traveller's ID can change who comes to meet them. Keep the two
+        # identities stable across disposable profiles so routes are comparable.
+        original = press.create(operation_id="journey-shrine-routes-v1")
         select(original)
         outings.act("invite")
         tune.act(tune.read(), "listen", "skate", "132")
@@ -147,7 +148,7 @@ def play(folder):
 
         branch = saves.post("restore", {
             "character_id": original, "snapshot_id": fork, "branch": True,
-            "branch_name": "面具", "operation_id": uuid.uuid4().hex,
+            "branch_name": "面具", "operation_id": "journey-mask-branch-v1",
         })
         select(branch["character_id"])
         mask = walk(press, outings, 1)

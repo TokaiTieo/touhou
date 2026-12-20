@@ -31,10 +31,12 @@ class TravellerAPICase(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text[:180])
         return response.json()
 
-    def create(self):
-        response = self.client.post("/api/ghost/create_character", headers=self.headers,
-            json={"profile": {"name": self.player_name, "origin_preset": "outsider_shrine", "age": 24,
-                              "identity": "旅行者", "background": "在渡口等人"}})
+    def create(self, *, operation_id=None):
+        body = {"profile": {"name": self.player_name, "origin_preset": "outsider_shrine", "age": 24,
+                            "identity": "旅行者", "background": "在渡口等人"}}
+        if operation_id is not None:
+            body["operation_id"] = operation_id
+        response = self.client.post("/api/ghost/create_character", headers=self.headers, json=body)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["character_id"]
 
