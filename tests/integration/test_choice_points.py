@@ -1,5 +1,8 @@
 """Named routes survive the automatic history window and are safe to fork twice."""
 
+import os
+from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -65,6 +68,41 @@ class ChoicePointTests(RouteAPICase):
         path.write_bytes(bad)
         self.post("create", body, 422)
         self.assertEqual(path.read_bytes(), bad)
+
+    def test_rolling_history_uses_creation_order_when_file_times_tie(self):
+        # Copied files can have identical mtimes. Filesystems can enumerate
+        # them in either order, so exercise the oldest-first order explicitly.
+        folder = storage.get_character_snapshots_dir(self.cid)
+        glob = Path.glob
+
+        def oldest_first(directory, pattern, **kwargs):
+            paths = list(glob(directory, pattern, **kwargs))
+            if directory == folder:
+                paths.sort(key=lambda p: storage.load_snapshot(directory, p.stem)["metadata"]["created_at"])
+            return iter(paths)
+
+        with patch.object(storage, "MAX_CHARACTER_SNAPSHOTS", 3), patch.object(Path, "glob", oldest_first):
+            for manual in (False, True):
+                with self.subTest(manual=manual):
+                    for index in range(4):
+                        storage.create_character_snapshot(self.cid, self.load(), label=str(index), force=True, manual=manual)
+                        for item in folder.glob("*.json"):
+                            os.utime(item, (1700000000, 1700000000))
+                    labels = [item["label"] for item in self.rows() if bool(item.get("manual")) == manual]
+                    self.assertEqual(labels, ["3", "2", "1"])
+
+    def test_two_automatic_captures_in_one_clock_tick_do_not_overwrite(self):
+        class FrozenClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2030, 6, 5, 12, 13, 14, tzinfo=tz)
+
+        with patch("backend.services.snapshot_service.datetime", FrozenClock):
+            for name in ("出发", "抵达"):
+                storage.create_character_snapshot(self.cid, self.load(), label=name, force=True)
+        rows = self.rows()
+        self.assertEqual([item["label"] for item in rows[:2]], ["抵达", "出发"])
+        self.assertNotEqual(rows[0]["snapshot_id"], rows[1]["snapshot_id"])
 
     def test_stale_window_cannot_label_a_different_timeline(self):
         body = self.point()

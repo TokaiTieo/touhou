@@ -4,7 +4,7 @@ import hashlib
 import json
 import uuid
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from backend.services.storage_paths import contained_path, require_identifier, require_supported_save
@@ -17,6 +17,26 @@ def snapshot_signature(data: Dict, tasks: Dict = None) -> str:
               "tasks": {key: value for key, value in (tasks or {}).items() if key != "last_updated"}}
     raw = json.dumps(marker, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+_STAMP = "%Y%m%d_%H%M%S_%f"
+
+
+def _recorded_time(path: Path) -> datetime:
+    # Windows can report the same mtime for a whole burst of atomic writes.
+    # Automatic node names already encode the time. Avoid reading 40 saves
+    # on every turn. Manually named nodes carry their date in metadata.
+    if not path.name.startswith("manual-"):
+        try:
+            return datetime.strptime(path.stem, _STAMP)
+        except ValueError:
+            pass
+    try:
+        with path.open(encoding="utf-8-sig") as handle:
+            timestamp = json.load(handle)["metadata"]["created_at"]
+        return datetime.fromisoformat(timestamp).replace(tzinfo=None)
+    except (KeyError, TypeError, ValueError, OSError):
+        return datetime.fromtimestamp(path.stat().st_mtime)
 
 
 def create_snapshot(
@@ -49,10 +69,9 @@ def create_snapshot(
                     or snapshot_signature(previous["character"], previous.get("tasks")) != signature):
                 raise ValueError("手动节点记录不完整，请检查存档。")
             return saved
-    existing = sorted(
-        (p for p in snapshots_dir.glob("*.json") if p.name.startswith("manual-") == manual),
-        key=lambda path: path.stat().st_mtime_ns, reverse=True,
-    )
+    stamps = {p: _recorded_time(p) for p in snapshots_dir.glob("*.json")
+              if p.name.startswith("manual-") == manual}
+    existing = sorted(stamps, key=lambda path: (stamps[path], path.name), reverse=True)
     if existing and not force:
         try:
             with open(existing[0], encoding="utf-8-sig") as handle:
@@ -64,7 +83,10 @@ def create_snapshot(
             pass
 
     now = datetime.now()
-    snapshot_id = snapshot_id or now.strftime("%Y%m%d_%H%M%S_%f")
+    taken = set(stamps.values())
+    while now in taken:
+        now += timedelta(microseconds=1)
+    snapshot_id = snapshot_id or now.strftime(_STAMP)
     history = data.get("conversation_history", []) or []
     if not isinstance(history, list):
         history = []
