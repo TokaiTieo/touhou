@@ -2,6 +2,7 @@
 
 ## v0.19.2
 
+- Reopening an unchanged investigation no longer cancels a pending choice in another window. New characters start with their tasks synchronized, while old saves retain their one-time reward protection.
 - Keep the text on Continue and Resume readable when the pointer rests on a save. Show keyboard focus on the title screen's creation, resume and continue buttons in light, dark and high contrast modes.
 
 ## v0.19.1

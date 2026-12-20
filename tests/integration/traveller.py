@@ -26,6 +26,11 @@ class TravellerAPICase(unittest.TestCase):
     def tearDownClass(cls):
         cls.context.__exit__(None, None, None)
 
+    def reopen(self):
+        response = self.client.post("/api/ghost/load_character", headers=self.headers, json={"character_id": self.cid})
+        self.assertEqual(response.status_code, 200, response.text[:180])
+        return response.json()
+
     def create(self):
         response = self.client.post("/api/ghost/create_character", headers=self.headers,
             json={"profile": {"name": self.player_name, "origin_preset": "outsider_shrine", "age": 24,

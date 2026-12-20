@@ -219,6 +219,31 @@ class PressAPITests(RouteAPICase):
         self.incident("start_next")
         self.assertEqual(self.act("follow", pick=1)["key"], "scarlet_mist_echo")
 
+    def test_reopening_during_an_interview_keeps_other_windows_current(self):
+        self.act("follow", pick=0)
+        self.act("interview")
+        for progress in (25, 55, 85):
+            with self.subTest(progress=progress):
+                self.assertEqual(self.load()["incident_state"]["investigation_progress"], progress)
+                files = [storage.get_characters_dir() / f"{self.cid}.json", storage.get_tasks_path(self.cid)]
+                before = [file.read_bytes() for file in files]
+                plan = self.read(ATLAS)
+                loaded = self.reopen()
+                self.assertEqual(loaded["state_revision"], plan["revision"])
+                self.assertTrue(all(f.read_bytes() == content for f, content in zip(files, before, strict=True)))
+                request = {"character_id": self.cid, "operation_id": uuid.uuid4().hex,
+                           "revision": plan["revision"], "epoch": plan["epoch"]}
+                wait = self.client.post("/api/ghost/locations/wait", headers=self.headers, json=request)
+                self.assertEqual(wait.status_code, 200, wait.text[:180])
+                request["operation_id"] = uuid.uuid4().hex
+                stale = self.client.post("/api/ghost/locations/wait", headers=self.headers, json=request)
+                self.assertEqual(stale.status_code, 409)
+            if progress == 25:
+                self.trip(ISSUES[ROOT].leads[0].place)
+                self.act("inspect")
+            elif progress == 55:
+                self.act("prove", order=[1])
+
     def test_interview_first_hides_unseen_leads_guards_location_and_rejects_wrong_proof(self):
         old = self.load()
         self.assertEqual(self.client.get(URL, params={"character_id": self.cid}).status_code, 403)

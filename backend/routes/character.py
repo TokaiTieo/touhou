@@ -5,6 +5,7 @@ import logging
 import hashlib
 import uuid
 import json
+from copy import deepcopy
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -177,28 +178,11 @@ def _infer_initial_player_state(profile: Dict[str, Any], gm_mode: bool = False) 
 
 def _sync_anomaly_state_from_tasks(character_id: str, character: Dict[str, Any]) -> bool:
     tasks_data = load_tasks(character_id)
-    before = json.dumps(
-        {
-            "incident_state": character.get("incident_state"),
-            "time": character.get("time"),
-            "campaign_state": character.get("campaign_state"),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-        default=str,
-    )
+    # Task sync mutates nested fields. Compare values, so normalizing 25 to
+    # 25.0 on a read cannot invalidate a different window's pending choice.
+    before = {key: deepcopy(character.get(key)) for key in ("incident_state", "time", "campaign_state")}
     sync_incident_from_tasks(character, tasks_data)
-    after = json.dumps(
-        {
-            "incident_state": character.get("incident_state"),
-            "time": character.get("time"),
-            "campaign_state": character.get("campaign_state"),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-        default=str,
-    )
-    if after != before:
+    if any(character.get(key) != value for key, value in before.items()):
         save_character(character_id, character)
         return True
     return False
@@ -627,7 +611,10 @@ def _create_record(request: CreateCharacterRequest, character_id: str, signature
             "signature": signature, "scene": starting_location,
             "fields": {k: request.profile[k] for k in ("age", "adult_verified", "origin_type") if k in request.profile},
         }
-    save_turn_bundle(character_id, character_data, _build_touhou_initial_tasks(),
+    # New games know their tasks already. Only old saves need deferred migration.
+    tasks = _build_touhou_initial_tasks()
+    sync_incident_from_tasks(character_data, tasks)
+    save_turn_bundle(character_id, character_data, tasks,
                      expected_character_revision=0, expected_tasks_revision=0)
     
     if gm_mode:

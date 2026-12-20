@@ -20,6 +20,35 @@ class CreateCharacterTests(TravellerAPICase):
     def send(self, **changes):
         return self.client.post(URL, json=dict(self.body, **changes), headers=self.headers)
 
+    def test_first_open_is_not_a_legacy_migration(self):
+        before = storage.load_character(self.cid)
+        self.assertEqual(self.reopen()["state_revision"], 1)
+        self.assertNotIn("_migration_pending", before["incident_state"])
+        self.assertEqual(storage.load_character(self.cid), before)
+
+    def test_task_change_still_settles_once_and_respects_legacy_rewards(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                self.cid = self.create()
+                before = storage.load_character(self.cid)
+                if legacy:
+                    before["incident_state"]["_migration_pending"] = True
+                    storage.save_character(self.cid, before)
+                tasks = storage.load_tasks(self.cid)
+                goal = before["incident_state"]["completion_task_id"]
+                main = next(task for task in tasks["active_tasks"] if task["id"] == goal)
+                tasks["active_tasks"].remove(main)
+                tasks["completed_tasks"].append(main)
+                storage.save_tasks(self.cid, tasks)
+                self.assertEqual(self.reopen()["state_revision"], before["state_revision"] + 1)
+                saved = storage.load_character(self.cid)
+                self.assertEqual(saved["incident_state"]["status"], "resolved")
+                self.assertTrue(saved["incident_state"]["rewards_claimed"])
+                initial = before.get("reputation", {}).get("博丽神社", 0)
+                self.assertEqual(saved.get("reputation", {}).get("博丽神社", 0), initial if legacy else initial + 5)
+                self.reopen()
+                self.assertEqual(storage.load_character(self.cid), saved)
+
     def test_retry_same_form_and_an_explicit_fresh_start(self):
         with ThreadPoolExecutor(max_workers=4) as pool:
             copies = list(pool.map(lambda _: self.send(), range(4)))
