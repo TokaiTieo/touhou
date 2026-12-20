@@ -164,6 +164,7 @@
 .at-list button[aria-pressed=true] { color: var(--lt-seal); box-shadow: inset 4px 0 var(--lt-seal); background: var(--lt-paper); }
 .at-list button span { display: grid; overflow-wrap: anywhere; }
 .at-list button small { color: var(--lt-dim); font-size: .8rem; }
+.at-list button small.at-sign { line-height: 1.6; color: var(--lt-green); }
 .at-list button b { font: bold 1rem/1.6 var(--font-display); }
 .at-list em { flex: none; margin-left: auto; font-style: normal; color: var(--lt-green); font-size: .83rem; }
 .at-preview { display: none; }
@@ -269,6 +270,17 @@
     .at-tools { padding-bottom: 2px; }
     .at-land { padding: 4px 8px 0; }
     .at-tools button { padding-inline: 8px; }
+}
+@media (max-width: 450px) {
+    .at-tools .at-filters button { padding-inline: 2px; flex: 1; min-width: 0; font-size: min(3.85vw, .88rem); }
+    .at-tools .at-filters button small { font-size: .85em; }
+    .at-land .at-legend { overflow-wrap: anywhere; }
+    .at-list.at-stops { grid-template-columns: minmax(0, 1fr); }
+    .at-list.at-stops button { gap: 6px; }
+    .at-list.at-stops button span { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; }
+    .at-list.at-stops button span b { font-size: .92rem; }
+    .at-list.at-stops button .at-sign { font-size: .74rem; }
+    .at-list.at-stops button em { font-size: .72rem; }
 }
 @media (max-width: 380px) {
     .at-shell .lt-head { gap: 6px; }

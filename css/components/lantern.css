@@ -588,7 +588,7 @@
     .lt-hunt small { font-size: .69rem; }
 }
 
-.lt-on-map { color: var(--shu); font: .77rem/1.45 var(--font-display); margin-top: 2px; }
+.lt-on-map { display: block; color: var(--shu); font: .77rem/1.45 var(--font-display); margin-top: 2px; }
 button.lt-nearby {
     display: flex;
     align-items: center;

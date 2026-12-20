@@ -14,6 +14,7 @@ import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
 import { cost as travelDuration, LanternEntry } from './lantern-session.js';
+import { journeyCue, storyAt } from './journey-signs.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
@@ -148,6 +149,7 @@ function buildSuggestions() {
         return [
             { label: '走灯路', mark: '灯', panel: 'lantern', title: '寻线索，渡过灯河' },
             { label: '采音帖', mark: '音', panel: 'soundwalk', title: '寻找五地的声音' },
+            { label: '同游', mark: '伴', panel: 'outings', title: '相邀、绕路取景与重逢' },
             { label: '行旅图', mark: '图', panel: 'atlas', title: '查找人物、地点与路程' },
             { label: '过日常', mark: '常', panel: 'life', title: '在当地活动，或歇一歇' }
         ];
@@ -723,9 +725,12 @@ const ChatMessage = defineComponent({
 
 const MapPanel = defineComponent({
     name: 'MapPanel',
-    props: { regions: Array, scene: String, isNight: Boolean, lantern: Object },
+    props: { regions: Array, scene: String, isNight: Boolean },
     emits: ['travel', 'detail'],
-    setup() { return { dangerTone, openAppModal }; },
+    setup() {
+        const signs = name => storyAt(state.currentSession, name).signs;
+        return { dangerTone, openAppModal, signs };
+    },
     template: `
         <div class="th-map">
             <div class="sw-entries">
@@ -744,10 +749,7 @@ const MapPanel = defineComponent({
                     <span class="th-location-mark">{{ location.icon || '・' }}</span>
                     <span class="th-location-copy">
                         <strong>{{ location.name }}</strong>
-                        <span v-if="lantern?.scene === location.name && lantern.stage !== 'afterword'" class="lt-on-map">
-                            灯路 · {{ lantern.chapter }}
-                        </span>
-                        <span v-else-if="lantern?.letter_scenes?.includes(location.name)" class="lt-on-map">此处有信</span>
+                        <span v-for="sign in signs(location.name)" :key="sign" class="lt-on-map">{{ sign }}</span>
                         <small>{{ location.dangerNote || location.danger_note || '可自由探索' }}<template v-if="isNight && (location.dangerLevel || location.danger_level || '').includes('危')"> · 夜行注意</template></small>
                     </span>
                     <span class="th-danger" :class="dangerTone(location.dangerLevel || location.danger_level)">{{ location.dangerLevel || location.danger_level || '未知' }}</span>
@@ -877,20 +879,7 @@ export const GameScreen = defineComponent({
         }
         const locations = computed(() => state.locationTree || []);
         const npcs = computed(() => state.currentSceneNPCs || []);
-        const walkCue = computed(() => {
-            const info = state.currentSession.outings;
-            if (!info) return null;
-            if (info.actor) {
-                const together = npcs.value.some(n => n.name === info.actor);
-                return {
-                    heading: '与' + info.actor + '去' + info.destination,
-                    note: info.remaining ? '还可同行 ' + travelDuration(info.remaining) : '即将分别',
-                    action: together && info.can_finish ? '回答她' : together && info.can_draw ? '画速写' : '看行程'
-                };
-            }
-            const guest = npcs.value.find(n => info.waiting.includes(n.name))?.name;
-            return guest ? { guest, heading: guest + '就在这里', note: '她还记得那段旧游', action: '听后话' } : null;
-        });
+        const routeCue = computed(() => journeyCue(state.currentSession, npcs.value, travelDuration));
         const activeTasks = computed(() => [...(state.tasks?.active || [])].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100)));
         const completedTasks = computed(() => state.tasks?.completed || []);
         const suggestions = computed(buildSuggestions);
@@ -1369,7 +1358,7 @@ export const GameScreen = defineComponent({
         }
 
         return {
-            appUi, openAppModal, walkCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, openAppModal, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1400,12 +1389,12 @@ export const GameScreen = defineComponent({
                 <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ turnAnnouncement }}</p>
 
                 <TurnRecovery v-if="gameUi.recovery" />
-                <button v-else-if="walkCue && !activeDuel && !session.isDead && !session.isInDialogue" type="button"
-                        class="ow-cue" :disabled="gameUi.inputDisabled" @click="openAppModal('outings', { guest: walkCue.guest })">
-                    <strong>{{ walkCue.heading }}</strong><span>{{ walkCue.note }}</span><b>{{ walkCue.action }} ›</b>
+                <button v-else-if="routeCue && !activeDuel && !session.isDead && !session.isInDialogue" type="button"
+                        class="ow-cue" :disabled="gameUi.inputDisabled" @click="openAppModal(routeCue.panel, routeCue.request)">
+                    <strong>{{ routeCue.heading }}</strong><span>{{ routeCue.note }}</span><b>{{ routeCue.action }} ›</b>
                 </button>
                 <aside v-else-if="appUi.aiConfigured === false && !session.isDead && !activeDuel && onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
-                    <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>提灯寻人，或去各地采音。自由行动与对话需要配置 AI。</p></div>
+                    <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>提灯寻人、采音，或约在场的人同游。自由行动与对话需要配置 AI。</p></div>
                     <button type="button" class="primary" @click="selectSuggestion({ panel: 'atlas' })">看地图</button>
                     <button type="button" title="跳过引导" @click="dismissOnboarding">跳过</button>
                 </aside>
@@ -1470,7 +1459,7 @@ export const GameScreen = defineComponent({
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
-                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :lantern="session.lantern" :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
+                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>

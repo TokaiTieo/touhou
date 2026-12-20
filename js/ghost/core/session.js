@@ -84,6 +84,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             localActivity: result.local_activity || null,
             lantern: result.lantern || null,
             outings: result.outings || null,
+            soundwalk: result.soundwalk || null,
             ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
             seasonWeather: result.season_weather || null,
             activeFestival: result.active_festival || null,

@@ -28,6 +28,7 @@ export const GhostState = reactive({
         localActivity: null,
         lantern: null,
         outings: null,
+        soundwalk: null,
         ayaNews: [],
         seasonWeather: null,
         activeFestival: null
@@ -84,6 +85,7 @@ export const GhostState = reactive({
             localActivity: null,
             lantern: null,
             outings: null,
+            soundwalk: null,
             ayaNews: [],
             seasonWeather: null,
             activeFestival: null
@@ -105,6 +107,7 @@ export const GhostState = reactive({
     syncSceneActions(payload) {
         if (!payload || (payload.character_id && payload.character_id !== this.currentSession.characterId)) return;
         if (Number.isInteger(payload.state_revision)) this.currentSession.saveRevision = payload.state_revision;
+        if ('soundwalk' in payload) this.currentSession.soundwalk = payload.soundwalk;
         if ('outings' in payload) this.currentSession.outings = payload.outings;
         if ('lantern' in payload) this.currentSession.lantern = payload.lantern;
         if ('local_activity' in payload) this.currentSession.localActivity = payload.local_activity;

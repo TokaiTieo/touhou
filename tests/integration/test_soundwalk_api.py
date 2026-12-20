@@ -81,6 +81,35 @@ class SoundwalkAPITests(TravellerAPICase):
             self.assertTrue(blocked["blocked"])
             self.assertEqual(self.send(self.request(blocked, "listen", "skate", "132")).status_code, 400)
 
+    def test_map_hud_and_retries_show_the_same_goals_without_revealing_the_reply(self):
+        def resume():
+            loaded = self.client.post("/api/ghost/load_character", headers=self.headers, json={
+                "character_id": self.cid, "chapter_index": 1,
+            })
+            self.assertEqual(loaded.status_code, 200, loaded.text)
+            return loaded.json()
+
+        self.assertIsNone(resume()["soundwalk"])
+        listen = self.request(self.read(), "listen", "skate", "132")
+        result = self.send(listen).json()
+        goal = result["character"]["soundwalk"]
+        self.assertEqual(goal["destination"], "雾之湖")
+        self.assertEqual(goal, self.atlas()["soundwalk"])
+        self.assertEqual(goal, resume()["soundwalk"])
+        trip = {"character_id": self.cid, "operation_id": uuid.uuid4().hex, "target_scene": "雾之湖"}
+        for _ in range(2):
+            arrival = self.client.post("/api/ghost/travel", json=trip, headers=self.headers)
+            self.assertEqual(arrival.json()["character"]["soundwalk"], goal)
+        page = self.act(self.read(), "collect")
+        waiting = resume()["soundwalk"]
+        self.assertEqual(waiting, self.atlas()["soundwalk"])
+        self.assertEqual(waiting["waiting"], ["琪露诺"])
+        self.assertNotIn(VOICES["skate"].meeting, str(waiting))
+        self.assertFalse(waiting["destination"])
+        self.act(page, "meet", "skate")
+        self.assertEqual(resume()["soundwalk"]["waiting"], [])
+        self.assertEqual(self.send(listen).json()["character"]["soundwalk"], resume()["soundwalk"])
+
     def test_dropouts_detours_idempotence_and_delayed_meeting(self):
         initial = self.read()
         first = self.request(initial, "listen", "skate", "132")

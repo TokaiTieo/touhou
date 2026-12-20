@@ -4,7 +4,7 @@ import { state } from '../ghost/core/state.js';
 import { audioState } from '../ghost/ui/audio.js';
 import { scale } from '../ghost/ui/field-music.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
-import { closeAppModal, openAppModal } from './app-store.js';
+import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
 import { applyStoryTurn, clock, readTravellerPage, unavailable } from './lantern-session.js';
@@ -16,6 +16,7 @@ export const SoundwalkDialog = defineComponent({
     components: { InkPortrait, SoundwalkBook },
     setup() {
         const owner = state.currentSession.characterId;
+        const voice = appUi.modalPayload?.voice;
         const dialog = ref(null);
         const body = ref(null);
         const side = ref(null);
@@ -129,8 +130,8 @@ export const SoundwalkDialog = defineComponent({
                 () => apiCall('/ghost/soundwalk?character_id=' + encodeURIComponent(owner)), active);
             if (!active()) return;
             page.value = data;
-            const first = nearby.value[0];
-            if (first && !data.pending && !data.returning) turn('echo', first.id);
+            const first = nearby.value.find(t => t.name === voice) || nearby.value[0];
+            if (first && (first.name === voice || (!data.pending && !data.returning))) turn('echo', first.id);
             else turn('field');
         }
         async function load() {

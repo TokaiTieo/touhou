@@ -1,3 +1,5 @@
+import { storyAt } from './journey-signs.js';
+
 // The drawing is illustrative. The server owns travel times, schedules,
 // visit history and all story markers, including save-specific sites.
 const pins = new Map(Object.entries({
@@ -16,12 +18,7 @@ export function atlasIndex(data) {
         region: regions.get(place.parent) || '探索发现',
         pin: pins.get(place.name),
         here: place.name === data.current,
-        walk: place.name === data.outings?.destination,
-        guests: place.expected.filter(n => data.outings?.waiting?.includes(n)),
-        sound: place.name === data.soundwalk?.destination,
-        voices: place.expected.filter(n => data.soundwalk?.waiting.includes(n)),
-        letter: data.lantern?.letter_scenes?.includes(place.name) || false,
-        trail: data.lantern?.stage !== 'afterword' && data.lantern?.scene === place.name
+        ...storyAt(data, place.name, place.together ? [...place.expected, place.together] : place.expected)
     }));
 }
 
@@ -41,6 +38,7 @@ export function routeLine(start, end) {
 export const filters = [
     { id: 'all', title: '全部', test: () => true },
     { id: 'new', title: '未访', test: p => !p.visited },
+    { id: 'story', title: '故事', test: p => p.signs.length > 0 },
     { id: 'letter', title: '来信', test: p => p.letter },
     { id: 'meeting', title: '赴约', test: p => p.meetings.length > 0 }
 ];
@@ -55,5 +53,5 @@ export function matchPlace(place, term) {
     const leaving = place.leaving.find(includes);
     if (leaving) return leaving + ' · 将离开';
     if (includes(place.region)) return place.region;
-    return place.activities.find(includes) ?? null;
+    return place.activities.find(includes) ?? place.signs.find(includes) ?? null;
 }

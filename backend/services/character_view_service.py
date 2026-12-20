@@ -12,9 +12,19 @@ STATE_FIELDS = (
 )
 
 
-def _derived_hud_fields(character):
+def story_summaries(character):
     from backend.services.lantern.presentation import summary as lantern_summary
     from backend.services.outings.presentation import summary as walk_summary
+    from backend.services.soundwalk.presentation import summary as sound_summary
+
+    return {
+        "lantern": lantern_summary(character),
+        "outings": walk_summary(character),
+        "soundwalk": sound_summary(character) if "soundwalk" in (character.get("life_state") or {}) else None,
+    }
+
+
+def _derived_hud_fields(character):
     from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
@@ -23,8 +33,7 @@ def _derived_hud_fields(character):
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(day),
         "local_activity": suggested_activity(character),
-        "lantern": lantern_summary(character),
-        "outings": walk_summary(character),
+        **story_summaries(character),
     }
 
 
@@ -40,7 +49,7 @@ def _receipt_character(value):
     # from that response would drop the journal and reset the chat index.
     if value.get("response_version") == 1 and "conversation_history" not in value:
         public = STATE_FIELDS + ("history_total", "response_version", "season_weather", "active_festival",
-                                 "local_activity", "lantern", "outings")
+                                 "local_activity", "lantern", "outings", "soundwalk")
         return {key: copy.deepcopy(value[key]) for key in public if key in value}
     return character_state(value)
 
