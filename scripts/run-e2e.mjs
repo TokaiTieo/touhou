@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createServer } from 'node:net';
+import { runnerBudgetMs } from './e2e-budget.mjs';
 
 // Each suite owns one loopback port and one directory. Never start against
 // an existing game, clear a neighbour's cache or read the user's model key.
@@ -74,8 +75,8 @@ function runPlaywright() {
         );
         const timer = setTimeout(() => {
             child.kill();
-            reject(new Error('Playwright exceeded the 630 second E2E budget'));
-        }, 630_000);
+            reject(new Error('Playwright exceeded the ' + runnerBudgetMs / 1000 + ' second E2E budget'));
+        }, runnerBudgetMs);
         child.on('error', reject);
         child.on('exit', code => {
             clearTimeout(timer);

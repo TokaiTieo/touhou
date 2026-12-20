@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, defineConfig } from '@playwright/test';
+import { suiteBudgetMs } from './scripts/e2e-budget.mjs';
 
 // npm ci installs the runner, but may not install the Chromium binary.
 // Windows release machines can use their Edge installation without downloads.
@@ -16,7 +17,7 @@ export default defineConfig({
     outputDir: './test-results/playwright-artifacts',
     // Keep single-test limits separate from the serial 12-chapter campaign,
     // photo and travel playthroughs sharing one isolated backend.
-    globalTimeout: 600_000,
+    globalTimeout: suiteBudgetMs,
     timeout: 30_000,
     workers: 1,
     reporter: [['list']],
@@ -27,6 +28,8 @@ export default defineConfig({
         headless: true,
         viewport: { width: 1440, height: 900 },
         screenshot: 'only-on-failure',
-        trace: 'retain-on-failure'
+        // Keep DOM snapshots and network traces. The visual specs already
+        // capture the screens under test, and failures retain a separate PNG.
+        trace: { mode: 'retain-on-failure', snapshots: true, screenshots: false }
     }
 });
