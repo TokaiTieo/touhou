@@ -3,7 +3,7 @@ import { apiCall } from '../api.js';
 import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
-import { closeAppModal, openAppModal } from './app-store.js';
+import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { gameUi, scrollGameChatToBottom } from './game-ui.js';
 import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
@@ -161,7 +161,12 @@ export const AtlasDialog = defineComponent({
                 busy.value = false;
             }
         }
-        onMounted(load);
+        onMounted(async () => {
+            const { place, search } = appUi.modalPayload || {};
+            target.value = place || '';
+            await load();
+            if (active() && search) query.value = search;
+        });
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
@@ -175,6 +180,7 @@ export const AtlasDialog = defineComponent({
                     <h1 id="at-title">行旅绘卷</h1>
                     <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
                     <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
+                    <button class="at-sound" :disabled="busy" @click="openAppModal('soundwalk')">采音帖<span v-if="atlas"> {{ atlas.soundwalk.count }}/5</span></button>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭行旅图" @click="close">×</button>
                 </header>
                 <div v-if="!atlas" class="at-empty" role="status">
@@ -220,7 +226,7 @@ export const AtlasDialog = defineComponent({
                                         :aria-pressed="picked?.name === p.name" :aria-current="p.here ? 'location' : null"
                                         :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
                                         <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
-                                        <b v-if="p.letter || p.meetings.length || p.trail">{{ p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
+                                        <b v-if="p.sound || p.letter || p.meetings.length || p.trail">{{ p.sound ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
                                     </button>
                                 </template>
                             </div>
@@ -262,6 +268,8 @@ export const AtlasDialog = defineComponent({
                                 与{{ event.name }}有约 · 第 {{ event.day }} 天 {{ clock(event.hour) }}
                                 <b v-if="event.late">按当前路程会迟到</b>
                             </p>
+                            <p v-if="picked.sound" class="at-note">采音帖 · {{ atlas.soundwalk.returning ? '最初的乐句，回到这里开盒合奏' : '在这里收下一段回声' }}</p>
+                            <p v-if="picked.voices.length" class="at-note">可问起回声 · {{ picked.voices.join('、') }}</p>
                             <p v-if="picked.letter" class="at-note">灯下有信 · {{ picked.here ? '现在可以拆阅' : '抵达此处后就能拆阅' }}</p>
                             <p v-if="picked.trail" class="at-note">灯路 · {{ atlas.lantern.chapter }} 正在这里等你</p>
                             <div class="at-people">
@@ -297,7 +305,11 @@ export const AtlasDialog = defineComponent({
                                         @click="openAppModal('lantern', { letters: picked.letter })">
                                     {{ picked.letter ? '就地拆信' : '继续灯路' }}
                                 </button>
-                                <button v-else class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
+                                <button v-if="picked.sound || picked.voices.length" class="lt-primary" :disabled="busy"
+                                        @click="openAppModal('soundwalk')">
+                                    {{ picked.sound ? (atlas.soundwalk.returning ? '准备合奏' : '继续采音') : '问起回声' }}
+                                </button>
+                                <button v-else-if="!picked.letter && !picked.trail" class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
                                 <button class="lt-secondary" :disabled="busy" @click="visit('life')">当地日常</button>
                             </div>
                         </footer>

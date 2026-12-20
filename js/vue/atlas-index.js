@@ -16,6 +16,8 @@ export function atlasIndex(data) {
         region: regions.get(place.parent) || '探索发现',
         pin: pins.get(place.name),
         here: place.name === data.current,
+        sound: place.name === data.soundwalk?.destination,
+        voices: place.expected.filter(n => data.soundwalk?.waiting.includes(n)),
         letter: data.lantern?.letter_scenes?.includes(place.name) || false,
         trail: data.lantern?.stage !== 'afterword' && data.lantern?.scene === place.name
     }));

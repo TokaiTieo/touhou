@@ -7,7 +7,7 @@ import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
-import { applyLanternTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
+import { applyStoryTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',
@@ -135,7 +135,7 @@ export const LanternDialog = defineComponent({
                 notes.value = result.receipt.notes;
                 playSfx(night.value || ['ending', 'afterword', 'reply'].includes(page.value.stage) ? 'chime' : 'page');
                 toTop();
-                await applyLanternTurn(result);
+                await applyStoryTurn(result);
             } catch (err) {
                 if (!active) return;
                 if (err.status === 409) {

@@ -15,11 +15,13 @@ export function solvePhrase({ rule, notes }) {
 export function useScore() {
     const playing = ref('');
     const beat = ref(null);
+    const bar = ref(0);
     const silent = ref(false);
     const timers = new Set();
     function stop() {
         playing.value = '';
         beat.value = null;
+        bar.value = 0;
         for (const timer of timers) clearTimeout(timer);
         timers.clear();
         silenceScore();
@@ -33,7 +35,7 @@ export function useScore() {
         silent.value = !soundScore(track);
         playing.value = label;
         for (const item of track.notes) {
-            timers.add(setTimeout(() => { beat.value = item; }, item.at * 1000));
+            timers.add(setTimeout(() => { bar.value = item.bar; beat.value = item; }, item.at * 1000));
             timers.add(setTimeout(() => { beat.value = null; }, (item.at + item.length * 0.83) * 1000));
         }
         timers.add(setTimeout(stop, track.duration * 1000));
@@ -52,5 +54,5 @@ export function useScore() {
         document.removeEventListener('visibilitychange', hidden);
         stop();
     });
-    return { playing, beat, silent, play, strike, stop };
+    return { playing, beat, bar, silent, play, strike, stop };
 }

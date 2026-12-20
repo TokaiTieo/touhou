@@ -94,11 +94,11 @@ export function followLantern(id, { revision, current, epoch }, choice, path = [
 
 // The server has already saved the line. Never send a second chat action to
 // display it. On a concurrent change, re-read the archived history instead.
-export async function applyLanternTurn({ character, page, receipt }) {
+export async function applyStoryTurn({ character, page, receipt }) {
     const session = state.currentSession;
     if (session.characterId !== character.character_id) return;
     const line = receipt.entry;
-    const seen = state.chatHistory.some(m => m.messageId === line.message_id);
+    const seen = !line || state.chatHistory.some(m => m.messageId === line.message_id);
     if (page.revision !== receipt.revision) {
         await enterTraveller(session.characterId);
         return;
@@ -112,7 +112,7 @@ export async function applyLanternTurn({ character, page, receipt }) {
         season_weather: 'seasonWeather', active_festival: 'activeFestival', active_duel: 'activeDuel',
         incident_state: 'incidentState', relationships_map: 'relationshipsMap', aya_news: 'ayaNews',
         campaign_state: 'campaignState', resources: 'resources', reputation: 'reputation',
-        current_goals: 'currentGoals', onboarding: 'onboarding'
+        current_goals: 'currentGoals', onboarding: 'onboarding', unlocked_locations: 'unlockedLocations'
     };
     for (const [key, field] of Object.entries(fields)) {
         if (key in character) session[field] = character[key];
