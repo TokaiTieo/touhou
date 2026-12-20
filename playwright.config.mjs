@@ -5,12 +5,13 @@ const useMsEdge = process.platform === 'win32' && process.env.PW_USE_MSEDGE === 
 export default defineConfig({
     testDir: './e2e',
     outputDir: './test-results/playwright-artifacts',
-    globalTimeout: 150_000,
+    // One worker runs the original suite and the travel stories in sequence.
+    globalTimeout: 330_000,
     timeout: 30_000,
     workers: 1,
     reporter: [['list']],
     use: {
-        baseURL: 'http://127.0.0.1:8765',
+        baseURL: 'http://127.0.0.1:' + (Number(process.env.TOUHOU_E2E_PORT) || 8765),
         browserName: 'chromium',
         ...(useMsEdge ? { channel: 'msedge' } : {}),
         headless: true,

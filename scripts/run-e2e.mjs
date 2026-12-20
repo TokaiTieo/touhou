@@ -1,20 +1,30 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { createServer } from 'node:net';
 
-const runtimeRoot = join(tmpdir(), 'touhou-e2e-runtime');
+// Each suite owns one loopback port and one directory. Never start against
+// an existing game, clear a neighbour's cache or read the user's model key.
+const host = '127.0.0.1';
+const port = await new Promise((resolvePort, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, host, () => {
+        const selected = probe.address().port;
+        probe.close(err => err ? reject(err) : resolvePort(selected));
+    });
+});
+const temp = resolve(tmpdir());
+const runtimeRoot = mkdtempSync(join(temp, 'touhou-e2e-'));
 const dataDir = join(runtimeRoot, 'data');
 const playwrightCacheDir = join(runtimeRoot, 'playwright-cache');
-rmSync(runtimeRoot, { recursive: true, force: true });
-rmSync(dataDir, { recursive: true, force: true });
-rmSync(playwrightCacheDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 mkdirSync(playwrightCacheDir, { recursive: true });
 
 const server = spawn(
     'python',
-    ['-m', 'uvicorn', 'backend.api:app', '--host', '127.0.0.1', '--port', '8765', '--log-level', 'warning'],
+    ['-m', 'uvicorn', 'backend.api:app', '--host', host, '--port', String(port), '--log-level', 'warning'],
     {
         cwd: process.cwd(),
         env: {
@@ -24,7 +34,9 @@ const server = spawn(
             PRIVATE_DEBUG: 'False',
             TOUHOU_DATA_DIR: dataDir,
             TOUHOU_E2E_MOCK_AI: '1',
-            DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || 'sk-e2e-mock-key'
+            APP_HOST: host,
+            APP_PORT: String(port),
+            DEEPSEEK_API_KEY: 'sk-e2e-mock-key'
         },
         stdio: ['ignore', 'pipe', 'pipe']
     }
@@ -36,8 +48,9 @@ server.stderr.on('data', chunk => process.stderr.write(`[e2e-server] ${chunk}`))
 async function waitForServer() {
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
+        if (server.exitCode !== null || server.signalCode) throw new Error('The test server exited before startup');
         try {
-            const response = await fetch('http://127.0.0.1:8765/api/health');
+            const response = await fetch(`http://${host}:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
             if (response.ok) return;
         } catch {}
         await new Promise(resolve => setTimeout(resolve, 200));
@@ -48,19 +61,20 @@ async function waitForServer() {
 function runPlaywright() {
     return new Promise((resolve, reject) => {
         const extraArgs = process.argv.slice(2);
+        console.log(`Isolated E2E server on loopback port ${port}`);
         const child = spawn(
             process.execPath,
             ['node_modules/@playwright/test/cli.js', 'test', ...extraArgs],
             {
                 cwd: process.cwd(),
                 stdio: 'inherit',
-                env: { ...process.env, PWTEST_CACHE_DIR: playwrightCacheDir }
+                env: { ...process.env, PWTEST_CACHE_DIR: playwrightCacheDir, TOUHOU_E2E_PORT: String(port) }
             }
         );
         const timer = setTimeout(() => {
             child.kill();
-            reject(new Error('Playwright exceeded the 180 second E2E budget'));
-        }, 180_000);
+            reject(new Error('Playwright exceeded the 360 second E2E budget'));
+        }, 360_000);
         child.on('error', reject);
         child.on('exit', code => {
             clearTimeout(timer);
@@ -79,14 +93,17 @@ try {
     }
     throw error;
 } finally {
-    if (process.platform === 'win32') {
-        spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
-    } else {
-        server.kill('SIGTERM');
+    if (server.exitCode === null && !server.signalCode && server.pid) {
+        if (process.platform === 'win32') {
+            spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+            server.kill('SIGTERM');
+        }
+        if (server.exitCode === null && !server.signalCode) await Promise.race([
+            new Promise(resolveExit => server.once('exit', resolveExit)),
+            new Promise(resolveTimer => setTimeout(resolveTimer, 5000).unref())
+        ]);
     }
-    await Promise.race([
-        new Promise(resolve => server.once('exit', resolve)),
-        new Promise(resolve => setTimeout(resolve, 5000))
-    ]);
-    rmSync(runtimeRoot, { recursive: true, force: true });
+    if (dirname(resolve(runtimeRoot)) !== temp) throw new Error('Unexpected temporary test path');
+    rmSync(runtimeRoot, { recursive: true, force: true, maxRetries: 3 });
 }
