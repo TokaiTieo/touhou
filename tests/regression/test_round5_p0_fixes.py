@@ -2,6 +2,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -429,7 +430,12 @@ class TestRound5P0SecurityAndStorageFixes(unittest.TestCase):
 
     def test_h12_sqlite_uri_special_chars_and_corrupt_db_handled_gracefully(self):
         with tempfile.TemporaryDirectory() as tmp:
-            special_dir = Path(tmp) / "save#1?mode=odd"
+            from backend.services.npc_agent_runtime import _sqlite_ro_uri
+            # '?' is forbidden in Windows file names. Check its URI handling
+            # separately, then exercise real SQLite on every supported OS.
+            special = Path(tmp) / "save#1?mode=odd"
+            self.assertIn("save%231%3Fmode%3Dodd", _sqlite_ro_uri(special))
+            special_dir = Path(tmp) / "存档 #1% 只读" if os.name == "nt" else special
             special_dir.mkdir(parents=True)
             db_path = special_dir / "_npc_agent_turns.sqlite"
             with contextlib.closing(sqlite3.connect(str(db_path))) as conn:
@@ -455,6 +461,27 @@ class TestRound5P0SecurityAndStorageFixes(unittest.TestCase):
             with patch.object(turn_workflow, "CHECKPOINT_PATH", corrupt_db):
                 persisted = asyncio.run(get_persisted_turn_status("cid_1", "turn_1", "ep1"))
             self.assertEqual(persisted["state"], "unknown")
+            self.assertEqual(corrupt_db.read_bytes(), b"not a sqlite database")
+            self.assertEqual(list(corrupt_dir.iterdir()), [corrupt_db])
+            corrupt_db.unlink()
+
+    def test_h12_poll_recovered_turn_without_initializing_a_writer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "结算 #1%.sqlite"
+            with contextlib.closing(sqlite3.connect(str(db))) as conn:
+                conn.execute("CREATE TABLE touhou_turn_threads (thread_id TEXT, kind TEXT, status TEXT, updated_at REAL, recovered INTEGER)")
+                for epoch, updated in (("a", 1.25), ("b", 2.0)):
+                    thread = turn_workflow._runtime_thread_id(f"c:npc_dialogue:t:{epoch}")
+                    conn.execute("INSERT INTO touhou_turn_threads VALUES (?, 'npc_dialogue', 'committed', ?, 1)", (thread, updated))
+                conn.commit()
+            with patch.object(turn_workflow, "CHECKPOINT_PATH", db), patch.object(
+                turn_workflow, "_get_runtime", side_effect=AssertionError("poll opened a writer")
+            ):
+                result = asyncio.run(get_persisted_turn_status("c", "t", "a"))
+                self.assertEqual(result, {"state": "committed", "kind": "npc_dialogue", "updated_at": 1.25,
+                                            "recovered": True, "persisted": True})
+                self.assertEqual(asyncio.run(get_persisted_turn_status("c", "t", "c")), {"state": "unknown"})
+            db.unlink()
 
 
 class TestRound5P0RouteFixes(unittest.TestCase):

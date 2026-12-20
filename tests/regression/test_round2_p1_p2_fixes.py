@@ -22,7 +22,7 @@ import re
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -190,7 +190,10 @@ class EngineeringP1P2Tests(unittest.TestCase):
     def test_ep1_4_secret_store_fallback_and_ssrf_base_url_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             secret_file = Path(tmp) / "api_key.dat"
-            with patch("backend.utils.secret_store.os.name", "posix"):
+            from backend.utils import secret_store
+            fake_os = MagicMock(wraps=secret_store.os)
+            fake_os.name = "posix"
+            with patch.object(secret_store, "os", fake_os), patch.dict(sys.modules, {"keyring": None}):
                 save_secret(secret_file, "sk-test-round2-secret")
                 self.assertEqual(load_secret(secret_file), "sk-test-round2-secret")
                 if sys.platform != "win32":

@@ -70,6 +70,66 @@ class SaveMigrationTests(unittest.TestCase):
             write_upgrade_artifacts(Path(temp_dir), "artifact-test", before, after)
             self.assertEqual(len(list(artifact_dir.glob("*.backup.json"))), 1)
 
+    def test_concurrent_upgrade_reports_are_immutable_and_repair_partial_pairs(self):
+        import concurrent.futures
+        import threading
+
+        with tempfile.TemporaryDirectory() as tmp, concurrent.futures.ThreadPoolExecutor(4) as pool:
+            root = Path(tmp)
+            folder = root / "_migrations" / "灯"
+            before = {"character_id": "灯", "save_version": 8, "custom": [True, 2, "符"]}
+            after = {**before, "save_version": 14, "new_field": []}
+            for batch in range(12):
+                prior = {**before, "round": batch}
+                gate = threading.Barrier(4, timeout=10)
+
+                def produce():
+                    gate.wait()
+                    return write_upgrade_artifacts(root, "灯", prior, after)
+
+                jobs = [pool.submit(produce) for _ in range(4)]
+                reports = [job.result() for job in jobs]
+                self.assertTrue(all(report == reports[0] for report in reports))
+                backup = folder / reports[0]["backup_file"]
+                audit = backup.with_name(backup.name.replace("backup.json", "report.json"))
+                self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), prior)
+                self.assertEqual(json.loads(audit.read_text(encoding="utf-8")), reports[0])
+                backup.unlink()
+                recovered = write_upgrade_artifacts(root, "灯", prior, after)
+                self.assertEqual(recovered, reports[0])
+                self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), prior)
+                audit.unlink()
+                write_upgrade_artifacts(root, "灯", prior, after)
+                self.assertTrue(audit.is_file())
+            self.assertEqual(len(list(folder.glob("*.report.json"))), 12)
+            self.assertEqual(len(list(folder.glob("*.backup.json"))), 12)
+            self.assertEqual(list(folder.glob("*.tmp")), [])
+
+    def test_damaged_artifact_or_write_error_is_never_reported_as_success(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "_migrations" / "blank"
+            before = {"character_id": "blank", "save_version": 3}
+            after = {**before, "save_version": 14}
+            with patch("backend.services.save_upgrade_service.os.fsync", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    write_upgrade_artifacts(root, "blank", before, after)
+            self.assertEqual(list(folder.iterdir()), [])
+            report = write_upgrade_artifacts(root, "blank", before, after)
+            backup = folder / report["backup_file"]
+            audit = next(folder.glob("*.report.json"))
+            for path, invalid in [(audit, "{"), (audit, "{}"), (backup, '{"save_version":true}')]:
+                with self.subTest(damaged=path, value=invalid):
+                    prior = path.read_bytes()
+                    path.write_text(invalid, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        write_upgrade_artifacts(root, "blank", before, after)
+                    self.assertEqual(path.read_text(encoding="utf-8"), invalid)
+                    path.write_bytes(prior)
+            self.assertEqual(list(folder.glob("*.tmp")), [])
+
     def test_v4_save_upgrades_additively_and_only_once(self):
         character = {
             "save_version": 4,

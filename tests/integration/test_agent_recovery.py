@@ -84,6 +84,9 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_runtime_initialization_closes_unregistered_connection(self):
         from backend.services import turn_workflow
+        # Cold importing LangGraph is synchronous and unrelated to the
+        # cancellation deadline for a real, unregistered connection.
+        turn_workflow._load_runtime_dependencies()
         entered, connections = asyncio.Event(), []
 
         async def interrupted_configuration(connection):
@@ -103,6 +106,38 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                         await task
                 with self.assertRaises(ValueError):
                     await connections[0].execute("SELECT 1")
+
+    async def test_cancel_while_connect_is_in_flight_releases_the_actual_handle(self):
+        from types import SimpleNamespace
+
+        import aiosqlite
+        from backend.services import turn_workflow
+
+        entered, release, handles = asyncio.Event(), asyncio.Event(), []
+
+        async def slow_connect(path):
+            handle = await aiosqlite.connect(path)
+            handles.append(handle)
+            entered.set()
+            await release.wait()
+            return handle
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "still-opening.db"
+            task = asyncio.create_task(turn_workflow._connect_for_runtime(SimpleNamespace(connect=slow_connect), path))
+            try:
+                await asyncio.wait_for(entered.wait(), 3)
+                task.cancel()
+                release.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                with self.assertRaises(ValueError):
+                    await handles[0].execute("SELECT 1")
+                path.unlink()
+            finally:
+                release.set()
+                for handle in handles:
+                    await handle.close()
 
     async def test_policy_upgrade_releases_unsent_slots_but_preserves_failed_charge(self):
         from backend.services import agent_scheduler, turn_workflow

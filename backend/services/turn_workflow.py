@@ -7,7 +7,9 @@ import json
 import logging
 import math
 import os
+import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, Optional, Type
 
@@ -218,13 +220,29 @@ def _connection_lock(runtime: Dict[str, Any]) -> asyncio.Lock:
     return lock
 
 
+async def _connect_for_runtime(aiosqlite, path):
+    # Cancelling the await on aiosqlite.connect can leave a SQLite handle in
+    # its worker thread before it has been assigned to our runtime.
+    opening = asyncio.ensure_future(aiosqlite.connect(str(path.resolve())))
+    try:
+        return await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        try:
+            connection = await opening
+            await connection.close()
+        except Exception as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("turn_workflow.cancel_open", exc)
+        raise
+
+
 async def _open_runtime(kind: str, *, retry_corrupt: bool = True) -> Dict[str, Any]:
     path = Path(CHECKPOINT_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     dependencies = _load_runtime_dependencies()
     connection = None
     try:
-        connection = await dependencies["aiosqlite"].connect(str(path.resolve()))
+        connection = await _connect_for_runtime(dependencies["aiosqlite"], path)
         await _configure_connection(connection)
         saver = dependencies["AsyncSqliteSaver"](connection)
         await saver.setup()
@@ -707,46 +725,47 @@ async def get_checkpoint_metrics() -> Dict[str, Any]:
         }
 
 
+def _read_persisted_status(path: Path, character_id: str, turn_id: str, timeline_epoch: str) -> Dict[str, Any]:
+    """Polling must never migrate, rotate or open a long-lived writer on a checkpoint."""
+    from backend.services.npc_agent_runtime import _sqlite_ro_uri, persisted_agent_status
+
+    agent_status = persisted_agent_status(path, character_id, turn_id, timeline_epoch)
+    if agent_status:
+        return agent_status
+    suffix = ":" + timeline_epoch if timeline_epoch else ""
+    candidates = tuple(
+        _runtime_thread_id(f"{character_id}:{kind}:{turn_id}{suffix}")
+        for kind in ("environment", "npc_dialogue")
+    )
+    with closing(sqlite3.connect(_sqlite_ro_uri(path), uri=True, timeout=5)) as connection:
+        if not connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='touhou_turn_threads'"
+        ).fetchone():
+            return {"state": "unknown"}
+        row = connection.execute(
+            """SELECT kind, status, updated_at, recovered FROM touhou_turn_threads
+               WHERE thread_id IN (?, ?) ORDER BY updated_at DESC LIMIT 1""",
+            candidates,
+        ).fetchone()
+    if row is None:
+        return {"state": "unknown"}
+    return {
+        "state": str(row[1]),
+        "kind": str(row[0]),
+        "updated_at": float(row[2]),
+        "recovered": bool(row[3]),
+        "persisted": True,
+    }
+
+
 async def get_persisted_turn_status(character_id: str, turn_id: str, timeline_epoch: str = "") -> Dict[str, Any]:
     """Read recovery state after a process restart without exposing prompt data."""
-    if not CHECKPOINT_PATH.exists():
+    path = Path(CHECKPOINT_PATH)
+    if not path.exists():
         return {"state": "unknown"}
     try:
-        from backend.services.npc_agent_runtime import persisted_agent_status
-        agent_status = await asyncio.to_thread(
-            persisted_agent_status, CHECKPOINT_PATH, character_id, turn_id, timeline_epoch
-        )
-        if agent_status:
-            return agent_status
-        runtime = await _get_runtime("environment")
-        suffix = ":" + timeline_epoch if timeline_epoch else ""
-        candidates = [
-            _runtime_thread_id(f"{character_id}:{kind}:{turn_id}{suffix}")
-            for kind in ("environment", "npc_dialogue")
-        ]
-        placeholders = ",".join("?" for _ in candidates)
-        async with _connection_lock(runtime):
-            async with runtime["connection"].execute(
-                f"""
-                SELECT kind, status, updated_at, recovered
-                FROM touhou_turn_threads
-                WHERE thread_id IN ({placeholders})
-                ORDER BY updated_at DESC
-                LIMIT 1
-                """,
-                tuple(candidates),
-            ) as cursor:
-                row = await cursor.fetchone()
-        if row is None:
-            return {"state": "unknown"}
-        return {
-            "state": str(row[1]),
-            "kind": str(row[0]),
-            "updated_at": float(row[2]),
-            "recovered": bool(row[3]),
-            "persisted": True,
-        }
-    except Exception as exc:
+        return await asyncio.to_thread(_read_persisted_status, path, character_id, turn_id, timeline_epoch)
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
         return {"state": "unknown", "error": str(exc)}
 
 

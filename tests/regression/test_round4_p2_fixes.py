@@ -13,7 +13,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -159,9 +159,9 @@ class TestP2BackendAndPackaging(unittest.TestCase):
             path_a = Path(tmp) / "profile_a" / "api_key.dat"
             path_b = Path(tmp) / "profile_b" / "api_key.dat"
             path_legacy = Path(tmp) / "legacy" / "api_key.dat"
-            with patch.dict(sys.modules, {"keyring": fake_keyring}), patch.object(
-                secret_store.os, "name", "posix"
-            ):
+            fake_os = MagicMock(wraps=secret_store.os)
+            fake_os.name = "posix"
+            with patch.dict(sys.modules, {"keyring": fake_keyring}), patch.object(secret_store, "os", fake_os):
                 secret_store.save_secret(path_a, "sk-profile-alpha")
                 secret_store.save_secret(path_b, "sk-profile-beta")
                 self.assertEqual(secret_store.load_secret(path_a), "sk-profile-alpha")
