@@ -1,5 +1,11 @@
 # TouHou Changelog
 
+## v0.19.1
+
+- Keep interrupted character and task saves together across repeated Windows file locks. Opening the character list previews a pending save without changing it. Resume the record to finish writing it, including when the first character file was interrupted.
+- Exclude pending saves from NPC conversion targets. Writing a converted character to the global roster requires an explicit choice.
+- Preserve Chinese reports on legacy Windows pipes. Exercise equivalent save paths and both KaiTi and SimSun snapshots on supported Windows installations.
+
 ## v0.19.0
 
 - Play all twelve incidents offline as an editor. Choose a lead, travel, interview the witness, check a proof and decide whom to tell. Your decisions change the next invitation, the photo challenge and the campaign path.
