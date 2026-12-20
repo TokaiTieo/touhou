@@ -332,12 +332,20 @@ def _resolve_final_ending(character: Dict, incident: Dict) -> Optional[str]:
     return ending_id
 
 
+def sync_investigation_stage(incident: Dict) -> None:
+    """NPC schedules use this stage immediately, including before the next trip."""
+    if incident.get("status") == "active":
+        progress = _number(incident.get("investigation_progress"))
+        incident["stage"] = "confrontation" if progress >= 70 else "investigation" if progress >= 20 else "discovery"
+
+
 def sync_incident_from_tasks(
     character: Dict,
     tasks_data: Dict,
     result: Optional[Dict] = None,
     *,
     action_text: Optional[str] = None,
+    resolution_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     incident = ensure_incident_state(character, tasks_data)
     completed = _completed_ids(tasks_data)
@@ -349,6 +357,7 @@ def sync_incident_from_tasks(
         _clamp(_number(incident.get("investigation_progress"), 0.0)),
         min(95, len(incident["clue_ids"]) * 20),
     )
+    sync_investigation_stage(incident)
     reward_delta = {}
     if completion_task_id in completed and incident.get("status") != "resolved":
         definitions = load_incident_definitions()
@@ -370,8 +379,8 @@ def sync_incident_from_tasks(
             incident["rewards_claimed"] = True
         else:
             reward_delta = _apply_resolution_reward(character, incident)
-        if action_text is not None:
-            apply_resolution_path(character, result if result is not None else {}, action_text)
+        if action_text is not None or resolution_path is not None:
+            apply_resolution_path(character, result if result is not None else {}, action_text or "", path=resolution_path)
         if is_final:
             incident["chronicle"] = build_chronicle_summary(character)
             is_hard = bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode"))
@@ -403,7 +412,7 @@ def sync_incident_from_tasks(
     return incident
 
 
-def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Optional[Dict]:
+def apply_resolution_path(character: Dict, result: Dict, action_text: str, *, path: Optional[str] = None) -> Optional[Dict]:
     """Record how an incident was solved using final action + accumulated incident route weights."""
     incident = character.get("incident_state")
     if not isinstance(incident, dict) or incident.get("status") != "resolved":
@@ -416,7 +425,10 @@ def apply_resolution_path(character: Dict, result: Dict, action_text: str) -> Op
         None,
     )
     weights = dict(incident.get("route_weights") or {})
-    if explicit_path:
+    if path in RESOLUTION_KEYWORDS:
+        # A trusted server rule can select a route without fabricating player dialogue.
+        path_id = path
+    elif explicit_path:
         path_id = explicit_path
     else:
         best_route, best_weight = max(
@@ -723,7 +735,5 @@ def advance_incident_state(
             "note": incident["escalation_note"],
         }
 
-    progress = _number(incident.get("investigation_progress"))
-    incident["stage"] = "confrontation" if progress >= 70 else "investigation" if progress >= 20 else "discovery"
     sync_incident_from_tasks(character, tasks_data or {}, result)
     return incident

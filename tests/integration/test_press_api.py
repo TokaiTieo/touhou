@@ -1,0 +1,261 @@
+"""Exercise both offline campaigns through the real command queue and save files."""
+
+import tempfile
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from backend import world_manager as storage
+from backend.services.codex_service import load_codex
+from backend.services.incident_service import sync_incident_from_tasks
+from backend.services.life_simulation_service import life_context
+from backend.services.press.editions import ISSUES, LETTER
+from backend.services.press.rules import PAPER, PRIVATE
+from backend.services.turn_service import apply_task_updates
+from tests.integration.traveller import TravellerAPICase
+
+URL = "/api/ghost/press"
+ATLAS = "/api/ghost/locations/atlas"
+ROOT = "touhou_rift"
+SHRINE = "博丽神社"
+
+
+class PressAPITests(TravellerAPICase):
+    player_name = "排字员"
+
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("backend.services.codex_service._codex_path", return_value=folder / "codex.json"))
+        super().setUp()
+
+    def read(self, url=URL, **options):
+        res = self.client.get(url, headers=self.headers, params={"character_id": self.cid, **options})
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def load(self):
+        return storage.load_character(self.cid)
+
+    def request(self, command, *, page=None, **data):
+        page = page or self.read()
+        return dict(character_id=self.cid, operation_id=uuid.uuid4().hex, key=page["key"],
+                    revision=page["revision"], epoch=page["epoch"], command=command, **data)
+
+    def send(self, req):
+        return self.client.post(URL, headers=self.headers, json=req)
+
+    def act(self, command, **options):
+        req = self.request(command, **options)
+        res = self.send(req)
+        self.assertEqual(res.status_code, 200, (command, req["key"], res.text[:250]))
+        data = res.json()
+        page = data["page"]
+        self.assertNotIn("life_state", data["character"])
+        self.assertEqual(page["revision"], req["revision"] + 1)
+        self.assertEqual(page["revision"], data["receipt"]["revision"])
+        self.assertEqual(page["revision"], data["character"]["state_revision"])
+        self.assertEqual(page["summary"], data["character"]["press"])
+        return page
+
+    def trip(self, target):
+        result = self.client.post("/api/ghost/travel", headers=self.headers,
+            json={"character_id": self.cid, "target_scene": target, "operation_id": uuid.uuid4().hex})
+        self.assertEqual(result.status_code, 200, result.text[:200])
+        return result.json()
+
+    def incident(self, action, **options):
+        res = self.client.post("/api/ghost/incident_command", headers=self.headers, json={
+            "character_id": self.cid, "operation_id": uuid.uuid4().hex, "action": action, **options})
+        self.assertEqual(res.status_code, 200, res.text[:200])
+        return res.json()["incident_state"]
+
+    def prove(self, route=0):
+        page = self.act("follow", pick=route)
+        lead = ISSUES[page["key"]].leads[route]
+        self.assertEqual(page["summary"]["place"], lead.place)
+        if page["current"] != lead.place:
+            self.trip(lead.place)
+        page = self.act("inspect")
+        self.assertEqual(page["trace"], lead.trace)
+        self.assertEqual(self.load()["incident_state"]["stage"], "investigation")
+        self.assertNotIn("puzzle", page)
+        atlas = self.read(ATLAS)
+        self.assertEqual(atlas["press"], page["summary"])
+        if not page["nearby"]:
+            places = [p for p in atlas["locations"] if lead.witness in p["expected"]]
+            self.assertTrue(places, f"{lead.witness} 没有可抵达的地点")
+            self.trip(min(places, key=lambda p: p["minutes"])["name"])
+        page = self.act("interview")
+        self.assertEqual(page["quote"], lead.quote)
+        self.assertEqual(page["step"], "prove")
+        self.assertNotIn("example", page["puzzle"])
+        self.assertNotIn(lead.finding, str(page["puzzle"]))
+        self.assertEqual(self.read(assist=True)["puzzle"]["example"], list(lead.answer))
+        page = self.act("prove", order=list(lead.answer), page=page)
+        self.assertEqual(page["step"], "decide")
+        self.assertEqual(self.load()["incident_state"]["stage"], "confrontation")
+        self.assertEqual(page["finding"], lead.finding)
+        return page
+
+    def test_campaign_both_routes_three_cycles_banquets_and_peace(self):
+        endings = ("ending_true_harmony", "ending_sage_investigator", "ending_hard_cycle")
+        for lap, ending in enumerate(endings):
+            route, choice = lap % 2, min(1, lap)
+            if lap:
+                state = self.incident("start_ng_plus", hard_mode=lap == 2)
+                self.assertEqual(state["hard_mode"], lap == 2)
+            previous = None
+            for i, (key, issue) in enumerate(ISSUES.items()):
+                if i:
+                    state = self.incident("start_next")
+                    self.assertEqual(state["variant"]["previous_path"], previous)
+                    self.assertEqual(state["id"], key)
+                start = self.read()
+                self.assertEqual((start["step"], start["cycle"], start["key"]), ("choose", lap + 1, key))
+                page = self.prove(route)
+                char = self.load()
+                self.assertGreaterEqual(char["incident_state"]["investigation_progress"], 85)
+                rep = char["reputation"].get(SHRINE, 0)
+                done = self.act("issue", pick=choice, page=page)
+                self.assertEqual(done, self.read())
+                self.assertIsNone(done["summary"])
+                self.assertEqual(done["step"], "printed")
+                self.assertEqual(done["printed"]["letter"], LETTER[i])
+                self.assertEqual(done["printed"]["witness"], issue.leads[route].witness)
+                self.assertEqual(done["printed"]["echo"], issue.decisions[choice].echo)
+                self.assertEqual(len(done["archive"]), lap * 12 + i + 1)
+                char = self.load()
+                self.assertEqual(char["reputation"][SHRINE], rep + 5)
+                state = char["incident_state"]
+                self.assertEqual(state["status"], "resolved")
+                self.assertTrue(state["rewards_claimed"])
+                previous = issue.decisions[choice].path
+                self.assertEqual(state["resolution_path"], previous)
+                self.assertEqual(char["incident_history"][-1]["path"], previous)
+                self.assertEqual(char["time"]["anomaly_state"], "waiting")
+                self.assertEqual(load_codex()["solved_incidents"][key]["clears"], lap + 1)
+                tasks = storage.load_tasks(self.cid)
+                self.assertFalse(any(t["id"] == state["completion_task_id"] for t in tasks["active_tasks"]))
+                complete = [t for t in tasks["completed_tasks"] if t["id"] == state["completion_task_id"]]
+                self.assertEqual(len(complete), 1)
+                self.assertIn(issue.leads[route].finding, complete[0]["completion_description"])
+                if not i:
+                    self.assertTrue(done["banquet"])
+                    feast = self.incident("banquet", travel_to_shrine=True)
+                    self.assertTrue(feast["banquet"]["held"])
+                    self.assertFalse(self.read()["banquet"])
+            self.assertEqual(state["ending_id"], ending)
+            self.assertEqual(state["chronicle"]["resolved_count"], 12)
+            self.assertEqual(len(state["chronicle"]["chapters"]), 12)
+            self.assertEqual(done["colophon"]["line"], LETTER)
+            self.assertEqual(done["colophon"]["closing"], PRIVATE if choice else PAPER)
+        self.assertIn("异变征服者·极", self.load()["titles"])
+        self.assertTrue(self.incident("enter_peace_mode")["peace_mode"])
+        self.assertEqual(len(self.read()["archive"]), 36)
+        self.assertEqual(set(load_codex()["endings"]), {*endings, "ending_peaceful_days"})
+
+    def test_publish_only_after_a_successful_commit_and_never_twice(self):
+        page = self.prove()
+        old, tasks = self.load(), storage.load_tasks(self.cid)
+        cmd = self.request("issue", pick=1, page=page)
+        with patch.object(storage, "save_turn_bundle", side_effect=storage.StaleTurnError):
+            self.assertEqual(self.send(cmd).status_code, 409)
+        self.assertEqual(old, self.load())
+        self.assertEqual(tasks, storage.load_tasks(self.cid))
+        self.assertFalse(load_codex()["solved_incidents"])
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(self.send, [cmd] * 3))
+        self.assertEqual([res.status_code for res in results], [200] * 3)
+        self.assertEqual(len({r.json()["receipt"]["entry"]["message_id"] for r in results}), 1)
+        after = self.load()
+        self.assertEqual(after["state_revision"], old["state_revision"] + 1)
+        self.assertEqual(after["incident_state"]["resolution_path"], "ritual")
+        self.assertEqual(after["player_state"]["结界共鸣"], old["player_state"]["结界共鸣"] + 10)
+        self.assertEqual(self.send(dict(cmd, pick=0)).status_code, 409)
+        self.assertEqual(self.send(self.request("issue", pick=1)).status_code, 409)
+        self.assertEqual(load_codex()["solved_incidents"][ROOT]["clears"], 1)
+        self.assertEqual(after, self.load())
+        self.incident("start_next")
+        late = self.send(cmd).json()
+        self.assertEqual(late["page"]["key"], "scarlet_mist_echo")
+        self.assertGreater(late["page"]["revision"], late["receipt"]["revision"])
+        self.assertEqual(load_codex()["solved_incidents"][ROOT]["clears"], 1)
+
+    def test_snapshot_branches_activate_different_witnesses_and_preserve_other_tasks(self):
+        original = self.cid
+        snap = storage.create_character_snapshot(original, self.load(), force=True)
+        initial = self.request("follow", pick=0)
+        first = self.prove(0)
+        self.act("issue", page=first, pick=0)
+        after = self.load()
+        self.cid = storage.restore_character_snapshot(original, snap["snapshot_id"], branch=True)["character_id"]
+        new = self.read()
+        self.assertNotEqual(new["epoch"], initial["epoch"])
+        self.assertEqual(self.send(dict(initial, character_id=self.cid, revision=new["revision"])).status_code, 409)
+        self.assertFalse(new["archive"])
+        self.prove(1)
+        finish = self.act("issue", pick=1)
+        self.assertEqual(finish["printed"]["witness"], "雾雨魔理沙")
+        self.assertEqual(after, storage.load_character(original))
+        self.assertEqual(after["incident_state"]["resolution_path"], "negotiation")
+        self.assertEqual(self.load()["incident_state"]["resolution_path"], "ritual")
+        self.assertEqual({t["id"] for t in storage.load_tasks(self.cid)["active_tasks"]},
+                         {t["id"] for t in storage.load_tasks(original)["active_tasks"]})
+        self.assertEqual(set(load_codex()["solved_incidents"][ROOT]["routes"]), {"共同修复", "结界仪式"})
+
+    def test_free_action_can_finish_first_and_the_old_issue_must_close(self):
+        self.prove()
+        old = self.request("issue", pick=1)
+        char, tasks = self.load(), storage.load_tasks(self.cid)
+        self.assertTrue(apply_task_updates(tasks, [{
+            "action": "complete", "task_id": "main_touhou_rift_01", "info": "自由行动已完成",
+        }]))
+        sync_incident_from_tasks(char, tasks, {}, action_text="符卡战斗")
+        storage.save_turn_bundle(self.cid, char, tasks)
+        finished = self.load()
+        self.assertEqual(finished["incident_state"]["resolution_path"], "spellcard")
+        self.assertEqual(self.send(old).status_code, 409)
+        self.assertEqual(self.send(self.request("issue", pick=1)).status_code, 409)
+        page = self.read()
+        self.assertEqual(page["step"], "closed")
+        self.assertEqual(page["archive"], [])
+        self.assertIsNone(page["summary"])
+        self.assertIsNone(self.read(ATLAS)["press"])
+        self.assertEqual(finished, self.load())
+        self.incident("start_next")
+        self.assertEqual(self.act("follow", pick=1)["key"], "scarlet_mist_echo")
+
+    def test_interview_first_hides_unseen_leads_guards_location_and_rejects_wrong_proof(self):
+        old = self.load()
+        self.assertEqual(self.client.get(URL, params={"character_id": self.cid}).status_code, 403)
+        page = self.read(assist=True)
+        self.assertNotIn("press", old["life_state"])
+        self.assertEqual(old, self.load())
+        for lead in ISSUES[ROOT].leads:
+            for spoiler in (lead.trace, lead.quote, lead.hint, lead.finding):
+                self.assertNotIn(spoiler, str(page))
+        follow = self.request("follow", pick=0)
+        for data in ({"key": []}, {"pick": False}, {"pick": 4}, {"path": "ritual"}, {"rewards": 100}):
+            self.assertEqual(self.send({**follow, **data}).status_code, 422)
+        self.assertEqual(self.send({**follow, "key": "market_ownership"}).status_code, 409)
+        self.act("follow", pick=0)
+        self.assertEqual(self.send(self.request("inspect")).status_code, 400)
+        self.assertEqual(self.send(self.request("issue", pick=1)).status_code, 400)
+        page = self.act("interview")
+        lead = ISSUES[ROOT].leads[0]
+        self.assertEqual(page["interview"], SHRINE)
+        self.assertNotIn(lead.trace, str(page))
+        self.assertIn(lead.quote, life_context(self.load(), SHRINE))
+        self.assertNotIn(lead.trace, life_context(self.load(), SHRINE))
+        self.assertNotIn("puzzle", self.read(assist=True))
+        self.trip(lead.place)
+        self.act("inspect")
+        info = self.read()
+        self.assertEqual(info["step"], "prove")
+        for order, expected in [([False], 422), (["1"], 422), ([2], 400), ([0, 0], 400)]:
+            self.assertEqual(self.send(self.request("prove", order=order)).status_code, expected)
+        self.assertEqual(self.read(), info)
+        self.assertNotIn("example", self.read()["puzzle"])
+        self.assertEqual(len([e for e in self.load()["life_state"]["shared_experiences"]
+                              if e["id"].startswith("press:")]), 1)

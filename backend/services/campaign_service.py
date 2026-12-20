@@ -61,7 +61,7 @@ def ensure_campaign(character: Dict) -> Dict:
     return campaign
 
 
-def finalize_incident_history(character: Dict, result: Optional[Dict] = None) -> Optional[Dict]:
+def finalize_incident_history(character: Dict, result: Optional[Dict] = None, *, publish: bool = True) -> Optional[Dict]:
     incident = character.get("incident_state", {}) or {}
     if incident.get("status") != "resolved" or not incident.get("resolution_path"):
         return None
@@ -105,18 +105,23 @@ def finalize_incident_history(character: Dict, result: Optional[Dict] = None) ->
         except Exception as exc:
             from backend.utils.runtime_diagnostics import record_suppressed_error
             record_suppressed_error("campaign_service.resolve_final_ending", exc)
+    if publish:
+        publish_incident_clear(incident)
+    return entry
+
+
+def publish_incident_clear(incident: Dict) -> None:
     try:
         from backend.services.codex_service import record_incident_clear
         record_incident_clear(
-            str(entry.get("id") or ""),
-            str(entry.get("title") or ""),
-            str(entry.get("path_title") or entry.get("path") or "自由解决"),
+            str(incident.get("id") or ""),
+            str(incident.get("title") or "幻想乡异变"),
+            str(incident.get("resolution_path_title") or incident.get("resolution_path") or "自由解决"),
             ending_id=str(incident.get("ending_id") or ""),
         )
     except Exception as exc:
         from backend.utils.runtime_diagnostics import record_suppressed_error
         record_suppressed_error("campaign_service.codex_incident_clear", exc)
-    return entry
 
 
 def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = False) -> Dict:

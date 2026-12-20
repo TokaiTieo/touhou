@@ -27,11 +27,14 @@ def read_page(character_id, view):
         raise HTTPException(422, detail=str(exc)) from exc
 
 
-async def record_page(request, *, namespace, view, settle, conflict, create_snapshot=True):
+async def record_page(request, *, namespace, view, settle, conflict, create_snapshot=True,
+                      with_tasks=False, after_commit=None):
     fields = request.model_dump(exclude={"character_id", "operation_id"})
 
     def change(character, tasks):
         try:
+            if with_tasks:
+                return settle(character, tasks=tasks, **fields)
             return settle(character, **fields)
         except conflict as exc:
             raise HTTPException(409, detail=str(exc)) from exc
@@ -40,7 +43,7 @@ async def record_page(request, *, namespace, view, settle, conflict, create_snap
 
     receipt = await execute_character_command(
         request.character_id, request.operation_id, {namespace: fields}, change,
-        create_snapshot=create_snapshot,
+        create_snapshot=create_snapshot, after_commit=after_commit,
     )
     # Return the latest book even if a delayed retry found an older receipt.
     current, page = read_page(request.character_id, view)

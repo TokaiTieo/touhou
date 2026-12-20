@@ -402,6 +402,11 @@ def life_context(character, scene):
         note = outing_context(character)
         if note:
             parts.append(note)
+    if "press" in state:
+        from backend.services.press.presentation import context_line as press_context
+        note = press_context(character)
+        if note:
+            parts.append(note)
     if "soundwalk" in state:
         from backend.services.soundwalk.presentation import context_line as sound_context
         note = sound_context(character)
