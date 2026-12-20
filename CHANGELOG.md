@@ -1,5 +1,9 @@
 # TouHou Changelog
 
+## v0.19.2
+
+- Keep the text on Continue and Resume readable when the pointer rests on a save. Show keyboard focus on the title screen's creation, resume and continue buttons in light, dark and high contrast modes.
+
 ## v0.19.1
 
 - Keep interrupted character and task saves together across repeated Windows file locks. Opening the character list previews a pending save without changing it. Resume the record to finish writing it, including when the first character file was interrupted.
