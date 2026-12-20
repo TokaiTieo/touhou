@@ -594,7 +594,8 @@ def datetime_now() -> str:
     return datetime.now().isoformat()
 
 
-def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_name: str = None) -> Dict[str, Any]:
+def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_name: str = None,
+                        *, selected_card: str = None) -> Dict[str, Any]:
     """Return a deterministic ruling that can be injected before narrative generation."""
     active_duel = _active_duel_for(character)
     intent = _battle_intent(action_text, active_duel)
@@ -607,8 +608,10 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         effective_npc_name = str(active_duel["opponent"])
     opponent = _find_opponent(intent.focus, scene_npcs or [], effective_npc_name, active_duel=active_duel)
     opponent_name = opponent.get("name") or npc_name or "当前对手"
-    spell_name = _spellcard_name(action_text, None, character)
-    if tactic == "switch_card" and active_duel:
+    # A validated loadout slot is data. A name containing quotes, "认输"
+    # or "休息" must never change the chosen tactic or the fatigue cost.
+    spell_name = selected_card or _spellcard_name(action_text, None, character)
+    if tactic == "switch_card" and active_duel and not selected_card:
         spell_name = _select_switched_spellcard(character, action_text, active_duel.get("spellcard_name", spell_name))
 
     if character.get("gm_mode"):
@@ -899,6 +902,7 @@ def resolve_turn_rules(
     scene_npcs=None,
     npc_name: str = None,
     preview: Dict = None,
+    *, publish_unlock: bool = True,
 ) -> Dict[str, Any]:
     """Apply deterministic state costs, dead-stat mechanics, and multi-phase battle rules."""
     state = character.setdefault("player_state", {})
@@ -1168,7 +1172,9 @@ def resolve_turn_rules(
             result["spellcard_result"]["mastery"] = mastery_progress
             try:
                 from backend.services.progression_service import maybe_learn_boss_spellcard
-                learned_card = maybe_learn_boss_spellcard(character, str(ruling.get("opponent") or ""), outcome)
+                learned_card = maybe_learn_boss_spellcard(
+                    character, str(ruling.get("opponent") or ""), outcome, publish=publish_unlock,
+                )
                 if learned_card:
                     result["spellcard_result"]["learned_spellcard"] = learned_card
             except Exception as exc:

@@ -26,6 +26,7 @@ def apply_turn_resolution(
     npc_name: str = None,
     rule_preview: Dict = None,
     turn_id: str = None,
+    *, publish_unlock: bool = True,
 ) -> Dict:
     applied_turns = character.get("resolved_turn_ids", [])
     if turn_id and turn_id in applied_turns:
@@ -43,7 +44,8 @@ def apply_turn_resolution(
         return {"tasks_dirty": False, "state_delta": {}, "progression_delta": {},
                 "incident_state": None, "offscreen_updates": []}
     resolve_turn_rules(
-        character, result, action_text, scene_npcs or [], npc_name=npc_name, preview=rule_preview
+        character, result, action_text, scene_npcs or [], npc_name=npc_name, preview=rule_preview,
+        publish_unlock=publish_unlock,
     )
     apply_progression_updates(character, result, scene, performed_text(action_text))
     advance_incident_state(character, result, action_text, tasks_data, rule_preview)

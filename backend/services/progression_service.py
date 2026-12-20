@@ -404,7 +404,8 @@ def delete_custom_spellcard(character: Dict, name: str) -> bool:
     return len(character["custom_spellcards"]) < before
 
 
-def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str) -> Optional[Dict]:
+def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str,
+                               *, publish: bool = True) -> Optional[Dict]:
     """Unlock a boss-derived spellcard upon defeating or high-favor sparring an iconic boss."""
     if not opponent_name:
         return None
@@ -446,13 +447,19 @@ def maybe_learn_boss_spellcard(character: Dict, opponent_name: str, outcome: str
     loadout = character.setdefault("spellcard_loadout", [])
     if isinstance(loadout, list) and card["name"] not in loadout and len(loadout) < 6:
         loadout.append(card["name"])
+    if publish:
+        publish_spellcard_unlock(card)
+    return card
+
+
+def publish_spellcard_unlock(card: Dict) -> None:
+    """A journal transaction can postpone the shared unlock until after its commit."""
     try:
         from backend.services.codex_service import record_spellcard_unlock
         record_spellcard_unlock(card["name"], source=card["source"], trait=card["trait"])
     except Exception as exc:
         from backend.utils.runtime_diagnostics import record_suppressed_error
         record_suppressed_error("progression.record_spellcard_unlock", exc)
-    return card
 
 
 def _change_reputation(character: Dict, faction: str, delta: float, reason: str, source: str) -> Dict:
