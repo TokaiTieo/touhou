@@ -66,7 +66,9 @@ def create_snapshot(
             "signature": signature,
             "save_version": data.get("save_version", save_version),
         },
-        "character": data,
+        # Restores always start a new epoch and reset command receipts.
+        # The live save and transaction journal must retain the original list.
+        "character": {**data, "command_receipts": []} if data.get("command_receipts") else data,
         "tasks": tasks,
     }
     atomic_write(snapshots_dir / f"{snapshot_id}.json", payload)

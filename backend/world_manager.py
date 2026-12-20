@@ -71,7 +71,15 @@ def _atomic_json_write(path: Path, data: Any):
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
+            # Save bundles can contain 60 full command results. Encode these in
+            # one pass rather than formatting and writing every nested token.
+            # Keep the JSON schema and existing atomic commit protocol intact.
+            bundle = data.get("character") if isinstance(data, dict) else None
+            if ((isinstance(data, dict) and "command_receipts" in data)
+                    or (isinstance(bundle, dict) and "command_receipts" in bundle)):
+                handle.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+            else:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, path)

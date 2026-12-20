@@ -100,9 +100,9 @@ def canonical_npc_id(identity):
     return _registry_data()[3].get(identity, identity) if isinstance(identity, str) else identity
 
 
-def normalize_npc_references(value):
+def normalize_npc_references(value, *, registry=None):
     """Normalize explicit metadata, never rewrite narrative or evidence originals."""
-    _, _, names, ids = _registry_data()
+    _, _, names, ids = _registry_data() if registry is None else registry
 
     def visit(value):
         if isinstance(value, list):
@@ -208,7 +208,12 @@ def migrate_npc_identities(character):
     """Archive conflicting originals; union memories, prefer latest dated state."""
     changed = False
     affected = set()
+    # Reconcile every section against the same registry. A live edit during
+    # a load must not produce two identities for a single character.
     registry = _registry_data()
+
+    def canonical(name):
+        return registry[2].get(name, name) if isinstance(name, str) else name
 
     def reconcile(mapping, path, *, text=False, identity_keys=False):
         nonlocal changed
@@ -220,7 +225,7 @@ def migrate_npc_identities(character):
                 continue
             if alias not in mapping:
                 continue
-            affected.add(canonical_npc_name(name))
+            affected.add(canonical(name))
             snapshots = character.setdefault("npc_identity_archive", {})
             snapshots.setdefault(path, copy.deepcopy(mapping))
             old = mapping.pop(alias)
@@ -256,7 +261,7 @@ def migrate_npc_identities(character):
             for key, edge in list(graph.items()):
                 if not isinstance(edge, dict) or not isinstance(edge.get("npcs"), list):
                     continue
-                names = list(dict.fromkeys(canonical_npc_name(name) for name in edge["npcs"]))
+                names = list(dict.fromkeys(canonical(name) for name in edge["npcs"]))
                 if names != edge["npcs"]:
                     character.setdefault("npc_identity_archive", {}).setdefault("npc_agency.social_graph", copy.deepcopy(graph))
                     updated = copy.deepcopy(edge)
@@ -275,7 +280,7 @@ def migrate_npc_identities(character):
                   "npc_memories", "npc_memory_archive", "npc_memory_layers", "npc_runtime", "npc_agency",
                   "relationship_dimensions", "relationship_proposals", "gift_history", "spellcard_history", "life_state"):
         original = character.get(field)
-        normalized = normalize_npc_references(original)
+        normalized = normalize_npc_references(original, registry=registry)
         if normalized != original:
             character.setdefault("npc_identity_archive", {}).setdefault(field, copy.deepcopy(original))
             character[field] = normalized
@@ -304,6 +309,6 @@ def migrate_npc_identities(character):
             mapping = character.get(field, {})
             if isinstance(mapping, dict):
                 for key in list(mapping):
-                    if canonical_npc_name(key) in affected:
+                    if canonical(key) in affected:
                         mapping.pop(key, None)
     return changed
