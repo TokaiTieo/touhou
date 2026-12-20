@@ -13,13 +13,14 @@ STATE_FIELDS = (
 
 
 def _derived_hud_fields(character):
-    from backend.services.life_simulation_service import active_festival_for_day
+    from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
     day = max(1, int((character.get("time") or {}).get("current_day", 1) or 1))
     return {
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(day),
+        "local_activity": suggested_activity(character),
     }
 
 

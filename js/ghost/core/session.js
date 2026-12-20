@@ -79,6 +79,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             inventoryState: result.inventory_state || { items: [], currency: 0, equipped: [] },
             spellcardLoadout: Array.isArray(result.spellcard_loadout) ? result.spellcard_loadout : [],
             activeDuel: result.active_duel || null,
+            localActivity: result.local_activity || null,
             ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
             seasonWeather: result.season_weather || null,
             activeFestival: result.active_festival || null,
@@ -217,8 +218,12 @@ export async function exitGhostMode() {
 // 刷新角色时间
 export async function refreshCharacterTime() {
     try {
-        const result = await apiCall('/ghost/character/' + encodeURIComponent(state.currentSession.characterId) + '?view=state');
+        const id = state.currentSession.characterId;
+        const session = state.currentSession;
+        const result = await apiCall('/ghost/character/' + encodeURIComponent(id) + '?view=state');
+        if (id !== state.currentSession.characterId || session !== state.currentSession) return;
         if (result?.time) {
+            state.syncSceneActions(result);
             state.currentSession.time = result.time;
             state.currentSession.playerState = result.player_state || state.currentSession.playerState || {};
             state.currentSession.incidentState = result.incident_state || state.currentSession.incidentState || {};

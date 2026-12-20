@@ -87,6 +87,24 @@ class LifeAPITests(unittest.TestCase):
         wrong = self.command(**{**payload, "target": "fishing"})
         self.assertEqual(wrong.status_code, 409)
 
+    def test_local_suggestion_is_bounded_and_follows_available_activities(self):
+        loaded = self.client.post("/api/ghost/load_character", headers=self.headers,
+            json={"character_id": self.identity}).json()
+        self.assertEqual(loaded["local_activity"], {"id": "shrine_work", "title": "神社帮工", "scene": "博丽神社"})
+        value = storage.load_character(self.identity)
+        value["status"]["current_scene"] = "人间之里"
+        value.update(inventory_state={"items": [], "capacity": 1, "currency": 300}, resources={}, inventory=[])
+        storage.save_character(self.identity, value)
+        view = self.client.get(f"/api/ghost/character/{self.identity}?view=state", headers=self.headers).json()
+        self.assertIsNone(view["local_activity"])
+        self.assertNotIn("life_state", view)
+        buy = self.client.post("/api/ghost/world_service_action", headers=self.headers,
+            json={"character_id": self.identity, "action": "buy_item", "item_id": "village_ingredient",
+                  "operation_id": "buy-one"})
+        self.assertEqual(buy.json()["character"]["local_activity"]["id"], "cooking")
+        lunch = self.command(command="activity", target="cooking", operation_id="cook-one")
+        self.assertIsNone(lunch.json()["character"]["local_activity"])
+
     def test_buy_31st_ingredient_then_cook_and_retry(self):
         value = storage.load_character(self.identity)
         value["status"]["current_scene"] = "人间之里"

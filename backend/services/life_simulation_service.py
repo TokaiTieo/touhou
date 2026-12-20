@@ -63,6 +63,15 @@ def _activity_blocker(character, activity, scene):
     return ""
 
 
+def suggested_activity(character):
+    """Only the first playable activity, without diaries or NPC state."""
+    scene = (character.get("status") or {}).get("current_scene")
+    for activity in life_content()["activities"]:
+        if activity["scene"] == scene and not _activity_blocker(character, activity, scene):
+            return {key: activity[key] for key in ("id", "title", "scene")}
+    return None
+
+
 def activity_preview(character, text, scene):
     effective = performed_text(text)
     for activity in life_content()["activities"]:

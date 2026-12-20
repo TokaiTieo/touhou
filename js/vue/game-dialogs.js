@@ -221,10 +221,14 @@ export const DetailDialog = defineComponent({
             inventoryBusy.value = `${action}:${item.name}`;
             inventoryMessage.value = '';
             try {
+                const id = state.currentSession.characterId;
                 const result = await performInventoryAction(
-                    state.currentSession.characterId, action, item.name,
+                    id, action, item.name,
                     action === 'gift' ? giftTarget.value : ''
                 );
+                if (id !== state.currentSession.characterId) return;
+                state.syncSceneActions(result);
+                if (result.inventory) state.currentSession.inventoryState = result.inventory;
                 inventoryItems.value = result.inventory?.items || [];
                 equippedItems.value = result.inventory?.equipped || [];
                 state.currentSession.playerState = result.player_state || state.currentSession.playerState;

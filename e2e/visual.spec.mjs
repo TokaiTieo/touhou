@@ -103,12 +103,18 @@ test('captures the single-root Vue interface on desktop and mobile', async ({ pa
         return response.json();
     });
     await page.reload();
+    const lazyRequests = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (['/api/ghost/life', '/api/ghost/agent_mode', '/api/ghost/world_services'].includes(path)) lazyRequests.push(path);
+    });
     await page.locator('.character-card').filter({ hasText: 'Vue视觉验收者' }).getByRole('button', { name: '继续异变' }).click();
     await expect(page.locator('.th-game')).toBeVisible({ timeout: 20_000 });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.locator('.th-npc').first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('.th-suggestions button').first()).toBeVisible();
+    await expect(page.locator('.th-suggestions button').first()).toContainText('神社帮工');
+    expect(lazyRequests).toEqual([]);
     await expect(page.locator('.th-suggestions')).toContainText('博丽灵梦');
     await page.waitForTimeout(450);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);

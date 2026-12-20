@@ -215,8 +215,8 @@ function buildSuggestions() {
     if (task && !resolved) {
         items.push({ label: '推进目标', mark: '录', action: `围绕任务「${task.name}」寻找下一条线索`, speech: '' });
     }
-    const activity = gameUi.lifeData?.activities?.find(item => item.scene === scene && item.available);
-    if (activity) items.unshift({ label: activity.title, mark: '日', action: activity.title, speech: '' });
+    const activity = state.currentSession.localActivity;
+    if (activity?.scene === scene) items.unshift({ label: activity.title, mark: '日', action: activity.title, speech: '' });
     return items.slice(0, 4);
 }
 
@@ -1108,6 +1108,7 @@ export const GameScreen = defineComponent({
                     if (res.character.campaign_state) state.currentSession.campaignState = res.character.campaign_state;
                     if (res.character.player_state) state.currentSession.playerState = res.character.player_state;
                     if (res.character.time) state.currentSession.time = res.character.time;
+                    state.syncSceneActions(res.character);
                     if (res.character.inventory_state) state.currentSession.inventoryState = res.character.inventory_state;
                     if (Array.isArray(res.character.aya_news)) state.currentSession.ayaNews = res.character.aya_news;
                     if (res.character.season_weather) state.currentSession.seasonWeather = res.character.season_weather;
@@ -1164,6 +1165,7 @@ export const GameScreen = defineComponent({
                 }
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.time) state.currentSession.time = character.time;
+                state.syncSceneActions(character);
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
                 if (character.season_weather) state.currentSession.seasonWeather = character.season_weather;
                 if ('active_festival' in character) state.currentSession.activeFestival = character.active_festival || null;

@@ -462,7 +462,9 @@ async def inventory_action(request: InventoryActionRequest):
                 item_name=request.item_name, npc_name=request.npc_name or "")
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        from backend.services.life_simulation_service import suggested_activity
         return {"status": "ok", "result": result, "inventory": character.get("inventory_state", {}),
+                "local_activity": suggested_activity(character),
                 "relationships": character.get("relationships_map", {}), "player_state": character.get("player_state", {})}
     return await execute_character_command(request.character_id, request.operation_id,
         request.model_dump(exclude={"operation_id"}), change)

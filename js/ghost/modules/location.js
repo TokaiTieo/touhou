@@ -170,6 +170,7 @@ export async function switchScene(newScene, options = {}) {
         const travelResp = await travelToLocation(state.currentSession.characterId, newScene);
         const travel = travelResp?.travel || {};
         const character = travelResp?.character || {};
+        state.syncSceneActions(character);
         state.currentSession.currentScene = newScene;
         sessionStorage.setItem('ghost_current_scene', newScene);
         if (character.time) state.currentSession.time = character.time;

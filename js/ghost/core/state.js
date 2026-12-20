@@ -25,6 +25,7 @@ export const GhostState = reactive({
         inventoryState: { items: [], currency: 0, equipped: [] },
         spellcardLoadout: [],
         activeDuel: null,
+        localActivity: null,
         ayaNews: [],
         seasonWeather: null,
         activeFestival: null
@@ -78,6 +79,7 @@ export const GhostState = reactive({
             inventoryState: { items: [], currency: 0, equipped: [] },
             spellcardLoadout: [],
             activeDuel: null,
+            localActivity: null,
             ayaNews: [],
             seasonWeather: null,
             activeFestival: null
@@ -96,6 +98,11 @@ export const GhostState = reactive({
         this.resetTasks();
     },
     
+    syncSceneActions(payload) {
+        if (!payload || (payload.character_id && payload.character_id !== this.currentSession.characterId)) return;
+        if ('local_activity' in payload) this.currentSession.localActivity = payload.local_activity;
+    },
+
     updateSession(data) {
         Object.assign(this.currentSession, data);
     },

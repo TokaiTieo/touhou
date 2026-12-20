@@ -55,7 +55,8 @@ export default defineComponent({
                     apiCall(`/ghost/agent_mode?character_id=${encodeURIComponent(id)}`),
                     getWorldServices(id).catch(() => null)
                 ]);
-                if (disposed || request !== sequence || id !== state.currentSession.characterId) return;
+                if (disposed || request !== sequence || id !== state.currentSession.characterId
+                    || result.scene !== state.currentSession.currentScene) return;
                 data.value = result;
                 agent.value = agentResult;
                 services.value = servicesResult;
@@ -82,6 +83,15 @@ export default defineComponent({
             state.currentSession.time?.current_hour, state.currentSession.currentScene, gameUi.sidebarTab],
             ([, , , currentScene, tab], oldValues) => {
                 if (!oldValues || oldValues[0] !== state.currentSession.characterId) {
+                    sequence++;
+                    lastFetchKey = '';
+                    data.value = null;
+                    services.value = null;
+                    agent.value = null;
+                    gameUi.lifeData = null;
+                    message.value = '';
+                    error.value = '';
+                    day.value = 1;
                     lastKnownScene = '';
                     scene.value = currentScene || '';
                     target.value = '';
@@ -106,6 +116,9 @@ export default defineComponent({
                 gameUi.lifeData = result.life;
                 message.value = result.message;
                 const character = result.character || {};
+                state.syncSceneActions(character);
+                if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
+                if (character.incident_state) state.currentSession.incidentState = character.incident_state;
                 state.currentSession.time = character.time || state.currentSession.time;
                 state.currentSession.playerState = character.player_state || state.currentSession.playerState;
                 state.currentSession.relationshipsMap = character.relationships_map || state.currentSession.relationshipsMap;
@@ -138,6 +151,7 @@ export default defineComponent({
                 services.value = res.services || services.value;
                 message.value = res.result?.summary || '已完成幻想乡交易';
                 const character = res.character || {};
+                state.syncSceneActions(character);
                 if (character.time) state.currentSession.time = character.time;
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
