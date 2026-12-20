@@ -30,12 +30,28 @@ def create_snapshot(
     max_snapshots: int = 40,
     label: Optional[str] = None,
     force: bool = False,
+    manual: bool = False,
 ) -> Optional[Dict]:
     snapshots_dir.mkdir(parents=True, exist_ok=True)
     require_supported_save(data)
     signature = snapshot_signature(data, tasks)
+    # Each player marker should survive a long session of automatic turns.
+    # Keep both windows bounded. Legacy timestamp-only filenames stay valid.
+    snapshot_id = None
+    if manual:
+        key = json.dumps([character_id, signature, label], ensure_ascii=False)
+        snapshot_id = "manual-" + uuid.uuid5(uuid.NAMESPACE_URL, key).hex
+        if (snapshots_dir / f"{snapshot_id}.json").exists():
+            previous = load_snapshot(snapshots_dir, snapshot_id)
+            saved = previous.get("metadata")
+            if (not isinstance(saved, dict) or saved.get("snapshot_id") != snapshot_id
+                    or saved.get("character_id") != character_id or saved.get("signature") != signature
+                    or snapshot_signature(previous["character"], previous.get("tasks")) != signature):
+                raise ValueError("手动节点记录不完整，请检查存档。")
+            return saved
     existing = sorted(
-        snapshots_dir.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True
+        (p for p in snapshots_dir.glob("*.json") if p.name.startswith("manual-") == manual),
+        key=lambda path: path.stat().st_mtime_ns, reverse=True,
     )
     if existing and not force:
         try:
@@ -48,7 +64,7 @@ def create_snapshot(
             pass
 
     now = datetime.now()
-    snapshot_id = now.strftime("%Y%m%d_%H%M%S_%f")
+    snapshot_id = snapshot_id or now.strftime("%Y%m%d_%H%M%S_%f")
     history = data.get("conversation_history", []) or []
     if not isinstance(history, list):
         history = []
@@ -61,6 +77,7 @@ def create_snapshot(
             "character_id": character_id,
             "created_at": now.isoformat(),
             "label": label or f"对话节点 {history_count(data)}",
+            **({"manual": True} if manual else {}),
             "history_count": history_count(data),
             "scene": status.get("current_scene", "未知"),
             "signature": signature,
@@ -133,6 +150,7 @@ def prepare_restore_payload(
     *,
     branch: bool = False,
     branch_name: Optional[str] = None,
+    branch_id: Optional[str] = None,
     snapshot_id: str = "",
     memory_corrections: Optional[Dict] = None,
 ) -> Dict:
@@ -143,7 +161,7 @@ def prepare_restore_payload(
     target_id = character_id
     character["character_id"] = character_id
     if branch:
-        target_id = str(uuid.uuid4())
+        target_id = branch_id or str(uuid.uuid4())
         character["character_id"] = target_id
         profile = character.setdefault("profile", {})
         cleaned_branch_name = str(branch_name or "").strip()
@@ -153,6 +171,7 @@ def prepare_restore_payload(
         character["branch_origin"] = {
             "character_id": character_id,
             "snapshot_id": snapshot_id,
+            **({"requested_name": cleaned_branch_name} if branch_id else {}),
         }
     character.pop("_migrated", None)
     character["command_receipts"] = []

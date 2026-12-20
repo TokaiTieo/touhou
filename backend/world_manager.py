@@ -7,6 +7,7 @@ import logging
 import shutil
 import tempfile
 import threading
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime
@@ -170,18 +171,22 @@ def get_character_snapshots_dir(character_id: str, world_id: str = None, *, crea
     return path
 
 
-def create_character_snapshot(character_id: str, data: Dict, world_id: str = None, label: str = None, force: bool = False):
+def create_character_snapshot(character_id: str, data: Dict, world_id: str = None, label: str = None,
+                              force: bool = False, *, manual: bool = False):
     snapshots_dir = get_character_snapshots_dir(character_id, world_id)
     tasks_path = get_tasks_path(character_id, world_id)
     tasks = get_default_tasks()
     if tasks_path.exists():
         try:
-            with open(tasks_path, encoding="utf-8") as handle:
+            with open(tasks_path, encoding="utf-8-sig") as handle:
                 loaded_tasks = json.load(handle)
-                if isinstance(loaded_tasks, dict):
-                    tasks = loaded_tasks
-        except (OSError, json.JSONDecodeError):
-            pass
+            if manual and not _is_valid_tasks_payload(loaded_tasks):
+                raise ValueError("任务数据不完整，无法记录手动节点。")
+            if isinstance(loaded_tasks, dict):
+                tasks = loaded_tasks
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            if manual:
+                raise
     return create_snapshot(
         character_id,
         data,
@@ -192,6 +197,7 @@ def create_character_snapshot(character_id: str, data: Dict, world_id: str = Non
         max_snapshots=MAX_CHARACTER_SNAPSHOTS,
         label=label,
         force=force,
+        manual=manual,
     )
 
 
@@ -210,8 +216,22 @@ def inspect_character_snapshots(character_id: str, world_id: str = None) -> List
     return inspect_snapshots(snapshots_dir, get_characters_dir(world_id))
 
 
-def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool = False, branch_name: str = None, world_id: str = None) -> Dict:
+def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool = False, branch_name: str = None,
+                               world_id: str = None, *, operation_id: str = None) -> Dict:
     with character_write_lock(character_id, world_id):
+        branch_id = None
+        if branch and operation_id:
+            # Losing the first HTTP reply must not create a second character
+            # or replay an earlier state onto one that has already advanced.
+            identity = json.dumps(["branch", world_id or DEFAULT_WORLD_ID, character_id, operation_id])
+            branch_id = str(uuid.uuid5(uuid.NAMESPACE_URL, identity))
+            if has_character_files(branch_id, world_id):
+                saved = load_character(branch_id, world_id)
+                expected = {"character_id": character_id, "snapshot_id": snapshot_id,
+                            "requested_name": str(branch_name or "").strip()}
+                if not saved or saved.get("branch_origin") != expected:
+                    raise StaleTurnError("分支记录与本次选择不一致，请重新查看存档。")
+                return {"character_id": branch_id, "branched": True, "profile": saved.get("profile", {})}
         payload = load_snapshot(get_character_snapshots_dir(character_id, world_id), snapshot_id)
         current_path = contained_path(get_characters_dir(world_id), f"{character_id}.json")
         memory_corrections = {}
@@ -230,6 +250,7 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
             get_default_tasks,
             branch=branch,
             branch_name=branch_name,
+            branch_id=branch_id,
             snapshot_id=snapshot_id,
             memory_corrections=memory_corrections,
         )
@@ -253,7 +274,9 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
                     backup = contained_path(get_characters_dir(world_id), "_recovery", f"{character_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
                     backup.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(current_path, backup)
-        save_turn_bundle(target_id, character, tasks, world_id, recover_corrupt=not branch, create_snapshot=False)
+        save_turn_bundle(target_id, character, tasks, world_id, recover_corrupt=not branch, create_snapshot=False,
+                         expected_character_revision=0 if branch else None,
+                         expected_tasks_revision=0 if branch else None)
         create_character_snapshot(target_id, character, world_id, label="分支起点" if branch else "恢复点", force=True)
         return {"character_id": target_id, "branched": branch, "profile": character.get("profile", {})}
 

@@ -45,6 +45,8 @@ from backend.version import DISPLAY_VERSION
 from backend.services.storage_paths import safe_identifier, require_identifier, contained_path
 from backend.services.save_upgrade_service import write_upgrade_artifacts
 from backend.world_manager import (
+    StaleTurnError,
+    character_write_lock,
     create_character_snapshot,
     ensure_character_fields,
     get_characters_dir,
@@ -104,6 +106,7 @@ class RewriteMessageRequest(CommandRequest):
 
 
 class RestoreSnapshotRequest(BaseModel):
+    operation_id: Optional[str] = Field(default=None, max_length=128)
     character_id: str
     snapshot_id: str
     branch: bool = False
@@ -573,7 +576,10 @@ async def restore_snapshot(request: RestoreSnapshotRequest):
             request.snapshot_id,
             branch=request.branch,
             branch_name=request.branch_name,
+            operation_id=request.operation_id,
         )
+    except StaleTurnError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
@@ -707,7 +713,6 @@ async def import_character(request: ImportCharacterRequest):
     characters_dir = get_characters_dir()
     source_id = str(character.get("character_id") or "")
     from backend.security import consume_gm_grant, gm_env_enabled
-    from backend.world_manager import StaleTurnError
 
     gm_grant = getattr(request, "gm_grant", None)
     if not gm_grant:
@@ -921,13 +926,16 @@ from backend.models.requests import (
 @serialize_character_access
 async def create_named_snapshot(request: CreateSnapshotRequest):
     """创建命名的故事分支快照，支持随时回退或创建平行世界线"""
-    character = _require_character(request.character_id)
-    snap = create_character_snapshot(
-        request.character_id,
-        character,
-        label=request.label.strip(),
-        force=True,
-    )
+    with character_write_lock(request.character_id):
+        character = _require_character(request.character_id)
+        if request.plan and not request.plan.matches(character):
+            raise HTTPException(409, detail="存档已有变化，请重新打开当前故事，确认要保存的选择点。")
+        try:
+            snap = create_character_snapshot(
+                request.character_id, character, label=request.label.strip() or "手动分支", force=True, manual=True,
+            )
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, detail="未能保留节点，请检查存档并重试。") from exc
     return {
         "status": "ok",
         "snapshot": snap,

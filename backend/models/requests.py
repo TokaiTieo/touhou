@@ -115,6 +115,7 @@ class NarrativePreferencesRequest(BaseModel):
 
 
 class CreateSnapshotRequest(BaseModel):
+    plan: Optional[SaveCursor] = None
     character_id: str = Field(..., min_length=1, max_length=128)
     label: str = Field(default="手动分支", max_length=80)
 
