@@ -7,7 +7,8 @@ import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { gameUi, scrollGameChatToBottom } from './game-ui.js';
 import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
-import { clock, cost, enterTraveller, itinerary, readTravellerPage, unavailable } from './lantern-session.js';
+import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
+import { applyStoryTurn, clock, cost, enterTraveller, itinerary, readTravellerPage, unavailable } from './lantern-session.js';
 import { atlasIndex, filters, matchPlace, routeLine } from './atlas-index.js';
 
 export const AtlasDialog = defineComponent({
@@ -17,6 +18,7 @@ export const AtlasDialog = defineComponent({
         const owner = state.currentSession.characterId;
         const request = appUi.modalPayload || {};
         const fromWalk = !!request.walk;
+        const waiting = ref(false);
         const picture = request.picture;
         const dialog = ref(null);
         const scroll = ref(null);
@@ -126,6 +128,7 @@ export const AtlasDialog = defineComponent({
         }
         watch(term, () => refine(filter.value), { flush: 'sync' });
         watch(() => picked.value?.name, () => {
+            waiting.value = false;
             if (body.value) body.value.scrollTop = 0;
         });
         useModalA11y(dialog, close);
@@ -187,6 +190,39 @@ export const AtlasDialog = defineComponent({
                 busy.value = false;
             }
         }
+        async function waitHere() {
+            if (blocked.value || busy.value || !active() || error.value) return;
+            waiting.value = false;
+            notice.value = '';
+            busy.value = true;
+            const { revision, epoch } = atlas.value;
+            try {
+                const data = await apiCall('/ghost/locations/wait', {
+                    method: 'POST', body: { character_id: owner, revision, epoch }
+                });
+                if (!active()) return;
+                await applyStoryTurn(data);
+                if (!active()) return;
+                atlas.value = data.page;
+                target.value = term.value ? '' : data.page.current;
+                await Promise.all([refreshNPCList(), refreshTasksPanel()]);
+                notice.value = data.receipt.revision === data.page.revision
+                    ? data.receipt.note : '先前的等候已经记下。已核对最新时刻。';
+                playSfx('page');
+            } catch (err) {
+                if (!active()) return;
+                try {
+                    await read(target.value);
+                    notice.value = '已重新核对时刻。请确认现在的时间和去处。';
+                } catch {
+                    error.value = err.message || '未能核对时刻，请先重新打开地图。';
+                }
+            } finally {
+                busy.value = false;
+                if (body.value) body.value.scrollTop = 0;
+                nextTick(centre);
+            }
+        }
         onMounted(async () => {
             const { place, search } = request;
             target.value = place || '';
@@ -196,7 +232,7 @@ export const AtlasDialog = defineComponent({
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
-            fromWalk, picture, walkAction, openWalk,
+            waiting, waitHere, fromWalk, picture, walkAction, openWalk,
             centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
         };
     },
@@ -297,6 +333,17 @@ export const AtlasDialog = defineComponent({
                         </div>
                         <div ref="body" class="at-body" tabindex="0" aria-label="地点信息">
                             <p v-if="notice" role="status" class="at-note">{{ notice }}</p>
+                            <div class="at-wait" v-if="!error && !blocked">
+                                <template v-if="waiting">
+                                    <p>在{{ atlas.current }}等到{{ atlas.hour >= 23.5 ? '明天 ' : '' }}{{ clock((atlas.hour + .5) % 24) }}？约定、同行和异变倒计时也会推进。</p>
+                                    <button :disabled="busy" @click="waitHere">等 30 分钟</button>
+                                    <button :disabled="busy" @click="waiting = false">先不等</button>
+                                </template>
+                                <template v-else>
+                                    <span>{{ picked.match?.endsWith('将离开') ? '赶不上？等一会儿再找' : atlas.current + '　' + clock(atlas.hour) }}</span>
+                                    <button :disabled="busy" @click="waiting = true">原地等候</button>
+                                </template>
+                            </div>
                             <p v-if="picture?.clue" class="at-note">{{ picture.guest }}的线索 · {{ picture.clue }}
                                 <b v-if="picked.here && picture.scene !== picked.name">与此处的风景不符。可以继续找，也可翻回寄景看提示。</b>
                             </p>

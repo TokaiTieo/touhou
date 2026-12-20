@@ -154,3 +154,36 @@ test.describe('pocket atlas', () => {
         await shot(page, 'contrast');
     });
 });
+
+test('wait exactly once in place, keep the search and recheck the clock after a dropped reply', async ({ page }) => {
+    await start(page, '等雨停');
+    const search = page.getByLabel('搜地点、人物或活动');
+    await search.fill('灵梦');
+    const before = await read(page);
+    await btn(page, '原地等候').click();
+    await btn(page, '先不等').click();
+    expect((await read(page)).revision).toEqual(before.revision);
+    await btn(page, '原地等候').click();
+    await expect(page.locator('.at-wait')).toContainText('异变倒计时');
+    await shot(page, 'wait');
+    await btn(page, '等 30 分钟').click();
+    await expect(page.locator('.at-body')).toContainText('等了半小时');
+    const first = await read(page);
+    expect(first.hour).toBe(before.hour + 0.5);
+    expect(first.current).toBe(before.current);
+    await expect(search).toHaveValue('灵梦');
+    await page.route('**/ghost/locations/wait', async route => {
+        const reply = await route.fetch();
+        expect(reply.ok()).toBeTruthy();
+        await route.abort();
+    }, { times: 1 });
+    await btn(page, '原地等候').click();
+    await btn(page, '等 30 分钟').click();
+    await expect(page.locator('.at-body')).toContainText('重新核对时刻');
+    const last = await read(page);
+    expect(last.hour).toBe(before.hour + 1);
+    expect(last.revision).toEqual(before.revision + 2);
+    await expect(search).toHaveValue('灵梦');
+    await btn(page, '关闭行旅图').click();
+    await expect(page.locator('.th-message').filter({ hasText: '等了半小时' })).toHaveCount(2);
+});

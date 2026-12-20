@@ -293,3 +293,27 @@
 .touhou-high-contrast .at-pin.at-pin { color: #fff; background: #101010; border: 2px solid #fff; box-shadow: none; }
 .touhou-high-contrast .at-pin.at-pin[aria-pressed=true] { color: #000; background: #fff483; }
 .touhou-high-contrast .at-scenic::after { background: #000b; }
+
+.at-wait {
+    display: flex;
+    align-items: center;
+    gap: 5px 10px;
+    flex-wrap: wrap;
+    font-size: .83rem;
+    color: var(--lt-dim);
+    padding-bottom: 7px;
+    margin-bottom: 10px;
+    border-bottom: 1px dashed var(--lt-crease);
+}
+.at-wait span { flex: 1 1 auto; }
+.at-wait p { flex: 1 1 100%; }
+.at-shell .at-wait button {
+    font-weight: 700;
+    border: 1px solid var(--lt-crease);
+    padding: 5px 10px;
+    min-height: 34px;
+    color: var(--lt-green);
+    background: var(--lt-light);
+}
+.at-wait button:hover { border-color: currentColor; }
+@media (pointer: coarse) { .at-shell .at-wait button { min-height: 42px; } }
