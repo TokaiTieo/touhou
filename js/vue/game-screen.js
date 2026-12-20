@@ -13,7 +13,7 @@ import { apiCall } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
-import { LanternEntry } from './lantern-session.js';
+import { cost as travelDuration, LanternEntry } from './lantern-session.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
@@ -763,7 +763,7 @@ const NpcPanel = defineComponent({
     name: 'NpcPanel',
     props: { npcs: Array },
     emits: ['helper', 'detail', 'observe', 'talk', 'add'],
-    setup() { return { appUi, npcAccent, resolveNpcAvatarUrl }; },
+    setup() { return { appUi, state, npcAccent, resolveNpcAvatarUrl, openAppModal }; },
     template: `
         <div class="th-encounters">
             <button type="button" class="th-helper-record" @click="$emit('helper')">
@@ -779,6 +779,10 @@ const NpcPanel = defineComponent({
                     <button type="button" title="人物详情" @click="$emit('detail', npc)">详</button>
                     <button type="button" :title="appUi.aiConfigured === false ? '观察需要配置 AI' : '观察'" @click="$emit('observe', npc)">察</button>
                     <button type="button" class="primary" :title="appUi.aiConfigured === false ? '对话需要配置 AI' : '开始对话'" @click="$emit('talk', npc)">话</button>
+                    <button v-if="state.currentSession.outings?.waiting.includes(npc.name)" type="button" class="ow-ask"
+                            @click="openAppModal('outings', { guest: npc.name })">后话</button>
+                    <button v-else-if="npc.can_walk && !state.currentSession.outings?.actor" type="button" class="ow-ask"
+                            :data-walker="npc.name" @click="openAppModal('outings', { person: npc.name })">邀游</button>
                 </div>
             </article>
             <button type="button" class="th-add-npc" @click="$emit('add')">＋ 添加自定义角色</button>
@@ -873,6 +877,20 @@ export const GameScreen = defineComponent({
         }
         const locations = computed(() => state.locationTree || []);
         const npcs = computed(() => state.currentSceneNPCs || []);
+        const walkCue = computed(() => {
+            const info = state.currentSession.outings;
+            if (!info) return null;
+            if (info.actor) {
+                const together = npcs.value.some(n => n.name === info.actor);
+                return {
+                    heading: '与' + info.actor + '去' + info.destination,
+                    note: info.remaining ? '还可同行 ' + travelDuration(info.remaining) : '即将分别',
+                    action: together && info.can_finish ? '回答她' : together && info.can_draw ? '画速写' : '看行程'
+                };
+            }
+            const guest = npcs.value.find(n => info.waiting.includes(n.name))?.name;
+            return guest ? { guest, heading: guest + '就在这里', note: '她还记得那段旧游', action: '听后话' } : null;
+        });
         const activeTasks = computed(() => [...(state.tasks?.active || [])].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100)));
         const completedTasks = computed(() => state.tasks?.completed || []);
         const suggestions = computed(buildSuggestions);
@@ -973,6 +991,8 @@ export const GameScreen = defineComponent({
                     run: () => { closePalette(); npcAction('talk', npc); }
                 });
             });
+            items.push({ id: 'cmd:outings', group: '出行', label: '同游手帖 · 相邀与后话', hint: '同游',
+                run: () => { closePalette(); openAppModal('outings'); } });
             items.push({ id: 'cmd:soundwalk', group: '出行', label: '风物采音 · 窗外有多远', hint: '采音帖',
                 run: () => { closePalette(); openAppModal('soundwalk'); } });
             items.push({ id: 'cmd:atlas', group: '出行', label: '展开行旅图 · 找人物与邀约', hint: '地图',
@@ -1349,7 +1369,7 @@ export const GameScreen = defineComponent({
         }
 
         return {
-            appUi, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, openAppModal, walkCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1380,6 +1400,10 @@ export const GameScreen = defineComponent({
                 <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ turnAnnouncement }}</p>
 
                 <TurnRecovery v-if="gameUi.recovery" />
+                <button v-else-if="walkCue && !activeDuel && !session.isDead && !session.isInDialogue" type="button"
+                        class="ow-cue" :disabled="gameUi.inputDisabled" @click="openAppModal('outings', { guest: walkCue.guest })">
+                    <strong>{{ walkCue.heading }}</strong><span>{{ walkCue.note }}</span><b>{{ walkCue.action }} ›</b>
+                </button>
                 <aside v-else-if="appUi.aiConfigured === false && !session.isDead && !activeDuel && onboarding.enabled && !onboarding.dismissed && onboarding.step" class="th-onboarding" aria-live="polite">
                     <span class="th-onboarding-seal">游</span><div><strong>离线游玩</strong><p>提灯寻人，或去各地采音。自由行动与对话需要配置 AI。</p></div>
                     <button type="button" class="primary" @click="selectSuggestion({ panel: 'atlas' })">看地图</button>
@@ -1445,7 +1469,7 @@ export const GameScreen = defineComponent({
                 </nav>
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
-                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button></header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :lantern="session.lantern" :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">

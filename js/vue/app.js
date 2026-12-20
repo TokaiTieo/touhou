@@ -12,6 +12,7 @@ import { DetailDialog, HelperDialog, NpcCreationDialog, RelationshipsDialog } fr
 import { gameUi } from './game-ui.js';
 import { ProducerConsole } from './producer-console.js';
 import { SettingsDialog } from './settings-dialog.js';
+import { OutingDialog } from './outing-dialog.js';
 import { SoundwalkDialog } from './soundwalk-dialog.js';
 import { AtlasDialog } from './atlas-dialog.js';
 import { LanternDialog } from './lantern-dialog.js';
@@ -30,6 +31,7 @@ export const TouhouApp = defineComponent({
         DetailDialog,
         HelperDialog,
         AtlasDialog,
+        OutingDialog,
         SoundwalkDialog,
         LanternDialog,
         NpcCreationDialog,
@@ -240,6 +242,7 @@ export const TouhouApp = defineComponent({
             <DetailDialog v-if="appUi.modal === 'detail'" />
             <RelationshipsDialog v-if="appUi.modal === 'relationships'" />
             <NpcCreationDialog v-if="appUi.modal === 'npc-create'" />
+            <OutingDialog v-if="appUi.modal === 'outings'" />
             <SoundwalkDialog v-if="appUi.modal === 'soundwalk'" />
             <AtlasDialog v-if="appUi.modal === 'atlas'" />
             <LanternDialog v-if="appUi.modal === 'lantern'" />

@@ -44,7 +44,8 @@ export const CharacterSelection = defineComponent({
                 // The menu is a snapshot. Loading with a scene would write a trip made elsewhere back to the old location.
                 await props.onPlay(character.character_id, null);
                 if (story && appUi.view === 'game' && state.currentSession.characterId === character.character_id) {
-                    openAppModal(story);
+                    const book = story === 'outings' && !state.currentSession.outings?.actor;
+                    openAppModal(story, book ? { book } : {});
                 }
             } finally {
                 busyId.value = '';
@@ -251,11 +252,15 @@ export const CharacterSelection = defineComponent({
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
                         <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
-                        <div v-if="!character.is_dead && (character.bookmarks?.lantern || character.bookmarks?.soundwalk)" class="lt-bookmarks" aria-label="接续故事">
+                        <div v-if="!character.is_dead && (character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
                             <button v-if="character.bookmarks.lantern" type="button" :disabled="!!busyId"
                                     @click="play(character, 'lantern')" data-resume="lantern">
                                 灯路 · {{ character.bookmarks.lantern.chapter }}
                                 {{ character.bookmarks.lantern.letters ? ' · ' + character.bookmarks.lantern.letters + ' 封信' : ' · ' + character.bookmarks.lantern.scene }}
+                            </button>
+                            <button v-if="character.bookmarks.outings" type="button" :disabled="!!busyId"
+                                    @click="play(character, 'outings')" data-resume="outings">
+                                同游 · {{ character.bookmarks.outings.actor ? '与' + character.bookmarks.outings.actor + '去' + character.bookmarks.outings.destination : '旧游 ' + character.bookmarks.outings.count + '/12' }}
                             </button>
                             <button v-if="character.bookmarks.soundwalk" type="button" :disabled="!!busyId"
                                     @click="play(character, 'soundwalk')" data-resume="soundwalk">

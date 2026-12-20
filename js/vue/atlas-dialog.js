@@ -15,6 +15,8 @@ export const AtlasDialog = defineComponent({
     components: { InkPortrait },
     setup() {
         const owner = state.currentSession.characterId;
+        const request = appUi.modalPayload || {};
+        const fromWalk = !!request.walk;
         const dialog = ref(null);
         const scroll = ref(null);
         const body = ref(null);
@@ -57,6 +59,20 @@ export const AtlasDialog = defineComponent({
             return p?.expected || [];
         });
 
+        const walkAction = computed(() => {
+            const place = picked.value;
+            if (!place?.here) return '';
+            const info = atlas.value.outings;
+            if (info?.actor) return info.can_draw ? '途中速写' : '继续同游';
+            if (place.guests.length) return '听后话';
+            return fromWalk ? '打开同游手帖' : '';
+        });
+        function openWalk() {
+            const guests = current.value?.guests || [];
+            const guest = guests.includes(request.search) ? request.search :
+                atlas.value?.outings?.actor ? '' : guests[0];
+            openAppModal('outings', { guest, person: fromWalk ? request.search : '' });
+        }
         function close() {
             if (!busy.value) closeAppModal();
         }
@@ -162,7 +178,7 @@ export const AtlasDialog = defineComponent({
             }
         }
         onMounted(async () => {
-            const { place, search } = appUi.modalPayload || {};
+            const { place, search } = request;
             target.value = place || '';
             await load();
             if (active() && search) query.value = search;
@@ -170,6 +186,7 @@ export const AtlasDialog = defineComponent({
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
+            fromWalk, walkAction, openWalk,
             centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
         };
     },
@@ -180,7 +197,8 @@ export const AtlasDialog = defineComponent({
                     <h1 id="at-title">行旅绘卷</h1>
                     <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
                     <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
-                    <button class="at-sound" :disabled="busy" @click="openAppModal('soundwalk')">采音帖<span v-if="atlas"> {{ atlas.soundwalk.count }}/5</span></button>
+                    <button v-if="fromWalk" class="at-sound" :disabled="busy" @click="openWalk">同游手帖</button>
+                    <button v-else class="at-sound" :disabled="busy" @click="openAppModal('soundwalk')">采音帖<span v-if="atlas"> {{ atlas.soundwalk.count }}/5</span></button>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭行旅图" @click="close">×</button>
                 </header>
                 <div v-if="!atlas" class="at-empty" role="status">
@@ -222,7 +240,7 @@ export const AtlasDialog = defineComponent({
                                 </template>
                                 <template v-else>
                                     <button v-for="p in mapped" :key="p.name" :data-place="p.name" :disabled="busy"
-                                        class="at-pin" :class="{ here: p.here, visited: p.visited }"
+                                        class="at-pin" :class="{ here: p.here, visited: p.visited, goal: p.walk || p.guests.length }"
                                         :aria-pressed="picked?.name === p.name" :aria-current="p.here ? 'location' : null"
                                         :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
                                         <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
@@ -268,6 +286,9 @@ export const AtlasDialog = defineComponent({
                                 与{{ event.name }}有约 · 第 {{ event.day }} 天 {{ clock(event.hour) }}
                                 <b v-if="event.late">按当前路程会迟到</b>
                             </p>
+                            <p v-if="picked.together" class="at-note">{{ picked.together }}与你一同前往 · {{ picked.walk ? '抵达后听听她怎么说' : atlas.outings?.destination + '是约好的去处' }}</p>
+                            <p v-else-if="!picked.here && atlas.outings?.actor" class="at-note">{{ picked.minutes > atlas.outings.remaining ? '途中会超过约定时间' : atlas.outings.actor + '抵达时另有安排' }}，届时无法同行。</p>
+                            <p v-if="picked.guests.length" class="at-note">旧游还有后话 · {{ picked.guests.join('、') }}</p>
                             <p v-if="picked.sound" class="at-note">采音帖 · {{ atlas.soundwalk.returning ? '最初的乐句，回到这里开盒合奏' : '在这里收下一段回声' }}</p>
                             <p v-if="picked.voices.length" class="at-note">可问起回声 · {{ picked.voices.join('、') }}</p>
                             <p v-if="picked.letter" class="at-note">灯下有信 · {{ picked.here ? '现在可以拆阅' : '抵达此处后就能拆阅' }}</p>
@@ -300,7 +321,8 @@ export const AtlasDialog = defineComponent({
                                 </p>
                                 <button class="lt-primary" :disabled="busy" @click="travel">{{ busy ? '途中…' : '前往' + picked.name }}</button>
                             </template>
-                            <div v-else>
+                            <div v-else :class="{ 'ow-links': walkAction }">
+                                <button v-if="walkAction" class="lt-primary" :disabled="busy" @click="openWalk">{{ walkAction }}</button>
                                 <button v-if="picked.letter || picked.trail" class="lt-primary" :disabled="busy"
                                         @click="openAppModal('lantern', { letters: picked.letter })">
                                     {{ picked.letter ? '就地拆信' : '继续灯路' }}
@@ -309,7 +331,7 @@ export const AtlasDialog = defineComponent({
                                         @click="openAppModal('soundwalk')">
                                     {{ picked.sound ? (atlas.soundwalk.returning ? '准备合奏' : '继续采音') : '问起回声' }}
                                 </button>
-                                <button v-else-if="!picked.letter && !picked.trail" class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
+                                <button v-else-if="!picked.letter && !picked.trail && !walkAction" class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
                                 <button class="lt-secondary" :disabled="busy" @click="visit('life')">当地日常</button>
                             </div>
                         </footer>

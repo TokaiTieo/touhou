@@ -1,0 +1,257 @@
+/* The print, the postage seal and the paper hinge stay part of the book. */
+.ow-shell .lt-head { background: #193936; }
+.ow-shell .lt-head > span { color: #cae1d3; min-width: 0; font-size: .86rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ow-shell .lt-book { white-space: nowrap; }
+.ow-backdrop .ow-sheet { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
+.ow-board {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    padding: clamp(18px, 3.8vw, 52px);
+    min-width: 0;
+    min-height: 0;
+    isolation: isolate;
+    background:
+        radial-gradient(ellipse at 12% 7%, #fff5ae3b, transparent 68%),
+        repeating-linear-gradient(10deg, #afdbc20a 0 1px, transparent 1px 5px),
+        repeating-linear-gradient(90deg, #0002 0 1px, transparent 1px 5px),
+        #27524a;
+    box-shadow: inset -6px 0 16px #051e2280;
+}
+.ow-board::before {
+    content: '';
+    position: absolute;
+    inset: 12px;
+    border: 1px dashed #ffefad87;
+    z-index: -1;
+}
+.ow-board::after {
+    content: '';
+    position: absolute;
+    top: 6%;
+    right: 0;
+    height: 88%;
+    width: 12px;
+    pointer-events: none;
+    background: radial-gradient(ellipse 6px 3px at center, #a68446 60%, #dbbd7d 70%, transparent 79%) center / 100% 25% repeat-y;
+}
+.ow-print {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    min-width: 0;
+    padding: 12px;
+    background: linear-gradient(140deg,#fffef6,#f4e4c1);
+    color: #31221c;
+    transform: rotate(-2.5deg);
+    box-shadow: 1px 2px 1px #3335, 0 14px 20px #0b242c73, 6px 6px 0 #d2b883;
+}
+.ow-print::before {
+    position: absolute;
+    z-index: 2;
+    content: '';
+    left: 33%;
+    top: -4px;
+    width: 37%;
+    height: 26px;
+    background: repeating-linear-gradient(-45deg,#dbc887c9 0 4px,#fbefa7a6 4px 6px);
+    transform: rotate(6deg);
+    box-shadow: 1px 1px 2px #3c220820;
+}
+.ow-print-image {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: end;
+    height: clamp(130px, 41dvh, 370px);
+    padding: clamp(14px, 2vw, 25px);
+    overflow: hidden;
+    isolation: isolate;
+    color: #fff7dd;
+    background: #222e36;
+    text-shadow: 0 1px 4px #061f28;
+}
+.ow-print-image img, .ow-print-image::after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+}
+.ow-print-image::after {
+    content: '';
+    z-index: -1;
+    background: linear-gradient(0deg, #132328fa, #172b3394 25%, transparent 68%);
+}
+.ow-print-image span { letter-spacing: .09em; font: 600 .97rem/1.6 var(--font-mincho); }
+.ow-print-image strong { font: 700 clamp(1.68rem, 2.4vw, 2.44rem)/1.4 var(--font-display); letter-spacing: .1em; overflow-wrap: anywhere; }
+.ow-print.ow-sketch { transform: rotate(2.2deg); }
+.ow-sketch img { filter: sepia(.44) saturate(.78); }
+.ow-signature {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 13px 8px 2px;
+    gap: 12px;
+}
+.ow-signature .lt-portrait { width: clamp(40px, 6vw, 68px); border-color: #fff8df; outline-color: #c3a47c; }
+.ow-signature strong { display: block; letter-spacing: .1em; font: bold 1.23rem/1.4 var(--font-display); }
+.ow-signature small { display: block; font-size: .8rem; color: #665039; }
+.ow-stamp {
+    transform: rotate(10deg);
+    padding: 8px 6px;
+    border: 3px double currentColor;
+    color: #a93f2a;
+    letter-spacing: .03em;
+    font: bold 1.06rem/1.1 var(--font-display);
+    border-radius: 6px;
+}
+.ow-route, .ow-switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 36px;
+    width: 100%;
+    min-width: 0;
+    gap: 13px;
+    color: #fff2ca;
+    font: 500 .96rem/1.5 var(--font-mincho);
+}
+.ow-route i { min-width: 27px; width: 22%; height: 1px; border-top: 1px dashed currentColor; }
+.ow-route i::after { content: ''; float: right; margin-top: -4px; width: 7px; height: 7px; background: #fff2ca; transform: rotate(45deg); }
+.ow-switch button { padding: 6px 12px; color: #fff2ca; border: 1px solid #efd49c85; }
+.ow-switch button[aria-pressed=true] { background: #ffedbb; color: #183f37; }
+.ow-leaf { padding: clamp(25px, 2.6vw, 40px); overflow-wrap: anywhere; }
+.ow-leaf h2 { margin: 13px 0 18px; }
+.ow-leaf h3 { font: 700 1.14rem/1.5 var(--font-mincho); color: var(--lt-green); }
+.ow-leaf p { margin-top: 10px; line-height: 1.85; }
+.ow-leaf blockquote { margin-block: 16px; padding: 10px 16px; line-height: 1.8; border-inline-start-color: var(--lt-green); }
+.ow-leaf p.ow-hint, .ow-leaf .ow-inks p, .ow-guest small { font-size: .88rem; color: var(--lt-dim); line-height: 1.6; }
+.ow-leaf :is(.ow-alert, .ow-notice, .ow-decision) { color: var(--lt-seal); margin: 0 0 12px; font-weight: bold; }
+.ow-leaf .ow-notice { color: var(--lt-green); }
+.ow-alert button, .ow-leaf .ow-link { color: var(--lt-seal); text-decoration: underline; text-underline-offset: 4px; padding-block: 8px; }
+.ow-leaf .ow-link { margin-top: 16px; font-size: .9rem; }
+.ow-people { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; margin: 14px 0; }
+.ow-people button, .ow-pages button, .ow-options button {
+    min-width: 0;
+    display: flex;
+    text-align: left;
+    align-items: center;
+    gap: 9px;
+    color: var(--lt-ink);
+    background: var(--lt-light);
+    border: 1px solid var(--lt-crease);
+    padding: 7px 8px;
+    line-height: 1.5;
+    font-size: .88rem;
+}
+.ow-people button > span:last-child, .ow-pages button > span:nth-child(2), .ow-options span { flex: 1; min-width: 0; }
+.ow-people .lt-portrait { width: 35px; }
+.ow-people small, .ow-pages small, .ow-options small { display: block; color: var(--lt-dim); }
+.ow-people button[aria-pressed=true] { outline: 2px solid var(--lt-green); outline-offset: -2px; color: var(--lt-green); }
+.ow-options, .ow-pages { display: grid; gap: 10px; margin-block: 14px; }
+.ow-pages button, .ow-options button { gap: 15px; padding: 14px 16px; }
+.ow-options strong, .ow-pages strong { font: 700 1.12rem/1.4 var(--font-mincho); color: var(--lt-seal); }
+.ow-options small, .ow-pages small { font-size: .94rem; line-height: 1.68; margin-top: 3px; }
+.ow-options em, .ow-pages em { display: block; color: var(--lt-green); font-style: normal; font-size: .84rem; margin-top: 4px; }
+.ow-options i, .ow-pages i { color: var(--lt-seal); font: 1.6rem/1 var(--font-body); }
+.ow-inks, .ow-guest { margin-top: 20px; border-block: 1px solid var(--lt-crease); padding-block: 16px; }
+.ow-inks > div, .ow-guest h3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ow-inks button { margin-top: 10px; border: 1px solid var(--lt-green); color: var(--lt-green); padding: 7px 11px; }
+.ow-guest :is(h3, p) { margin-bottom: 5px; }
+.ow-leaf :is(.ow-options, .ow-people, .ow-inks, .ow-pages) button:enabled:hover { border-color: var(--lt-green); box-shadow: inset 3px 0 var(--lt-green); }
+
+.th-side-panel > header .ow-open, .th-npc-actions button.ow-ask {
+    margin-left: auto;
+    flex: none;
+    height: auto;
+    width: auto;
+    border: 1px solid var(--accent-line);
+    background: var(--panel);
+    color: var(--shu);
+    font: 600 .84rem/1.5 var(--font-mincho);
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.th-npc-actions:has(.ow-ask) { flex-wrap: wrap; }
+.th-npc-actions button.ow-ask { padding: 3px 8px; }
+.th-side-panel button:is(.ow-open, .ow-ask):hover { border-color: currentColor; background: var(--accent-soft); }
+.th-story-stage .ow-cue {
+    display: flex;
+    margin-inline: clamp(10px, 3vw, 42px);
+    padding: 8px 15px;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    flex-wrap: wrap;
+    border: 1px solid var(--accent-line);
+    border-inline-start: 3px solid var(--shu);
+    background: var(--panel);
+    color: var(--ink);
+    text-align: left;
+    font: 600 .86rem/1.6 var(--font-mincho);
+}
+.ow-cue span { color: var(--ink-soft); font-size: .82rem; font-weight: normal; }
+.ow-cue b { color: var(--shu); margin-inline-start: auto; }
+.ow-cue:focus-visible, .ow-cue:hover { outline: 1px solid var(--shu); }
+.ow-cue:disabled { opacity: .65; }
+.at-pin.at-pin.goal { outline: 3px double #fff3ad; box-shadow: 0 0 0 4px #184943; }
+.at-foot > .ow-links { flex-wrap: wrap; }
+.at-foot > .ow-links button { flex: 1 1 34%; }
+@media (max-width: 1050px) {
+    .ow-people { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .ow-leaf { padding: 20px; }
+    .ow-signature strong { font-size: 1.06rem; }
+}
+@media (max-height: 560px) {
+    .ow-print-image { height: 27dvh; }
+    .ow-route, .ow-switch { margin-top: 16px; }
+    .ow-board { padding: 18px 36px; }
+}
+@media (max-width: 760px) {
+    .ow-shell .lt-head > span { display: none; }
+    .ow-board {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 21px 26px 17px;
+        box-shadow: inset 0 -6px 16px #051e2240;
+    }
+    .ow-board::after { display: none; }
+    .ow-board::before { inset: 7px; }
+    .ow-print { padding: 7px; transform: rotate(-1.5deg); }
+    .ow-print::before { height: 16px; top: -5px; }
+    .ow-print-image { height: clamp(104px, 19dvh, 175px); padding: 9px 15px; }
+    .ow-print-image span { font-size: .83rem; }
+    .ow-print-image strong { font-size: 1.54rem; }
+    .ow-signature { padding-top: 7px; gap: 8px; }
+    .ow-signature .lt-portrait { width: 36px; }
+    .ow-signature small { font-size: .7rem; }
+    .ow-stamp { font-size: .82rem; padding: 5px; }
+    .ow-route { display: none; }
+    .ow-switch { margin-top: 16px; }
+    .ow-options button { padding: 12px; }
+    .ow-people button { font-size: .81rem; gap: 6px; }
+    .ow-people .lt-portrait { width: 30px; }
+    .ow-shell .lt-head button { min-height: 40px; }
+    .th-story-stage .ow-cue { padding: 6px 10px; gap: 2px 8px; }
+    .ow-cue span { display: none; }
+}
+@media (max-width: 380px) {
+    .ow-stamp { display: none; }
+    .ow-signature { grid-template-columns: auto minmax(0,1fr); }
+    .ow-leaf { padding: 17px; }
+    .ow-people button { padding: 7px 5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ow-print-image img { animation: ow-expose .42s ease-out; }
+    .ow-print { transition: transform .27s ease; }
+    @keyframes ow-expose { from { opacity: .45; } to { opacity: 1; } }
+}
+.touhou-high-contrast .ow-board { background: #000; }
+.touhou-high-contrast .ow-print { background: #fff; color: #000; }
+.touhou-high-contrast .ow-print-image::after { background: linear-gradient(0deg, #000, #000a 55%, transparent); }

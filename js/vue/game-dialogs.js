@@ -707,6 +707,9 @@ export const HelperDialog = defineComponent({
                             <button type="button" @click="openAppModal('soundwalk')">
                                 <strong>窗外有多远</strong><span>每区选一段。按 1 到 5 或点风铃，拿不准时可以看谱。收音后去见声音的主人。</span>
                             </button>
+                            <button type="button" @click="openAppModal('outings')">
+                                <strong>同游手帖</strong><span>相邀同行，绕路取景。抵达时的回答会改变你后来遇见的故事。</span>
+                            </button>
                             <button type="button" @click="openAppModal('atlas')">
                                 <strong>行旅绘卷</strong><span>用人名查去处。出发前先看预计谁在，抵达后以现场为准。</span>
                             </button>

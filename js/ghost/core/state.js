@@ -27,6 +27,7 @@ export const GhostState = reactive({
         activeDuel: null,
         localActivity: null,
         lantern: null,
+        outings: null,
         ayaNews: [],
         seasonWeather: null,
         activeFestival: null
@@ -82,6 +83,7 @@ export const GhostState = reactive({
             activeDuel: null,
             localActivity: null,
             lantern: null,
+            outings: null,
             ayaNews: [],
             seasonWeather: null,
             activeFestival: null
@@ -102,6 +104,7 @@ export const GhostState = reactive({
     
     syncSceneActions(payload) {
         if (!payload || (payload.character_id && payload.character_id !== this.currentSession.characterId)) return;
+        if ('outings' in payload) this.currentSession.outings = payload.outings;
         if ('lantern' in payload) this.currentSession.lantern = payload.lantern;
         if ('local_activity' in payload) this.currentSession.localActivity = payload.local_activity;
     },

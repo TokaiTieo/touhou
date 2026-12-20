@@ -170,7 +170,7 @@ def view(character):
         "day": get_current_day(character), "hour": get_current_hour(character),
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "current": here, "blocked": blocked(character), "hours": rules.HOURS,
-        "people": people, "total": len(WALKS),
+        "people": people, "total": len(WALKS), "summary": summary(character),
         "active": _outing(character, active, present, now),
         "expired": rules.person(expired["key"]).name if expired else "",
         "pages": [_page(k, page, present) for k, page in reversed(state["pages"].items())],
