@@ -23,10 +23,12 @@ from backend.services.save_upgrade_service import write_upgrade_artifacts
 from backend.services.storage_paths import (
     CorruptSaveError,
     FutureSaveVersion,
+    PendingSaveError,
     contained_path,
     require_identifier,
     require_supported_save,
 )
+from backend.services.turn_journal import read_pending_transaction
 from backend.services.snapshot_service import (
     create_snapshot,
     list_snapshots,
@@ -134,7 +136,7 @@ def _apply_world_changes(world_changes: Dict, world_id: str = None) -> None:
                     loaded = json.load(handle)
                 if isinstance(loaded, dict):
                     data.update(loaded)
-            except (OSError, json.JSONDecodeError):
+            except json.JSONDecodeError:
                 pass
         locations = data.setdefault("locations", [])
         known_ids = {
@@ -219,6 +221,7 @@ def inspect_character_snapshots(character_id: str, world_id: str = None) -> List
 def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool = False, branch_name: str = None,
                                world_id: str = None, *, operation_id: str = None) -> Dict:
     with character_write_lock(character_id, world_id):
+        _resume_pending_transaction(character_id, world_id)
         branch_id = None
         if branch and operation_id:
             # Losing the first HTTP reply must not create a second character
@@ -241,7 +244,7 @@ def restore_character_snapshot(character_id: str, snapshot_id: str, branch: bool
                 if isinstance(current, dict):
                     require_supported_save(current)
                     memory_corrections = current.get("npc_memory_corrections", {})
-            except (OSError, json.JSONDecodeError):
+            except json.JSONDecodeError:
                 pass
         restored = prepare_restore_payload(
             character_id,
@@ -905,44 +908,47 @@ def has_character_files(character_id: str, world_id: str = None) -> bool:
             or get_tasks_path(character_id, world_id).exists())
 
 
+def _finish_pending_transaction(pending, journal, character_path, tasks_path, world_id):
+    """Replay is idempotent. Remove the journal only after the last write."""
+    _apply_world_changes(pending.get("world_changes", {}), world_id)
+    if isinstance(pending.get("character"), dict):
+        _atomic_json_write(character_path, pending["character"])
+    if isinstance(pending.get("tasks"), dict):
+        _atomic_json_write(tasks_path, pending["tasks"])
+    journal.unlink(missing_ok=True)
+
+
+def _resume_pending_transaction(character_id, world_id, *, before_write=False):
+    """Run inside the character lock, before reading either half or replacing a save."""
+    directory = get_characters_dir(world_id)
+    name = f"{require_identifier(character_id)}.json"
+    journal = contained_path(directory, "_transactions", name)
+    try:
+        pending = read_pending_transaction(journal, directory, character_id)
+        if pending is not None:
+            main = contained_path(directory, name)
+            try:
+                existing = json.loads(main.read_text(encoding="utf-8-sig"))
+            except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+                existing = {}
+            require_supported_save(existing)
+            _finish_pending_transaction(pending, journal, main, get_tasks_path(character_id, world_id), world_id)
+            logger.info("已恢复未完成的存档事务: %s", character_id)
+            if before_write:
+                # The caller prepared its update before we replayed a newer state.
+                raise StaleTurnError("已恢复上次操作，请刷新后重试。")
+    except OSError as exc:
+        raise PendingSaveError("上次保存尚未完成，请检查存档文件占用和磁盘空间后重试。") from exc
+    return journal
+
+
 def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
     """加载角色数据（自动补全缺失字段）"""
     characters_dir = get_characters_dir(world_id)
     char_path = contained_path(characters_dir, f"{require_identifier(character_id)}.json")
-    transaction_path = contained_path(characters_dir, "_transactions", f"{character_id}.json")
     with character_write_lock(character_id, world_id):
-        if transaction_path.exists():
-            try:
-                with open(transaction_path, encoding="utf-8-sig") as handle:
-                    pending = json.load(handle)
-                if not isinstance(pending, dict):
-                    raise ValueError(f"存档事务顶层不是 JSON 对象: {type(pending).__name__}")
-                require_supported_save(pending.get("character") or {})
-                if char_path.exists():
-                    try:
-                        existing = json.loads(char_path.read_text(encoding="utf-8-sig"))
-                    except (OSError, json.JSONDecodeError):
-                        existing = {}
-                    require_supported_save(existing)
-                _apply_world_changes(pending.get("world_changes", {}), world_id)
-                if isinstance(pending.get("character"), dict):
-                    _atomic_json_write(char_path, pending["character"])
-                if isinstance(pending.get("tasks"), dict):
-                    _atomic_json_write(get_tasks_path(character_id, world_id), pending["tasks"])
-                transaction_path.unlink(missing_ok=True)
-                logger.info(f"✅ 已恢复未完成存档事务: {character_id}")
-            except FutureSaveVersion:
-                raise
-            except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
-                logger.warning(f"⚠️ 存档事务恢复失败，已忽略损坏事务文件: {exc}")
-                try:
-                    corrupt_dir = contained_path(characters_dir, "_corrupt")
-                    corrupt_dir.mkdir(parents=True, exist_ok=True)
-                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-                    shutil.move(str(transaction_path), str(corrupt_dir / f"{character_id}_tx_{stamp}.json"))
-                except OSError:
-                    transaction_path.unlink(missing_ok=True)
-    
+        _resume_pending_transaction(character_id, world_id)
+
         if char_path.exists():
             raw_text = None
             try:
@@ -950,7 +956,7 @@ def load_character(character_id: str, world_id: str = None) -> Optional[Dict]:
                 character = json.loads(raw_text)
                 if not isinstance(character, dict):
                     raise ValueError(f"存档顶层不是 JSON 对象: {type(character).__name__}")
-            except (OSError, json.JSONDecodeError, ValueError) as exc:
+            except ValueError as exc:
                 logger.warning("主存档读取失败，尝试从快照恢复: %s", exc)
                 snapshots = [item for item in inspect_character_snapshots(character_id, world_id) if item["recoverable"]]
                 if not snapshots:
@@ -1017,6 +1023,7 @@ def save_character(character_id: str, data: Dict, world_id: str = None):
     require_supported_save(data)
     char_path = contained_path(characters_dir, f"{require_identifier(character_id)}.json")
     with character_write_lock(character_id, world_id):
+        _resume_pending_transaction(character_id, world_id, before_write=True)
         current_revision = 0
         if char_path.exists():
             try:
@@ -1027,7 +1034,7 @@ def save_character(character_id: str, data: Dict, world_id: str = None):
                         current_revision = int(persisted.get("state_revision", 0) or 0)
             except FutureSaveVersion:
                 raise
-            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            except (TypeError, ValueError):
                 current_revision = int(data.get("state_revision", 0) or 0)
         data["state_revision"] = current_revision + 1
         data["last_saved_at"] = datetime.now().isoformat()
@@ -1220,15 +1227,13 @@ def repair_corrupt_tasks(character_id: str, world_id: str = None) -> Dict:
     """Quarantine corrupt _tasks.json and restore from latest valid snapshot or default tasks."""
     tasks_path = get_tasks_path(character_id, world_id)
     with character_write_lock(character_id, world_id):
+        _resume_pending_transaction(character_id, world_id, before_write=True)
         if tasks_path.exists():
             corrupt_dir = contained_path(get_characters_dir(world_id), "_corrupt")
             corrupt_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             quarantine_path = corrupt_dir / f"{require_identifier(character_id)}_tasks_{stamp}.json"
-            try:
-                tasks_path.replace(quarantine_path)
-            except OSError:
-                pass
+            tasks_path.replace(quarantine_path)
         recovered = _recover_tasks_from_snapshot(character_id, world_id) or get_default_tasks()
         recovered.setdefault("state_revision", 0)
         _atomic_json_write(tasks_path, recovered)
@@ -1238,23 +1243,22 @@ def repair_corrupt_tasks(character_id: str, world_id: str = None) -> Dict:
 def load_tasks(character_id: str, world_id: str = None) -> Dict:
     """加载任务数据（损坏时自动隔离并尝试快照/默认值恢复）"""
     tasks_path = get_tasks_path(character_id, world_id)
-    
-    if tasks_path.exists():
-        with character_write_lock(character_id, world_id):
-            try:
-                with open(tasks_path, encoding='utf-8-sig') as f:
-                    data = json.load(f)
-                if _is_valid_tasks_payload(data):
-                    data.setdefault("active_tasks", [])
-                    data.setdefault("completed_tasks", [])
-                    data.setdefault("state_revision", 0)
-                    return data
-                logger.warning("任务文件 %s 结构异常，执行自动隔离与恢复", tasks_path.name)
-            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-                logger.warning("任务文件 %s 损坏（%s），执行自动隔离与恢复", tasks_path.name, exc)
-            return repair_corrupt_tasks(character_id, world_id)
-    
-    return get_default_tasks()
+    with character_write_lock(character_id, world_id):
+        _resume_pending_transaction(character_id, world_id)
+        try:
+            with open(tasks_path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            if _is_valid_tasks_payload(data):
+                data.setdefault("active_tasks", [])
+                data.setdefault("completed_tasks", [])
+                data.setdefault("state_revision", 0)
+                return data
+            logger.warning("任务文件 %s 结构异常，执行自动隔离与恢复", tasks_path.name)
+        except FileNotFoundError:
+            return get_default_tasks()
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            logger.warning("任务文件 %s 损坏（%s），执行自动隔离与恢复", tasks_path.name, exc)
+        return repair_corrupt_tasks(character_id, world_id)
 
 
 def save_tasks(character_id: str, data: Dict, world_id: str = None):
@@ -1262,6 +1266,7 @@ def save_tasks(character_id: str, data: Dict, world_id: str = None):
     tasks_path = get_tasks_path(character_id, world_id)
     
     with character_write_lock(character_id, world_id):
+        _resume_pending_transaction(character_id, world_id, before_write=True)
         character_path = contained_path(get_characters_dir(world_id), f"{character_id}.json")
         if character_path.exists():
             require_supported_save(json.loads(character_path.read_text(encoding="utf-8")))
@@ -1270,7 +1275,7 @@ def save_tasks(character_id: str, data: Dict, world_id: str = None):
             try:
                 with open(tasks_path, encoding="utf-8") as handle:
                     current_revision = int(json.load(handle).get("state_revision", 0) or 0)
-            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            except (TypeError, ValueError):
                 current_revision = int(data.get("state_revision", 0) or 0)
         data["state_revision"] = current_revision + 1
         data["last_updated"] = datetime.now().isoformat()
@@ -1295,8 +1300,8 @@ def save_turn_bundle(
     require_identifier(character_id)
     require_supported_save(character)
     characters_dir = get_characters_dir(world_id)
-    transaction_path = contained_path(characters_dir, "_transactions", f"{character_id}.json")
     with character_write_lock(character_id, world_id):
+        transaction_path = _resume_pending_transaction(character_id, world_id, before_write=True)
         char_path = contained_path(characters_dir, f"{character_id}.json")
         tasks_path = get_tasks_path(character_id, world_id)
         persisted_character_revision = 0
@@ -1360,10 +1365,7 @@ def save_turn_bundle(
             "world_changes": world_changes or {},
         }
         _atomic_json_write(transaction_path, transaction)
-        _apply_world_changes(transaction["world_changes"], world_id)
-        _atomic_json_write(char_path, character)
-        _atomic_json_write(tasks_path, tasks)
-        transaction_path.unlink(missing_ok=True)
+        _finish_pending_transaction(transaction, transaction_path, char_path, tasks_path, world_id)
         if create_snapshot:
             create_character_snapshot(character_id, character, world_id)
 

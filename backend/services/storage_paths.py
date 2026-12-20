@@ -11,6 +11,10 @@ class FutureSaveVersion(ValueError):
     pass
 
 
+class PendingSaveError(OSError):
+    """An interrupted save is still waiting for storage to become available."""
+
+
 class CorruptSaveError(ValueError):
     pass
 

@@ -19,7 +19,7 @@ from backend.security import (
 )
 from backend.utils.logging_config import configure_logging
 from backend.version import APP_VERSION
-from backend.services.storage_paths import CorruptSaveError, InvalidStoragePath, FutureSaveVersion
+from backend.services.storage_paths import CorruptSaveError, InvalidStoragePath, FutureSaveVersion, PendingSaveError
 
 configure_logging(DATA_DIR, DEBUG)
 logger = logging.getLogger(__name__)
@@ -62,6 +62,11 @@ app.middleware("http")(require_local_session_token)
 app.middleware("http")(build_local_cors_middleware(_allowed_cors_origins))
 
 # 全局异常处理器
+@app.exception_handler(PendingSaveError)
+async def pending_save_handler(request: Request, exc: PendingSaveError):
+    return JSONResponse(status_code=503, content={"detail": str(exc)}, headers={"Cache-Control": "no-store"})
+
+
 @app.exception_handler(InvalidStoragePath)
 @app.exception_handler(FutureSaveVersion)
 @app.exception_handler(CorruptSaveError)
