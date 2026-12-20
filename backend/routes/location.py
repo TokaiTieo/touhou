@@ -152,6 +152,24 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
 @router.get("/locations/all")  # 移除 /ghost 前缀
 async def get_all_locations_endpoint(character_id: Optional[str] = None):
     """获取所有地点（用于前端构建地点树；传入 character_id 时合并存档私有探索地点）"""
+    from backend.routes.character import load_character
+
+    return _location_catalog(load_character(character_id) if character_id else None)
+
+
+@router.get("/locations/atlas")
+def get_travel_atlas(character_id: str):
+    from backend.routes.character import load_character
+    from backend.services.storage_paths import require_identifier
+    from backend.services.travel_atlas import travel_atlas
+
+    character = load_character(require_identifier(character_id))
+    if not character:
+        raise HTTPException(404, detail="角色不存在")
+    return travel_atlas(character, _location_catalog(character))
+
+
+def _location_catalog(character):
     lm = get_location_manager(get_locations_dir())
     all_locations = lm.get_all_locations()
 
@@ -195,10 +213,8 @@ async def get_all_locations_endpoint(character_id: Optional[str] = None):
                 "main_rewards": loc.metadata.get("main_rewards", "") if hasattr(loc, "metadata") else loc.get("main_rewards", "")
             })
 
-    if character_id:
-        from backend.routes.character import load_character
-        character = load_character(character_id)
-        custom_list = (character.get("custom_locations") or []) if isinstance(character, dict) else []
+    if isinstance(character, dict):
+        custom_list = character.get("custom_locations") or []
         added_orphan = False
         for custom in custom_list:
             if not isinstance(custom, dict):
@@ -356,11 +372,21 @@ async def travel_to_location(request: TravelRequest):
 
     character_id = request.character_id.strip()
     target_scene = str(request.target_scene or "").strip()
+    fingerprint = {"command": "travel", "character_id": character_id, "target_scene": target_scene}
+    if request.plan:
+        fingerprint.update(plan=request.plan.model_dump(), retreat_duel=request.retreat_duel)
+    elif not request.retreat_duel:
+        fingerprint["retreat_duel"] = False
 
     def change(character, tasks):
         from datetime import datetime
         import uuid
 
+        if request.plan and (
+            request.plan.revision != character.get("state_revision", 0)
+            or request.plan.epoch != str(character.get("timeline_epoch") or "")
+        ):
+            raise HTTPException(409, detail="旅途有变，请看过最新的地点与费用后再动身。")
         try:
             travel_result = perform_travel(
                 character,
@@ -377,8 +403,9 @@ async def travel_to_location(request: TravelRequest):
                 travel_lines.append(f"时令天象：{sw.get('season', '')} · {sw.get('weather', '')}（{sw.get('note', '')}）")
             if travel_result.get("danger_note"):
                 travel_lines.append(str(travel_result["danger_note"]))
+            travel_result["message_id"] = uuid.uuid4().hex
             character.setdefault("conversation_history", []).append({
-                "message_id": uuid.uuid4().hex,
+                "message_id": travel_result["message_id"],
                 "role": "system",
                 "speaker": "系统",
                 "content": "\n".join(travel_lines),
@@ -391,7 +418,7 @@ async def travel_to_location(request: TravelRequest):
     return await execute_character_command(
         character_id,
         request.operation_id,
-        {"command": "travel", "character_id": character_id, "target_scene": target_scene},
+        fingerprint,
         change,
         create_snapshot=False,
     )

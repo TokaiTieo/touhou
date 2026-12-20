@@ -42,7 +42,13 @@ class AyaNewsReadRequest(BaseModel):
     operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
+class TravelPlan(BaseModel):
+    revision: int = Field(ge=0, strict=True)
+    epoch: str = Field(max_length=160)
+
+
 class TravelRequest(BaseModel):
+    plan: Optional[TravelPlan] = None
     character_id: str = Field(..., min_length=1, max_length=128)
     target_scene: Optional[str] = Field(default=None, max_length=128)
     scene: Optional[str] = Field(default=None, max_length=128)

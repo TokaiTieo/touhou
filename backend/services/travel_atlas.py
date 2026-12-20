@@ -1,0 +1,107 @@
+"""Read-only travel planner for the character's own world.
+
+Forecasts use the ordinary schedule, the clock at arrival and confirmed
+appointments. Incidents and spontaneous encounters only advance on a trip.
+"""
+
+from collections import defaultdict
+
+from backend.services.lantern.presentation import summary as lantern_summary
+from backend.services.npc_schedule_service import scheduled_location, schedule_snapshot
+from backend.services.relationship_dynamics_service import life_content
+from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
+from backend.services.world_economy_service import preview_travel
+
+
+def _roster(character, registry):
+    known = set()
+    for source in (registry[0].values(), character.get("custom_npcs") or []):
+        for record in source:
+            if not isinstance(record, dict):
+                continue
+            name = record.get("name")
+            if not isinstance(name, str) or not name or name in known:
+                continue
+            known.add(name)
+            if record.get("dead") or record.get("active") is False:
+                continue
+            yield name, record.get("location_name") or record.get("location_id") or ""
+
+
+def _schedule(character, roster, tables, day, hour, *, departing=False):
+    # Do not pretend an NPC deciding on a future surprise visit is a
+    # guaranteed stationary destination for the player to travel to.
+    projected = {**character, "time": {"current_day": day, "current_hour": hour}}
+    if departing:
+        projected["status"] = {**(character.get("status") or {}), "current_scene": None}
+    cast = defaultdict(list)
+    for name, home in roster:
+        scene, _ = scheduled_location(name, hour, home, projected, tables=tables)
+        cast[scene].append(name)
+    return cast
+
+
+def _meetings(character):
+    by_scene = defaultdict(list)
+    now = absolute_hour(character, default_hour=8.0)
+    for item in (character.get("life_state") or {}).get("appointments", []):
+        if not isinstance(item, dict) or item.get("status") != "scheduled":
+            continue
+        hour = item.get("hour")
+        if type(hour) not in (float, int) or not now <= hour + 2 < float("inf"):
+            continue
+        if not item.get("npc_name") or not item.get("scene"):
+            continue
+        by_scene[item["scene"]].append({
+            "name": item["npc_name"], "day": int(hour // 24) + 1, "hour": hour % 24,
+            "remaining": round(hour + 2 - now, 4),
+        })
+    return by_scene
+
+
+def _entered(records, item):
+    for key in (item["name"], item["id"]):
+        visit = records.get(key)
+        if isinstance(visit, dict) and (visit.get("status") == "entered" or visit.get("first_visited")):
+            return True
+    return False
+
+
+def travel_atlas(character, catalog):
+    """One registry read and one schedule pass per distinct arrival time."""
+    tables = schedule_snapshot()
+    roster = list(_roster(character, tables.registry))
+    day, hour = get_current_day(character), get_current_hour(character)
+    current = (character.get("status") or {}).get("current_scene") or "博丽神社"
+    present = _schedule(character, roster, tables, day, hour)
+    by_arrival = {(day, hour): present}
+    activities = defaultdict(list)
+    for option in life_content()["activities"]:
+        if option.get("scene"):
+            activities[option["scene"]].append(option["title"])
+    meetings = _meetings(character)
+    entered = character.get("unlocked_locations") or {}
+    places = []
+    for item in catalog["locations"]:
+        scene = item["name"]
+        estimate = preview_travel(character, scene)
+        when = (estimate.get("arrival_day", day), estimate.get("arrival_hour", hour))
+        if when not in by_arrival:
+            by_arrival[when] = _schedule(character, roster, tables, *when, departing=True)
+        expected = by_arrival[when].get(scene, [])
+        appointments = [
+            {**event, "late": event["remaining"] * 60 < estimate["minutes"]}
+            for event in meetings.get(scene, [])
+        ]
+        places.append({
+            **item, **estimate, "visited": scene == current or _entered(entered, item),
+            "expected": expected, "leaving": [n for n in present.get(scene, []) if n not in expected],
+            "activities": activities.get(scene, []), "meetings": appointments,
+        })
+    return {
+        "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
+        "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),
+        "lantern": lantern_summary(character),
+        "dead": bool((character.get("status") or {}).get("is_dead")),
+        "duel": (character.get("active_duel") or {}).get("status") == "active",
+    }

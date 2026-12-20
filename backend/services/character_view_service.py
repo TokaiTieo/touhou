@@ -33,6 +33,16 @@ def character_state(character):
     return result
 
 
+def _receipt_character(value):
+    # A retry already holds the bounded response. Deriving the HUD again
+    # from that response would drop the journal and reset the chat index.
+    if value.get("response_version") == 1 and "conversation_history" not in value:
+        public = STATE_FIELDS + ("history_total", "response_version", "season_weather", "active_festival",
+                                 "local_activity", "lantern")
+        return {key: copy.deepcopy(value[key]) for key in public if key in value}
+    return character_state(value)
+
+
 def command_result(result):
-    return {key: character_state(value) if key == "character" and isinstance(value, dict) else copy.deepcopy(value)
+    return {key: _receipt_character(value) if key == "character" and isinstance(value, dict) else copy.deepcopy(value)
             for key, value in result.items()}
