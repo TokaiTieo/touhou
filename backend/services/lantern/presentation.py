@@ -3,7 +3,7 @@
 from backend.services.lantern import correspondence, story, tale
 from backend.services.lantern.letters import FIRST_LINES, LETTERS, RECOLLECTIONS
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.world_economy_service import travel_hours
+from backend.services.world_economy_service import preview_travel
 
 
 def read_state(character):
@@ -182,8 +182,7 @@ def view(character):
         page = _chapter(state)
         options = story.choices(state)
     for option in options:
-        scene = option.get("scene")
-        option["minutes"] = round(60 * travel_hours(current, scene)) if scene else 0
+        option.update(preview_travel(character, option.get("scene")))
     return {
         "revision": state["revision"], "epoch": str(character.get("timeline_epoch") or ""),
         "run": state["run"], "stage": node, "chapter": index + 1,

@@ -347,3 +347,22 @@ class LanternAPITests(unittest.TestCase):
         self.assertEqual(saved["life_state"]["appointments"][0]["status"], "completed")
         self.assertIn("如约相见 · 博丽灵梦", saved["conversation_history"][-1]["content"])
         self.assertEqual(saved["life_state"]["shared_experiences"][-1]["id"], slot["id"])
+
+    def test_night_warning_matches_server_and_accounts_for_gear(self):
+        before = storage.load_character(self.cid)
+        before["player_state"]["结界共鸣"] = 20
+        before["player_state"]["疲劳"] = 20
+        storage.save_character(self.cid, before)
+        exposed = next(a for a in self.read()["actions"] if a["id"] == "spark")
+        self.assertEqual(exposed["pollution"], 2)
+        before["inventory_state"].update(items=[{"name": "轻便木屐", "quantity": 1}], equipped=["轻便木屐"])
+        storage.save_character(self.cid, before)
+        page = self.read()
+        equipped = next(a for a in page["actions"] if a["id"] == "spark")
+        self.assertEqual(exposed["fatigue"] - equipped["fatigue"], 2)
+        self.assertEqual(equipped["arrival_day"], 3)
+        self.assertEqual(equipped["arrival_hour"], 0.5)
+        self.move(page, "spark")
+        arrival = storage.load_character(self.cid)["player_state"]
+        self.assertEqual(arrival["疲劳"], 20 + equipped["fatigue"])
+        self.assertEqual(arrival["异变污染"], before["player_state"]["异变污染"] + equipped["pollution"])

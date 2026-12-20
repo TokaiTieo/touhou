@@ -1099,6 +1099,57 @@ def travel_hours(origin: str, target: str) -> float:
     return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
 
 
+def _apply_travel_cost(character, target, time_cost):
+    """Clock and direct travel effects, shared by the preview and actual trip."""
+    same_region = time_cost == 0.5
+
+    new_day, new_hour = _advance_character_time(character, time_cost)
+
+    state = character.setdefault("player_state", {})
+    survival = safe_float(state.get("生存熟练度"), 0.0)
+    equip = equipment_effects(character)["effects"]
+    weather_info = get_season_and_weather(character)
+    weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
+    base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
+    fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
+    fatigue_delta = _add_player_stat(character, "疲劳", fatigue_cost, 100) if fatigue_cost else 0
+
+    period = time_period_for_hour(new_hour)
+    full_moon = is_full_moon_day(new_day)
+    danger_note = ""
+    pollution_delta = 0.0
+    if period == "night" and target in HIGH_DANGER_SCENES and not character.get("gm_mode"):
+        if safe_float(state.get("结界共鸣"), 35.0) < 60:
+            pollution_delta = _add_player_stat(character, "异变污染", 2, 100)
+            danger_note = f"夜色深沉，{target}一带妖气翻涌，异变污染微增。"
+        else:
+            danger_note = f"夜色深沉，{target}一带妖气翻涌，但你的结界共鸣护住了心神。"
+    elif full_moon and period == "night":
+        danger_note = "今夜恰逢满月，月华洒落林间，妖怪与灵气格外活跃。"
+
+    return {
+        "fatigue_delta": fatigue_delta, "pollution_delta": pollution_delta,
+        "period": period, "is_full_moon": full_moon, "season_weather": weather_info,
+        "danger_note": danger_note,
+    }
+
+
+def preview_travel(character, target):
+    """Project direct arrival costs without running any world events or touching the save."""
+    origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
+    hours = travel_hours(origin, target) if target else 0
+    if not hours:
+        return {"minutes": 0, "fatigue": 0, "pollution": 0}
+    # Only the clock, player stats and derived status are mutable here.
+    projected = {**character, "time": dict(character.get("time") or {}),
+                 "player_state": dict(character.get("player_state") or {}),
+                 "status": dict(character.get("status") or {})}
+    direct = _apply_travel_cost(projected, target, hours)
+    return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
+            "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
+            "arrival_hour": get_current_hour(projected)}
+
+
 def _advance_arrival_calendar(character, scene):
     from backend.services.life_simulation_service import advance_calendar
     from backend.services.relationship_dynamics_service import absolute_hour
@@ -1156,32 +1207,9 @@ def perform_travel(
         retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
     time_cost = travel_hours(origin, target)
-    same_region = time_cost == 0.5
-
-    new_day, new_hour = _advance_character_time(character, time_cost)
-
-    state = character.setdefault("player_state", {})
-    survival = float(state.get("生存熟练度", 0) or 0)
-    equip = equipment_effects(character)["effects"]
-    weather_info = get_season_and_weather(character)
-    weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
-    base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
-    fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
-    fatigue_delta = _add_player_stat(character, "疲劳", fatigue_cost, 100) if fatigue_cost else 0
-
-    period = time_period_for_hour(new_hour)
-    full_moon = is_full_moon_day(new_day)
-    festival = active_festival_for_day(new_day)
-    danger_note = ""
-    pollution_delta = 0.0
-    if period == "night" and target in HIGH_DANGER_SCENES and not character.get("gm_mode"):
-        if safe_float(state.get("结界共鸣"), 35.0) < 60:
-            pollution_delta = _add_player_stat(character, "异变污染", 2, 100)
-            danger_note = f"夜色深沉，{target}一带妖气翻涌，异变污染微增。"
-        else:
-            danger_note = f"夜色深沉，{target}一带妖气翻涌，但你的结界共鸣护住了心神。"
-    elif full_moon and period == "night":
-        danger_note = "今夜恰逢满月，月华洒落林间，妖怪与灵气格外活跃。"
+    impact = _apply_travel_cost(character, target, time_cost)
+    period = impact["period"]
+    festival = active_festival_for_day(get_current_day(character))
 
     status["current_scene"] = target
     unlocked = character.setdefault("unlocked_locations", {})
@@ -1226,14 +1254,9 @@ def perform_travel(
         "from_scene": origin,
         "to_scene": target,
         "time_cost": time_cost,
-        "fatigue_delta": fatigue_delta,
-        "pollution_delta": pollution_delta,
-        "period": period,
-        "is_full_moon": full_moon,
-        "season_weather": weather_info,
+        **impact,
         "active_festival": festival,
         "travel_note": travel_note,
-        "danger_note": danger_note,
         "retreat_note": retreat_note,
         "duel_retreated": bool(retreat_note),
         "incident_escalation": incident_escalation,

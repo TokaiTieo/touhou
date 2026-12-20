@@ -297,6 +297,9 @@
 .lt-action small { display: block; font: .83rem/1.58 var(--font-body); color: var(--lt-dim); margin-top: 2px; }
 .lt-action .lt-talent { color: var(--lt-green); }
 .lt-action .lt-cost { color: var(--lt-dim); font-size: .78rem; }
+.lt-action .lt-risk { color: var(--lt-seal); font-weight: 600; }
+.lt-hunt small em { padding-inline-start: 5px; color: #ffc984; font-style: normal; }
+.lt-hunt button:hover small em { color: inherit; }
 .lt-arrow { color: var(--lt-seal); font: 1.4rem/1 var(--font-body); }
 .lt-actions .lt-action:enabled:hover, .lt-actions .lt-action:focus-visible { border-color: var(--lt-seal); box-shadow: inset 3px 0 var(--lt-seal); }
 .lt-actions.lt-spot-list { display: flex; flex-wrap: wrap; }

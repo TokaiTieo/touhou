@@ -15,6 +15,14 @@ function cost(minutes) {
     return (hours ? hours + ' 小时' : '') + (rest ? rest + ' 分' : '');
 }
 
+function itinerary(action) {
+    if (!action.minutes) return action.scene ? '原地' : '';
+    const parts = [cost(action.minutes)];
+    if (action.fatigue) parts.push('疲劳 +' + action.fatigue);
+    if (action.pollution) parts.push('异变污染 +' + action.pollution);
+    return parts.join(' · ');
+}
+
 function clock(hour) {
     const minutes = Math.round(Number(hour) * 60);
     return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
@@ -161,7 +169,7 @@ export const LanternDialog = defineComponent({
         return {
             dialog, sheet, book, page, busy, error, notes, trial, name, owner, boardKey, artwork,
             inbox, spots, night, nightKey, backToLetters, openChart,
-            entries, searching, cost, clock, showBook, load, close, choose, select, route, progress, skipping, playBoard
+            entries, searching, cost, itinerary, clock, showBook, load, close, choose, select, route, progress, skipping, playBoard
         };
     },
     template: `
@@ -196,7 +204,7 @@ export const LanternDialog = defineComponent({
                                 <div v-if="searching" class="lt-hunt">
                                     <button type="button" v-for="action in spots" :key="action.id" :data-spot="action.id"
                                             :style="{ left: action.x + '%', top: action.y + '%' }" :disabled="busy" @click="choose(action.id)">
-                                        <i aria-hidden="true"></i><span>{{ action.label }}<small v-if="action.scene">{{ action.scene }} · {{ cost(action.minutes) || '原地' }}</small></span>
+                                        <i aria-hidden="true"></i><span>{{ action.label }}<small v-if="action.scene">{{ action.scene }} · {{ cost(action.minutes) || '原地' }}<em v-if="action.pollution">污染 +{{ action.pollution }}</em></small></span>
                                     </button>
                                     <span v-for="trace in page.letter ? [] : page.clues" :key="trace.id" :style="{ left: trace.x + '%', top: trace.y + '%' }"
                                           class="lt-found" :title="trace.label" aria-label="已调查">✓</span>
@@ -255,7 +263,7 @@ export const LanternDialog = defineComponent({
                                         <button v-for="mail in inbox" :key="mail.id" type="button" :disabled="busy"
                                                 :data-choice="mail.id" @click="select(mail.id)">
                                             <InkPortrait :name="mail.speaker"/>
-                                            <span><strong>{{ mail.label }}</strong><small>{{ mail.speaker }} · {{ mail.scene }} {{ cost(mail.minutes) || '原地' }}</small></span>
+                                            <span><strong>{{ mail.label }}</strong><small>{{ mail.speaker }} · {{ mail.scene }} {{ itinerary(mail) }}</small></span>
                                             <span class="lt-seen">{{ mail.seen ? '赴约 ' + mail.seen + '/2' : mail.note }}</span>
                                         </button>
                                     </div>
@@ -274,7 +282,9 @@ export const LanternDialog = defineComponent({
                                                 <strong>{{ action.label }}</strong>
                                                 <small v-if="action.note">{{ action.note }}</small>
                                                 <small v-if="action.talent" class="lt-talent">{{ action.talent }} · {{ action.ability }}</small>
-                                                <small v-if="action.minutes" class="lt-cost">{{ action.scene }} · {{ cost(action.minutes) }}</small>
+                                                <small v-if="action.minutes" class="lt-cost" :class="{ 'lt-risk': action.pollution }">
+                                                    {{ action.scene }} · {{ itinerary(action) }}
+                                                </small>
                                             </span>
                                             <span aria-hidden="true" class="lt-arrow">›</span>
                                         </button>

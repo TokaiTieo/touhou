@@ -51,6 +51,7 @@ test('lantern story travels, resumes a gesture route, unlocks the letter and rem
         if (req.method() === 'POST' && /chat|stream|generate|ghost\/action|dialogue/.test(new URL(req.url()).pathname)) ai.push(req.url());
     });
     await start(page, '拾灯旅人', true);
+    await expect(action(page, 'paper').locator('.lt-cost')).toContainText(/人间之里 · 30 分 · 疲劳 \+\d+/);
     await shot(page, 'invitation');
     await action(page, 'paper').click();
     await expect(spot(page, 'ledger')).toBeEnabled();

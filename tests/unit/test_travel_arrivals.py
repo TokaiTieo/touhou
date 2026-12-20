@@ -6,7 +6,7 @@ from backend.services import npc_schedule_service as schedules
 from backend.services.character_fields_service import ensure_character_fields
 from backend.services.life_simulation_service import create_appointment
 from backend.services.world_economy_service import (
-    _scene_present_npc_names, perform_travel, recover_from_defeat,
+    _scene_present_npc_names, perform_travel, preview_travel, recover_from_defeat,
 )
 
 
@@ -104,3 +104,43 @@ class ArrivalTests(unittest.TestCase):
         with patch("backend.services.world_economy_service._scene_present_npc_names") as scan:
             perform_travel(char, "人间之里")
         scan.assert_not_called()
+
+    def test_previews_do_not_mutate_state_and_equal_actual_charges(self):
+        for origin_hour, day, destination in (
+            (8, 1, "博丽神社"), (10.5, 1, "人间之里"), (19, 1, "魔法之森"),
+            (23.5, 14, "妖怪之山"), (23.5, 28, "人间之里"), (4.5, 9, "红魔馆"),
+        ):
+            for mode in ("base", "boots", "protected", "cap", "gm"):
+                char = traveller(origin_hour)
+                char["time"]["current_day"] = day
+                if mode == "boots":
+                    char["inventory_state"].update(items=[{"name": "轻便木屐", "quantity": 1}], equipped=["轻便木屐"])
+                if mode == "protected":
+                    char["player_state"].update({"结界共鸣": 80, "生存熟练度": 90})
+                if mode == "cap":
+                    char["player_state"].update({"疲劳": 99.5, "异变污染": 99})
+                char["gm_mode"] = mode == "gm"
+                baseline = copy.deepcopy(char)
+                estimate = preview_travel(char, destination)
+                self.assertEqual(baseline, char)
+                actual = perform_travel(char, destination)
+                with self.subTest(mode=mode, target=destination):
+                    self.assertEqual(estimate["minutes"], actual["time_cost"] * 60)
+                    self.assertEqual(estimate["fatigue"], actual["fatigue_delta"])
+                    self.assertEqual(estimate["pollution"], actual.get("pollution_delta", 0))
+                    if actual["moved"]:
+                        self.assertEqual(estimate["arrival_day"], char["time"]["current_day"])
+                        self.assertEqual(estimate["arrival_hour"], char["time"]["current_hour"])
+                    if destination == "魔法之森":
+                        self.assertEqual(estimate["pollution"], {"cap": 1, "protected": 0, "gm": 0}.get(mode, 2))
+
+    def test_preview_performs_no_hidden_world_or_diary_update(self):
+        char = traveller(23.5)
+        with patch("backend.services.world_economy_service._advance_arrival_calendar") as spy:
+            for _ in range(3):
+                preview = preview_travel(char, "魔法之森")
+                self.assertEqual(preview["minutes"], 60)
+                self.assertEqual(preview["arrival_day"], 2)
+                self.assertEqual(preview["arrival_hour"], .5)
+                self.assertEqual(preview["pollution"], 2)
+        spy.assert_not_called()
