@@ -64,6 +64,35 @@ test('multiline system notices keep text and tools inside small rounded corners'
     }
 });
 
+// The Windows desktop has KaiTi on Chinese installations. Hosted Windows
+// runners can use SimSun instead. Compare the live UI against its own family
+// and also exercise the fallback on machines with both fonts.
+async function localKaiTi(page) {
+    return page.evaluate(async () => {
+        try {
+            await new FontFace('KaiTiCheck', 'local("KaiTi")').load();
+            return true;
+        } catch {
+            return false;
+        }
+    });
+}
+
+async function checkComposer(page, name, kaiTi) {
+    const composer = page.locator('.th-composer');
+    const options = { animations: 'disabled', maxDiffPixelRatio: 0.01 };
+    if (kaiTi) await expect(composer).toHaveScreenshot(name + '.png', options);
+    const style = kaiTi ? await page.addStyleTag({
+        content: '.th-composer { --font-display: "SimSun", serif; } .th-suggestions button span, .th-voice { font-family: "SimSun", serif; }'
+    }) : null;
+    try {
+        await page.evaluate(() => document.fonts.ready);
+        await expect(composer).toHaveScreenshot(name + '-simsun.png', options);
+    } finally {
+        if (style) await style.evaluate(node => node.remove());
+    }
+}
+
 test('captures the single-root Vue interface on desktop and mobile', async ({ page }) => {
     test.setTimeout(90_000);
     mkdirSync(visualDir, { recursive: true });
@@ -144,6 +173,7 @@ test('captures the single-root Vue interface on desktop and mobile', async ({ pa
         updateAccessibilitySettings({ reduceMotion: true });
         await document.fonts.ready;
     });
+    const kaiTi = await localKaiTi(page);
     for (const width of [320, 390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         for (const fontScale of [1, 1.25]) {
@@ -171,7 +201,7 @@ test('captures the single-root Vue interface on desktop and mobile', async ({ pa
             expect(metrics.height).toBeLessThanOrEqual(1);
             expect(metrics.pageOverflow).toBeLessThanOrEqual(1);
         }
-        await expect(page.locator('.th-composer')).toHaveScreenshot(`composer-${width}-large.png`, { animations: 'disabled', maxDiffPixelRatio: 0.01 });
+        await checkComposer(page, `composer-${width}-large`, kaiTi);
     }
     await page.setViewportSize({ width: 390, height: 460 });
     await page.getByPlaceholder('输入你想说的话').focus();
@@ -179,5 +209,5 @@ test('captures the single-root Vue interface on desktop and mobile', async ({ pa
     const inputBox = await page.getByPlaceholder('输入你想说的话').boundingBox();
     expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(460);
     expect((await page.locator('.th-send').boundingBox()).y).toBeGreaterThan(0);
-    await expect(page.locator('.th-composer')).toHaveScreenshot('composer-keyboard.png', { animations: 'disabled', maxDiffPixelRatio: 0.01 });
+    await checkComposer(page, 'composer-keyboard', kaiTi);
 });
