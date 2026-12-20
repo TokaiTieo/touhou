@@ -3,6 +3,8 @@
 import math
 from copy import deepcopy
 
+from backend.services.outings import puzzle
+from backend.services.outings.postcards import CARDS
 from backend.services.outings.stories import COMPANIONS, WALKS
 
 HOURS = 6
@@ -36,15 +38,17 @@ def _valid(key, page, finished):
     ):
         return False
     if not finished:
-        return "answer" not in page and "met" not in page
+        return "answer" not in page and "met" not in page and "postcard" not in page
     earliest = stop["at"] if stop else page["start"]
     if (not _number(page.get("end")) or not earliest <= page["end"] <= page["start"] + HOURS
             or type(page.get("answer")) is not int or page["answer"] not in (0, 1)
             or (page["origin"] == WALKS[key].scene and not stop) or "met" not in page):
         return False
     met = page["met"]
-    return met is None or (isinstance(met, dict) and _name(met.get("scene"))
-                           and _number(met.get("at")) and met["at"] >= page["end"])
+    if met is not None and (not isinstance(met, dict) or not _name(met.get("scene"))
+                            or not _number(met.get("at")) or met["at"] < page["end"]):
+        return False
+    return puzzle.valid_record(key, page)
 
 
 def validate(state):
@@ -66,6 +70,21 @@ def read(character):
     state = life["outings"]
     validate(state)
     return state
+
+
+def landmarks(state):
+    return [(key, CARDS[key][page["answer"]]) for key, page in state["pages"].items() if "postcard" in page]
+
+
+def rest_stop(character, target):
+    """At most one rest bonus per destination, including overlapping outcomes."""
+    if "outings" not in (character.get("life_state") or {}):
+        return ""
+    try:
+        found = landmarks(read(character))
+    except ValueError:
+        return ""
+    return next((card.title for _, card in reversed(found) if card.scene == target), "")
 
 
 def person(key):
@@ -106,11 +125,12 @@ def can_finish(active, here):
     return here == WALKS[active["key"]].scene and (here != active["origin"] or bool(active["detour"]))
 
 
-def advance(saved, *, now, here, present, key, command, answer=None, ink="", inks=("pencil",), unavailable=""):
+def advance(saved, *, now, here, present, key, command, answer=None, ink="", inks=("pencil",), unavailable="", swaps=None):
     validate(saved)
     if not _number(now) or not _name(here) or key not in WALKS:
         raise ValueError("请重新翻开同游手帖。")
-    if ((command != "answer" and answer is not None) or (command != "draw" and ink)):
+    if ((command != "answer" and answer is not None) or (command != "draw" and ink)
+            or (command != "restore" and swaps)):
         raise ValueError("这一步没有这样的选项。")
     state = deepcopy(saved)
     done = state["pages"].get(key)
@@ -124,6 +144,8 @@ def advance(saved, *, now, here, present, key, command, answer=None, ink="", ink
             raise ValueError(unavailable or "要当面邀请才行。")
         state["active"] = {"key": key, "start": now, "origin": here, "detour": None}
         text = f"与{actor.name}约好去{route.scene}。{actor.name}说，「{route.proposal}」"
+    elif command == "restore":
+        text = puzzle.restore(done, key, here, now, swaps)
     elif command == "meet":
         if not done or done["met"] or now < done["end"]:
             raise ValueError("这段后话尚未发生，或已经记下了。")
