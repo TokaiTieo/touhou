@@ -101,6 +101,17 @@ ENEMY_INTENT_ARCHETYPES = (
 
 SIGNATURE_BOSS_INTENTS = (
     (
+        ("琪露诺", "冰棱", "冰弹"),
+        {
+            "id": "ice_mirror",
+            "archetype_family": "homing_laser",
+            "label": "回折冰棱",
+            "recommended_tactic": "read_pattern",
+            "recommended_label": "识破弹道",
+            "hint": "冰棱沿湖面折回。选「识破弹道」，看第一颗冰晶落进水里的位置。",
+        },
+    ),
+    (
         ("咲夜", "时停", "时间", "飞刀", "银刃"),
         {
             "id": "time_stop_blitz",
@@ -210,20 +221,19 @@ def _build_enemy_intent(
     opponent_record: Optional[Dict] = None,
 ) -> Dict[str, str]:
     profile = (opponent_record or {}).get("profile", {}) if isinstance(opponent_record, dict) else {}
-    haystack = " ".join(
-        str(part or "")
-        for part in (
-            opponent,
-            profile.get("ability"),
-            profile.get("spellcard_style"),
-            profile.get("identity"),
-            profile.get("faction"),
-        )
-    )
+    # A named opponent outranks broad words in their profile. A single
+    # character such as 空 is only meaningful as an exact alias, not in 空中.
+    name = str(opponent or "").strip()
     signature_pool = [
         intent for keywords, intent in SIGNATURE_BOSS_INTENTS
-        if any(kw in haystack for kw in keywords)
+        if any(kw == name or (len(kw) > 1 and kw in name) for kw in keywords)
     ]
+    if not signature_pool:
+        details = " ".join(str(profile.get(k) or "") for k in ("ability", "spellcard_style", "identity", "faction"))
+        signature_pool = [
+            intent for keywords, intent in SIGNATURE_BOSS_INTENTS
+            if any(len(kw) > 1 and kw in details for kw in keywords)
+        ]
     pool = signature_pool + list(ENEMY_INTENT_ARCHETYPES)
     seed = f"intent|{opponent}|{phase}|{spellcard_name}|{turn_seed}"
     idx = int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6], 16)

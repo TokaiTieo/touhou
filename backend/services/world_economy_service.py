@@ -72,6 +72,8 @@ from backend.services.relationship_service import apply_relationship_delta
 ORIGIN_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "outsider_shrine",
+        "origin_type": "outsider",
+        "opening": "薄雾散去，{name}在{place}的石阶上醒来。衣袋里多了一张回程车票，出发地和目的地都写着「这里」。\n\n你走下一级石阶，票面上的两个「这里」换了位置。山脚下传来第一声报时。",
         "title": "外界迷途者",
         "subtitle": "在博丽神社鸟居下醒来，身怀外界直觉与好奇心",
         "badge": "调查+10 · 铜钱20 · 博丽神社",
@@ -94,6 +96,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "village_scholar",
+        "origin_type": "resident",
+        "opening": "{name}正在{place}的寺子屋里替乡志补最后一个地名。落笔的一刻，村口那座桥从地图上消失了。\n\n你推窗去看，桥还在。对岸站着个抱书的孩子，正朝你比划一个「回」字。",
         "title": "人里私塾学徒",
         "subtitle": "熟悉人间之里风土与传闻，擅长交涉与梳理线索",
         "badge": "交涉+12 · 铜钱35 · 人间之里",
@@ -116,6 +120,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "forest_magician",
+        "origin_type": "resident",
+        "opening": "{name}走出{place}的小屋，昨夜画在门槛上的防潮魔法阵竟长出了第二个圆。两个圆里各有一行你自己的脚印。\n\n你把一片光蘑菇放进右边的圆。左边亮了。屋外有人把一封信塞进门缝，又从里面抽了出去。",
         "title": "见习魔法使",
         "subtitle": "在魔法之森研习弹幕与魔导术，灵力充沛",
         "badge": "灵力68 · 弹幕+18 · 魔法之森",
@@ -139,6 +145,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "moriya_acolyte",
+        "origin_type": "resident",
+        "opening": "清晨，{name}在{place}收拾祈愿用的纸签。一枚纸签背面写着下山的路，翻过来，正面也写着下山的路。\n\n你系上风铃，朝山脚走出第一步。背后的铃响了两声，像是另一个人先回到了这里。",
         "title": "守矢见习祝官",
         "subtitle": "来自妖怪之山守矢神社，深谙结界共鸣与风祝祈祷",
         "badge": "结界58 · 早苗友善 · 守矢神社",
@@ -161,6 +169,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "tainted_hanyou",
+        "origin_type": "anomaly",
+        "opening": "{name}在{place}掬起一捧水，掌心的倒影却迟了半拍。一直挥之不去的异变气息，今天竟比你先醒。\n\n你松开手，水里的影子还攥着拳。等它也肯松手时，湖面浮出一条细细的红线。",
         "title": "异变染身的半妖",
         "subtitle": "生于雾之湖畔的半妖，弹幕犀利却背负异变污染张力",
         "badge": "弹幕22 · 高张力 · 雾之湖",
@@ -183,6 +193,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "onmyoji_traveler",
+        "origin_type": "resident",
+        "opening": "在{place}落脚的第一天，{name}用朱砂笔给裂开的旧御札补了一横。最后一滴朱砂从纸背坠落，在半空停住了。\n\n你循着那滴朱砂望去，鸟居两边各有一道笔锋。天地之间像夹着一张没有翻开的符纸。",
         "title": "游历见习阴阳师",
         "subtitle": "能窥见结界裂隙与灵脉流动，擅长符纸净化与稳健应对",
         "badge": "结界52 · 灵力58 · 博丽神社",
@@ -205,6 +217,8 @@ ORIGIN_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "moon_fugitive",
+        "origin_type": "moon",
+        "opening": "{name}在{place}廊下摊开从月都带来的残方。昨夜还缺了一角的纸，此刻像满月一样完整。\n\n新长出来的那一角写着药引：一滴故乡的露水。纸面凝出两滴。你第一次不确定故乡指的是哪里。",
         "title": "月都流亡者",
         "subtitle": "流落迷途竹林的月之来客，与永远亭存在微妙渊源",
         "badge": "调查+12 · 永琳好奇 · 永远亭",

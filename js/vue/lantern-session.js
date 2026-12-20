@@ -78,7 +78,7 @@ export function travellerForm(mode = 'lantern') {
     const sound = mode === 'soundwalk';
     const press = mode === 'press';
     return name => submit({
-        name: name.trim() || (press ? '送报人' : sound ? '听风客' : '拾灯客'), origin_preset: 'outsider_shrine', age: 24,
+        name: name.trim() || (press ? '送报人' : sound ? '听风客' : '拾灯客'), origin_preset: 'outsider_shrine', opening_story: mode, age: 24,
         identity: '外界迷途者', background: press ? '门缝里塞进一张印着明天日期的报纸。'
             : sound ? '在博丽神社醒来，手里有只空八音盒。' : '醒来时身在博丽神社。石阶上有一盏湿淋淋的走马灯。'
     }, CURRENT_CHAPTER_INDEX);

@@ -66,6 +66,20 @@ def _build_touhou_opening(profile: Dict[str, Any], starting_location: str) -> st
     name = profile.get("name") or "你"
     origin_type = profile.get("origin_type") or _infer_origin_type(profile)
     identity = profile.get("identity") or "旅行者"
+    from backend.services.world_economy_service import ORIGIN_PRESET_MAP
+
+    preset = ORIGIN_PRESET_MAP.get(str(profile.get("origin_preset") or "").strip())
+    if preset and preset["origin_type"] == origin_type:
+        intro = preset["opening"].format(name=name, place=starting_location)
+        if preset["id"] == "outsider_shrine":
+            hook = {
+                "lantern": "票角被一盏湿淋淋的走马灯压住。灯里的人影还在迈步。",
+                "soundwalk": "盒盖轻轻一响。一只空八音盒，正在学檐下木屐的声音。",
+                "press": "门缝里露出半截报纸。报头印的是明天的日期。",
+            }.get(str(profile.get("opening_story") or ""))
+            if hook:
+                intro += "\n\n" + hook
+        return intro + "\n\n第一章《结界裂隙异变》开始。大结界正在开裂，先从身边的异常查起吧。"
 
     if origin_type == "resident":
         return (
@@ -102,6 +116,16 @@ def _build_touhou_opening(profile: Dict[str, Any], starting_location: str) -> st
 
 
 def _infer_origin_type(profile: Dict[str, Any]) -> str:
+    from backend.services.world_economy_service import ORIGIN_PRESET_MAP
+
+    preset = ORIGIN_PRESET_MAP.get(str(profile.get("origin_preset") or "").strip())
+    if preset:
+        return preset["origin_type"]
+    identity = str(profile.get("identity") or "")
+    if any(word in identity for word in ("外界迷途", "外来者", "外界人", "外界旅人", "误入幻想乡")):
+        return "outsider"
+    if any(word in identity for word in ("月都", "月之都", "月兔", "月之民")):
+        return "moon"
     text = " ".join(str(profile.get(key, "")) for key in ("identity", "background", "personality", "appearance"))
     if any(word in text for word in ("原住民", "幻想乡住民", "本地", "博丽", "守矢", "妖怪之山", "红魔馆", "白玉楼", "永远亭")):
         return "resident"
@@ -131,7 +155,10 @@ def _infer_initial_player_state(profile: Dict[str, Any], gm_mode: bool = False) 
 
     text = " ".join(str(profile.get(key, "")) for key in ("identity", "background", "personality", "appearance"))
     state = {"灵力": 50, "结界共鸣": 35, "弹幕熟练度": 10, "调查熟练度": 0, "交涉熟练度": 0, "生存熟练度": 0, "疲劳": 0, "受伤": 0, "异变污染": 5}
-    if any(word in text for word in ("强", "最强", "大妖怪", "贤者", "神", "高阶", "天才", "强大")):
+    # Scenery or descriptions like 神社 or 精神 and personality traits like 坚强
+    # do not grant the power of a god or a master.
+    powerful = ("最强", "强者", "大妖怪", "贤者", "神明", "神祇", "女神", "现人神", "高阶", "天才", "强大")
+    if str(profile.get("identity") or "").strip() in ("神", "强") or any(word in text for word in powerful):
         state.update({"灵力": 85, "弹幕熟练度": 55, "结界共鸣": 60})
     if any(word in text for word in ("符卡", "弹幕", "巫女", "魔法使", "阴阳师", "风祝")):
         state["弹幕熟练度"] = max(state["弹幕熟练度"], 35)
@@ -419,7 +446,7 @@ async def validate_character(request: ValidateCharacterRequest):
 
 @router.get("/origin_presets")
 async def list_origin_presets():
-    """获取东方幻想乡 5 种开局出身预设"""
+    """获取东方幻想乡开局出身预设"""
     from backend.services.world_economy_service import get_origin_presets
     return {"presets": get_origin_presets()}
 

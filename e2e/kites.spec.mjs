@@ -71,6 +71,7 @@ test('real counters, page reload mid-duel, exactly one finale after loss and a p
     await page.keyboard.press('Enter');
     await expect(panel(page).locator('.kt-marks')).toContainText('已识破');
     await expect(panel(page).locator('.kt-pattern')).toHaveCount(1);
+    await expect(panel(page).locator('.kt-round h2')).toHaveText('双重结界封锁');
     await shot(page, 'action');
     await page.reload();
     await expect(page.locator('.th-player-copy strong')).toHaveText(name, { timeout: 10000 });

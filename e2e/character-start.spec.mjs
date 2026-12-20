@@ -35,8 +35,38 @@ for (const [entry, submit] of [
         expect(receipts[0].character_id).toBeTruthy();
         expect(receipts).toEqual([receipts[0], receipts[0]]);
         expect(await page.evaluate(() => sessionStorage.getItem('touhou:pending-commands:v1') || '')).not.toContain(name);
+        if (entry !== 'manual') {
+            const hook = { '.pr-trial': '明天的日期', '.lt-trial': '走马灯', '.sw-trial': '空八音盒' }[entry];
+            await expect(page.locator('.th-chat-scroll')).toContainText(hook);
+            const close = { '.pr-trial': '关闭明日勘误', '.lt-trial': '关闭灯路', '.sw-trial': '关闭采音帖' }[entry];
+            await button(close).click();
+        }
+        await page.locator('.th-menu-trigger').click();
+        await page.getByRole('menuitem', { name: '返回异变记录' }).click();
+        await expect(page.locator('.vue-character-selection')).toBeVisible();
         await page.reload();
         await expect(page.locator('.vue-character-selection')).toBeVisible();
         await expect(page.locator('.character-card-info').getByText(name, { exact: true })).toHaveCount(1);
     });
 }
+
+test('all origin forms take their defaults from the catalogue and the lunar visitor wakes in Eientei', async ({ page }) => {
+    await page.goto('/');
+    const loaded = page.waitForResponse('**/api/ghost/origin_presets');
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('创建新外来者').click();
+    const { presets } = await (await loaded).json();
+    expect(presets).toHaveLength(7);
+    for (const preset of [...presets.filter(p => p.id !== 'moon_fugitive'), presets.find(p => p.id === 'moon_fugitive')]) {
+        await page.locator('.origin-preset-card').filter({ hasText: preset.name }).first().click();
+        await button('手动填写').click();
+        await expect(page.getByLabel('身份', { exact: true })).toHaveValue(preset.profile_defaults.identity);
+        await expect(page.getByLabel('背景', { exact: true })).toHaveValue(preset.profile_defaults.background);
+        if (preset.id !== 'moon_fugitive') await button('返回修改').click();
+    }
+    await page.getByLabel('姓名', { exact: true }).fill('初笔');
+    await button('确认并开始').click();
+    await expect(page.locator('.th-scene-name')).toHaveText('永远亭');
+    await expect(page.locator('.th-chat-scroll')).toContainText('初笔在永远亭廊下');
+    await expect(page.locator('.th-chat-scroll')).not.toContainText('清晨的博丽神社');
+});

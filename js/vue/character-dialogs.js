@@ -130,6 +130,7 @@ export const CharacterCreationDialog = defineComponent({
                 if (Array.isArray(res?.presets) && res.presets.length > 0) {
                     originPresets.value = res.presets.map(item => ({
                         ...FALLBACK_ORIGIN_PRESETS.find(f => f.id === item.id),
+                        ...item.profile_defaults,
                         ...item,
                         location: item.starting_location || item.location || '博丽神社',
                         badge: item.badge || item.summary || ''
