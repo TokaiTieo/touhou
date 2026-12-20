@@ -93,6 +93,7 @@ export async function openPlayerJournal() {
         customNpcs: journal.custom_npcs || [],
         inventoryEditor: true,
         inventoryItems: journal.inventory?.items || [],
+        inventoryCapacity: journal.inventory?.capacity ?? 30,
         equippedItems: journal.inventory?.equipped || [],
         giftTargets: (state.currentSceneNPCs || []).map(item => item.name).filter(Boolean),
         rows: [

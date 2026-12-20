@@ -80,6 +80,33 @@ class LifeActionTests(unittest.TestCase):
         self.assertFalse(any(item["name"] == "食材" for item in value["inventory_state"]["items"]))
         self.assertEqual(value["inventory_state"]["items"][0]["name"], "便当")
 
+    def test_capacity_projects_input_consumption_stacking_and_gm(self):
+        from backend.services.life_simulation_service import activity_preview
+        for capacity, food, bento, gm, allowed in [
+            (1, 1, 0, False, True), (1, 2, 0, False, False),
+            (2, 31, 1, False, True), (1, 31, 0, True, True),
+            (30, 0, 1, False, False), (0, 1, 0, False, False),
+        ]:
+            with self.subTest(capacity=capacity, food=food, bento=bento, gm=gm):
+                value = character("人间之里")
+                value["gm_mode"] = gm
+                items = [{"name": name, "quantity": q} for name, q in (("食材", food), ("便当", bento)) if q]
+                value["inventory_state"].update(items=items, capacity=capacity)
+                before = copy.deepcopy(value)
+                preview = activity_preview(value, "制作便当", "人间之里")
+                self.assertEqual(value, before)
+                self.assertEqual(preview["available"], allowed)
+                result = {"time_cost": 1, "description": "获得了奖励", "inventory_updates": [{"name": "宝箱"}]}
+                apply_turn_resolution(value, result, "制作便当", "人间之里", {}, turn_id="plate")
+                self.assertEqual(result["activity_resolution"], preview)
+                if allowed:
+                    self.assertEqual({i["name"]: i["quantity"] for i in items},
+                                     {**({"食材": food - 1} if food > 1 else {}), "便当": bento + 1})
+                else:
+                    self.assertEqual(result["time_cost"], 0)
+                    self.assertEqual(value, before)
+                    self.assertEqual(result["description"], preview["reason"])
+
     def test_private_npc_diary_is_not_exposed_as_player_knowledge(self):
         value = character()
         record_experience(value, "private", "私下研究", ["帕秋莉"], "红魔馆", "研究记录", visible=False)

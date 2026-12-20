@@ -20,6 +20,7 @@ HELPFUL_WORDS = ("帮助", "救助", "修复", "稳定", "调停", "保护", "�
 HARMFUL_WORDS = ("破坏", "偷窃", "抢夺", "袭击无辜", "欺骗居民", "纵火")
 
 
+from backend.services.inventory_rules import has_free_slot
 from backend.utils.numbers import clamp as _clamp_bounds, safe_float as _number
 
 
@@ -200,7 +201,7 @@ def _apply_inventory_updates(character: Dict, updates: List[Dict], result: Dict)
         if action == "add":
             if existing:
                 existing["quantity"] = int(_number(existing.get("quantity"), 1)) + quantity
-            elif character.get("gm_mode") or len(items) < int(_number(state.get("capacity"), 30)):
+            elif has_free_slot(character):
                 items.append({
                     "name": name,
                     "quantity": quantity,

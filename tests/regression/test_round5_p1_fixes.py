@@ -610,7 +610,7 @@ class Round5GameplayContentP1Tests(unittest.TestCase):
 
         char_full = {
             "time": {"current_day": 1, "current_hour": 10.0},
-            "inventory_state": {"capacity": 2, "items": [{"name": "物品A", "quantity": 2}], "currency": 0},
+            "inventory_state": {"capacity": 2, "items": [{"name": "物品A", "quantity": 1}, {"name": "物品B", "quantity": 1}], "currency": 0},
             "player_state": {"疲劳": 0},
         }
         res_full = {"description": "", "time_cost": 1.0}
@@ -619,7 +619,19 @@ class Round5GameplayContentP1Tests(unittest.TestCase):
         )
         total_qty = sum(i["quantity"] for i in char_full["inventory_state"]["items"])
         self.assertEqual(total_qty, 2)
-        self.assertEqual(res_full["activity_resolution"].get("output_skipped"), "行囊已满")
+        self.assertFalse(res_full["activity_resolution"]["available"])
+        self.assertIn("行囊已满", res_full["activity_resolution"]["reason"])
+        self.assertEqual(res_full["time_cost"], 0)
+        self.assertEqual(char_full["inventory_state"]["currency"], 0)
+        self.assertNotIn("life_state", char_full)
+
+        # 两件同名物品只占一格，另一个格子可以收下御札。
+        char_full["inventory_state"]["items"] = [{"name": "物品A", "quantity": 2}]
+        earned = life_simulation_service.apply_activity(
+            char_full, {}, "神社帮工", "博丽神社", [], "turn_stacked"
+        )
+        self.assertTrue(earned["available"])
+        self.assertEqual(char_full["inventory_state"]["items"][-1]["name"], "御札")
 
         char_ok = {
             "time": {"current_day": 1, "current_hour": 10.0},

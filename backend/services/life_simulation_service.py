@@ -4,6 +4,8 @@ import hashlib
 from copy import deepcopy
 from datetime import datetime
 
+from backend.services.inventory_rules import has_free_slot
+from backend.utils.numbers import safe_int
 from backend.services.action_resolution_service import performed_text
 from backend.services.npc_attribution_service import npc_identity
 from backend.services.relationship_dynamics_service import (
@@ -39,16 +41,34 @@ def record_experience(character, event_id, title, names=(), scene="", detail="",
             record_shared_experience(character, owner["npc_name"], event_id)
 
 
+def _ingredient(items, activity):
+    return next((item for item in items if isinstance(item, dict) and item.get("name") == activity["input"]
+                 and safe_int(item.get("quantity")) >= activity.get("input_quantity", 1)), None)
+
+
+def _activity_blocker(character, activity, scene):
+    if scene != activity["scene"]:
+        return "请先到达活动地点"
+    items = (character.get("inventory_state") or {}).get("items", [])
+    released = 0
+    if activity.get("input"):
+        ingredient = _ingredient(items, activity)
+        if ingredient is None:
+            return f"缺少所需素材（{activity['input']}）"
+        released = int(safe_int(ingredient.get("quantity")) == activity.get("input_quantity", 1))
+    output = activity.get("output")
+    if (output and not has_free_slot(character, released=released)
+            and not any(isinstance(item, dict) and item.get("name") == output for item in items)):
+        return f"行囊已满，请先腾出一格放入{output}"
+    return ""
+
+
 def activity_preview(character, text, scene):
     effective = performed_text(text)
     for activity in life_content()["activities"]:
         if activity["title"] in effective:
-            inventory = character.get("inventory_state", {}).get("items", [])
-            needed = activity.get("input")
-            enough = not needed or any(item.get("name") == needed and float(item.get("quantity", 0)) >= activity.get("input_quantity", 1)
-                                       for item in inventory if isinstance(item, dict))
-            return {**activity, "available": scene == activity["scene"] and enough,
-                    "reason": "请先到达活动地点" if scene != activity["scene"] else f"缺少所需素材（{needed}）" if not enough else ""}
+            reason = _activity_blocker(character, activity, scene)
+            return {**activity, "available": not reason, "reason": reason}
     return None
 
 
@@ -58,9 +78,8 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
         return None
     if scene != activity["scene"]:
         return None
-    state = ensure_life_state(character)
     identity = turn_id or "life_" + hashlib.sha256(f"{absolute_hour(character)}:{text}".encode()).hexdigest()[:20]
-    if any(item.get("id") == identity for item in state["activities"]):
+    if any(item.get("id") == identity for item in character.get("life_state", {}).get("activities", [])):
         return None
     result["activity_resolution"] = deepcopy(activity)
     result["inventory_updates"] = []
@@ -68,28 +87,22 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     if not activity["available"]:
         result.update(time_cost=0, description=activity["reason"])
         return activity
+    state = ensure_life_state(character)
     inventory = character.setdefault("inventory_state", {})
     items = inventory.setdefault("items", [])
     if activity.get("input"):
         needed_qty = int(activity.get("input_quantity", 1))
-        item = next(item for item in items if item.get("name") == activity["input"] and float(item.get("quantity", 0)) >= needed_qty)
-        item["quantity"] = int(round(float(item.get("quantity", 0) or 0))) - needed_qty
+        item = _ingredient(items, activity)
+        item["quantity"] = safe_int(item.get("quantity")) - needed_qty
         if item["quantity"] <= 0:
             items.remove(item)
     output = activity.get("output")
-    output_skipped = False
     if output:
-        capacity = int(round(float(inventory.get("capacity", 30) or 30)))
-        total_qty = sum(int(round(float(i.get("quantity", 0) or 0))) for i in items if isinstance(i, dict))
         item = next((item for item in items if isinstance(item, dict) and item.get("name") == output), None)
-        if not character.get("gm_mode") and (total_qty >= capacity or (item is None and len(items) >= capacity)):
-            output_skipped = True
-            result["activity_resolution"]["output_skipped"] = "行囊已满"
-        else:
-            if item is None:
-                item = {"name": output, "quantity": 0, "quality": "普通", "source": "life_activity"}
-                items.append(item)
-            item["quantity"] = int(round(float(item.get("quantity", 0) or 0))) + 1
+        if item is None:
+            item = {"name": output, "quantity": 0, "quality": "普通", "source": "life_activity"}
+            items.append(item)
+        item["quantity"] = safe_int(item.get("quantity")) + 1
     from backend.services.character_fields_service import sync_derived_player_status
     from backend.services.world_economy_service import adjust_currency
 
@@ -107,7 +120,7 @@ def apply_activity(character, result, text, scene, scene_npcs, turn_id):
     player["疲劳"] = min(100, old_fatigue + activity["fatigue"]) if not character.get("gm_mode") else old_fatigue
     sync_derived_player_status(character, sync_health=False)
     result["_activity_fatigue_delta"] = player["疲劳"] - old_fatigue
-    output_text = f"行囊已满未获得{output}" if output_skipped else f"获得{output}×1"
+    output_text = f"获得{output}×1" if output else ""
     rewards = output_text + (f"、报酬{activity['currency']}" if activity["currency"] else "")
     summary = f"完成{activity['title']}，{rewards}，{skill}经验 +8。"
     result["time_cost"] = activity["hours"]

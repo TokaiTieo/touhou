@@ -2,6 +2,7 @@
 
 import copy
 
+from backend.services.inventory_rules import has_free_slot
 from backend.services.agent_contracts import Proposal, default_agent_state
 from backend.services.agent_context_service import PLAYER, digest, storage_name
 from backend.services.life_simulation_service import absolute_hour, ensure_life_state
@@ -67,7 +68,7 @@ class ProposalMerger:
             from backend.services.progression_service import ensure_inventory_state
             inventory = ensure_inventory_state(self.character)
             owned = next((row for row in inventory["items"] if row.get("name") == item), None)
-            if not owned and len(inventory["items"]) >= inventory["capacity"]:
+            if not owned and not has_free_slot(self.character):
                 raise ProposalRejected("接收者行囊已满")
             if owned:
                 owned["quantity"] = int(owned.get("quantity", 0)) + quantity

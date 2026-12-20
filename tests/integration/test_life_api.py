@@ -54,6 +54,44 @@ class LifeAPITests(unittest.TestCase):
         wrong = self.command(**{**payload, "target": "fishing"})
         self.assertEqual(wrong.status_code, 409)
 
+    def test_buy_31st_ingredient_then_cook_and_retry(self):
+        value = storage.load_character(self.identity)
+        value["status"]["current_scene"] = "人间之里"
+        value["time"].update(current_day=1, current_hour=10, chapter_time_remaining=40, anomaly_state="active")
+        value["player_state"]["疲劳"] = 0
+        value.update(inventory_state={"items": [{"name": "食材", "quantity": 30}], "capacity": 30,
+                                       "currency": 300}, resources={}, inventory=[])
+        storage.save_character(self.identity, value)
+        purchase = self.client.post("/api/ghost/world_service_action", headers=self.headers,
+            json={"character_id": self.identity, "action": "buy_item", "item_id": "village_ingredient",
+                  "operation_id": "buy-31"})
+        self.assertEqual(purchase.status_code, 200, purchase.text)
+        before = storage.load_character(self.identity)
+        self.assertEqual(before["inventory_state"]["items"][0]["quantity"], 31)
+        payload = dict(command="activity", target="cooking", operation_id="prepare-lunch")
+        cook = self.command(**payload)
+        self.assertEqual(cook.status_code, 200, cook.text)
+        after = storage.load_character(self.identity)
+        self.assertEqual({i["name"]: i["quantity"] for i in after["inventory_state"]["items"]},
+                         {"食材": 30, "便当": 1})
+        self.assertEqual(after["inventory_state"]["currency"], before["inventory_state"]["currency"])
+        self.assertEqual(after["time"]["current_hour"], 10.5)
+        self.assertEqual(after["time"]["chapter_time_remaining"], 39.5)
+        self.assertEqual(after["player_state"]["疲劳"], 3)
+        self.assertEqual(self.command(**payload).status_code, 200)
+        self.assertEqual(storage.load_character(self.identity), after)
+
+    def test_no_room_for_output_rejects_before_consuming_anything(self):
+        value = storage.load_character(self.identity)
+        value["status"]["current_scene"] = "人间之里"
+        value["inventory_state"].update(capacity=1, items=[{"name": "食材", "quantity": 2}])
+        storage.save_character(self.identity, value)
+        before = storage.load_character(self.identity)
+        response = self.command(command="activity", target="cooking", operation_id="packed")
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertIn("行囊已满", response.text)
+        self.assertEqual(storage.load_character(self.identity), before)
+
     def test_wrong_location_and_missing_materials_leave_state_unchanged(self):
         before = storage.load_character(self.identity)
         blocked = self.command(command="activity", target="cooking", operation_id="wrong-place")

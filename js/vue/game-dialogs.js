@@ -80,6 +80,7 @@ export const DetailDialog = defineComponent({
         const bondMessage = ref('');
         const customNpcs = ref([...(appUi.modalPayload?.customNpcs || [])]);
         const customNpcBusy = ref(false);
+        const inventoryCapacity = appUi.modalPayload?.inventoryCapacity ?? 30;
         const inventoryItems = ref([...(appUi.modalPayload?.inventoryItems || [])]);
         const equippedItems = ref([...(appUi.modalPayload?.equippedItems || [])]);
         const inventoryBusy = ref('');
@@ -238,7 +239,7 @@ export const DetailDialog = defineComponent({
         return {
             activeTab, allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
             customNpcBusy, customNpcMessage, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
-            giftTarget, inventoryBusy, inventoryItems, inventoryMessage, itemAction, journalTabs, learnedSpellcards, loadoutBusy,
+            giftTarget, inventoryBusy, inventoryItems, inventoryCapacity, inventoryMessage, itemAction, journalTabs, learnedSpellcards, loadoutBusy,
             loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack,
             promiseAction, promiseBusy, promiseMessage, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
@@ -279,7 +280,7 @@ export const DetailDialog = defineComponent({
                         </template>
                     </dl>
                     <section v-if="detail.inventoryEditor && (!detail.tabbedJournal || activeTab === 'inventory')" class="inventory-action-editor">
-                        <div class="spellcard-loadout-heading"><strong>行囊操作</strong><span>{{ inventoryItems.length }} 件</span></div>
+                        <div class="spellcard-loadout-heading"><strong>行囊操作</strong><span>已用 {{ inventoryItems.length }} / {{ inventoryCapacity }} 格 · 同名叠放</span></div>
                         <div v-if="detail.giftTargets?.length" class="inventory-gift-target">
                             <label for="inventoryGiftTarget">赠送对象</label>
                             <select id="inventoryGiftTarget" v-model="giftTarget"><option v-for="name in detail.giftTargets" :key="name">{{ name }}</option></select>

@@ -6,6 +6,7 @@ import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
+from backend.services.inventory_rules import has_free_slot, slot_limit
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
@@ -33,7 +34,6 @@ def adjust_currency(character: Dict[str, Any], delta: float, *, allow_negative: 
 def _add_inventory_items(character: Dict, updates: List[Dict[str, Any]]) -> None:
     inventory = ensure_inventory_state(character)
     items = inventory.setdefault("items", [])
-    capacity = int(float(inventory.get("capacity", 30) or 30))
     for upd in updates or []:
         name = str(upd.get("name") or "").strip()
         qty = int(upd.get("delta", upd.get("quantity", 1)) or 1)
@@ -43,8 +43,8 @@ def _add_inventory_items(character: Dict, updates: List[Dict[str, Any]]) -> None
         if existing:
             existing["quantity"] = int(float(existing.get("quantity", 0) or 0)) + qty
         else:
-            if not character.get("gm_mode") and len(items) >= capacity:
-                raise ValueError(f"行囊已满（上限 {capacity} 格），请先整理或使用部分物品")
+            if not has_free_slot(character):
+                raise ValueError(f"行囊已满（上限 {slot_limit(inventory)} 格），请先整理或使用部分物品")
             defn = item_definition(name)
             effect_desc = "；".join(
                 [f"使用：{k} {v:+}" for k, v in defn.get("use", {}).items()]

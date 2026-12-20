@@ -27,7 +27,7 @@ def apply_turn_resolution(
     rule_preview: Dict = None,
     turn_id: str = None,
 ) -> Dict:
-    applied_turns = character.setdefault("resolved_turn_ids", [])
+    applied_turns = character.get("resolved_turn_ids", [])
     if turn_id and turn_id in applied_turns:
         return {
             "tasks_dirty": False,
@@ -38,6 +38,10 @@ def apply_turn_resolution(
             "duplicate": True,
         }
     activity = apply_activity(character, result, action_text, scene, scene_npcs or [], turn_id)
+    if activity and not activity["available"]:
+        # Rejected crafts cannot advance the clock, events or skill tracks.
+        return {"tasks_dirty": False, "state_delta": {}, "progression_delta": {},
+                "incident_state": None, "offscreen_updates": []}
     resolve_turn_rules(
         character, result, action_text, scene_npcs or [], npc_name=npc_name, preview=rule_preview
     )
