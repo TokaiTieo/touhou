@@ -89,7 +89,7 @@ def walk(rows, path):
         raise ValueError("这条轨迹超出花火谱。")
     lane = START
     caught = ""
-    for row, digit in zip(rows, path):
+    for row, digit in zip(rows, path, strict=False):
         if digit not in "0123456" or abs(int(digit) - lane) > 1:
             raise ValueError("每拍只能左右走一格，或原地停留。")
         lane = int(digit)

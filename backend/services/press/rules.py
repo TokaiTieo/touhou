@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from backend.services.press import sky
 from backend.services.press.editions import ISSUES, LETTER
 
 DAMAGED = "这叠校样缺页了，请保留原存档并检查备份。"
@@ -35,9 +36,10 @@ def _valid(page, printed):
             or page["interview"] != page["interview"].strip()):
         return False
     if printed:
-        return bool(page["interview"]) and _choice(page.get("decision"))
+        return bool(page["interview"]) and _choice(page.get("decision")) and sky.valid_photos(page)
     return (
-        "decision" not in page and type(page.get("inspected")) is bool and type(page.get("proved")) is bool
+        "photos" not in page and "decision" not in page
+        and type(page.get("inspected")) is bool and type(page.get("proved")) is bool
         and (not page["proved"] or (page["inspected"] and bool(page["interview"])))
     )
 
@@ -139,7 +141,11 @@ def advance(old, *, key, cycle, command, here, present, pick=None, order=None):
             printed = {k: page[k] for k in ("key", "cycle", "route", "interview")}
             printed["decision"] = pick
             # Keep all distinct results, replacing only the same plate on NG+.
-            state["archive"] = [p for p in state["archive"] if _plate(p) != _plate(printed)] + [printed]
+            # A reprint updates the interview, never the previously developed negatives.
+            earlier = next((p for p in state["archive"] if _plate(p) == _plate(printed)), None)
+            if earlier and "photos" in earlier:
+                printed["photos"] = earlier["photos"]
+            state["archive"] = [p for p in state["archive"] if p is not earlier] + [printed]
             state["active"] = None
             detail = f"{decision.label}。{decision.ending}"
         else:

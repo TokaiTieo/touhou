@@ -1,10 +1,10 @@
 """Spoiler-free field notes, atlas pins and a rack of past editions."""
 
-from backend.services.press import rules
+from backend.services.press import afterglow, rules
 from backend.services.press.editions import ISSUES, LETTER, OPENING, TITLE
-from backend.services.turn_service import get_current_day, get_current_hour
+from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
 from backend.services.world_economy_service import _scene_present_npc_names
-from backend.utils.numbers import safe_int
+from backend.utils.numbers import safe_float, safe_int
 
 
 def cycle_of(character):
@@ -21,6 +21,27 @@ def blocked(character):
     if (character.get("active_duel") or {}).get("status") == "active":
         return "打完这场符卡对决再来校对吧。"
     return ""
+
+
+def boundary(character, name):
+    info = (character.get("relationship_boundaries") or {}).get(name) or {}
+    if safe_float(info.get("cooldown_until_hour"), -1) >= absolute_hour(character):
+        return "她想独处一会儿。先去别处走走，稍晚些再来吧。"
+    return ""
+
+
+def photo_calls(character):
+    """Only flag an unvisited character once. Other exposures stay in the book."""
+    try:
+        archive = rules.read(character)["archive"]
+    except ValueError:
+        return []
+    waiting = {}
+    for plate in reversed(archive):
+        if not plate.get("photos"):
+            info = afterglow.invitation(plate)
+            waiting.setdefault(info["actor"], info)
+    return list(waiting.values())
 
 
 def summary(character):
@@ -73,7 +94,8 @@ def _printed(record):
     decision = issue.decisions[record["decision"]]
     pos = rules.NUMBERS[record["key"]]
     return {
-        **record, "number": pos + 1, "letter": LETTER[pos], "headline": issue.headline,
+        **{k: record[k] for k in ("key", "cycle", "route", "decision", "interview")},
+        "photo": afterglow.invitation(record), "number": pos + 1, "letter": LETTER[pos], "headline": issue.headline,
         "lead": lead.title, "witness": lead.witness, "place": lead.place, "trace": lead.trace,
         "quote": lead.quote, "finding": lead.finding, "label": decision.label, "ending": decision.ending,
         "echo": decision.echo,

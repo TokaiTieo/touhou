@@ -9,7 +9,7 @@ from backend.services.life_simulation_service import ensure_life_state, record_e
 from backend.services.onboarding_service import advance_onboarding
 from backend.services.press import presentation, rules
 from backend.services.press.editions import ISSUES
-from backend.services.turn_service import absolute_hour, apply_task_updates
+from backend.services.turn_service import apply_task_updates
 from backend.services.world_economy_service import _scene_present_npc_names
 from backend.utils.numbers import safe_float, safe_int
 
@@ -80,9 +80,9 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
     page = state["active"]
     if command == "interview":
         name = ISSUES[key].leads[page["route"]].witness
-        boundary = (character.get("relationship_boundaries") or {}).get(name) or {}
-        if safe_float(boundary.get("cooldown_until_hour"), -1) >= absolute_hour(character):
-            raise ValueError("她想独处一会儿。先去别处走走，稍晚些再来吧。")
+        reason = presentation.boundary(character, name)
+        if reason:
+            raise ValueError(reason)
         record_experience(character, f"press:{cycle}:{key}", ISSUES[key].headline, [name], here, detail)
     ensure_life_state(character)["press"] = state
     advance_onboarding(character, "incident")

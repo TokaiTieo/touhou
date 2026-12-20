@@ -333,3 +333,169 @@ class PressAPITests(TravellerAPICase):
         self.assertEqual(new.json()["entry"]["message_id"], self.load()["conversation_history"][-1]["message_id"])
         self.assertEqual(send(request).json()["entry"], new.json()["entry"])
         self.assertEqual(self.read()["key"], "scarlet_mist_echo")
+
+    def photo(self, plate_id):
+        return self.read(URL + "/photo", plate_id=plate_id)
+
+    def expose(self, body):
+        return self.client.post(URL + "/photo", headers=self.headers, json=body)
+
+    def frames(self, page):
+        from tests.unit.test_press_sky import routes
+        paths = routes(page["rows"])
+        return [
+            dict(character_id=self.cid, operation_id=uuid.uuid4().hex, epoch=page["epoch"],
+                 revision=page["revision"], plate_id=page["id"], path=paths[signs])
+            for signs in ("ssm", "msm")
+        ]
+
+    def find_guest(self, name):
+        for _ in range(4):
+            atlas = self.read(ATLAS)
+            options = [p for p in atlas["locations"] if name in p["expected"]]
+            if options:
+                place = min(options, key=lambda p: p["minutes"])["name"]
+                if place != atlas["current"]:
+                    self.trip(place)
+                people = self.read("/api/ghost/npcs/by_scene/" + place)["npcs"]
+                self.assertIn(name, [n["name"] for n in people], (name, place))
+                return place
+            waiting = self.client.post("/api/ghost/locations/wait", headers=self.headers, json={
+                "character_id": self.cid, "operation_id": uuid.uuid4().hex, "revision": atlas["revision"],
+                "epoch": atlas["epoch"]})
+            self.assertEqual(waiting.status_code, 200, waiting.text[:120])
+        self.fail(f"{name}长时间无法抵达")
+
+    def test_forked_choice_meets_a_different_guest_and_saves_at_most_one_of_each_photo(self):
+        from backend.services.press.afterglow import LETTERS
+        from backend.services.relationship_dynamics_service import relationship_dimensions
+        self.prove(0)
+        original = self.cid
+        snap = storage.create_character_snapshot(original, self.load(), force=True)
+        public = self.act("issue", pick=0)["printed"]["photo"]
+        self.assertEqual(public["actor"], "雾雨魔理沙")
+        self.assertEqual(self.read(ATLAS)["photo_calls"], [public])
+        self.incident("start_next")
+        self.act("follow", pick=1)
+        before = self.load()
+        old = self.photo(public["id"])
+        self.assertNotIn(LETTERS[public["actor"]].moon, str(old))
+        self.assertNotIn(LETTERS[public["actor"]].sun, str(old))
+        self.assertEqual(before, self.load())
+        self.assertFalse(old["nearby"])
+        missed = self.frames(old)[0]
+        self.assertEqual(self.expose(missed).status_code, 400)
+        self.assertEqual(before, self.load())
+
+        here = self.find_guest(public["actor"])
+        self.assertEqual(self.expose(missed).status_code, 409)
+        page = self.photo(public["id"])
+        self.assertTrue(page["nearby"])
+        command, stale = self.frames(page)
+        before = self.load()
+        quest = storage.load_tasks(original)
+        self.assertEqual(self.client.post(URL + "/photo", json=command).status_code, 403)
+        for field in [{"style": "moon"}, {"actor": "博丽灵梦"}, {"reward": 10}, {"path": True}, {"path": "７" * 12}]:
+            self.assertEqual(self.expose(dict(command, **field)).status_code, 422)
+        for field in [{"path": "0" * 12}, {"plate_id": "unprinted"}]:
+            self.assertEqual(self.expose(dict(command, **field)).status_code, 400)
+        with patch.object(storage, "save_turn_bundle", side_effect=storage.StaleTurnError):
+            self.assertEqual(self.expose(command).status_code, 409)
+        self.assertEqual(before, self.load())
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(self.expose, [command] * 3))
+        self.assertEqual([r.status_code for r in results], [200, 200, 200])
+        self.assertEqual(len({r.json()["receipt"]["entry"]["message_id"] for r in results}), 1)
+        page = self.photo(public["id"])
+        stored, = page["photos"]
+        self.assertEqual(stored["story"], LETTERS["雾雨魔理沙"].sun)
+        self.assertEqual(stored["scene"], here)
+        self.assertEqual(stored["path"], command["path"])
+        self.assertNotIn(LETTERS[public["actor"]].moon, str(page))
+        self.assertEqual(self.read(ATLAS)["photo_calls"], [])
+        self.assertEqual(results[0].json()["character"]["photo_calls"], [])
+        self.assertEqual(self.expose(stale).status_code, 409)
+        repeated, second = self.frames(page)
+        self.assertEqual(self.expose(repeated).status_code, 400)
+        self.assertEqual(self.expose(dict(command, path=second["path"])).status_code, 409)
+        self.assertEqual(self.expose(second).status_code, 200)
+        after = self.load()
+        self.assertEqual(after["state_revision"], before["state_revision"] + 2)
+        # Character and task files are a single transaction, including
+        # their write metadata. No quest may change as a side effect.
+        saved = storage.load_tasks(original)
+        self.assertGreater(saved["last_updated"], quest["last_updated"])
+        self.assertEqual(saved, {**quest, "last_updated": saved["last_updated"],
+                                 "state_revision": quest["state_revision"] + 2})
+        self.assertEqual(before["incident_state"], after["incident_state"])
+        self.assertEqual(before["life_state"]["press"]["active"], after["life_state"]["press"]["active"])
+        for key in ["time", "inventory_state", "player_state"]:
+            self.assertEqual(before[key], after[key])
+        self.assertEqual(self.read()["archive"][0]["photo"]["count"], 2)
+        self.assertEqual([photo["style"] for photo in self.expose(command).json()["page"]["photos"]], ["sun", "moon"])
+        for char, events in [(before, 0), (after, 2)]:
+            shared = [e for e in char["life_state"]["shared_experiences"] if e["id"].startswith("sky:")]
+            self.assertEqual(len(shared), events)
+        self.assertEqual(relationship_dimensions(after, public["actor"])["shared_events"],
+                         relationship_dimensions(before, public["actor"])["shared_events"] + 1)
+
+        self.cid = storage.restore_character_snapshot(original, snap["snapshot_id"], branch=True)["character_id"]
+        sealed = self.act("issue", pick=1)["printed"]["photo"]
+        self.assertEqual(sealed["actor"], "博丽灵梦")
+        self.assertEqual(self.read(ATLAS)["photo_calls"], [sealed])
+        self.assertEqual(self.photo(sealed["id"])["request"], LETTERS["博丽灵梦"].private)
+        self.assertEqual(self.expose(dict(command, character_id=self.cid)).status_code, 409)
+        self.assertEqual(len(storage.load_character(original)["life_state"]["press"]["archive"][0]["photos"]), 2)
+
+    def test_all_twenty_four_past_correspondents_can_really_meet_and_keep_their_stories(self):
+        from backend.services.press import afterglow, rules
+
+        # Simulate starting a new cycle with two earlier copies of each
+        # edition. The full campaign test covers obtaining the plates.
+        char = self.load()
+        char["campaign_state"]["cycle"] = 3
+        journal = rules.initial()
+        for cycle in (1, 2):
+            for index, key in enumerate(ISSUES):
+                decision = index % 2
+                route = cycle - 1 if decision else 2 - cycle
+                journal["archive"].append(dict(
+                    key=key, route=route, decision=decision, cycle=cycle, interview=SHRINE))
+        char["life_state"]["press"] = journal
+        storage.save_character(self.cid, char)
+        calls = self.read(ATLAS)["photo_calls"]
+        self.assertEqual({i["actor"] for i in calls}, set(afterglow.LETTERS))
+        for i, info in enumerate(calls):
+            with self.subTest(name=info["actor"]):
+                place = self.find_guest(info["actor"])
+                page = self.photo(info["id"])
+                self.assertTrue(page["nearby"])
+                result = self.expose(self.frames(page)[i % 2])
+                self.assertEqual(result.status_code, 200, result.text[:200])
+                stored, = result.json()["page"]["photos"]
+                self.assertEqual(stored["style"], "moon" if i % 2 else "sun")
+                self.assertEqual(stored["story"], getattr(afterglow.LETTERS[info["actor"]], stored["style"]))
+                self.assertEqual(stored["scene"], place)
+                self.assertEqual(len(result.json()["character"]["photo_calls"]), len(calls) - i - 1)
+        before = self.load()
+        self.assertFalse(self.read(ATLAS)["photo_calls"])
+        self.assertTrue(all(p["photo"]["count"] == 1 for p in self.read()["archive"]))
+        self.assertTrue(self.photo(calls[0]["id"])["photos"])
+        self.assertEqual(before, self.load())
+
+    def test_a_photo_never_bypasses_privacy_or_an_active_duel(self):
+        self.prove(0)
+        info = self.act("issue", pick=1)["printed"]["photo"]
+        self.find_guest(info["actor"])
+        chars = self.load()
+        for field, value, expected in [
+            ("active_duel", {"status": "active"}, "符卡"),
+            ("relationship_boundaries", {info["actor"]: {"cooldown_until_hour": 10000}}, "独处"),
+        ]:
+            storage.save_character(self.cid, {**chars, field: value})
+            page = self.photo(info["id"])
+            self.assertIn(expected, page["blocked"])
+            before = self.load()
+            self.assertEqual(self.expose(self.frames(page)[1]).status_code, 400)
+            self.assertEqual(before, self.load())
+            chars = {**before, field: chars.get(field)}

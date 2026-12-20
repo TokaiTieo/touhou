@@ -77,3 +77,47 @@ class SkyTests(TestCase):
         for photos in [None, [], {"m": sample}, {"sun": sample}, {"sun": {}}, {"sun": []},
                        {"moon": {**sample, "scene": ""}}, {"moon": {**sample, "path": "21"}}]:
             self.assertFalse(sky.valid_photos({**plate, "photos": photos}))
+
+
+class AfterglowTests(TestCase):
+    def test_two_sources_and_two_distinct_memories_for_every_actor(self):
+        from backend.services.press import afterglow
+
+        self.assertEqual(set(afterglow.LETTERS), {lead.witness for issue in ISSUES.values() for lead in issue.leads})
+        self.assertEqual(len(afterglow.LETTERS), 24)
+        lines = [line for letter in afterglow.LETTERS.values() for line in letter]
+        self.assertEqual(len(set(lines)), 24 * 5)
+        for plate in variants():
+            issue = ISSUES[plate["key"]]
+            person = afterglow.responder(plate)
+            self.assertEqual(person == issue.leads[plate["route"]].witness, bool(plate["decision"]))
+            self.assertEqual(afterglow.invitation(plate)["count"], 0)
+            self.assertEqual(afterglow.invitation(plate)["actor"], person)
+
+    def test_reprint_keeps_the_photograph_and_does_not_leak_it_in_the_hud(self):
+        from backend.services.press import presentation, rules
+
+        for plate in variants():
+            key, route, pick = plate.values()
+            _, rows = sky.chart(**plate)
+            path = routes(rows)["ssm"]
+            journal = rules.initial()
+            journal["archive"].append({
+                **plate, "cycle": 1, "interview": "雾之湖",
+                "photos": {"sun": {"scene": "永远亭", "path": path}},
+            })
+            journal["active"] = {"key": key, "cycle": 2, "route": route, "interview": "博丽神社",
+                                 "inspected": True, "proved": True}
+            state, _ = rules.advance(journal, key=key, cycle=2, command="issue", here="红魔馆", present=set(), pick=pick)
+            self.assertEqual(len(state["archive"]), 1)
+            kept = state["archive"][0]
+            self.assertEqual((kept["interview"], kept["cycle"]), ("博丽神社", 2))
+            self.assertEqual(kept["photos"], journal["archive"][0]["photos"])
+            char = {"life_state": {"press": state}}
+            self.assertEqual(presentation.photo_calls(char), [])
+            self.assertNotIn(path, str(presentation.view(char)))
+            kept["photos"]["sun"]["path"] = "3"
+            self.assertEqual(journal["archive"][0]["photos"]["sun"]["path"], path)
+            with self.assertRaisesRegex(ValueError, "缺页"):
+                rules.read(char)
+            self.assertEqual(presentation.photo_calls(char), [])
