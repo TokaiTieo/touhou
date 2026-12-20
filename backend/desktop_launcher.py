@@ -1,6 +1,7 @@
 """Desktop lifecycle for the frozen application."""
 
 import ctypes
+import hashlib
 import json
 import logging
 import os
@@ -191,31 +192,46 @@ def _configure_win32_mutex_api(kernel32) -> None:
 
 
 def _open_existing_instance(runtime_path: Path) -> None:
-    target_url = "http://127.0.0.1:8000"
     try:
         runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
         candidate = runtime.get("url")
-        if _is_valid_local_url(candidate):
-            target_url = candidate.strip()
-        else:
-            logger.warning("Ignoring invalid runtime URL in %s", runtime_path)
-    except (OSError, json.JSONDecodeError, AttributeError):
-        pass
-    webbrowser.open(target_url)
+        if runtime.get("status", "ready") == "ready" and _is_valid_local_url(candidate):
+            webbrowser.open(candidate.strip())
+    except (OSError, ValueError, AttributeError):
+        # A second click while the first process is still starting is harmless.
+        # Port 8000 may belong to an entirely separate game or another app.
+        logger.debug("No usable desktop window recorded at %s", runtime_path)
+
+
+def _uses_default_profile(directory: Path) -> bool:
+    from backend.config import _default_frozen_data_dir
+
+    return directory.resolve() == _default_frozen_data_dir().resolve()
+
+
+def _instance_mutex_name(runtime_path: Path) -> str:
+    """Match the POSIX per-profile lock while interoperating with installed builds."""
+    name = "TouHou_DongfangYibianlu_Instance"
+    directory = runtime_path.parent
+    if _uses_default_profile(directory):
+        return name
+    identity = os.path.normcase(str(directory.resolve())).encode("utf-8")
+    return f"{name}_{hashlib.sha256(identity).hexdigest()[:24]}"
 
 
 def _acquire_single_instance(runtime_path: Path):
     if sys.platform == "win32" and hasattr(ctypes, "windll"):
         kernel32 = ctypes.windll.kernel32
         _configure_win32_mutex_api(kernel32)
-        handle = kernel32.CreateMutexW(None, False, "TouHou_DongfangYibianlu_Instance")
-        if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
-            _open_existing_instance(runtime_path)
-            if handle:
-                try:
-                    kernel32.CloseHandle(handle)
-                except Exception:
-                    pass
+        handle = kernel32.CreateMutexW(None, False, _instance_mutex_name(runtime_path))
+        error = kernel32.GetLastError()
+        if not handle:
+            raise ctypes.WinError(error)
+        if error == ERROR_ALREADY_EXISTS:
+            try:
+                _open_existing_instance(runtime_path)
+            finally:
+                kernel32.CloseHandle(handle)
             return None
         return handle
 
@@ -468,7 +484,9 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
         _write_startup_diagnostic(data_dir, "window", "running", url=url)
         try:
             try:
-                webview.start(private_mode=False)
+                # Keep portable UI preferences and caches out of the installed game.
+                storage = None if _uses_default_profile(data_dir) else str(data_dir / "runtime" / "webview")
+                webview.start(private_mode=False, storage_path=storage)
             except Exception:
                 logger.exception("Native WebView failed; falling back to the default browser")
                 window_holder["window"] = None
