@@ -244,3 +244,92 @@ class LanternAPITests(unittest.TestCase):
         self.assertEqual(loaded.status_code, 200, loaded.text)
         self.assertEqual(loaded.json()["lantern"]["stage"], "invalid")
         self.assertEqual(storage.load_character(self.cid)["life_state"], before["life_state"])
+
+    def post_ready(self):
+        page = self.read()
+        for choice in ("paper", "ledger", "bell", "ledger", "lamp", "guided", "home", "visit"):
+            page = self.move(page, choice)
+        return page
+
+    def test_unfollowed_bell_changes_future_encounters_and_diaries(self):
+        page = self.post_ready()
+        mail = {item["id"]: item for item in page["album"]["letters"]}
+        self.assertEqual(set(mail), {"paper", "ledger", "bell"})
+        self.assertEqual(mail["bell"]["source"], "未追的线索")
+        self.assertNotIn("board", mail["bell"])
+        self.assertNotIn("红美铃", json.dumps(page, ensure_ascii=False))
+        self.assertEqual(self.submit(**self.request(page, "night.bell", [0])).status_code, 400)
+        self.assertEqual(self.submit(**self.request(page, "letter.doll")).status_code, 400)
+        opened = self.move(page, "letter.bell")
+        self.assertEqual((opened["speaker"], opened["current"]), ("河城荷取", "妖怪之山"))
+        self.assertIn("没来得及", opened["lines"][0])
+        self.assertEqual({action["scene"] for action in opened["actions"]}, {"红魔馆", "地灵殿", ""})
+        self.assertNotIn("古明地觉", json.dumps(opened, ensure_ascii=False))
+        first = self.move(opened, "left")
+        self.assertEqual((first["current"], first["speaker"]), ("红魔馆", "红美铃"))
+        self.assertIn("守门铃", life_context(storage.load_character(self.cid), "红魔馆"))
+        closed = self.move(first, "fold")
+        self.assertEqual((closed["hour"], closed["current"]), (first["hour"], first["current"]))
+        second = self.move(self.move(closed, "letter.bell"), "right")
+        self.assertEqual((second["current"], second["speaker"]), ("地灵殿", "古明地觉"))
+        mail = next(item for item in second["album"]["letters"] if item["id"] == "bell")
+        self.assertEqual([item["name"] for item in mail["encounters"]], ["红美铃", "古明地觉"])
+        saved = storage.load_character(self.cid)
+        self.assertEqual(saved["inventory_state"]["currency"], 80)
+        experiences = [e["id"] for e in saved["life_state"]["shared_experiences"]]
+        self.assertIn("lantern:return:bell:left", experiences)
+        self.assertIn("lantern:return:bell:right", experiences)
+        for choice in ("fold", "letter.bell", "left"):
+            second = self.move(second, choice)
+        again = storage.load_character(self.cid)
+        self.assertEqual(again["relationship_progress"]["红美铃"]["score"], saved["relationship_progress"]["红美铃"]["score"])
+        self.assertEqual(again["life_state"]["shared_experiences"], saved["life_state"]["shared_experiences"])
+
+    def test_paper_chart_works_off_site_and_never_transports_or_pays(self):
+        page = self.post_ready()
+        for choice in ("letter.ledger", "right", "fold", "again", "spark"):
+            page = self.move(page, choice)
+        self.assertEqual(page["stage"], "search")
+        mail = next(item for item in page["album"]["letters"] if item["id"] == "ledger")
+        self.assertEqual(mail["guide"], "博丽灵梦")
+        self.assertFalse(mail["postscript"])
+        chart = mail["board"]
+        paths = list(solutions(chart))
+        a = min((path for path, step in paths if not step.letter), key=len)
+        b = min((path for path, step in paths if step.letter), key=len)
+        before = storage.load_character(self.cid)
+        for path in ([True], a[:-1], [a[0], a[-1]], [], a + a):
+            self.assertIn(self.submit(**self.request(page, "night.ledger", path)).status_code, (400, 422))
+        self.assertEqual(storage.load_character(self.cid), before)
+        payload = self.request(page, "night.ledger", a)
+        scored = self.submit(**payload)
+        self.assertEqual(scored.status_code, 200, scored.text)
+        self.assertEqual(scored.json(), self.submit(**payload).json())
+        page = self.move(scored.json()["page"], "night.ledger", b)
+        self.assertEqual((page["current"], page["stage"]), ("魔法之森", "search"))
+        mail = next(item for item in page["album"]["letters"] if item["id"] == "ledger")
+        self.assertEqual(mail["grade"]["stars"], 3)
+        self.assertTrue(mail["postscript"])
+        after = storage.load_character(self.cid)
+        for field in ("time", "status", "inventory_state", "player_state", "relationship_progress"):
+            self.assertEqual(after[field], before[field])
+        self.assertEqual(self.submit(**self.request(page, "night.ledger", b)).status_code, 400)
+        self.assertEqual(storage.load_character(self.cid), after)
+
+    def test_earlier_finished_record_loads_letters_without_writing_then_folds_from_a_detour(self):
+        self.post_ready()
+        old = storage.load_character(self.cid)
+        old["life_state"]["lantern_trail"].pop("post")
+        storage.save_character(self.cid, old)
+        page = self.read()
+        self.assertEqual(len(page["album"]["letters"]), 3)
+        self.assertNotIn("post", storage.load_character(self.cid)["life_state"]["lantern_trail"])
+        self.move(page, "letter.ledger")
+        detour = storage.load_character(self.cid)
+        detour["status"]["current_scene"] = "雾之湖"
+        storage.save_character(self.cid, detour)
+        away = self.read()
+        self.assertEqual([item["id"] for item in away["actions"]], ["return", "fold"])
+        self.assertEqual(self.submit(**self.request(away, "left")).status_code, 400)
+        closed = self.move(away, "fold")
+        self.assertEqual((closed["current"], closed["stage"]), ("雾之湖", "afterword"))

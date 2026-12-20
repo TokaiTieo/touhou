@@ -1,6 +1,7 @@
 """Public, spoiler-limited chapter views. A read never creates a quest."""
 
-from backend.services.lantern import story, tale
+from backend.services.lantern import correspondence, story, tale
+from backend.services.lantern.letters import FIRST_LINES, LETTERS, RECOLLECTIONS
 from backend.services.turn_service import get_current_day, get_current_hour
 from backend.services.world_economy_service import travel_hours
 
@@ -9,6 +10,12 @@ def read_state(character):
     raw = (character.get("life_state") or {}).get("lantern_trail")
     state = story.initial() if raw is None else raw
     story.validate(state)
+    # A finished save written before letters existed gets the same three
+    # invitations on read. They persist with the next player command.
+    if state["visited"] and "post" not in state:
+        state = dict(state)
+        correspondence.deliver(state)
+        story.validate(state)
     return state
 
 
@@ -32,8 +39,10 @@ def summary(character):
     except ValueError:
         return {"chapter": "手记缺页", "stage": "invalid", "scene": "", "endings": 0}
     node = story.stage(state)
-    return {"chapter": story.CHAPTERS[story.NODES.index(node)], "stage": node,
-            "scene": story.destination(state), "endings": len(state["endings"])}
+    chapters, index = story.chapters(node)
+    return {"chapter": chapters[index], "stage": node, "scene": story.destination(state),
+            "endings": len(state["endings"]),
+            "letters": sum(not entry["seen"] for entry in state.get("post", {}).values())}
 
 
 def context_line(character):
@@ -49,7 +58,46 @@ def context_line(character):
         notes.append(tale.VOWS[state["vow"]])
     if state["ending"]:
         notes.append(tale.ENDINGS[state["ending"]].lines[1])
+    if state.get("reply"):
+        notes.append(getattr(LETTERS[state["letter"]], state["reply"]).memory)
     return "已发生的灯路见闻（不代表人物当前在场，不重复结算）：" + " ".join(notes)
+
+
+def _post_page(state, node):
+    key = state["letter"]
+    mail, letter = state["post"][key], LETTERS[key]
+    if node == "letter":
+        return {
+            "title": letter.title, "speaker": letter.sender, "quote": letter.question,
+            "lines": [FIRST_LINES[mail["role"]].format(sender=letter.sender), RECOLLECTIONS[mail["ending"]], letter.opening],
+            "tip": "循一处痕迹赴约。再拆这封信，就可以去另一处看看。",
+        }
+    reply = getattr(letter, state["reply"])
+    return {
+        "title": reply.title, "speaker": reply.name, "quote": reply.line,
+        "lines": [reply.scene_text, "信纸的背面画着一张水路图。把它举到灯前，水波竟然动了起来。"],
+        "tip": "这次赴约已记进灯册。可以试一试纸上的夜航，也可以收好信继续旅行。",
+    }
+
+
+def _album_post(state):
+    envelopes = []
+    for key, mail in state.get("post", {}).items():
+        letter = LETTERS[key]
+        item = {
+            "id": key, "sender": letter.sender, "title": letter.title, "scene": letter.scene,
+            "source": correspondence.ROLES[mail["role"]], "run": mail["run"],
+            "encounters": [getattr(letter, side)._asdict() for side in mail["seen"]],
+        }
+        if mail["seen"]:
+            guide = tale.GUIDES[mail["guide"]]
+            item.update(
+                board=correspondence.board(key, mail), grade=correspondence.grade(key, mail),
+                guide=guide.name, talent=guide.talent, ability=guide.ability,
+                postscript=letter.postscript if mail["pickup"] else "",
+            )
+        envelopes.append(item)
+    return envelopes
 
 
 def _chapter(state):
@@ -57,6 +105,8 @@ def _chapter(state):
     if node == "invitation":
         return {"title": "一盏怕被点名的灯", "lines": tale.OPENING, "quote": tale.REQUEST,
                 "tip": "选择同行者。去处、线索和渡湖时的能力会随之改变。"}
+    if node in correspondence.STAGES:
+        return _post_page(state, node)
     guide = tale.GUIDES[state["guide"]]
     if node in ("search", "lead"):
         found = state["clues"]
@@ -94,7 +144,7 @@ def _chapter(state):
     return {"title": ending.next_title, "lines": [ending.callback],
             "quote": "「下次见面，让我带你去看新船。」——阿澄" if state["vow"] == "voice"
                      else "「我学会了第三句话。晚安。」——小灯",
-            "tip": "纪念物已收入灯册。可以留在这里自由探索，也可以去看另一种明天。"}
+            "tip": "纪念物已收入灯册。选一封来信去赴约，或带着它重走灯路。"}
 
 
 def _album(state):
@@ -104,7 +154,7 @@ def _album(state):
         item = tale.TRACES[route][clue]
         traces.append({"id": key, "scene": tale.GUIDES[route].scene, "label": item.label, "text": item.discovery})
     return {
-        "discoveries": traces,
+        "discoveries": traces, "letters": _album_post(state),
         "witnesses": [{"name": tale.WITNESSES[key].name, "text": tale.WITNESSES[key].finding}
                       for key in state["witnesses"]],
         "endings": [{"id": key, "title": tale.ENDINGS[key].title, "lines": tale.ENDINGS[key].lines,
@@ -116,6 +166,7 @@ def _album(state):
 def view(character):
     state = read_state(character)
     node = story.stage(state)
+    chapters, index = story.chapters(node)
     current, target = _scene(character), story.destination(state)
     guide = tale.GUIDES.get(state["guide"])
     witness = tale.WITNESSES.get(state["witness"])
@@ -125,6 +176,8 @@ def view(character):
         page = {"title": f"灯路停在{target}", "lines": ["你把灯图摊开。纸上还留着上回折出的那道印子。"],
                 "tip": "回到上次的地点即可继续，也可以稍后再来。"}
         options = [{"id": "return", "scene": target, "label": f"返回{target}", "note": "接着走上次的路"}]
+        if node in correspondence.STAGES:
+            options.extend(item for item in correspondence.choices(state) if item["id"] == "fold")
     else:
         page = _chapter(state)
         options = story.choices(state)
@@ -133,8 +186,8 @@ def view(character):
         option["minutes"] = round(60 * travel_hours(current, scene)) if scene else 0
     return {
         "revision": state["revision"], "epoch": str(character.get("timeline_epoch") or ""),
-        "run": state["run"], "stage": node, "chapter": story.NODES.index(node) + 1,
-        "chapters": story.CHAPTERS, "current": current, "target": target, "away": away,
+        "run": state["run"], "stage": node, "chapter": index + 1,
+        "letter": state.get("letter", ""), "chapters": chapters, "current": current, "target": target, "away": away,
         "day": get_current_day(character), "hour": get_current_hour(character),
         "guide": guide._asdict() if guide else None, "witness": witness.name if witness else "",
         "clues": [{"id": key, **tale.TRACES[state["guide"]][key]._asdict()} for key in state["clues"]],

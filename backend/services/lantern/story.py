@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from backend.services.lantern import tale
+from backend.services.lantern import correspondence, tale
 from backend.services.lantern.crossing import ADVANCED, INTRO, crossing_board, trace_crossing
 
 NODES = ("invitation", "search", "lead", "promise", "crossing", "choice", "ending", "afterword")
@@ -48,6 +48,7 @@ def validate(state):
             or (ending and (ending not in state["endings"] or guide not in state["guides"]))
             or (state["visited"] and ending not in state["keepsakes"])):
         raise ValueError("灯路藏品与经历不一致，未重新发放奖励")
+    correspondence.validate(state)
 
 
 def stage(state):
@@ -63,7 +64,15 @@ def stage(state):
         return "crossing"
     if not state["ending"]:
         return "choice"
+    if state.get("letter"):
+        return "reply" if state.get("reply") else "letter"
     return "afterword" if state["visited"] else "ending"
+
+
+def chapters(node):
+    if node in correspondence.STAGES:
+        return correspondence.CHAPTERS, correspondence.STAGES.index(node)
+    return CHAPTERS, NODES.index(node)
 
 
 def destination(state):
@@ -74,6 +83,8 @@ def destination(state):
         return tale.GUIDES[state["guide"]].scene
     if node == "promise":
         return tale.WITNESSES[state["witness"]].scene
+    if node in correspondence.STAGES:
+        return correspondence.destination(state)
     if node == "afterword":
         return tale.ENDINGS[state["ending"]].scene
     return tale.LAKE
@@ -113,7 +124,10 @@ def choices(state):
     if node == "ending":
         ending = tale.ENDINGS[state["ending"]]
         return [_choice("visit", ending.next_title, ending.next_line, ending.scene)]
-    return [_choice("again", "再走一次灯路", "保留已收集的藏品和当前时间，重新选择同行者", tale.SHRINE)]
+    if node in correspondence.STAGES:
+        return correspondence.choices(state)
+    replay = _choice("again", "再走一次灯路", "保留藏品、来信和当前时间，重新选择同行者", tale.SHRINE)
+    return [*correspondence.invitations(state), replay]
 
 
 def _collect(state, field, key):
@@ -127,6 +141,12 @@ def advance(state, choice, path=None):
     """Validate before transition. Only new stamps trigger economic/bond effects."""
     validate(state)
     current = stage(state)
+    if choice.startswith("night."):
+        new = deepcopy(state)
+        effect = correspondence.stamp(new, choice.removeprefix("night."), path or [])
+        new["revision"] += 1
+        validate(new)
+        return new, effect
     option = next((item for item in choices(state) if item["id"] == choice), None)
     if option is None:
         raise ValueError("这一步不属于当前灯路，请重新查看手记")
@@ -134,7 +154,9 @@ def advance(state, choice, path=None):
         raise ValueError("只有提灯渡雾可以提交路线")
     new = deepcopy(state)
     effect = {"title": option["label"], "detail": "", "currency": 0, "bond": "", "amount": 0, "keepsake": ""}
-    if current == "invitation":
+    if current in correspondence.STAGES or choice.startswith("letter."):
+        correspondence.respond(new, choice, effect)
+    elif current == "invitation":
         new["guide"] = choice
         effect["detail"] = tale.GUIDES[choice].quote
     elif current == "search":
@@ -174,6 +196,9 @@ def advance(state, choice, path=None):
         effect.update(title=ending.next_title, detail=ending.callback)
         if _collect(new, "keepsakes", state["ending"]):
             effect["keepsake"] = ending.keepsake
+        added = correspondence.deliver(new)
+        if added:
+            effect["note"] = f"收到 {added} 封来信"
     else:
         new.update(run=new["run"] + 1, guide="", clues=[], witness="", vow="", passage="", ending="", visited=False)
         effect["detail"] = "你在另一段可能的明天里，再次拾起那盏灯。"

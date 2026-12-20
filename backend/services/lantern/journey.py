@@ -17,7 +17,7 @@ class OutdatedPage(ValueError):
 def _follow_page(character, page, choice, path):
     """Resolve only a choice visible at the player's actual location."""
     state = presentation.read_state(character)
-    if page["away"]:
+    if page["away"] and choice != "fold" and not choice.startswith("night."):
         if choice != "return" or path:
             raise ValueError(f"请先回到{page['target']}")
         return {**state, "revision": state["revision"] + 1}, {
@@ -35,7 +35,7 @@ def settle(character, tasks, *, revision, current, epoch, choice, path):
         raise ValueError(page["blocked"])
 
     state, effect = _follow_page(character, page, choice, path)
-    target = story.destination(state)
+    target = current if effect.get('stationary') else story.destination(state)
     travel = {}
     if target != current:
         travel = perform_travel(character, target, tasks_data=tasks, retreat_duel=False)
@@ -54,8 +54,11 @@ def settle(character, tasks, *, revision, current, epoch, choice, path):
     if effect["bond"]:
         name = effect["bond"]
         change = apply_relationship_delta(character, name, effect["amount"], f"灯路·{effect['title']}")
-        record_experience(character, f"lantern:{name}", tale.TITLE, [name], target, effect["detail"])
+        identity = effect.get("experience") or name
+        record_experience(character, f"lantern:{identity}", tale.TITLE, [name], target, effect["detail"])
         notes.append(f"{name} · 好感 {change['delta']:+g}" if change["delta"] else f"与{name}留下共同经历")
+    if effect.get("note"):
+        notes.append(effect["note"])
     if effect["keepsake"]:
         notes.append("收藏 · " + effect["keepsake"])
 
