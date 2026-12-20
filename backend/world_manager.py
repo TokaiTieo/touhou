@@ -28,7 +28,7 @@ from backend.services.storage_paths import (
     require_identifier,
     require_supported_save,
 )
-from backend.services.turn_journal import read_pending_transaction
+from backend.services.turn_journal import pending_characters, read_pending_transaction
 from backend.services.snapshot_service import (
     create_snapshot,
     list_snapshots,
@@ -1126,12 +1126,18 @@ def _story_bookmarks(data: Dict) -> Dict:
 def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
     """从指定目录加载角色"""
     chars = []
-    for filename in characters_dir.iterdir():
+    pending = pending_characters(characters_dir)
+    names = dict.fromkeys(path.name for path in characters_dir.iterdir())
+    names.update(dict.fromkeys(pending))
+    for name in names:
+        filename = characters_dir / name
         if filename.suffix == '.json' and not filename.name.startswith('_'):
             try:
-                with open(filename, encoding='utf-8') as f:
-                    data = json.load(f)
-                
+                data = pending.get(filename.name)
+                if data is None:
+                    with open(filename, encoding='utf-8') as f:
+                        data = json.load(f)
+
                 # 验证是否为有效的角色数据
                 has_char_id = data.get("character_id")
                 has_world_id = data.get("world_id")
@@ -1165,6 +1171,7 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                         "character_id": data.get("character_id"),
                         "profile": data.get("profile", {}),
                         "bookmarks": _story_bookmarks(data),
+                        "pending_save": filename.name in pending,
                         "current_scene": data.get("status", {}).get("current_scene", "unknown"),
                         "is_dead": data.get("status", {}).get("is_dead", False),
                         "created_at": data.get("created_at"),

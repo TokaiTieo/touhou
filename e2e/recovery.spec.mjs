@@ -100,3 +100,52 @@ test('reload recovers a committed reply without another model turn and retains c
     expect(operations[0]).toBeTruthy();
     expect(operations[1]).toBe(operations[0]);
 });
+
+test('an interrupted save can be resumed from its card without reissuing its action', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/');
+    await expect(page.locator('.vue-character-selection')).toBeVisible();
+    const id = await page.evaluate(async () => {
+        const { createCharacter } = await import('/js/api.js');
+        await createCharacter({ name: '另一份记录', identity: '旅人', origin_preset: 'outsider_shrine' }, 1);
+        return (await createCharacter({ name: '途中停笔', identity: '旅人', origin_preset: 'outsider_shrine' }, 1)).character_id;
+    });
+    // Serve the two states the file-sharing tests verify on the real API.
+    await page.route('**/api/ghost/list_characters*', async route => {
+        const response = await route.fetch();
+        const { characters } = await response.json();
+        for (const row of characters) if (row.character_id === id) row.pending_save = true;
+        const pair = characters.filter(row => row.character_id === id || row.profile.name === '另一份记录');
+        await route.fulfill({ response, json: { characters: pair } });
+    });
+    const writes = [];
+    await page.route('**/api/ghost/load_character', async route => {
+        const request = route.request().postDataJSON();
+        writes.push([request.character_id, request.scene]);
+        if (writes.length > 1) return route.continue();
+        await route.fulfill({ status: 503, json: { detail: '上次保存尚未完成，请检查存档文件占用和磁盘空间后重试。' } });
+    });
+    let trips = 0;
+    page.on('request', request => { if (request.url().endsWith('/ghost/travel')) trips++; });
+    await page.reload();
+    const card = page.locator('.character-card').filter({ hasText: '途中停笔' });
+    await expect(card).toContainText('上次保存未完成');
+    await expect(card.getByRole('button')).toHaveCount(1);
+    const other = page.locator('.character-card').filter({ hasText: '另一份记录' });
+    await other.getByRole('button', { name: '转为NPC' }).click();
+    const dialog = page.getByRole('dialog', { name: '另一份记录' });
+    await expect(dialog).toContainText('暂无可用目标');
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+    await expect(dialog.getByRole('button', { name: '确认转为 NPC' })).toBeDisabled();
+    await dialog.getByRole('button', { name: '取消' }).click();
+    const resume = card.getByRole('button', { name: '恢复进度' });
+    expect(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await resume.click();
+    await expect(page.locator('.vue-toast')).toContainText('存档文件占用');
+    await expect(resume).toBeEnabled();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await resume.click();
+    await expect(page.locator('.th-player-copy strong')).toHaveText('途中停笔');
+    expect(writes).toEqual([[id, null], [id, null]]);
+    expect(trips).toBe(0);
+});

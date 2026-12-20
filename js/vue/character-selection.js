@@ -27,7 +27,7 @@ export const CharacterSelection = defineComponent({
         const convertWriteGlobal = ref(false);
         const convertTargets = computed(() => {
             if (!convertCharacter.value) return [];
-            return characters.value.filter(c => c.character_id !== convertCharacter.value.character_id);
+            return characters.value.filter(c => !c.pending_save && c.character_id !== convertCharacter.value.character_id);
         });
         useConditionalModalA11y(() => Boolean(snapshotCharacter.value), snapshotDialogRef, closeSnapshots);
         useConditionalModalA11y(() => Boolean(convertCharacter.value), convertDialogRef, closeConvertDialog);
@@ -96,10 +96,9 @@ export const CharacterSelection = defineComponent({
         }
 
         function convertToNPC(character) {
-            const others = characters.value.filter(c => c.character_id !== character.character_id);
             convertCharacter.value = character;
-            convertTargetId.value = others[0]?.character_id || '';
-            convertWriteGlobal.value = others.length === 0;
+            convertTargetId.value = convertTargets.value[0]?.character_id || '';
+            convertWriteGlobal.value = false;
         }
 
         async function confirmConvertToNPC() {
@@ -252,13 +251,14 @@ export const CharacterSelection = defineComponent({
                     <div class="character-card-info">
                         <strong>{{ character.profile?.name || '未命名' }}</strong>
                         <span>{{ character.profile?.identity || '旅行者' }}</span>
+                        <span v-if="character.pending_save" class="character-pending-save">上次保存未完成，恢复后可继续。</span>
                         <small class="character-card-progress">
                             <template v-if="character.peace_mode">和平日常模式</template>
                             <template v-else>第{{ character.chapter_index || 1 }}章 · {{ character.incident_title || '结界裂隙异变' }}{{ character.incident_status === 'resolved' ? '（已平息）' : '' }}</template>
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
                         <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
-                        <div v-if="!character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
+                        <div v-if="!character.pending_save && !character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
                             <button v-if="character.bookmarks.press" type="button" :disabled="!!busyId"
                                     @click="play(character, 'press')" data-resume="press">
                                 勘误 · {{ character.bookmarks.press.lead || '过刊 ' + character.bookmarks.press.count + ' 份' }}
@@ -280,11 +280,13 @@ export const CharacterSelection = defineComponent({
                         </div>
                     </div>
                     <div class="character-card-actions">
-                        <button class="character-play-btn" :disabled="!!busyId" @click="play(character)">继续异变<span class="title-icon icon-arrow" aria-hidden="true"></span></button>
-                        <button class="character-snapshot-btn" title="时序" aria-label="时序" @click="openSnapshots(character)"><span class="title-icon icon-history" aria-hidden="true"></span><span>时序</span></button>
-                        <button class="character-export-btn" title="导出" aria-label="导出" @click="exportCharacter(character)"><span class="title-icon icon-download" aria-hidden="true"></span><span>导出</span></button>
-                        <button class="character-to-npc-btn" title="转为NPC" aria-label="转为NPC" @click="convertToNPC(character)"><span class="title-icon icon-person" aria-hidden="true"></span><span>转为NPC</span></button>
-                        <button class="character-delete-btn" title="删除" aria-label="删除" @click="removeCharacter(character)"><span class="title-icon icon-trash" aria-hidden="true"></span></button>
+                        <button class="character-play-btn" :disabled="!!busyId" @click="play(character)">{{ character.pending_save ? '恢复进度' : '继续异变' }}<span class="title-icon icon-arrow" aria-hidden="true"></span></button>
+                        <template v-if="!character.pending_save">
+                            <button class="character-snapshot-btn" title="时序" aria-label="时序" @click="openSnapshots(character)"><span class="title-icon icon-history" aria-hidden="true"></span><span>时序</span></button>
+                            <button class="character-export-btn" title="导出" aria-label="导出" @click="exportCharacter(character)"><span class="title-icon icon-download" aria-hidden="true"></span><span>导出</span></button>
+                            <button class="character-to-npc-btn" title="转为NPC" aria-label="转为NPC" @click="convertToNPC(character)"><span class="title-icon icon-person" aria-hidden="true"></span><span>转为NPC</span></button>
+                            <button class="character-delete-btn" title="删除" aria-label="删除" @click="removeCharacter(character)"><span class="title-icon icon-trash" aria-hidden="true"></span></button>
+                        </template>
                     </div>
                 </article>
             </div>
@@ -321,6 +323,7 @@ export const CharacterSelection = defineComponent({
                         </header>
                         <div class="snapshot-branch-name">
                             <p>原角色存档会被归档，建议仅加入指定目标存档以免影响其他存档。</p>
+                            <p v-if="!convertTargets.length && !convertWriteGlobal">暂无可用目标。可先恢复待写入的进度，或另建一份存档。</p>
                             <label v-if="convertTargets.length && !convertWriteGlobal" for="convertTargetSelect">目标存档</label>
                             <select v-if="convertTargets.length && !convertWriteGlobal" id="convertTargetSelect" v-model="convertTargetId">
                                 <option v-for="item in convertTargets" :key="item.character_id" :value="item.character_id">
@@ -333,7 +336,7 @@ export const CharacterSelection = defineComponent({
                             </label>
                         </div>
                         <div class="snapshot-actions">
-                            <button type="button" :disabled="busyId === convertCharacter.character_id" @click="confirmConvertToNPC">确认转为 NPC</button>
+                            <button type="button" :disabled="busyId === convertCharacter.character_id || (!convertWriteGlobal && !convertTargetId)" @click="confirmConvertToNPC">确认转为 NPC</button>
                             <button type="button" @click="closeConvertDialog">取消</button>
                         </div>
                     </section>

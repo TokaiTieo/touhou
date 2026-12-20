@@ -127,6 +127,7 @@
 .character-card-info { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
 .character-card-info strong { font: 500 1.8rem/1.35 var(--font-display); color: var(--ink); }
 .character-card-info span { margin-top: 5px; font: 0.84rem/1.6 var(--font-mincho); color: var(--ink-soft); }
+.character-card-info .character-pending-save { color: var(--shu); font-weight: 700; }
 .character-card-info small { margin-top: 4px; font: 0.75rem/1.6 var(--font-mincho); color: var(--ink-faint); }
 .character-card-progress { color: #9e2a39; font-weight: 600; }
 .character-card-actions { grid-column: 1 / -1; display: grid; grid-template-columns: auto auto minmax(0, 1fr) 32px; align-items: center; gap: 8px 4px; }

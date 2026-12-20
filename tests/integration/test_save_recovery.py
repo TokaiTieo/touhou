@@ -187,3 +187,60 @@ class PendingTripTests(TravellerAPICase):
                 storage.load_character(self.cid)
             self.assertEqual(self.journal.read_bytes(), content)
         self.assert_recovered()
+
+    def cards(self):
+        response = self.client.get("/api/ghost/list_characters", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        return {row["character_id"]: row for row in response.json()["characters"]}
+
+    def test_start_page_offers_a_first_save_after_losing_the_creation_form(self):
+        original = storage._atomic_json_write
+        interrupted = []
+
+        def no_main(path, value):
+            if path.parent == self.root and "profile" in value:
+                interrupted.append(value["character_id"])
+                raise PermissionError("interrupted initial save")
+            return original(path, value)
+
+        with patch.object(storage, "_atomic_json_write", side_effect=no_main), self.assertRaises(PermissionError):
+            self.create()
+        cid, = interrupted
+        path = self.root / f"{cid}.json"
+        pending = self.root / "_transactions" / path.name
+        data = pending.read_bytes()
+        cards = self.cards()
+        self.assertIn(cid, cards)
+        self.assertTrue(cards[cid]["pending_save"])
+        self.assertEqual(cards[cid]["profile"]["name"], self.player_name)
+        self.assertNotIn("command_receipts", cards[cid])
+        self.assertFalse(path.exists())
+        self.assertEqual(pending.read_bytes(), data)
+        self.assertEqual(self.client.get("/api/ghost/character/" + cid, headers=self.headers).status_code, 200)
+        self.assertFalse(self.cards()[cid].get("pending_save"))
+        self.assertTrue(path.exists())
+        self.assertFalse(pending.exists())
+        self.assertEqual(storage.load_tasks(cid)["state_revision"], 1)
+
+    def test_card_previews_pending_location_without_writing_any_files(self):
+        data = self.interrupt(self.main)
+        files = {p: p.read_bytes() for p in self.root.rglob("*.json")}
+        cards = self.cards()
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[self.cid]["current_scene"], "雾之湖")
+        self.assertTrue(cards[self.cid]["pending_save"])
+        self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*.json")}, files)
+        self.assertEqual(data, self.journal.read_bytes())
+        self.assert_recovered()
+        self.assertFalse(self.cards()[self.cid].get("pending_save"))
+
+    def test_damaged_or_unrelated_journal_does_not_replace_a_character_card(self):
+        content = json.loads(self.interrupt(self.main))
+        for payload in (b"{", json.dumps({**content, "character_id": "stranger"}).encode(),
+                        json.dumps({**content, "transaction_version": 1000}).encode()):
+            self.journal.write_bytes(payload)
+            rows = self.cards()
+            self.assertEqual(set(rows), {self.cid})
+            self.assertFalse(rows[self.cid].get("pending_save"))
+            self.assertEqual(rows[self.cid]["current_scene"], "博丽神社")
+            self.assertEqual(self.journal.read_bytes(), payload)
