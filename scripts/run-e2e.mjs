@@ -74,8 +74,8 @@ function runPlaywright() {
         );
         const timer = setTimeout(() => {
             child.kill();
-            reject(new Error('Playwright exceeded the 360 second E2E budget'));
-        }, 360_000);
+            reject(new Error('Playwright exceeded the 630 second E2E budget'));
+        }, 630_000);
         child.on('error', reject);
         child.on('exit', code => {
             clearTimeout(timer);

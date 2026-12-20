@@ -1,12 +1,22 @@
-import { defineConfig } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, defineConfig } from '@playwright/test';
 
-const useMsEdge = process.platform === 'win32' && process.env.PW_USE_MSEDGE === '1';
+// npm ci installs the runner, but may not install the Chromium binary.
+// Windows release machines can use their Edge installation without downloads.
+// PW_USE_MSEDGE=0 forces Chromium, PW_USE_MSEDGE=1 explicitly selects Edge.
+const preferEdge = process.env.PW_USE_MSEDGE;
+const useMsEdge = process.platform === 'win32' && (preferEdge === '1' ||
+    (!preferEdge && !existsSync(chromium.executablePath()) &&
+        [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
+            .some(root => root && existsSync(join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')))));
 
 export default defineConfig({
     testDir: './e2e',
     outputDir: './test-results/playwright-artifacts',
-    // One worker runs the original suite and the travel stories in sequence.
-    globalTimeout: 330_000,
+    // Keep single-test limits separate from the serial 12-chapter campaign,
+    // photo and travel playthroughs sharing one isolated backend.
+    globalTimeout: 600_000,
     timeout: 30_000,
     workers: 1,
     reporter: [['list']],
