@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { textContrast } from './contrast.mjs';
 
 test('day and night surfaces keep text, portraits and sidebar controls readable', async ({ page }) => {
     test.setTimeout(90_000);
@@ -84,23 +85,10 @@ test('day and night surfaces keep text, portraits and sidebar controls readable'
             const dialog = page.getByRole('dialog');
             await expect(dialog).toBeVisible();
             expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-            const contrast = await page.evaluate(() => {
-                const rgb = value => (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-                const luminance = color => rgb(color).reduce((sum, channel, index) => {
-                    const v = channel / 255;
-                    return sum + (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index];
-                }, 0);
-                const ratio = (foreground, background) => {
-                    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-                    return (values[0] + 0.05) / (values[1] + 0.05);
-                };
-                const hint = getComputedStyle(document.querySelector('.form-hint'));
-                const surface = getComputedStyle(document.querySelector('.vue-settings-dialog'));
-                const send = getComputedStyle(document.querySelector('.th-send'));
-                return { hint: ratio(hint.color, surface.backgroundColor), send: ratio(send.color, send.backgroundColor) };
-            });
-            expect(contrast.hint).toBeGreaterThanOrEqual(4.5);
-            expect(contrast.send).toBeGreaterThanOrEqual(4.5);
+            const hint = await page.locator('.form-hint').first().evaluate(textContrast, '.vue-settings-dialog');
+            const send = await page.locator('.th-send').first().evaluate(textContrast);
+            expect(hint).toBeGreaterThanOrEqual(4.5);
+            expect(send).toBeGreaterThanOrEqual(4.5);
             if (width === 390) await dialog.screenshot({ path: `test-results/visual/settings-${theme}.png`, animations: 'disabled' });
             await dialog.getByRole('button', { name: '关闭', exact: true }).click();
         }

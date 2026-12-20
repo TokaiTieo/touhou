@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { textContrast } from './contrast.mjs';
 
 test('illustrated title retains its commands and fits empty, long and multiple saves', async ({ page }) => {
     test.setTimeout(60_000);
@@ -84,5 +85,37 @@ test('illustrated title retains its commands and fits empty, long and multiple s
     await expect(page.getByRole('button', { name: '继续异变', exact: true })).toHaveCount(7);
     for (const name of ['时序', '导出', '转为NPC', '删除']) {
         await expect(page.locator('.character-card').first().getByRole('button', { name, exact: true })).toBeVisible();
+    }
+});
+
+test('title actions stay readable on hover and show a keyboard focus ring', async ({ page }) => {
+    const characters = ['旅程未完', '一封回信'].map((name, i) => ({
+        character_id: 'title-contrast-' + i, profile: { name }, current_scene: '红魔馆', pending_save: i === 0
+    }));
+    await page.route('**/api/ghost/list_characters*', route => route.fulfill({ json: { characters } }));
+    await page.goto('/');
+    await expect(page.locator('.character-play-btn')).toHaveCount(2);
+    for (const [theme, width] of [['light', 390], ['dark', 1440], ['contrast', 320]]) {
+        await page.setViewportSize({ width, height: 844 });
+        if (theme === 'dark') await page.getByRole('button', { name: '切换为夜间主题' }).click();
+        await page.evaluate(async mode => {
+            const { updateAccessibilitySettings } = await import('/js/vue/accessibility.js');
+            updateAccessibilitySettings({ reduceMotion: true, highContrast: mode === 'contrast' });
+        }, theme);
+        for (const name of ['创建新外来者', '恢复进度', '继续异变']) {
+            const button = page.getByRole('button', { name, exact: true });
+            const label = theme + ' / ' + name;
+            await page.mouse.move(0, 0);
+            await button.focus();
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.press('Tab');
+            await expect(button).toBeFocused();
+            const ring = await button.evaluate(el => el.matches(':focus-visible') &&
+                parseFloat(getComputedStyle(el).outlineWidth) >= 2 && parseFloat(getComputedStyle(el).outlineOffset) >= 2);
+            expect.soft(ring, label + ' focus').toBe(true);
+            expect.soft(await button.evaluate(textContrast), label + ' keyboard').toBeGreaterThanOrEqual(4.5);
+            await button.hover();
+            expect.soft(await button.evaluate(textContrast), label + ' hover').toBeGreaterThanOrEqual(4.5);
+        }
     }
 });

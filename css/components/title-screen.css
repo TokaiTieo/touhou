@@ -93,7 +93,7 @@
 .section-title > span { display: grid; place-items: center; width: 29px; height: 34px; border: 1px solid var(--accent-line); outline: 1px solid var(--accent-line); outline-offset: -4px; border-radius: 2px; font-size: 0.82rem; }
 .character-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .character-actions .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 7px 14px; font: 1rem/1.4 var(--font-display); border-color: var(--accent-line); border-radius: 6px; background: transparent; color: var(--shu); }
-.character-actions .action-btn.primary { border: 3px double var(--washi); outline: 1px solid var(--vermilion); background: var(--vermilion); color: var(--on-vermilion); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+.character-actions .action-btn.primary { border: 3px double var(--washi); background: var(--vermilion); color: var(--on-vermilion); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
 .character-actions .action-btn:hover { background: var(--accent-soft); }
 .character-actions .action-btn.primary:hover { background: var(--vermilion-hover); }
 .touhou-world-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin: 15px 0 22px; color: var(--ink-soft); font: 0.82rem/1.6 var(--font-mincho); }
@@ -132,8 +132,10 @@
 .character-card-progress { color: #9e2a39; font-weight: 600; }
 .character-card-actions { grid-column: 1 / -1; display: grid; grid-template-columns: auto auto minmax(0, 1fr) 32px; align-items: center; gap: 8px 4px; }
 .character-card-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-width: 0; min-height: 32px; padding: 5px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; color: var(--ink-soft); background: transparent; font: 0.77rem/1.5 var(--font-display); }
-.character-card-actions button:hover { color: var(--shu); background: var(--accent-soft); }
-.character-card-actions .character-play-btn { grid-column: 1 / -1; justify-self: center; width: min(210px, 100%); margin-bottom: 5px; min-height: 38px; padding: 5px 12px; gap: 20px; border: 3px double var(--washi); outline: 1px solid var(--vermilion); background: var(--vermilion); color: var(--on-vermilion); font-size: 1.1rem; border-radius: 6px; }
+.character-card-actions button:not(.character-play-btn):hover { color: var(--shu); background: var(--accent-soft); }
+.character-card-actions .character-play-btn { grid-column: 1 / -1; justify-self: center; width: min(210px, 100%); margin-bottom: 5px; min-height: 38px; padding: 5px 12px; gap: 20px; border: 3px double var(--washi); background: var(--vermilion); color: var(--on-vermilion); font-size: 1.1rem; border-radius: 6px; }
+.character-actions .action-btn.primary:not(:focus-visible),
+.character-card-actions .character-play-btn:not(:focus-visible) { outline: 1px solid var(--vermilion); }
 .character-card-actions .character-play-btn:hover { background: var(--vermilion-hover); }
 .character-card-actions .character-delete-btn { color: var(--ink-faint); }
 .character-card-actions .character-delete-btn:hover { color: var(--shu); }
