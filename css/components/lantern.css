@@ -529,3 +529,70 @@
 .touhou-high-contrast .lt-ticket { background: #000; }
 .touhou-high-contrast .lt-grid button { border-width: 2px; color: #fff; }
 .touhou-high-contrast .lt-grid button.is-next { border-color: #93ffb1; }
+
+/* Sealed correspondence and postmarks */
+.lt-inbox { margin: 12px 0 18px; }
+.lt-inbox h3 { margin-bottom: 8px; font: bold 1.14rem/1.5 var(--font-display); }
+.lt-inbox h3 small { font: .8rem/1.55 var(--font-body); color: var(--lt-dim); }
+.lt-inbox button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+    text-align: left;
+    margin: 7px 0;
+    background: linear-gradient(65deg, var(--lt-wash), transparent), var(--lt-light);
+    border: 1px solid var(--lt-crease);
+    padding: 9px 16px;
+}
+.lt-inbox button::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: -1px;
+    width: 13px;
+    height: 13px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    background: var(--lt-crease);
+}
+.lt-inbox button:enabled:hover { border-color: var(--lt-seal); }
+.lt-inbox button:enabled:hover::after { background: var(--lt-seal); }
+.lt-inbox .lt-portrait { width: 37px; }
+.lt-inbox button strong { display: block; font: bold 1rem/1.65 var(--font-display); }
+.lt-inbox button small { display: block; font: .78rem/1.55 var(--font-body); color: var(--lt-dim); }
+.lt-inbox .lt-seen { flex: none; color: var(--lt-seal); margin-left: auto; font: 600 .84rem/1.55 var(--font-display); }
+.lt-hunt small { display: block; font: .76rem/1.55 var(--font-body); }
+.lt-record details { margin-top: 9px; }
+.lt-record summary { padding: 8px 10px; cursor: pointer; background: var(--lt-wash); font-size: .9rem; color: var(--lt-green); }
+.lt-record details p { padding-inline: 12px; }
+.lt-shell .lt-to-night { margin: 18px 0 10px; }
+.lt-marks { display: grid; list-style: none; padding: 0; margin: 18px 0; border-block: 1px solid var(--lt-crease); }
+.lt-marks li { display: flex; align-items: center; gap: 9px; padding: 12px 2px; color: var(--lt-dim); }
+.lt-marks li + li { border-top: 1px dashed var(--lt-crease); }
+.lt-marks .is-marked { color: var(--lt-seal); }
+.lt-marks strong { font: bold 1.03rem/1.45 var(--font-display); }
+.lt-marks small { margin-left: auto; }
+.lt-night-alert {
+    position: absolute;
+    bottom: 12px;
+    background: #711e1d;
+    color: #fff;
+    padding: 10px;
+    text-align: center;
+}
+@media (max-width: 760px) {
+    .lt-inbox button { gap: 10px; padding: 9px 11px; }
+    .lt-inbox .lt-portrait { width: 31px; }
+    .lt-album nav button:last-child { grid-column: 1 / -1; }
+    .lt-scene.lt-interactive:has(.lt-hunt small) { height: clamp(307px, 40dvh, 390px); }
+}
+@media (max-width: 400px) {
+    .lt-water { gap: 6px; padding-block: 10px; }
+    .lt-inbox button { flex-wrap: wrap; gap: 4px 10px; }
+    .lt-inbox button > span:nth-child(2) { flex: 1 1 128px; }
+    .lt-hunt:has(small) button span { max-width: 52vw; white-space: normal; width: max-content; }
+    .lt-hunt:has(small) { inset-inline: 10%; }
+    .lt-hunt:has(small) button span { font-size: .72rem; }
+    .lt-hunt small { font-size: .69rem; }
+}

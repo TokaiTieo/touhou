@@ -38,7 +38,8 @@ export const LanternEntry = defineComponent({
                 <small v-else-if="progress">{{ progress.chapter }} · {{ progress.scene }} · 结局 {{ progress.endings }}/3</small>
                 <small v-else>探索奇谭 · 三种结局 · 无需密钥</small>
             </span>
-            <b>{{ trial ? '提灯试玩' : progress ? '续行' : '提灯' }} <i aria-hidden="true">›</i></b>
+            <b v-if="progress?.stage === 'afterword' && progress.letters">{{ progress.letters }} 封信 <i aria-hidden="true">›</i></b>
+            <b v-else>{{ trial ? '提灯试玩' : progress ? '续行' : '提灯' }} <i aria-hidden="true">›</i></b>
         </button>
     `
 });

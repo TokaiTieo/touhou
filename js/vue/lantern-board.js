@@ -58,6 +58,7 @@ export const LanternBoard = defineComponent({
         board: { type: Object, required: true },
         storageKey: { type: String, required: true },
         busy: Boolean,
+        grade: Object,
         confirmLabel: { type: String, default: '提灯登岸' }
     },
     emits: ['land', 'progress'],
@@ -69,6 +70,10 @@ export const LanternBoard = defineComponent({
         const path = ref(restore(storageKey, board));
         const cursor = computed(() => path.value.at(-1));
         const result = computed(() => readPath(board, path.value));
+        const steps = computed(() => path.value.length - 1);
+        const recorded = computed(() => result.value.complete && props.grade?.best > 0
+            && props.grade.best <= steps.value
+            && (!result.value.letter || (props.grade.pickup > 0 && props.grade.pickup <= steps.value)));
         const instruction = ref(path.value.length > 1 ? '已接回上次的路线。' : '');
         const hint = ref(-1);
         const points = computed(() => path.value.map(n =>
@@ -78,6 +83,10 @@ export const LanternBoard = defineComponent({
             .map(d => neighbor(board, cursor.value, d))
             .filter(n => n >= 0 && !readPath(board, [...path.value, n]).error));
         const message = computed(() => {
+            if (recorded.value) return '已收录同等或更好的成绩，可以重走另一条路。';
+            if (props.grade && result.value.complete && !instruction.value) {
+                return (result.value.letter ? '带信抵达。' : '已抵达渡口。') + '盖印后会保留最佳成绩。';
+            }
             if (result.value.complete && !instruction.value) return result.value.letter ? '带着旧信抵达渡口，可以登岸了。' : '已到渡口。登岸前还可以退回去拾信。';
             if (!result.value.complete && !moves.value.length) return '前路不通。撤步，或点提示找一条新路。';
             if (instruction.value) return instruction.value;
@@ -112,7 +121,8 @@ export const LanternBoard = defineComponent({
                 return;
             }
             hint.value = -1;
-            instruction.value = squares[n] === 'm' ? '拾起旧信，登岸后会多一个选择。'
+            instruction.value = squares[n] === 'm'
+                ? (props.grade ? '拾起信页，登岸盖印后可读信背私语。' : '拾起旧信，登岸后会多一个选择。')
                 : squares[n] === '+' ? '添了一簇火种，灯火 +' + board.ember + '。'
                 : next.wards < result.value.wards ? '御札挡下了这一次逆风。' : '';
             path.value = route;
@@ -167,10 +177,10 @@ export const LanternBoard = defineComponent({
             if (event.pointerId === pointer) pointer = null;
         }
         function land() {
-            if (result.value.complete && !props.busy) emit('land', [...path.value]);
+            if (result.value.complete && !recorded.value && !props.busy) emit('land', [...path.value]);
         }
         return {
-            grid, width, squares, path, cursor, result, points, moves, message, hint, terrain,
+            grid, width, squares, path, cursor, result, points, moves, message, hint, steps, recorded,
             describe, trim, step, suggest, keyboard, press, slide, release, land
         };
     },
@@ -182,7 +192,8 @@ export const LanternBoard = defineComponent({
                 <span>灯 {{ result.lamps }} / {{ board.lamps }}</span>
                 <span :class="{ 'lt-got': result.letter }">{{ result.letter ? '已拾信' : '未拾信' }}</span>
             </div>
-            <div class="lt-goal">点亮 {{ board.lamps }} 盏灯再进渡口 · 拾信可开启另一条路</div>
+            <div v-if="grade" class="lt-goal">已走 {{ steps }} 步 · 疾行目标 {{ grade.express }} 步 · 拾信可另走一回</div>
+            <div v-else class="lt-goal">点亮 {{ board.lamps }} 盏灯再进渡口 · 拾信可开启另一条路</div>
             <div class="lt-chart" :style="{ '--cols': width, '--rows': board.rows.length }">
                 <div ref="grid" role="group" aria-label="渡湖灯图，方向键移动，退格键撤步" class="lt-grid"
                      @keydown="keyboard" @pointermove="slide" @lostpointercapture="release" @pointercancel="release" @pointerup="release">
@@ -211,7 +222,7 @@ export const LanternBoard = defineComponent({
                 <button type="button" :disabled="busy || result.complete" @click="suggest(false)">提示</button>
                 <button type="button" :disabled="busy || result.letter && result.complete" @click="suggest(true)">拾信提示</button>
             </div>
-            <button type="button" class="lt-land" :disabled="busy || !result.complete" @click="land">{{ confirmLabel }}</button>
+            <button type="button" class="lt-land" :disabled="busy || !result.complete || recorded" @click="land">{{ recorded ? '成绩已收录' : confirmLabel }}</button>
         </section>
     `
 });

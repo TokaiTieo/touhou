@@ -4,6 +4,7 @@ import { playSfx } from '../ghost/ui/audio.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { appUi, closeAppModal } from './app-store.js';
 import { useModalA11y } from './modal-a11y.js';
+import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
 import { applyLanternTurn, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
@@ -21,11 +22,13 @@ function clock(hour) {
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',
-    components: { InkPortrait, LanternAlbum, LanternBoard },
+    components: { InkPortrait, LanternAlbum, LanternBoard, LanternNight },
     setup() {
         const dialog = ref(null);
         const sheet = ref(null);
         const book = ref(false);
+        const nightId = ref('');
+        const backToLetters = ref(false);
         const route = ref(null);
         const skipping = ref(false);
         function progress(value) {
@@ -55,12 +58,24 @@ export const LanternDialog = defineComponent({
         const owner = ref(trial.value ? '' : state.currentSession.characterId);
         let active = true;
         const boardKey = computed(() => page.value?.board ? draftKey(owner.value, page.value) : '');
+        const night = computed(() => nightId.value && page.value?.album.letters.find(mail => mail.id === nightId.value && mail.board));
+        const nightKey = computed(() => night.value ? paperKey(owner.value, page.value.epoch, night.value) : '');
+        const inbox = computed(() => page.value?.actions.filter(action => action.id.startsWith('letter.')) || []);
+        const spots = computed(() => page.value?.actions.filter(action => action.x && action.y) || []);
+        function openChart(key) {
+            nightId.value = key;
+            error.value = '';
+            backToLetters.value = book.value;
+            playSfx(key ? 'bell' : 'page');
+            toTop();
+        }
         const artwork = computed(() => getSceneArtwork(page.value?.current || '博丽神社'));
-        const entries = computed(() => page.value?.actions.filter(action => action.id !== 'cross') || []);
-        const searching = computed(() => page.value?.stage === 'search' && !page.value.away && !page.value.blocked);
+        const entries = computed(() => page.value?.actions.filter(action => action.id !== 'cross' && !action.id.startsWith('letter.')) || []);
+        const searching = computed(() => spots.value.length > 0);
 
         function close() {
             if (busy.value) return;
+            if (night.value) { openChart(''); return; }
             if (book.value) { showBook(false); return; }
             if (skipping.value) { skipping.value = false; return; }
             closeAppModal();
@@ -76,6 +91,7 @@ export const LanternDialog = defineComponent({
         }
         function showBook(show) {
             book.value = show;
+            backToLetters.value = false;
             playSfx('page');
             toTop();
         }
@@ -112,13 +128,14 @@ export const LanternDialog = defineComponent({
             try {
                 const result = await followLantern(owner.value, page.value, choice, path);
                 if (!active || owner.value !== state.currentSession.characterId) return;
-                if (boardKey.value) {
-                    try { sessionStorage.removeItem(boardKey.value); } catch { /* Private mode */ }
+                const storedRoute = nightKey.value || boardKey.value;
+                if (storedRoute) {
+                    try { sessionStorage.removeItem(storedRoute); } catch { /* Private mode */ }
                 }
                 progress(null);
                 page.value = result.page;
                 notes.value = result.receipt.notes;
-                playSfx(['ending', 'afterword'].includes(page.value.stage) ? 'chime' : 'page');
+                playSfx(night.value || ['ending', 'afterword', 'reply'].includes(page.value.stage) ? 'chime' : 'page');
                 toTop();
                 await applyLanternTurn(result);
             } catch (err) {
@@ -143,6 +160,7 @@ export const LanternDialog = defineComponent({
         onMounted(() => { if (!trial.value) load(); });
         return {
             dialog, sheet, book, page, busy, error, notes, trial, name, owner, boardKey, artwork,
+            inbox, spots, night, nightKey, backToLetters, openChart,
             entries, searching, cost, clock, showBook, load, close, choose, select, route, progress, skipping, playBoard
         };
     },
@@ -151,21 +169,24 @@ export const LanternDialog = defineComponent({
             <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="lt-heading" class="lt-shell">
                 <header class="lt-head">
                     <h1 id="lt-heading">借一盏明天</h1>
-                    <ol v-if="page" class="lt-progress" aria-label="灯路进度">
+                    <ol v-if="page && !night" class="lt-progress" aria-label="灯路进度">
                         <li v-for="(chapter,i) in page.chapters" :key="chapter" :title="chapter"
                             :class="{ 'is-past': i + 1 < page.chapter }" :aria-current="i + 1 === page.chapter ? 'step' : null">
                             <span>{{ chapter }}</span>
                         </li>
                     </ol>
-                    <button v-if="page" type="button" class="lt-book" @click="showBook(!book)" :disabled="busy">
+                    <button v-if="night" type="button" class="lt-book" @click="openChart('')" :disabled="busy">收起图</button>
+                    <button v-else-if="page" type="button" class="lt-book" @click="showBook(!book)" :disabled="busy">
                         {{ book ? '返回灯路' : '灯册' }}<span v-if="!book">{{ page.album.endings.length }}/3</span>
                     </button>
-                    <button type="button" class="lt-close" :disabled="busy" @click="book ? showBook(false) : close()"
-                            :aria-label="book ? '收起灯册返回' : '关闭灯路'">×</button>
+                    <button type="button" class="lt-close" :disabled="busy" @click="close"
+                            :aria-label="night ? '退出夜航' : book ? '收起灯册返回' : '关闭灯路'">×</button>
                 </header>
                 <div ref="sheet" class="lt-sheet" tabindex="-1" :aria-busy="busy"
-                     :class="{ 'lt-has-board': page?.board && !page.blocked, 'lt-has-book': book }">
-                    <LanternAlbum v-if="book" :page="page" @back="showBook(false)" />
+                     :class="{ 'lt-has-board': night || page?.board && !page.blocked, 'lt-has-book': book && !night }">
+                    <LanternNight v-if="night" :letter="night" :storage-key="nightKey" :busy="busy"
+                                  @submit="choose" @locate="playBoard" @back="openChart('')" />
+                    <LanternAlbum v-else-if="book" :page="page" :start-with-letters="backToLetters" @back="showBook(false)" @night="openChart" />
                     <template v-else>
                         <div class="lt-scene" :class="{ 'lt-interactive': searching }">
                             <img :src="artwork" :key="artwork" alt="" class="lt-landscape">
@@ -173,15 +194,15 @@ export const LanternDialog = defineComponent({
                                 <img class="lt-hanging" src="/static/ui/lantern.svg" alt="">
                                 <i v-for="n in 9" :key="n" class="lt-spark" aria-hidden="true" :style="{ '--n': n }"></i>
                                 <div v-if="searching" class="lt-hunt">
-                                    <button type="button" v-for="action in entries" :key="action.id" :data-spot="action.id"
+                                    <button type="button" v-for="action in spots" :key="action.id" :data-spot="action.id"
                                             :style="{ left: action.x + '%', top: action.y + '%' }" :disabled="busy" @click="choose(action.id)">
-                                        <i aria-hidden="true"></i><span>{{ action.label }}</span>
+                                        <i aria-hidden="true"></i><span>{{ action.label }}<small v-if="action.scene">{{ action.scene }} · {{ cost(action.minutes) || '原地' }}</small></span>
                                     </button>
-                                    <span v-for="trace in page.clues" :key="trace.id" :style="{ left: trace.x + '%', top: trace.y + '%' }"
+                                    <span v-for="trace in page.letter ? [] : page.clues" :key="trace.id" :style="{ left: trace.x + '%', top: trace.y + '%' }"
                                           class="lt-found" :title="trace.label" aria-label="已调查">✓</span>
                                 </div>
                                 <div class="lt-place">
-                                    <small v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }}<span v-if="page.guide">　与{{ page.guide.name }}同行</span></small>
+                                    <small v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }}<span v-if="page.guide && !page.letter">　与{{ page.guide.name }}同行</span></small>
                                     <small v-else>幻想乡 · 灯路奇谭</small>
                                     <strong>{{ page?.current || '博丽神社' }}</strong>
                                 </div>
@@ -205,7 +226,8 @@ export const LanternDialog = defineComponent({
                                 <div class="lt-rubric">
                                     <b>{{ page.chapters[page.chapter - 1] }}</b>
                                     <span>第 {{ page.run }} 回　·　{{ page.chapter }} / {{ page.chapters.length }}</span>
-                                    <span v-if="searching">已查 {{ page.clues.length }} / 2</span>
+                                    <span v-if="page.letter">灯后余话</span>
+                                    <span v-else-if="searching">已查 {{ page.clues.length }} / 2</span>
                                     <span v-else-if="page.board">{{ page.current }}　{{ clock(page.hour) }}</span>
                                     <span v-else-if="page.passage === 'letter'">携有旧信</span>
                                 </div>
@@ -228,12 +250,23 @@ export const LanternDialog = defineComponent({
                                     <button v-if="page.board" type="button" class="lt-primary lt-play-board" :disabled="busy" @click="playBoard">
                                         {{ route?.steps ? '接着走灯图' : '自己提灯渡湖' }}
                                     </button>
+                                    <div v-if="inbox.length" class="lt-inbox">
+                                        <h3>风中来信 <small>{{ inbox.length }} / 6</small></h3>
+                                        <button v-for="mail in inbox" :key="mail.id" type="button" :disabled="busy"
+                                                :data-choice="mail.id" @click="select(mail.id)">
+                                            <InkPortrait :name="mail.speaker"/>
+                                            <span><strong>{{ mail.label }}</strong><small>{{ mail.speaker }} · {{ mail.scene }} {{ cost(mail.minutes) || '原地' }}</small></span>
+                                            <span class="lt-seen">{{ mail.seen ? '赴约 ' + mail.seen + '/2' : mail.note }}</span>
+                                        </button>
+                                    </div>
+                                    <button v-if="page.stage === 'reply' && !page.away" type="button" class="lt-primary lt-to-night"
+                                            :disabled="busy" @click="openChart(page.letter)">翻到信背 · 试试夜航</button>
                                     <div v-if="skipping" class="lt-abandon">
                                         <p role="alert">{{ route?.letter ? '已拾起旧信。' : '已走了 ' + route?.steps + ' 步。' }}请同伴带路会舍弃这段路线和信页。</p>
                                         <button type="button" class="lt-secondary lt-confirm" :disabled="busy" @click="playBoard">保留路线</button>
                                         <button type="button" class="lt-secondary" :disabled="busy" @click="choose('guided')">放弃路线，随同伴过湖</button>
                                     </div>
-                                    <div v-else class="lt-actions" :class="{ 'lt-spot-list': searching }">
+                                    <div v-else class="lt-actions" :class="{ 'lt-spot-list': searching && !page.letter }">
                                         <button v-for="action in entries" :key="page.revision + '-' + action.id" type="button"
                                                 :disabled="busy" class="lt-action" :data-choice="action.id" @click="select(action.id)">
                                             <InkPortrait :name="action.speaker"/>
@@ -256,6 +289,7 @@ export const LanternDialog = defineComponent({
                         </div>
                     </template>
                 </div>
+                <p v-if="night && error" role="alert" class="lt-night-alert">{{ error }}</p>
             </section>
         </div>
     `

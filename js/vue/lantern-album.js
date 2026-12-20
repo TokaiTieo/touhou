@@ -16,10 +16,13 @@ export const InkPortrait = defineComponent({
 export const LanternAlbum = defineComponent({
     name: 'LanternAlbum',
     components: { InkPortrait },
-    props: { page: { type: Object, required: true } },
-    emits: ['back'],
-    setup() {
-        const section = ref('now');
+    props: {
+        page: { type: Object, required: true },
+        startWithLetters: Boolean
+    },
+    emits: ['back', 'night'],
+    setup(props) {
+        const section = ref(props.startWithLetters ? 'post' : 'now');
         return { section, getSceneArtwork };
     },
     template: `
@@ -30,6 +33,7 @@ export const LanternAlbum = defineComponent({
                 <button type="button" :aria-pressed="section === 'discoveries'" @click="section = 'discoveries'">见闻　{{ page.album.discoveries.length }} / 6</button>
                 <button type="button" :aria-pressed="section === 'witnesses'" @click="section = 'witnesses'">故人　{{ page.album.witnesses.length }} / 4</button>
                 <button type="button" :aria-pressed="section === 'endings'" @click="section = 'endings'">结局　{{ page.album.endings.length }} / 3</button>
+                <button type="button" :aria-pressed="section === 'post'" @click="section = 'post'">来信　{{ page.album.letters.length }} / 6</button>
             </nav>
             <div class="lt-album-leaf" :key="section">
                 <template v-if="section === 'now'">
@@ -63,6 +67,23 @@ export const LanternAlbum = defineComponent({
                     <p>循着见闻追访故人。第一次见面会留下共同经历。</p>
                     <article v-for="witness in page.album.witnesses" :key="witness.name">
                         <strong><InkPortrait :name="witness.name"/>{{ witness.name }}</strong><p>{{ witness.text }}</p>
+                    </article>
+                </template>
+                <template v-else-if="section === 'post'">
+                    <h3>风中来信</h3>
+                    <p>结局回访后，同行者和两条线索会各带来一封信。赴约后，这里会多一幅可反复游玩的夜航图。</p>
+                    <article v-for="mail in page.album.letters" :key="mail.id" class="lt-record">
+                        <strong><InkPortrait :name="mail.sender"/>{{ mail.title }}</strong>
+                        <p>第 {{ mail.run }} 回 · {{ mail.source }} · {{ mail.sender }}<span v-if="!mail.encounters.length">　待赴约</span></p>
+                        <details v-for="visit in mail.encounters" :key="visit.name">
+                            <summary>{{ visit.name }} · {{ visit.title }}</summary>
+                            <p>{{ visit.scene_text }}</p><p>「{{ visit.line }}」</p>
+                        </details>
+                        <p v-if="mail.postscript">{{ mail.postscript }}</p>
+                        <button type="button" v-if="mail.board" class="lt-secondary" :disabled="!!page.blocked"
+                                :data-night="mail.id" @click="$emit('night', mail.id)">
+                            夜航 · {{ mail.board.title }}　{{ mail.grade.stars }}/3
+                        </button>
                     </article>
                 </template>
                 <template v-else>
