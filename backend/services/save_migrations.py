@@ -3,7 +3,7 @@
 import copy
 from datetime import datetime
 from typing import Dict
-from backend.services.conversation_archive_service import normalize_messages
+from backend.services.conversation_archive_service import ensure_message_ids
 from backend.version import SAVE_SCHEMA_VERSION
 
 
@@ -369,5 +369,5 @@ def migrate_save_schema(character: Dict) -> bool:
         if not isinstance(character.get(key), list):
             character[key] = []
             changed = True
-    changed = normalize_messages(character.get("conversation_history", [])) or changed
+    changed = ensure_message_ids(character.get("conversation_history", [])) or changed
     return changed

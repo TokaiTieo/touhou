@@ -5,6 +5,7 @@ import json
 from typing import Dict
 
 from backend.config import DEFAULT_WORLD_ID
+from backend.services.conversation_archive_service import ensure_message_metadata
 from backend.services.save_migrations import LATEST_SAVE_VERSION, migrate_save_schema
 from backend.utils.numbers import clamp, safe_float
 
@@ -160,6 +161,7 @@ def ensure_character_fields(character: Dict) -> Dict:
             migrated = True
 
     character.setdefault("inventory", [])
+    migrated = ensure_message_metadata(character["conversation_history"]) or migrated
 
     if not isinstance(character.get("model_runtime"), dict):
         character["model_runtime"] = {}

@@ -73,8 +73,8 @@ def history_count(character):
     return archived_total + recent_total
 
 
-def normalize_messages(history):
-    """Fill message fields both on legacy reads and before committing new lines."""
+def ensure_message_ids(history):
+    """Repair only identity. Schema-only migrations preserve historical evidence."""
     changed = False
     seen = set()
     for message in history:
@@ -86,6 +86,15 @@ def normalize_messages(history):
             message["message_id"] = identity
             changed = True
         seen.add(identity)
+    return changed
+
+
+def ensure_message_metadata(history):
+    """Review controls belong to the full runtime record and newly saved lines."""
+    changed = False
+    for message in history:
+        if not isinstance(message, dict):
+            continue
         for key in ("rating", "reroll_of"):
             if key not in message:
                 message[key] = None
@@ -98,7 +107,8 @@ def normalize_messages(history):
 
 def compact_history(character, root=None):
     history = character.get("conversation_history", [])
-    normalize_messages(history)
+    ensure_message_ids(history)
+    ensure_message_metadata(history)
     if len(history) <= RECENT_MESSAGES:
         return
     root = _root(root)
