@@ -14,6 +14,7 @@ from backend.world_manager import (
 )
 from backend.location_manager import get_location_manager
 
+from backend.routes.journal_actions import JournalCommand, record_page
 from backend.services.character_commands import serialize_character_access
 from backend.services.npc_identity_service import load_npc_document
 
@@ -167,6 +168,34 @@ def get_travel_atlas(character_id: str):
     if not character:
         raise HTTPException(404, detail="角色不存在")
     return travel_atlas(character, _location_catalog(character))
+
+
+@router.post("/locations/wait")
+async def wait_at_current_scene(request: JournalCommand):
+    import uuid
+    from datetime import datetime
+    from backend.services.travel_atlas import travel_atlas
+    from backend.services.world_economy_service import wait_in_place
+
+    class StaleMap(ValueError):
+        pass
+
+    def settle(character, *, revision, epoch, tasks):
+        if revision != character.get("state_revision", 0) or epoch != str(character.get("timeline_epoch") or ""):
+            raise StaleMap("行程已变化，请核对时刻后再等候。")
+        note = wait_in_place(character, tasks)
+        line = {
+            "message_id": uuid.uuid4().hex, "role": "system", "speaker": "行旅记", "content": note,
+            "scene": (character.get("status") or {}).get("current_scene") or "博丽神社",
+            "timestamp": datetime.now().isoformat(), "is_dead": False,
+        }
+        character.setdefault("conversation_history", []).append(line)
+        return {"revision": revision + 1, "entry": line, "note": note}
+
+    return await record_page(
+        request, namespace="atlas_wait", view=lambda c: travel_atlas(c, _location_catalog(c)),
+        settle=settle, with_tasks=True, conflict=StaleMap,
+    )
 
 
 def _location_catalog(character):

@@ -11,7 +11,7 @@ from backend.services.press import presentation, rules
 from backend.services.press.editions import ISSUES
 from backend.services.turn_service import absolute_hour, apply_task_updates
 from backend.services.world_economy_service import _scene_present_npc_names
-from backend.utils.numbers import safe_float
+from backend.utils.numbers import safe_float, safe_int
 
 
 class StaleEdition(ValueError):
@@ -57,6 +57,17 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
             or incident.get("rewards_claimed") or incident.get("peace_mode")):
         raise StaleEdition("这一章已经结束或没有对应的校样。")
     task_id = incident.get("completion_task_id")
+    if command == "recover":
+        deleted = presentation.removed_main(tasks, task_id)
+        if not deleted or pick is not None or order is not None:
+            raise ValueError("当前没有可找回的主线。")
+        tasks["removed_tasks"].remove(deleted)
+        deleted.pop("removed_at", None)
+        deleted.pop("removed_reason", None)
+        tasks.setdefault("active_tasks", []).append(deleted)
+        tasks["active_tasks"].sort(key=lambda t: safe_int(t.get("priority"), 100))
+        return _receipt(character, revision, key, command, presentation.scene(character),
+                        f"已找回本章主线「{deleted.get('name') or incident['title']}」。")
     if not task_id or not any(t.get("id") == task_id for t in tasks.get("active_tasks", [])):
         raise StaleEdition("没有找到这期的主线任务，请先核对存档和线索。")
     here, cycle = presentation.scene(character), presentation.cycle_of(character)
@@ -84,6 +95,10 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
         incident["investigation_progress"] = max(safe_float(incident.get("investigation_progress")), progress)
         sync_investigation_stage(incident)
 
+    return _receipt(character, revision, key, command, here, detail, note)
+
+
+def _receipt(character, revision, key, command, here, detail, note=""):
     entry = {
         "message_id": uuid.uuid4().hex, "role": "system", "speaker": "系统",
         "content": f"〔勘误 · {ISSUES[key].headline}〕{detail}" + ("\n" + note if note else ""),

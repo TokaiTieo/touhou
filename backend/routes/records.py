@@ -1139,6 +1139,32 @@ async def recover_defeat(request: RecoverDefeatRequest):
     )
 
 
+def _record_chapter_change(character, result):
+    """Persist the same line for the command receipt, reloads and history pages."""
+    if "banquet" in result:
+        if result["banquet"].get("already_held"):
+            return result
+        speaker, detail = "博丽神社庆功宴", result["banquet"]["summary"]
+    elif "peace_mode" in result:
+        speaker, detail = "和平日常", result["peace_mode"]["summary"]
+    else:
+        speaker = "新异变传闻"
+        issue = result["new_incident"]
+        label = "新章启幕"
+        if issue.get("cycle"):
+            mode = "（高难）" if issue.get("hard_mode") else ""
+            label = f"第 {issue['cycle']} 周目{mode}启幕"
+        detail = f"〔{label}〕{issue['title']}　{issue.get('rumor') or '新的异变传闻在幻想乡各处浮现。'}"
+    line = {
+        "message_id": uuid.uuid4().hex, "role": "system", "speaker": speaker, "content": detail,
+        "scene": (character.get("status") or {}).get("current_scene"),
+        "timestamp": datetime.now().isoformat(), "is_dead": False,
+    }
+    character.setdefault("conversation_history", []).append(line)
+    result["entry"] = line
+    return result
+
+
 @router.post("/incident_command")
 async def incident_command(request: IncidentCommandRequest):
     """执行异变章节操作：举办博丽神社庆功宴、开启下一章、开启二周目（NG+）或进入和平日常模式"""
@@ -1158,7 +1184,12 @@ async def incident_command(request: IncidentCommandRequest):
     character_id = request.character_id.strip()
     action = request.action
 
-    def change(character, tasks):
+    def transition(character, tasks):
+        if request.plan and (
+            request.plan.revision != character.get("state_revision", 0)
+            or request.plan.epoch != str(character.get("timeline_epoch") or "")
+        ):
+            raise HTTPException(status_code=409, detail="存档已有变化，请核对当前异变后再决定。")
         if (character.get("status") or {}).get("is_dead") is True:
             raise HTTPException(
                 status_code=409,
@@ -1250,11 +1281,15 @@ async def incident_command(request: IncidentCommandRequest):
             "character": character,
         }
 
+    def change(character, tasks):
+        return _record_chapter_change(character, transition(character, tasks))
+
     return await execute_character_command(
         character_id,
         request.operation_id,
         {
             "command": "incident_command",
+            **({"plan": request.plan.model_dump()} if request.plan else {}),
             "character_id": character_id,
             "action": action,
             "travel_to_shrine": request.travel_to_shrine,

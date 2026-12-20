@@ -29,7 +29,13 @@ class WorldServiceActionRequest(BaseModel):
     operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
+class SaveCursor(BaseModel):
+    revision: int = Field(ge=0, strict=True)
+    epoch: str = Field(max_length=160)
+
+
 class IncidentCommandRequest(BaseModel):
+    plan: Optional[SaveCursor] = None
     character_id: str = Field(..., min_length=1, max_length=128)
     action: Literal["banquet", "start_next", "start_ng_plus", "enter_peace_mode"]
     travel_to_shrine: bool = False
@@ -42,9 +48,8 @@ class AyaNewsReadRequest(BaseModel):
     operation_id: Optional[str] = Field(default=None, max_length=128)
 
 
-class TravelPlan(BaseModel):
-    revision: int = Field(ge=0, strict=True)
-    epoch: str = Field(max_length=160)
+class TravelPlan(SaveCursor):
+    """Save revision behind a displayed travel preview."""
 
 
 class TravelRequest(BaseModel):

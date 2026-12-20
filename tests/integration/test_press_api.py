@@ -84,8 +84,20 @@ class PressAPITests(TravellerAPICase):
         self.assertEqual(atlas["press"], page["summary"])
         if not page["nearby"]:
             places = [p for p in atlas["locations"] if lead.witness in p["expected"]]
+            if not places:
+                # A character returning to a nearby area can outrun the longer
+                # journey. Use the same bounded, clock-advancing choice as the player.
+                pause = self.client.post("/api/ghost/locations/wait", headers=self.headers, json={
+                    "character_id": self.cid, "operation_id": uuid.uuid4().hex,
+                    "revision": atlas["revision"], "epoch": atlas["epoch"],
+                })
+                self.assertEqual(pause.status_code, 200, pause.text[:200])
+                atlas = pause.json()["page"]
+                places = [p for p in atlas["locations"] if lead.witness in p["expected"]]
             self.assertTrue(places, f"{lead.witness} 没有可抵达的地点")
-            self.trip(min(places, key=lambda p: p["minutes"])["name"])
+            nearest = min(places, key=lambda p: p["minutes"])
+            if nearest["minutes"]:
+                self.trip(nearest["name"])
         page = self.act("interview")
         self.assertEqual(page["quote"], lead.quote)
         self.assertEqual(page["step"], "prove")
@@ -259,3 +271,65 @@ class PressAPITests(TravellerAPICase):
         self.assertNotIn("example", self.read()["puzzle"])
         self.assertEqual(len([e for e in self.load()["life_state"]["shared_experiences"]
                               if e["id"].startswith("press:")]), 1)
+
+    def test_deleted_main_task_is_recovered_only_when_explicitly_requested(self):
+        page = self.act("follow", pick=0)
+        before = storage.load_tasks(self.cid)
+        main_id = self.load()["incident_state"]["completion_task_id"]
+        task = next(t for t in before["active_tasks"] if t["id"] == main_id)
+        other_id = next(t["id"] for t in before["active_tasks"] if t["id"] != main_id)
+        for key in (other_id, main_id):
+            res = self.client.post("/api/ghost/delete_task", json={
+                "character_id": self.cid, "task_id": key, "operation_id": uuid.uuid4().hex,
+            }, headers=self.headers)
+            self.assertEqual(res.status_code, 200, res.text)
+        old = storage.load_tasks(self.cid)
+        gone = self.read()
+        self.assertEqual(gone["step"], "recover")
+        self.assertEqual(gone["task"], task["name"])
+        self.assertEqual(old, storage.load_tasks(self.cid))
+        self.assertEqual(self.send(self.request("interview")).status_code, 409)
+        self.assertEqual(self.send(self.request("recover", page=page)).status_code, 409)
+        found = self.act("recover")
+        self.assertEqual(found["step"], "gather")
+        self.assertEqual(found["summary"], page["summary"])
+        self.assertEqual(self.send(self.request("recover")).status_code, 400)
+        tasks = storage.load_tasks(self.cid)
+        self.assertEqual([t for t in tasks["active_tasks"] if t["id"] == main_id], [task])
+        self.assertEqual([t["id"] for t in tasks["removed_tasks"]], [other_id])
+        self.act("interview")
+        self.trip(ISSUES[ROOT].leads[0].place)
+        self.act("inspect")
+        self.act("prove", order=[1])
+        self.assertEqual(self.act("issue", pick=0)["step"], "printed")
+
+    def test_chapter_commands_keep_one_message_and_reject_a_stale_next_chapter(self):
+        self.prove(1)
+        page = self.act("issue", pick=1)
+        def cmd(action):
+            return {"character_id": self.cid, "operation_id": uuid.uuid4().hex, "action": action,
+                    "plan": {"revision": page["revision"], "epoch": page["epoch"]}}
+        def send(body):
+            return self.client.post("/api/ghost/incident_command", json=body, headers=self.headers)
+        stale = cmd("start_next")
+        banquet = dict(cmd("banquet"), travel_to_shrine=True)
+        before = self.load()["conversation_history"]
+        first = send(banquet)
+        self.assertEqual(first.status_code, 200, first.text[:150])
+        line = first.json()["entry"]
+        self.assertEqual(line["speaker"], "博丽神社庆功宴")
+        after = self.load()["conversation_history"]
+        self.assertEqual(len(before) + 1, len(after))
+        self.assertEqual(line["message_id"], after[-1]["message_id"])
+        self.assertEqual(send(banquet).json()["entry"], line)
+        self.assertEqual(send(stale).status_code, 409)
+        self.assertEqual(after, self.load()["conversation_history"])
+        page = self.read()
+        request = cmd("start_next")
+        self.assertEqual(send({**request, "plan": {**request["plan"], "epoch": "old"}}).status_code, 409)
+        new = send(request)
+        self.assertEqual(new.status_code, 200, new.text[:150])
+        self.assertIn("红雾残响", new.json()["entry"]["content"])
+        self.assertEqual(new.json()["entry"]["message_id"], self.load()["conversation_history"][-1]["message_id"])
+        self.assertEqual(send(request).json()["entry"], new.json()["entry"])
+        self.assertEqual(self.read()["key"], "scarlet_mist_echo")

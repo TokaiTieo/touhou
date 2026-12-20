@@ -10,6 +10,7 @@ from backend.services.lantern.presentation import summary as lantern_summary
 from backend.services.outings.presentation import summary as walk_summary
 from backend.services.press.presentation import summary as press_summary
 from backend.services.npc_schedule_service import WALKING_TOGETHER, scheduled_location, schedule_snapshot
+from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
@@ -36,6 +37,7 @@ def _schedule(character, roster, tables, day, hour, *, departing=False):
     # guaranteed stationary destination for the player to travel to.
     projected = {**character, "time": {"current_day": day, "current_hour": hour}}
     if departing:
+        projected["npc_runtime"] = forecast_runtime(character, absolute_hour(projected), tables)
         projected["status"] = {**(character.get("status") or {}), "current_scene": None}
     cast = defaultdict(list)
     for name, home in roster:

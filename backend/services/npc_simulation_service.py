@@ -56,12 +56,52 @@ def _pick_activity(name: str, location: str, tick_hour: int) -> str:
     return options[int(digest[:4], 16) % len(options)]
 
 
+DEFAULT_EVENTS_PER_TICK = 4
+
+
+def _assignments(character, tick_hour, candidates, tables, max_events_per_tick, events):
+    """Pure movement plan shared by the atlas and the actual six-hour update."""
+    ranked = sorted(
+        candidates,
+        key=lambda npc: hashlib.sha256(
+            f"{character.get('character_id')}|{tick_hour}|{npc.get('name')}".encode()
+        ).hexdigest(),
+    )
+    for npc in ranked[:max_events_per_tick]:
+        name = str(npc.get("name") or "").strip()
+        if not name or follows(character, name, tick_hour):
+            continue
+        default_location = npc.get("location_name") or npc.get("location_id") or "幻想乡"
+        location, _ = scheduled_location(name, tick_hour % 24, default_location, tables=tables)
+        event_id = f"npcsim_{tick_hour}_{npc.get('id') or hashlib.sha1(name.encode()).hexdigest()[:8]}"
+        if any(item.get("id") == event_id for item in events):
+            continue
+        yield npc, name, location, event_id
+
+
+def forecast_runtime(character, arrival, tables):
+    """Project at most one activity tick for a direct trip, without running NPC side effects."""
+    runtime = character.get("npc_runtime") or {}
+    tick = int(arrival // 6)
+    if tick <= int(_absolute_hour(character) // 6):
+        return runtime
+    candidates = [p for p in tables.registry[0].values() if p.get("active", True) and not p.get("dead")]
+    events = (character.get("npc_simulation") or {}).get("events", [])
+    projected = dict(runtime)
+    for _, name, location, _ in _assignments(character, tick * 6, candidates, tables, DEFAULT_EVENTS_PER_TICK, events):
+        projected[name] = {
+            **runtime.get(name, {}), "simulated_location": location,
+            "simulated_until_hour": tick * 6 + 6, "simulated_activity": "预计在此活动",
+        }
+    return projected
+
+
 def simulate_offscreen_npcs(
     character: Dict,
     elapsed_hours: float,
     npcs: Optional[List[Dict]] = None,
     npc_index_path: Optional[Path] = None,
-    max_events_per_tick: int = 4,
+    max_events_per_tick: int = DEFAULT_EVENTS_PER_TICK,
 ) -> List[Dict]:
     """Advance crossed six-hour ticks and persist a bounded activity ledger."""
     elapsed = max(0, min(48, _number(elapsed_hours, 0)))
@@ -88,22 +128,10 @@ def simulate_offscreen_npcs(
     generated = []
     for tick in range(first_tick, last_tick + 1):
         tick_hour = tick * 6
-        ranked = sorted(
-            candidates,
-            key=lambda npc: hashlib.sha256(
-                f"{character.get('character_id')}|{tick_hour}|{npc.get('name')}".encode()
-            ).hexdigest(),
-        )
-        for npc in ranked[:max_events_per_tick]:
-            name = str(npc.get("name") or "").strip()
-            if not name or follows(character, name, tick_hour):
-                continue
-            default_location = npc.get("location_name") or npc.get("location_id") or "幻想乡"
-            location, _ = scheduled_location(name, tick_hour % 24, default_location, tables=tables)
+        for npc, name, location, event_id in _assignments(
+            character, tick_hour, candidates, tables, max_events_per_tick, simulation["events"]
+        ):
             activity = _pick_activity(name, location, tick_hour)
-            event_id = f"npcsim_{tick_hour}_{npc.get('id') or hashlib.sha1(name.encode()).hexdigest()[:8]}"
-            if any(item.get("id") == event_id for item in simulation["events"]):
-                continue
             event = {
                 "id": event_id,
                 "npc_id": npc.get("id"),

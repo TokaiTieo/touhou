@@ -80,7 +80,17 @@ def _printed(record):
     }
 
 
-def view(character, *, assist=False):
+def removed_main(tasks, task_id):
+    if not task_id or not tasks:
+        return None
+    if any(t.get("id") == task_id for field in ("active_tasks", "completed_tasks")
+           for t in tasks.get(field, []) if isinstance(t, dict)):
+        return None
+    return next((t for t in reversed(tasks.get("removed_tasks", [])) if isinstance(t, dict)
+                 and t.get("id") == task_id and t.get("removed_reason") == "user_deleted"), None)
+
+
+def view(character, *, assist=False, tasks=None):
     state = rules.read(character)
     incident = character.get("incident_state") or {}
     key, cycle, here = incident.get("id"), cycle_of(character), scene(character)
@@ -106,6 +116,10 @@ def view(character, *, assist=False):
         )
         if issued:
             data.update(step="printed", printed=issued)
+        return data
+    deleted = removed_main(tasks, incident.get("completion_task_id"))
+    if deleted:
+        data.update(step="recover", task=deleted.get("name") or incident["title"])
         return data
     page = rules.active(state, key, cycle)
     data.update(
