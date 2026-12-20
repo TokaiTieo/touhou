@@ -618,6 +618,10 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
                 from backend.services.npc_schedule_service import place_scheduled_npcs
                 hour = (character or {}).get("time", {}).get("current_hour", 8)
                 npcs = place_scheduled_npcs(npcs_list, scene_name, hour, npcs, character)
+                from backend.services.outings.presentation import NAMES
+                for person in npcs:
+                    if person.get("name") in NAMES:
+                        person["can_walk"] = True
             npcs.sort(key=lambda n: n.get("profile", {}).get("appearance_weight", 0), reverse=True)
             logger.debug("Matched %s NPCs for %s", len(npcs), scene_name)
         except json.JSONDecodeError:

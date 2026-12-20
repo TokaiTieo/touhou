@@ -397,6 +397,11 @@ def life_context(character, scene):
         note = context_line(character)
         if note:
             parts.append(note)
+    if "outings" in state:
+        from backend.services.outings.presentation import context_line as outing_context
+        note = outing_context(character)
+        if note:
+            parts.append(note)
     if "soundwalk" in state:
         from backend.services.soundwalk.presentation import context_line as sound_context
         note = sound_context(character)

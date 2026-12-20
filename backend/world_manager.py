@@ -1058,6 +1058,11 @@ def _story_bookmarks(data: Dict) -> Dict:
                 result["lantern"] = {key: lamp[key] for key in ("chapter", "scene", "endings", "letters")}
         except (KeyError, TypeError, ValueError, AttributeError):
             logger.warning("无法读取灯路书签，保留原记录")
+    if isinstance(life.get("outings"), dict):
+        from backend.services.outings.presentation import summary as walk_summary
+        walk = walk_summary(data)
+        if walk and (walk.get("actor") or walk["count"]):
+            result["outings"] = {key: walk.get(key) for key in ("actor", "destination", "count")}
     if isinstance(life.get("soundwalk"), dict):
         from backend.services.soundwalk.presentation import summary as sound_summary
         try:

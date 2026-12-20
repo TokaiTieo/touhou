@@ -605,6 +605,7 @@ async def load_character_endpoint(request: LoadCharacterRequest):
         save_character(request.character_id, character)
     
     from backend.services.lantern.presentation import summary as lantern_summary
+    from backend.services.outings.presentation import summary as walk_summary
     from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
@@ -626,6 +627,7 @@ async def load_character_endpoint(request: LoadCharacterRequest):
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(current_day),
         "local_activity": suggested_activity(character),
+        "outings": walk_summary(character),
         "lantern": lantern_summary(character),
         "incident_state": character.get("incident_state", {}),
         "player_state": character.get("player_state", {}),

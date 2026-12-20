@@ -11,6 +11,7 @@ from backend.routes.settings import router as settings_router
 from backend.routes.producer import router as producer_router
 from backend.routes.records import router as records_router
 from backend.routes.lantern import router as lantern_router
+from backend.routes.outings import router as outings_router
 from backend.routes.soundwalk import router as soundwalk_router
 
 
@@ -20,6 +21,7 @@ def register_routes(app: FastAPI):
     app.include_router(ghost_router, prefix="/api/ghost", tags=["ghost"])
     app.include_router(records_router, prefix="/api/ghost", tags=["records"])
     app.include_router(lantern_router, prefix="/api/ghost", tags=["lantern"])
+    app.include_router(outings_router, prefix="/api/ghost", tags=["outings"])
     app.include_router(soundwalk_router, prefix="/api/ghost", tags=["soundwalk"])
     app.include_router(character_router, prefix="/api/ghost", tags=["character"])
     app.include_router(location_router, prefix="/api/ghost", tags=["location"])
