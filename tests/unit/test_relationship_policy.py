@@ -4,8 +4,9 @@ from backend.services.relationship_policy_service import (
     mature_context_allowed,
     observe_relationship_boundaries,
     player_is_adult,
+    relationship_update_policy,
 )
-from backend.services.relationship_service import update_relationships
+from backend.services.relationship_service import apply_relationship_delta, update_relationships
 
 
 def make_character(age=20, gm=False):
@@ -57,6 +58,26 @@ class RelationshipPolicyTests(unittest.TestCase):
         self.assertTrue(mature_context_allowed(adult, "八云紫"))
         self.assertFalse(mature_context_allowed(adult, "博丽灵梦"))
         self.assertFalse(mature_context_allowed(minor, "八云紫"))
+
+    def test_boundary_checks_actions_not_model_score_or_negotiation_bonus(self):
+        c = make_character()
+        c["relationship_boundaries"]["博丽灵梦"] = {"last_signal": "refusal", "cooldown_until_hour": 24,
+                                                "romance": "closed", "mature": "closed"}
+        for old, requested, expected in ((48, 53, 53), (55, 62, 59), (64, 65, 64), (58, 90, 59), (72, 98, 72)):
+            result = relationship_update_policy(c, "博丽灵梦", old, requested, "替灵梦收拾茶杯")
+            self.assertEqual(result["score"], expected)
+        self.assertEqual(relationship_update_policy(c, "博丽灵梦", 64, 65, "帮爱丽丝收拾茶具")["score"], 64)
+        for text in ("我爱你", "和我交往吧", "向她告白", "请停下，只能做普通朋友"):
+            self.assertEqual(relationship_update_policy(c, "博丽灵梦", 64, 65, text)["score"], 49)
+        c["player_state"] = {"交涉熟练度": 150}
+        c["relationship_progress"]["博丽灵梦"] = {"score": 55, "stage": "信赖"}
+        accepted = update_relationships(c, "博丽灵梦:亲密(一起扫雪)", 12, interaction_text="帮忙扫雪")
+        self.assertEqual(accepted["博丽灵梦"]["score"], 59)
+        apply_relationship_delta(c, "博丽灵梦", 8, "赠礼")
+        self.assertEqual(c["relationship_progress"]["博丽灵梦"]["score"], 59)
+        self.assertEqual(c["relationship_boundaries"]["博丽灵梦"]["romance"], "closed")
+        c["time"]["current_day"] = 2
+        self.assertEqual(relationship_update_policy(c, "博丽灵梦", 64, 65, "收拾茶杯")["score"], 65)
 
     def test_producer_console_relationship_override_is_not_paced(self):
         character = make_character(gm=True)

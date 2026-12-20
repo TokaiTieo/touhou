@@ -42,6 +42,39 @@ class LifeAPITests(unittest.TestCase):
         return self.client.post("/api/ghost/life_command", headers=self.headers,
             json={"character_id": self.identity, **payload})
 
+    def test_environment_and_dialogue_use_same_battle_boundary(self):
+        import json
+        from unittest.mock import AsyncMock
+
+        value = storage.load_character(self.identity)
+        value["player_state"]["灵力"] = 50
+        storage.save_character(self.identity, value)
+        common = {"character_id": self.identity, "scene": "博丽神社", "player_name": "日常接口测试",
+                  "history": [], "scene_npcs": [{"id": "npc_reimu", "name": "博丽灵梦"}]}
+        for i, (endpoint, text) in enumerate((
+            ("environment_interact", "识破商人的谎言，继续询问价格"),
+            ("npc_dialogue", "向灵梦请教如何发起符卡对决"),
+            ("environment_interact", "在商店门口向博丽灵梦展开符卡对决"),
+            ("npc_dialogue", "【语言】我认输"),
+        )):
+            payload = {**common, "turn_id": f"{self.identity}-edge-{i}"}
+            response = dict(description="巫女朝你点点头。", time_cost=0.25, task_updates=[], memory_updates=[])
+            if endpoint == "npc_dialogue":
+                payload.update(npc_id="npc_reimu", npc_name="博丽灵梦", user_input=text)
+                response.update(exit_dialogue=False)
+            else:
+                payload.update(user_input={"action": text, "speech": ""})
+            with patch("backend.services.turn_workflow.call_ai_async", new=AsyncMock(return_value=json.dumps(response))):
+                r = self.client.post("/api/ghost/" + endpoint, headers=self.headers, json=payload)
+            self.assertEqual(r.status_code, 200, r.text)
+            saved = storage.load_character(self.identity)
+            self.assertFalse(saved.get("duel_preparation"))
+            self.assertEqual(bool(saved.get("active_duel")), i == 2)
+            if i < 2:
+                self.assertEqual(saved["player_state"]["灵力"], 50)
+            if i == 3:
+                self.assertEqual(r.json()["spellcard_result"]["outcome"], "体面认输")
+
     def test_activity_duplicate_command_preserves_exact_rewards(self):
         payload = {"command": "activity", "target": "shrine_work", "operation_id": "same-activity"}
         first = self.command(**payload)

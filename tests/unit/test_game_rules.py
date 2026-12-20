@@ -1,6 +1,7 @@
+import copy
 import unittest
 
-from backend.services.game_rules import preview_turn_ruling, resolve_turn_rules
+from backend.services.game_rules import is_battle_action, preview_turn_ruling, resolve_turn_rules
 from backend.services.progression_service import apply_progression_updates, ensure_progression_profile
 
 
@@ -20,6 +21,62 @@ def make_character(gm=False):
 
 
 class GameRulesTests(unittest.TestCase):
+    def test_discussion_is_not_a_duel_or_free_battle_preparation(self):
+        npcs = [{"name": "博丽灵梦"}]
+        for text in ("识破商人的谎言，继续询问价格", "向灵梦请教如何发起符卡对决", "阅读关于攻击的历史书",
+                     "翻阅昨天射出弹幕的笔记", "分析摊位的价格", "观察村民寻找破绽", "组织村民从暴雨中撤离",
+                     "认输后离开棋局", "不观察对手的起手动作", "【语言】攻击博丽灵梦", "我说“识破弹道”"):
+            with self.subTest(text=text):
+                c = make_character()
+                c["player_state"]["灵力"] = 50
+                c["status"] = {"current_scene": "人间之里"}
+                preview = preview_turn_ruling(c, text, npcs)
+                self.assertEqual(preview, {"is_battle": False})
+                result = {"time_cost": 0.25}
+                resolve_turn_rules(c, result, text, npcs)
+                self.assertEqual(c["player_state"]["灵力"], 50)
+                self.assertFalse(c.get("active_duel"))
+                self.assertFalse(c.get("duel_preparation"))
+                self.assertNotIn("spellcard_result", result)
+                control = copy.deepcopy(c)
+                control.pop("duel_preparation", None)
+                self.assertEqual(preview_turn_ruling(c, "攻击博丽灵梦", npcs),
+                                 preview_turn_ruling(control, "攻击博丽灵梦", npcs))
+
+    def test_real_combat_clause_controls_opponent_and_action_at_a_shop(self):
+        c = make_character()
+        npcs = [{"name": "雾雨魔理沙"}, {"name": "博丽灵梦"}]
+        for text in ("在商店门口向博丽灵梦射出弹幕", "在摊位前向博丽灵梦发起挑战",
+                     "与雾雨魔理沙讨论过去的弹幕，然后向博丽灵梦展开符卡对决",
+                     "和雾雨魔理沙聊完天后向博丽灵梦展开符卡对决"):
+            with self.subTest(text=text):
+                ruling = preview_turn_ruling(c, text, npcs)
+                self.assertTrue(ruling["is_battle"])
+                self.assertEqual(ruling["opponent"], "博丽灵梦")
+        for text in ("识破商人的谎言，攻击博丽灵梦", "“观察对手”，攻击博丽灵梦", "没有观察弹幕，攻击博丽灵梦"):
+            self.assertFalse(preview_turn_ruling(c, text, npcs)["observed_pattern"], text)
+
+    def test_real_preparation_expires_and_spoken_yield_survives_settlement(self):
+        c = make_character()
+        npcs = [{"name": "博丽灵梦"}]
+        resolve_turn_rules(c, {}, "观察对手的起手动作", npcs)
+        self.assertEqual(c["duel_preparation"]["turns_left"], 2)
+        self.assertTrue(preview_turn_ruling(c, "攻击博丽灵梦", npcs)["observed_pattern"])
+        resolve_turn_rules(c, {}, "观察周围的落叶", npcs)
+        self.assertEqual(c["duel_preparation"]["turns_left"], 1)
+        resolve_turn_rules(c, {}, "分析茶叶价格", npcs)
+        self.assertFalse(c.get("duel_preparation"))
+        resolve_turn_rules(c, {}, "向博丽灵梦展开符卡对决", npcs)
+        self.assertTrue(c["active_duel"])
+        self.assertFalse(is_battle_action("【语言】我不认输", character=c))
+        self.assertFalse(is_battle_action("【语言】先谈谈", character=c))
+        self.assertFalse(is_battle_action("【动作】\n【语言】先谈谈", character=c))
+        self.assertTrue(is_battle_action("【动作】\n【语言】我认输", character=c))
+        result = {}
+        resolve_turn_rules(c, result, "【语言】我认输", npcs)
+        self.assertEqual(result["spellcard_result"]["outcome"], "体面认输")
+        self.assertFalse(c.get("active_duel"))
+
     def test_spellcard_ruling_is_deterministic(self):
         character = make_character()
         npcs = [{"name": "博丽灵梦", "profile": {"encounter_tier": "高危"}}]

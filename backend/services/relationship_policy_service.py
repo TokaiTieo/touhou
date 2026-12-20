@@ -11,6 +11,9 @@ CLEARLY_ADULT_NPCS = {
     "纯狐", "赫卡提亚·拉碧斯拉祖利",
 }
 RELATIONSHIP_WORDS = ("恋爱", "喜欢", "爱", "约会", "暧昧", "亲密", "接吻", "拥抱", "伴侣")
+ROMANCE_ADVANCES = tuple(word for word in RELATIONSHIP_WORDS if word != "爱") + (
+    "爱你", "爱我", "相爱", "交往", "告白", "表白", "亲吻", "成为恋人", "求婚",
+)
 MATURE_CUES = ("成人", "性爱", "做爱", "裸体", "性行为", "上床")
 REFUSAL_WORDS = ("不要", "拒绝", "停下", "不愿意", "不接受", "保持朋友", "普通朋友", "离我远点")
 CONSENT_WORDS = ("愿意", "同意", "接受", "我也喜欢", "可以继续", "成为恋人")
@@ -97,10 +100,9 @@ def relationship_update_policy(
         return {"score": requested_score, "clamped": False, "reason": "producer_override"}
     if boundary.get("last_signal") == "refusal" and _number(boundary.get("cooldown_until_hour"), 0) >= _absolute_hour(character):
         is_explicit_refusal_turn = any(word in text for word in REFUSAL_WORDS)
-        pushes_romance = (
-            any(word in text for word in RELATIONSHIP_WORDS + MATURE_CUES)
-            or (requested_score > old_score and requested_score >= 65)
-        )
+        # A high model-suggested score is not evidence of a romantic advance.
+        # A single 爱 can also be part of a name or a mundane word like 爱好.
+        pushes_romance = any(word in text for word in ROMANCE_ADVANCES + MATURE_CUES)
         if is_explicit_refusal_turn or pushes_romance:
             return {
                 "score": max(-100, min(requested_score, old_score - 15)),
@@ -114,6 +116,7 @@ def relationship_update_policy(
             capped = min(requested_score, old_score + 6.0, ceiling)
             return {
                 "score": capped,
+                "gain_ceiling": min(ceiling, old_score + 6.0),
                 "clamped": capped != requested_score,
                 "reason": "friendship_boundary" if capped != requested_score else "accepted",
             }

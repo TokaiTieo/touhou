@@ -162,7 +162,8 @@ def update_relationships(
             negotiation = float((character.get("player_state") or {}).get("交涉熟练度", 0) or 0)
             bonus_mult = 1.0 + min(0.5, int(negotiation // 25) * 0.1)
             if bonus_mult > 1.0:
-                score = min(100, round(old_score + (score - old_score) * bonus_mult, 2))
+                boosted = round(old_score + (score - old_score) * bonus_mult, 2)
+                score = min(policy.get("gain_ceiling", 100), boosted)
         stage = _stage_for_score(score)
         from backend.services.relationship_dynamics_service import relationship_dimensions
         dimensions = relationship_dimensions(character, name)
@@ -222,6 +223,11 @@ def apply_relationship_delta(
     current = progress.get(npc_name, {})
     old_score = float(current.get("score", 0) or 0)
     new_score = max(-100, min(100, old_score + float(delta or 0)))
+    if new_score > old_score and not character.get("gm_mode"):
+        # Server-authored gifts, shared errands and festival rewards are
+        # ordinary friendly gestures, never a request to lift a boundary.
+        policy = relationship_update_policy(character, npc_name, old_score, new_score, "")
+        new_score = min(new_score, policy.get("gain_ceiling", 100))
     stage = _stage_for_score(new_score)
     from backend.services.relationship_dynamics_service import relationship_dimensions
     dimensions = relationship_dimensions(character, npc_name)

@@ -2,7 +2,7 @@
 
 import hashlib
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 from backend.services.item_effects import equipment_effects
 from backend.services.action_resolution_service import classify_action, performed_text
 from backend.services.character_fields_service import energy_from_fatigue, sync_derived_player_status
@@ -12,25 +12,23 @@ from backend.utils.numbers import clamp as _clamp, safe_float as _number
 STAT_SOFT_CAP = 160.0
 
 BATTLE_WORDS = ("战斗", "符卡", "弹幕", "决斗", "挑战", "退治", "攻击", "开战")
-STRONG_BATTLE_WORDS = (
-    "攻击", "开战", "退治", "决斗", "迎战",
-    "符卡战", "符卡对决", "符卡挑战", "展开对决", "展开符卡",
-    "起手宣言", "布阵迎敌", "弹幕对战", "弹幕对决", "宣言符卡",
+OPENING_ACTION = re.compile(
+    r"(?:发起|发动|展开|开启|开始|进行|接受|提出|宣告|宣言|使用|释放|放出|打出|射出|施展|打响)"
+    r".{0,8}?(?:攻击|战斗|符卡|弹幕|挑战|对决|决斗|退治)|(?:攻击|开战|退治|迎战|布阵迎敌|起手宣言)"
 )
-EXPLICIT_COMBAT_VERBS = (
-    "发起", "发动", "展开", "开启", "开始", "进行", "接受",
-    "起手", "布阵", "攻击", "开战", "退治", "迎战", "宣言",
-    "使用", "释放", "放出", "打出", "射出", "施展",
-)
+# Delimit an actual action after a conversation without discarding a whole
+# sentence because of words like 商店 or 讨论 in a different clause.
+ACTION_TRANSITION = re.compile(r"；|然后|随后|接着|转而|(?:之后|以后)|完(?:天|书|话)?后")
 DISCOURSE_STUDY_WORDS = (
     "讨论", "聊", "聊天", "聊聊", "聊起", "谈论", "谈起",
     "回忆", "回顾", "说起", "提起", "讲起", "听闻", "打听",
     "询问", "请教", "记录", "写下", "笔记", "阅读", "翻阅",
     "查阅", "看书", "读一本", "关于", "历史", "昨天", "上次", "以前", "曾经",
+    "如何", "怎样", "怎么", "讲解", "学习", "教学", "教程", "讲述", "复盘", "传说",
 )
-NON_COMBAT_CONTEXT_WORDS = DISCOURSE_STUDY_WORDS + (
+NON_COMBAT_CONTEXT_WORDS = (
     # Shopping / souvenirs / collecting / gifting
-    "买", "购买", "卖", "出售", "摊位", "商店", "纪念品", "收藏", "赠礼", "送给",
+    "买", "购买", "卖", "出售", "纪念品", "收藏", "赠礼", "送给", "整理", "碎片", "卡册",
     "礼物", "空白符纸", "画一张", "描绘",
     # Non-combat games / contests
     "大胃王", "比赛", "猜拳", "下棋", "棋局", "料理", "厨艺", "喝酒", "猜谜", "竞速", "钓鱼",
@@ -39,7 +37,10 @@ NON_COMBAT_CONTEXT_WORDS = DISCOURSE_STUDY_WORDS + (
 )
 REST_WORDS = ("休息", "睡觉", "睡眠", "喝茶", "用餐", "治疗", "疗伤", "沐浴")
 TRAVEL_WORDS = ("赶路", "奔跑", "搜索", "调查", "潜入", "飞行", "探索")
-PREPARE_WORDS = ("观察", "准备", "分析", "防御", "闪避", "练习", "布置", "识破", "识破弹道", "观察弹幕", "分析弹道", "寻找破绽")
+PREPARATION = re.compile(
+    r"(?:观察|分析|识破|预判|看穿|研究).{0,12}?(?:弹幕|弹道|对手|敌人|敌方|起手|攻势|招式|出招|身法|攻击轨迹)"
+    r"|(?:布置|练习|摆出|进入).{0,5}?(?:迎战|防御|闪避|战斗姿态)|(?:战前|对手|敌方).{0,8}?寻找破绽"
+)
 INVESTIGATION_WORDS = ("调查", "搜索", "观察", "分析", "追踪", "线索", "询问")
 SOCIAL_WORDS = ("交涉", "说服", "安慰", "邀请", "聊天", "道歉", "谈判", "请教", "边打边谈")
 SURVIVAL_WORDS = ("赶路", "探索", "潜入", "闪避", "防御", "治疗", "露营", "飞行")
@@ -302,74 +303,70 @@ def _active_duel_for(character: Optional[Dict]) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _detect_duel_tactic(action_text: str, active_duel: Optional[Dict] = None) -> str:
-    raw = str(action_text or "")
-    text = performed_text(raw)
+class _BattleIntent(NamedTuple):
+    engages: bool
+    tactic: str = "clash"
+    prepared: bool = False
+    focus: str = ""
+
+
+def _detect_duel_tactic(text: str, active_duel: Optional[Dict] = None) -> str:
+    """Accept only the performed combat clauses selected by _battle_intent."""
     if active_duel is not None:
-        # Yield / retreat words are honored even when spoken directly in dialogue during a duel
-        if any(word in text for word in DUEL_YIELD_WORDS) or (not text.strip("（）() ") and any(word in raw for word in DUEL_YIELD_WORDS)):
-            return "yield"
-        if any(word in text for word in DUEL_ASSIST_WORDS):
-            return "ally_assist"
-        if any(word in text for word in DUEL_FINAL_WORDS):
-            return "final"
-        if any(word in text for word in DUEL_SWITCH_WORDS):
-            return "switch_card"
-        if any(word in text for word in DUEL_READ_WORDS):
+        tactics = (
+            (DUEL_YIELD_WORDS, "yield"), (DUEL_ASSIST_WORDS, "ally_assist"),
+            (DUEL_FINAL_WORDS, "final"), (DUEL_SWITCH_WORDS, "switch_card"),
+            (DUEL_READ_WORDS, "read_pattern"), (DUEL_GRAZE_WORDS, "graze"),
+        )
+        for words, tactic in tactics:
+            if any(word in text for word in words):
+                return tactic
+    else:
+        if any(word in text for word in ("识破弹道", "分析弹道", "观察弹幕")):
             return "read_pattern"
-        if any(word in text for word in DUEL_GRAZE_WORDS):
+        if any(word in text for word in ("擦弹逼近", "贴近弹幕")):
             return "graze"
-        if any(word in text for word in DUEL_START_WORDS):
-            return "declare"
-        return "clash"
-    # Outside an active duel, only unambiguous danmaku openings select tactical Phase-1 modes
-    if any(word in text for word in ("识破弹道", "分析弹道", "观察弹幕")):
-        return "read_pattern"
-    if any(word in text for word in ("擦弹逼近", "贴近弹幕")):
-        return "graze"
-    if any(word in text for word in DUEL_START_WORDS):
-        return "declare"
-    return "clash"
+    return "declare" if any(word in text for word in DUEL_START_WORDS) else "clash"
 
 
-def _is_non_combat_battle_mention(text: str) -> bool:
-    # Talking, reading, or taking notes about past duels/spell cards without an active combat verb is non-combat
-    if any(word in text for word in DISCOURSE_STUDY_WORDS) and not any(
-        verb in text for verb in EXPLICIT_COMBAT_VERBS
-    ):
-        return True
-    if any(word in text for word in STRONG_BATTLE_WORDS):
-        return False
-    return any(word in text for word in NON_COMBAT_CONTEXT_WORDS)
+def _battle_intent(action_text, active_duel=None) -> _BattleIntent:
+    raw = str(action_text or "")
+    effective = performed_text(raw).removeprefix("【动作】").strip("； ")
+    if not effective.strip("（）() "):
+        # Spoken surrender is actionable in a duel. Plans, denials and quoted
+        # attacks are not physical actions.
+        speech = raw.split("【语言】", 1)[-1].removeprefix("语言：").removeprefix("语言:")
+        speech = performed_text(speech.translate(str.maketrans("", "", '"“”「」')))
+        yields = active_duel is not None and any(word in speech for word in DUEL_YIELD_WORDS)
+        return _BattleIntent(yields, "yield" if yields else "clash")
+
+    fighting = []
+    prepared = False
+    for clause in ACTION_TRANSITION.split(effective):
+        if not clause.strip("（）() ") or any(word in clause for word in DISCOURSE_STUDY_WORDS):
+            continue
+        if any(word in clause for word in NON_COMBAT_CONTEXT_WORDS):
+            continue
+        prepared |= bool(PREPARATION.search(clause))
+        opening = any(word in clause for word in DUEL_START_WORDS + DUEL_OPENING_TACTICS + BATTLE_WORDS)
+        if active_duel is None:
+            explicit = OPENING_ACTION.search(clause) or any(
+                word in clause for word in DUEL_START_WORDS + DUEL_OPENING_TACTICS
+            )
+            if opening and "研究" not in clause and (explicit or not any(word in clause for word in ("商店", "摊位"))):
+                fighting.append(clause)
+        elif (opening or any(word in clause for word in TACTICAL_DUEL_WORDS + DUEL_ASSIST_WORDS)
+              or not any(word in clause for word in REST_WORDS + SOCIAL_WORDS)):
+            fighting.append(clause)
+    if not fighting:
+        return _BattleIntent(False, prepared=prepared)
+    focus = "；".join(fighting)
+    tactic = _detect_duel_tactic(focus, active_duel)
+    return _BattleIntent(True, tactic, prepared or tactic == "read_pattern", focus)
 
 
 def is_battle_action(action_text: str, result: Optional[Dict] = None, character: Optional[Dict] = None) -> bool:
-    raw = str(action_text or "")
-    text = performed_text(raw)
-    active_duel = _active_duel_for(character)
-    if active_duel is not None:
-        # Pure speech without action (e.g. '"等等，聊聊"' or '【语言】别打') does NOT force battle,
-        # unless the player explicitly declares yield/retreat in speech.
-        if not text.strip("（）() "):
-            return any(word in raw for word in DUEL_YIELD_WORDS)
-        if any(word in text for word in (
-            DUEL_YIELD_WORDS + DUEL_ASSIST_WORDS + DUEL_FINAL_WORDS
-            + DUEL_SWITCH_WORDS + DUEL_READ_WORDS + DUEL_GRAZE_WORDS
-            + DUEL_START_WORDS + BATTLE_WORDS
-        )):
-            return True
-        if any(word in text for word in REST_WORDS):
-            return False
-        return not any(word in text for word in SOCIAL_WORDS)
-
-    # No active duel: never trigger from in-duel-only tactics (yield, assist, switch, final, bare graze/read).
-    if any(word in text for word in DUEL_START_WORDS):
-        return not _is_non_combat_battle_mention(text)
-    if any(word in text for word in DUEL_OPENING_TACTICS):
-        return not _is_non_combat_battle_mention(text)
-    if any(word in text for word in BATTLE_WORDS):
-        return not _is_non_combat_battle_mention(text)
-    return False
+    return _battle_intent(action_text, _active_duel_for(character)).engages
 
 
 def _find_opponent(action_text: str, scene_npcs: List[Dict], explicit_name: str = None, active_duel: Optional[Dict] = None) -> Dict:
@@ -600,14 +597,15 @@ def datetime_now() -> str:
 def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_name: str = None) -> Dict[str, Any]:
     """Return a deterministic ruling that can be injected before narrative generation."""
     active_duel = _active_duel_for(character)
-    if not is_battle_action(action_text, character=character):
-        return {"is_battle": False}
+    intent = _battle_intent(action_text, active_duel)
+    if not intent.engages:
+        return {"is_battle": False, "prepared": True} if intent.prepared else {"is_battle": False}
 
-    tactic = _detect_duel_tactic(action_text, active_duel=active_duel)
+    tactic = intent.tactic
     effective_npc_name = npc_name
     if not effective_npc_name and tactic == "ally_assist" and active_duel and active_duel.get("opponent"):
         effective_npc_name = str(active_duel["opponent"])
-    opponent = _find_opponent(action_text, scene_npcs or [], effective_npc_name, active_duel=active_duel)
+    opponent = _find_opponent(intent.focus, scene_npcs or [], effective_npc_name, active_duel=active_duel)
     opponent_name = opponent.get("name") or npc_name or "当前对手"
     spell_name = _spellcard_name(action_text, None, character)
     if tactic == "switch_card" and active_duel:
@@ -693,7 +691,7 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "tactic": tactic,
             "duel_phase": next_phase,
             "duel_continues": True,
-            "observed_pattern": bool((active_duel or {}).get("observed_pattern") or tactic == "read_pattern"),
+            "observed_pattern": bool((active_duel or {}).get("observed_pattern") or intent.prepared),
             "adaptation_reset": bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card" or ally_assist_active),
             "ally_assist_used": bool(ally_assist_used or ally_assist_active),
             "assist_ally": eligible_ally if ally_assist_active else None,
@@ -760,7 +758,7 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         or tactic == "read_pattern"
         or (prep_state.get("observed_pattern") and int(_number(prep_state.get("turns_left"), 0)) > 0)
     )
-    inline_prepare = any(word in str(action_text) for word in PREPARE_WORDS)
+    inline_prepare = intent.prepared
     preparation = (12.0 + investigation_skill * 0.1) if (observed_from_prior or inline_prepare) else 0.0
 
     graze_stacks = int(_number((active_duel or {}).get("graze_stacks"), 0)) + (1 if tactic == "graze" else 0)
@@ -971,10 +969,12 @@ def resolve_turn_rules(
             add("异变污染", -6)
 
     # Cross-turn observation persistence for non-battle preparation turns
-    ruling = preview or preview_turn_ruling(character, text, scene_npcs or [], npc_name)
+    ruling = preview or preview_turn_ruling(
+        character, "" if result.get("activity_resolution") else action_text, scene_npcs or [], npc_name
+    )
     if not ruling.get("is_battle"):
         prep = character.get("duel_preparation")
-        if any(word in text for word in PREPARE_WORDS):
+        if ruling.get("prepared"):
             character["duel_preparation"] = {"observed_pattern": True, "turns_left": 2}
         elif isinstance(prep, dict) and int(_number(prep.get("turns_left"), 0)) > 0:
             prep["turns_left"] = int(_number(prep.get("turns_left"), 0)) - 1
@@ -1048,9 +1048,9 @@ def resolve_turn_rules(
             duel_state["opponent"] = ruling.get("opponent") or duel_state["opponent"]
             duel_state["spellcard_name"] = ruling.get("spellcard_name") or spell_name
             duel_state["phase"] = int(ruling.get("duel_phase", duel_state["phase"] + 1))
-            if tactic == "read_pattern":
+            if ruling.get("observed_pattern"):
                 duel_state["observed_pattern"] = True
-            elif tactic == "graze":
+            if tactic == "graze":
                 duel_state["graze_stacks"] = int(duel_state.get("graze_stacks", 0)) + 1
                 if not character.get("gm_mode"):
                     add("灵力", 4, STAT_SOFT_CAP)
