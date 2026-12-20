@@ -8,14 +8,16 @@ export function storyAt(data, scene, people = []) {
     const voices = people.filter(n => soundwalk?.waiting?.includes(n));
     const letter = lantern?.letter_scenes?.includes(scene) || false;
     const trail = lantern?.stage !== 'afterword' && lantern?.scene === scene;
+    const cards = scene === (data.current ?? data.currentScene) ? outings?.cards_here || [] : [];
     const signs = [];
+    if (cards.length) signs.push('拼回寄景 · ' + cards.map(c => c.guest).join('、'));
     if (walk) signs.push('同游 · ' + outings.actor);
     if (guests.length) signs.push('后话 · ' + guests.join('、'));
     if (sound) signs.push(soundwalk.returning ? '回去合奏' : '收下回声');
     if (voices.length) signs.push('回声 · ' + voices.join('、'));
     if (letter) signs.push('此处有信');
     if (trail) signs.push('灯路 · ' + lantern.chapter);
-    return { walk, guests, sound, voices, letter, trail, signs };
+    return { walk, guests, sound, voices, letter, trail, signs, cards };
 }
 
 export function journeyCue(session, cast, duration) {
@@ -41,6 +43,10 @@ export function journeyCue(session, cast, duration) {
     const voice = local.voices[0];
     if (voice) return {
         panel: 'soundwalk', request: { voice }, heading: voice + '就在这里', note: '把那段声音放给她听', action: '问起回声'
+    };
+    if (local.cards.length) return {
+        panel: 'outings', request: { picture: local.cards[0].key },
+        heading: local.cards[0].guest + '寄来的风景', note: '原来是这里', action: '拼回寄景'
     };
     if (local.letter && !['letter', 'reply'].includes(session.lantern.stage)) return {
         panel: 'lantern', request: { letters: true }, heading: scene + '有你的信', note: '灯下有一枚熟悉的印记', action: '就地拆信'

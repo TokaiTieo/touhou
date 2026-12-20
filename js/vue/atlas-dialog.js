@@ -17,6 +17,7 @@ export const AtlasDialog = defineComponent({
         const owner = state.currentSession.characterId;
         const request = appUi.modalPayload || {};
         const fromWalk = !!request.walk;
+        const picture = request.picture;
         const dialog = ref(null);
         const scroll = ref(null);
         const body = ref(null);
@@ -64,16 +65,22 @@ export const AtlasDialog = defineComponent({
         const walkAction = computed(() => {
             const place = picked.value;
             if (!place?.here) return '';
+            if (picture) {
+                if (picture.scene !== place.name) return '再读寄景';
+                return picture.clue ? '拼回寄景' : '回看寄景';
+            }
             const info = atlas.value.outings;
             if (info?.actor) return info.can_draw ? '途中速写' : '继续同游';
             if (place.guests.length) return '听后话';
+            if (place.cards.length) return '拼回寄景';
             return fromWalk ? '打开同游手帖' : '';
         });
         function openWalk() {
             const guests = current.value?.guests || [];
             const guest = guests.includes(request.search) ? request.search :
                 atlas.value?.outings?.actor ? '' : guests[0];
-            openAppModal('outings', { guest, person: fromWalk ? request.search : '' });
+            const card = picture?.key || (!guest && !atlas.value?.outings?.actor && current.value?.cards[0]?.key);
+            openAppModal('outings', { guest, picture: card, person: fromWalk ? request.search : '' });
         }
         function close() {
             if (!busy.value) closeAppModal();
@@ -189,7 +196,7 @@ export const AtlasDialog = defineComponent({
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
-            fromWalk, walkAction, openWalk,
+            fromWalk, picture, walkAction, openWalk,
             centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
         };
     },
@@ -200,7 +207,7 @@ export const AtlasDialog = defineComponent({
                     <h1 id="at-title">行旅绘卷</h1>
                     <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
                     <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
-                    <button v-if="fromWalk" class="at-sound" :disabled="busy" @click="openWalk">同游手帖</button>
+                    <button v-if="fromWalk" class="at-sound" :disabled="busy" @click="openWalk">{{ picture ? '看寄景' : '同游手帖' }}</button>
                     <button v-else class="at-sound" :disabled="busy" @click="openAppModal('soundwalk')">采音帖<span v-if="atlas"> · {{ atlas.soundwalk.count }}/5</span></button>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭行旅图" @click="close">×</button>
                 </header>
@@ -248,7 +255,7 @@ export const AtlasDialog = defineComponent({
                                         :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
                                         <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
                                         <b v-if="p.signs.length || p.meetings.length">{{ p.signs.length > 1 ? p.signs.length :
-                                            p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
+                                            p.cards.length ? '寄' : p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
                                     </button>
                                 </template>
                             </div>
@@ -290,6 +297,14 @@ export const AtlasDialog = defineComponent({
                         </div>
                         <div ref="body" class="at-body" tabindex="0" aria-label="地点信息">
                             <p v-if="notice" role="status" class="at-note">{{ notice }}</p>
+                            <p v-if="picture?.clue" class="at-note">{{ picture.guest }}的线索 · {{ picture.clue }}
+                                <b v-if="picked.here && picture.scene !== picked.name">与此处的风景不符。可以继续找，也可翻回寄景看提示。</b>
+                            </p>
+                            <p v-if="picked.cards.length" class="at-note">风景对上了！这里能拼回{{ picked.cards.map(c => c.guest).join('、') }}的寄景。</p>
+                            <button v-for="stop in (atlas.outings?.stops || []).filter(s => s.scene === picked.name)" :key="stop.key"
+                                    class="at-note pc-stop" :disabled="busy" @click="openAppModal('outings', { picture: stop.key })">
+                                歇脚 · {{ stop.title }}　{{ picked.here ? '回看寄景' : '疲劳预估已含减免' }} ›
+                            </button>
                             <p v-for="event in picked.meetings" :key="event.name + event.day + event.hour" class="at-note">
                                 与{{ event.name }}有约 · 第 {{ event.day }} 天 {{ clock(event.hour) }}
                                 <b v-if="event.late">按当前路程会迟到</b>

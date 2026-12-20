@@ -2,6 +2,7 @@ import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { clock, cost, itinerary } from './lantern-session.js';
 import { InkPortrait } from './lantern-album.js';
+import { PostcardPage } from './postcard-page.js';
 import { useOuting } from './outing-journal.js';
 
 function when(at) {
@@ -10,7 +11,7 @@ function when(at) {
 
 export const OutingDialog = defineComponent({
     name: 'OutingDialog',
-    components: { InkPortrait },
+    components: { InkPortrait, PostcardPage },
     setup() { return { ...useOuting(), getSceneArtwork, clock, cost, itinerary, when }; },
     template: `
         <div class="lt-backdrop ow-backdrop" @click.self="close">
@@ -28,7 +29,11 @@ export const OutingDialog = defineComponent({
                     <button v-if="error" class="lt-secondary" :disabled="busy" @click="load">重新打开</button>
                 </div>
                 <div v-else ref="sheet" class="lt-sheet ow-sheet" tabindex="-1" :aria-busy="busy">
-                    <div class="ow-board">
+                    <PostcardPage v-if="tab === 'card' && record?.card" :key="record.key" :entry="record" :busy="busy"
+                            :current="page.current" :epoch="page.epoch" :owner="owner" :blocked="blocked" :error="error"
+                            @back="openRecord(record.key)" @look="seek" @reload="load"
+                            @post="act('restore', record.key, { swaps: $event })" />
+                    <div v-else class="ow-board">
                         <div class="ow-print" :class="{ 'ow-sketch': showDrawing && subject?.drawing }">
                             <div class="ow-print-image">
                                 <img :key="art.scene" :src="getSceneArtwork(art.scene)" alt="">
@@ -53,14 +58,16 @@ export const OutingDialog = defineComponent({
                             <span>{{ subject?.origin || page.current }}</span><i></i><span>{{ subject?.scene || '下一站' }}</span>
                         </div>
                     </div>
-                    <div class="lt-leaf ow-leaf" ref="leaf">
+                    <div v-if="tab !== 'card' || !record?.card" class="lt-leaf ow-leaf" ref="leaf">
                         <div v-if="error" class="ow-alert" role="alert">
                             {{ error }} <button type="button" :disabled="busy" @click="load">核对手帖</button>
                         </div>
                         <p v-if="blocked" role="status" class="ow-alert">{{ blocked }}</p>
                         <p v-if="notice" role="status" class="ow-notice">{{ notice }}</p>
                         <template v-if="tab === 'book'">
-                            <div class="lt-rubric"><b>忆</b>旧游　·　{{ pending.length }} 段后话待续</div>
+                            <div class="lt-rubric"><b>忆</b>旧游　·　{{ pending.length }} 段后话待续
+                                <span v-if="page.summary?.pending_cards">{{ page.summary.pending_cards }} 张寄景待寻</span>
+                            </div>
                             <h2>后来，又见到了谁？</h2>
                             <p v-if="!records.length">和一个人约好去处，走到那里，答她一句话。写完第一程，这里就会多一张纪念页。</p>
                             <div v-else class="ow-pages">
@@ -70,6 +77,7 @@ export const OutingDialog = defineComponent({
                                     <span><strong>{{ entry.title }}</strong>
                                         <small>{{ entry.actor }} · {{ entry.scene }}</small>
                                         <em>{{ entry.met ? '已听完后话' : entry.nearby ? entry.guest + ' 就在这里' : '去见' + entry.guest }}</em>
+                                        <small v-if="entry.card">{{ entry.card.ending ? '歇脚 · ' + entry.card.title : entry.card.here ? '可在此处拼景' : '有一张地址不全的寄景' }}</small>
                                     </span>
                                     <i>›</i>
                                 </button>
@@ -87,6 +95,14 @@ export const OutingDialog = defineComponent({
                                 <template v-if="record.met">
                                     <small>{{ when(record.met.at) }}　{{ record.met.scene }}</small>
                                     <p>「{{ record.reply }}」</p>
+                                    <button v-if="record.card" type="button" class="pc-ticket" :disabled="busy"
+                                            data-postcard="open" @click="go('card', record.key)">
+                                        <img src="/static/ui/postmark.svg" alt="">
+                                        <span><strong>{{ record.card.title || (record.card.here ? '就在此处 · 拼回寄景' : '寄景 · 找回被雨洇开的地址') }}</strong>
+                                            <small>{{ record.card.ending ? '回看' + record.card.scene + '的歇脚地' : '循线找地方，拼回九片风景，留下歇脚地' }}</small>
+                                        </span>
+                                        <i aria-hidden="true">›</i>
+                                    </button>
                                 </template>
                                 <button v-else-if="record.nearby" class="lt-primary" data-walk="meet"
                                         :disabled="busy || !!blocked" @click="act('meet', record.key)">

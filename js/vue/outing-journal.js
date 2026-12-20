@@ -3,6 +3,7 @@ import { apiCall } from '../api.js';
 import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
+import { draftId, saveDraft } from './postcard-puzzle.js';
 import { useModalA11y } from './modal-a11y.js';
 import { refreshNPCList } from './game-controller.js';
 import { applyStoryTurn, readTravellerPage, unavailable } from './lantern-session.js';
@@ -73,7 +74,8 @@ export function useOuting() {
     function focusPage(request = {}) {
         actor.value = request.person || '';
         const ready = pending.value.find(p => p.nearby && (!request.guest || p.guest === request.guest));
-        if (request.book) go('book');
+        if (request.picture && records.value.some(p => p.card && p.key === request.picture)) go('card', request.picture);
+        else if (request.book) go('book');
         else if (ready && (request.guest || (!actor.value && !trip.value))) go('record', ready.key);
         else go('trip');
     }
@@ -86,6 +88,15 @@ export function useOuting() {
         if (!active() || busy.value) return;
         playSfx('page');
         openAppModal('atlas', { place, search, walk: true });
+    }
+    function seek(mark) {
+        if (!active() || busy.value || !record.value?.card) return;
+        const { card, guest, key } = record.value;
+        openAppModal('atlas', {
+            walk: true, place: mark ? card.scene : '', picture: {
+                key, guest, clue: card.ending ? '' : card.clue, scene: card.scene
+            }
+        });
     }
     async function read(request) {
         const data = await readTravellerPage(owner,
@@ -100,7 +111,7 @@ export function useOuting() {
         busy.value = true;
         error.value = '';
         try {
-            await read(requested);
+            await read(tab.value === 'card' ? { picture: key.value } : requested);
         } catch (err) {
             error.value = err.message || '同游手帖暂时无法打开。';
         } finally { busy.value = false; }
@@ -111,6 +122,7 @@ export function useOuting() {
         error.value = '';
         notice.value = '';
         const { revision, epoch } = page.value;
+        const draft = command === 'restore' && record.value?.card ? draftId(owner, epoch, record.value) : '';
         try {
             const data = await apiCall('/ghost/outings', {
                 method: 'POST', body: { character_id: owner, revision, epoch, command, key: route, ...options }
@@ -119,15 +131,17 @@ export function useOuting() {
             await applyStoryTurn(data);
             if (!active()) return;
             page.value = data.page;
+            if (draft) saveDraft(draft, []);
             if (data.receipt.revision !== page.value.revision) {
                 focusPage();
                 notice.value = '已取回先前的结果，并翻到最新一页。';
             } else {
-                if (command === 'answer' || command === 'meet') go('record', route);
+                if (command === 'restore') go('card', route);
+                else if (command === 'answer' || command === 'meet') go('record', route);
                 else go('trip');
                 showDrawing.value = command === 'draw';
                 notice.value = data.receipt.note || (command === 'leave' ? '已暂别。重逢后仍可重新出发。' : '');
-                playSfx(command === 'answer' || command === 'meet' ? 'chime' : 'page');
+                playSfx(['answer', 'meet', 'restore'].includes(command) ? 'chime' : 'page');
             }
             // Finishing the walk can put the companion back on her schedule
             // without changing the player's scene.
@@ -136,7 +150,7 @@ export function useOuting() {
             if (!active()) return;
             if (err.status === 409) {
                 try {
-                    await read({});
+                    await read(draft ? { picture: route } : {});
                 } catch { /* Do not submit a changed decision on a partial read. */ }
             }
             error.value = err.message || '行程暂时无法确认。请重试，或重新核对记录。';
@@ -149,6 +163,6 @@ export function useOuting() {
     return {
         dialog, sheet, leaf, page, busy, error, notice, tab, actor, confirmLeave, showDrawing,
         blocked, trip, records, record, pending, people, selected, subject, art, portrait, caption,
-        go, openRecord, close, atlas, load, act
+        owner, go, openRecord, close, atlas, seek, load, act
     };
 }
