@@ -16,7 +16,7 @@ class StaleWalk(ValueError):
     pass
 
 
-def settle(character, *, revision, epoch, command, key, answer, ink):
+def settle(character, *, revision, epoch, command, key, answer, ink, swaps=None):
     if revision != character.get("state_revision", 0) or epoch != str(character.get("timeline_epoch") or ""):
         raise StaleWalk("手帖或行程已经改变，请先查看最新一页。")
     reason = presentation.blocked(character)
@@ -28,7 +28,8 @@ def settle(character, *, revision, epoch, command, key, answer, ink):
     busy = presentation.availability(character, actor, now, npc_registry()[1]) if command == "invite" else ""
     record, result = rules.advance(
         rules.read(character), now=now, here=here, present=present, key=key, command=command,
-        answer=answer, ink=ink, inks=presentation.inks(character) if command == "draw" else (), unavailable=busy,
+        answer=answer, ink=ink, swaps=swaps,
+        inks=presentation.inks(character) if command == "draw" else (), unavailable=busy,
     )
     ensure_life_state(character)["outings"] = record
 

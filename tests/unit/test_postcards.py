@@ -7,6 +7,8 @@ from backend.services.outings import puzzle, rules
 from backend.services.outings.postcards import CARDS
 from backend.services.outings.stories import WALKS
 from backend.services.soundwalk.score import FIELDS
+from backend.services.world_economy_service import perform_travel, preview_travel
+from tests.unit.test_travel_arrivals import traveller
 
 
 def solve(tiles):
@@ -93,6 +95,37 @@ class PostcardTests(unittest.TestCase):
         result, _ = restore(old, key, target, [0, 1, 0, 1] + swaps)
         self.assertEqual(result["pages"][key]["postcard"]["moves"], 6)
         rules.validate(result)
+
+    def test_two_rest_stops_at_the_same_place_do_not_stack_or_add_energy(self):
+        target = "雾之湖"
+        state = rules.initial()
+        for key, answer in (("ladle", 0), ("desk", 1)):
+            state["pages"][key] = after(key, answer)
+            state, _ = restore(state, key, target, solve(puzzle.deal(key, answer)))
+        self.assertEqual(len(rules.landmarks(state)), 2)
+        for hour in (13, 22, 23.5):
+            for gm in (False, True):
+                for start in (0, 32, 99, 100):
+                    char = traveller(hour)
+                    char["time"]["current_day"] = 2
+                    char["gm_mode"] = gm
+                    char["player_state"]["疲劳"] = start
+                    plain = preview_travel(char, target)
+                    unlimited = copy.deepcopy(char)
+                    unlimited["player_state"]["疲劳"] = 0
+                    base = preview_travel(unlimited, target)["fatigue"]
+                    char["life_state"]["outings"] = copy.deepcopy(state)
+                    before = copy.deepcopy(char)
+                    preview = preview_travel(char, target)
+                    self.assertEqual(before, char)
+                    self.assertEqual(preview["fatigue"], min(100 - start, max(base - 1, 0)))
+                    for k in ("minutes", "pollution", "arrival_hour", "arrival_day"):
+                        self.assertEqual(preview[k], plain[k])
+                    travel = perform_travel(char, target)
+                    self.assertEqual(travel["fatigue_delta"], preview["fatigue"])
+                    self.assertEqual(travel["pollution_delta"], preview["pollution"])
+                    self.assertIn(preview["rest_stop"], travel["travel_note"])
+                    self.assertFalse(perform_travel(char, target)["moved"])
 
     def test_invalid_relics_cannot_move_the_bonus_or_grant_it_before_the_meeting(self):
         key = "coin"

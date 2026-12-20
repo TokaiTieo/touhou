@@ -7,6 +7,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from backend.services.inventory_rules import has_free_slot, slot_limit
+from backend.services.outings.rules import rest_stop
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
@@ -1112,6 +1113,9 @@ def _apply_travel_cost(character, target, time_cost):
     weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
     base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
     fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
+    stop = rest_stop(character, target)
+    if stop:
+        fatigue_cost = max(0, fatigue_cost - 1)
     fatigue_delta = _add_player_stat(character, "疲劳", fatigue_cost, 100) if fatigue_cost else 0
 
     period = time_period_for_hour(new_hour)
@@ -1129,6 +1133,7 @@ def _apply_travel_cost(character, target, time_cost):
 
     return {
         "fatigue_delta": fatigue_delta, "pollution_delta": pollution_delta,
+        **({"rest_stop": stop} if stop else {}),
         "period": period, "is_full_moon": full_moon, "season_weather": weather_info,
         "danger_note": danger_note,
     }
@@ -1147,7 +1152,8 @@ def preview_travel(character, target):
     direct = _apply_travel_cost(projected, target, hours)
     return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
             "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
-            "arrival_hour": get_current_hour(projected)}
+            "arrival_hour": get_current_hour(projected),
+            **({"rest_stop": direct["rest_stop"]} if "rest_stop" in direct else {})}
 
 
 def _advance_arrival_calendar(character, scene):
@@ -1240,6 +1246,8 @@ def perform_travel(
     time_label = "30分钟" if time_cost < 1 else "1小时"
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
     travel_note = f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）"
+    if impact.get("rest_stop"):
+        travel_note += f"\n〔歇脚〕又见「{impact['rest_stop']}」。"
     if festival and festival.get("scene") == target:
         travel_note += f" · 今日恰逢「{festival['title']}」"
     if retreat_note:

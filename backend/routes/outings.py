@@ -7,16 +7,18 @@ from pydantic import Field, StrictInt
 
 from backend.routes.journal_actions import JournalCommand, read_page, record_page
 from backend.services.outings.journey import StaleWalk, settle
+from backend.services.outings.puzzle import MAX_MOVES
 from backend.services.outings.presentation import view
 
 router = APIRouter()
 
 
 class OutingCommand(JournalCommand):
-    command: Literal["invite", "leave", "draw", "answer", "meet"]
+    command: Literal["invite", "leave", "draw", "answer", "meet", "restore"]
     key: str = Field(min_length=1, max_length=24)
     answer: StrictInt | None = Field(default=None, ge=0, le=1)
     ink: Literal["", "pencil", "lamp", "music"] = ""
+    swaps: list[StrictInt] = Field(default_factory=list, max_length=2 * MAX_MOVES)
 
 
 @router.get("/outings")

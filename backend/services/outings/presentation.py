@@ -1,7 +1,7 @@
 """Small HUD projections and spoiler-free pages for the companion journal."""
 
 from backend.services.npc_identity_service import npc_registry
-from backend.services.outings import rules
+from backend.services.outings import puzzle, rules
 from backend.services.outings.stories import COMPANIONS, WALKS
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
 from backend.services.world_economy_service import _scene_present_npc_names, preview_travel
@@ -78,6 +78,15 @@ def summary(character):
         "count": len(pages),
         "waiting": [rules.guest(k, page).guest for k, page in pages.items() if not page["met"]],
     }
+    collected = rules.landmarks(state)
+    if collected:
+        result["stops"] = [{"key": k, "scene": c.scene, "title": c.title} for k, c in collected]
+    for key, entry in pages.items():
+        if not entry["met"] or entry.get("postcard"):
+            continue
+        result["pending_cards"] = result.get("pending_cards", 0) + 1
+        if puzzle.reveal(entry, key, scene(character))["here"]:
+            result.setdefault("cards_here", []).append({"key": key, "guest": rules.guest(key, entry).guest})
     if active:
         key = active["key"]
         result.update(actor=rules.person(key).name, destination=WALKS[key].scene,
@@ -102,6 +111,9 @@ def context_line(character):
         line = f"曾和{rules.person(key).name}在{WALKS[key].scene}「{answer.label}」"
         if page["met"]:
             line += f"，后向{answer.guest}聊过{answer.subject}"
+        if page.get("postcard"):
+            card = puzzle.reveal(page, key, scene(character))
+            line += f"，在{card['scene']}留下歇脚地「{card['title']}」"
         parts.append(line)
     if not parts:
         return ""
@@ -114,7 +126,7 @@ def _drawing(key, stop):
     return {**stop, "label": MEDIA[stop["ink"]], "line": rules.person(key).aside[rules.PRINTS.index(stop["ink"])]}
 
 
-def _page(key, record, present):
+def _page(key, record, present, here):
     route, choice = WALKS[key], rules.guest(key, record)
     return {
         "key": key, "title": route.title, "actor": rules.person(key).name,
@@ -122,6 +134,7 @@ def _page(key, record, present):
         "label": choice.label, "moment": choice.moment, "drawing": _drawing(key, record["detour"]),
         "guest": choice.guest, "subject": choice.subject, "nearby": choice.guest in present,
         "met": record["met"], "reply": choice.reply if record["met"] else "",
+        "card": puzzle.reveal(record, key, here),
     }
 
 
@@ -173,5 +186,5 @@ def view(character):
         "people": people, "total": len(WALKS), "summary": summary(character),
         "active": _outing(character, active, present, now),
         "expired": rules.person(expired["key"]).name if expired else "",
-        "pages": [_page(k, page, present) for k, page in reversed(state["pages"].items())],
+        "pages": [_page(k, page, present, here) for k, page in reversed(state["pages"].items())],
     }

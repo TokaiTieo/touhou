@@ -8,6 +8,8 @@ from backend.services.lantern import story
 from backend.services.life_simulation_service import create_appointment, life_context
 from backend.services.npc_identity_service import resolve_npc
 from backend.services.outings.stories import WALKS
+from backend.services.outings.postcards import CARDS
+from tests.unit.test_postcards import solve
 from backend.services.soundwalk import game
 from tests.integration.traveller import TravellerAPICase
 
@@ -200,6 +202,50 @@ class OutingAPITests(TravellerAPICase):
         self.assertEqual(kept["lantern_trail"], lamp)
         self.assertEqual(kept["soundwalk"], score)
 
+    def test_postcard_rejects_unknown_costs_and_incomplete_exchanges_and_replays_once(self):
+        from backend.services.outings.puzzle import deal
+        self.act("invite")
+        self.trip(VILLAGE)
+        answer = self.act("answer", answer=0)
+        self.assertIsNone(answer["pages"][0]["card"])
+        target = CARDS["coin"][0]
+        swaps = solve(deal("coin", 0))
+        self.assertEqual(self.send(self.request("restore", swaps=swaps)).status_code, 400)
+        clue = self.act("meet")["pages"][0]["card"]
+        self.assertNotIn("tiles", clue)
+        self.assertEqual(clue["clue"], target.clue)
+        self.assertEqual(self.send(self.request("restore", swaps=swaps)).status_code, 400)
+        arrival = self.trip(target.scene)
+        self.assertEqual(arrival["character"]["outings"]["cards_here"][0]["key"], "coin")
+        self.assertNotIn("rest_stop", arrival["travel"])
+        cmd = self.request("restore", swaps=swaps)
+        old = self.load()
+        for body, status in [({"reward": 10}, 422), ({"swaps": [0, True]}, 422), ({"swaps": [0, 1] * 65}, 422),
+                             ({"swaps": swaps[:-2]}, 400), ({"swaps": swaps + [8]}, 400), ({"ink": "lamp"}, 400),
+                             ({"answer": 0}, 400), ({"epoch": "other"}, 409)]:
+            self.assertEqual(self.send({**cmd, **body}).status_code, status)
+        self.assertEqual(self.load(), old)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            replies = list(pool.map(lambda _: self.send(cmd), range(3)))
+        self.assertEqual([r.status_code for r in replies], [200] * 3)
+        self.assertEqual(replies[0].json(), replies[-1].json())
+        new = self.load()
+        for field in ("time", "relationship_progress", "inventory_state", "player_state"):
+            self.assertEqual(old[field], new[field])
+        self.assertEqual(new["state_revision"], old["state_revision"] + 1)
+        self.assertEqual(self.send(self.request("restore", swaps=swaps)).status_code, 400)
+        self.trip(SHRINE)
+        atlas = self.read("/api/ghost/locations/atlas")
+        stop = next(p for p in atlas["locations"] if p["name"] == target.scene)
+        self.assertEqual(stop["rest_stop"], target.title)
+        self.assertNotIn("cards_here", atlas["outings"])
+        again = self.trip(target.scene)["travel"]
+        self.assertIn(target.title, again["travel_note"])
+        self.assertEqual(again["fatigue_delta"], stop["fatigue"])
+        self.assertIn(target.title, life_context(self.load(), target.scene))
+        other = storage.load_character(self.create())
+        self.assertNotIn("outings", other["life_state"])
+
     def test_import_with_invalid_book_is_not_silently_replaced(self):
         value = self.load()
         value["life_state"]["outings"] = {"version": 1, "active": {"key": "coin"}, "pages": {}}
@@ -240,6 +286,16 @@ class OutingAPITests(TravellerAPICase):
                     result = self.act("meet", key)["pages"][0]
                     self.assertEqual(result["reply"], choice.reply)
                     self.assertEqual(result["met"]["scene"], target)
+                    card = CARDS[key][index]
+                    if target != card.scene:
+                        self.trip(card.scene)
+                    photo = self.read()["pages"][0]["card"]
+                    self.assertTrue(photo["here"])
+                    self.assertNotIn("ending", photo)
+                    done = self.act("restore", key, swaps=solve(photo["tiles"]))
+                    self.assertEqual(done["pages"][0]["card"]["ending"], card.ending)
+                    self.assertEqual(done["summary"]["stops"][0]["scene"], card.scene)
+                    self.assertNotIn("cards_here", done["summary"])
                     self.assertEqual(
                         [x["id"] for x in self.load()["life_state"]["shared_experiences"] if x["id"].startswith("walk:")],
                         [f"walk:{key}:answer", f"walk:{key}:meet"])

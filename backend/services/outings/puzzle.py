@@ -58,7 +58,7 @@ def restore(page, key, here, now, swaps):
     if not isinstance(swaps, list) or not swaps or len(swaps) % 2 or len(swaps) > MAX_MOVES * 2:
         raise ValueError("调换记录不完整，请重新核对。")
     tiles = deal(key, page["answer"])
-    for a, b in zip(swaps[::2], swaps[1::2]):
+    for a, b in zip(swaps[::2], swaps[1::2], strict=True):
         if type(a) is not int or type(b) is not int or a == b or not (0 <= a < 9 and 0 <= b < 9):
             raise ValueError("请选择两块不同的拼片。")
         if tiles == HOME:

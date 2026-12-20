@@ -78,7 +78,8 @@ def landmarks(state):
 
 def rest_stop(character, target):
     """At most one rest bonus per destination, including overlapping outcomes."""
-    if "outings" not in (character.get("life_state") or {}):
+    life = character.get("life_state")
+    if not isinstance(life, dict) or "outings" not in life:
         return ""
     try:
         found = landmarks(read(character))
