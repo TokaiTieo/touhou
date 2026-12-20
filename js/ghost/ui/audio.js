@@ -40,7 +40,7 @@ let lastBgmScene = '';
 let lastBgmIsDuel = false;
 const missingBgmUrls = new Set();
 
-function getContext() {
+export function getContext() {
     if (audioState.muted || typeof window === 'undefined') return null;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
