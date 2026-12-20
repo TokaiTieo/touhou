@@ -1,9 +1,9 @@
 """Explicit additive save migrations. Existing fields are never removed."""
 
 import copy
-import uuid
 from datetime import datetime
 from typing import Dict
+from backend.services.conversation_archive_service import normalize_messages
 from backend.version import SAVE_SCHEMA_VERSION
 
 
@@ -369,14 +369,5 @@ def migrate_save_schema(character: Dict) -> bool:
         if not isinstance(character.get(key), list):
             character[key] = []
             changed = True
-    seen = set()
-    for message in character.get("conversation_history", []):
-        if not isinstance(message, dict):
-            continue
-        identity = message.get("message_id")
-        if not isinstance(identity, str) or not identity or identity in seen:
-            identity = "msg_" + uuid.uuid4().hex
-            message["message_id"] = identity
-            changed = True
-        seen.add(identity)
+    changed = normalize_messages(character.get("conversation_history", [])) or changed
     return changed

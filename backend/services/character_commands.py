@@ -53,6 +53,10 @@ async def execute_character_command(character_id, operation_id, payload, change,
         if inspect.isawaitable(result):
             result = await result
         result = command_result(result)
+        if isinstance(result.get("character"), dict) and result["character"].get("character_id") == character_id:
+            # This receipt and the state below are committed atomically. A
+            # stale write aborts both, so the response names the new revision.
+            result["character"]["state_revision"] = char_revision + 1
         receipts = character.setdefault("command_receipts", [])
         receipts.append({"id": identity, "fingerprint": fingerprint, "result": result})
         character["command_receipts"] = receipts[-60:]

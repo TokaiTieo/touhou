@@ -139,7 +139,11 @@ class TravelAtlasTests(unittest.TestCase):
         self.assertEqual(receipt["time_cost"] * 60, plan["minutes"])
         self.assertEqual(receipt["fatigue_delta"], plan["fatigue"])
         self.assertEqual(receipt["pollution_delta"], plan["pollution"])
-        after = storage.load_character(self.cid)
+        with patch("backend.world_manager.write_upgrade_artifacts") as upgrade:
+            after = storage.load_character(self.cid)
+            self.assertEqual(upgrade.call_count, 0)
+        self.assertEqual(after["state_revision"], page["revision"] + 1)
+        self.assertEqual(after["state_revision"], response.json()["character"]["state_revision"])
         self.assertEqual(after["conversation_history"][-1]["message_id"], receipt["message_id"])
         retry = self.trip(page, scene, operation)
         self.assertEqual(retry.json()["travel"], receipt)

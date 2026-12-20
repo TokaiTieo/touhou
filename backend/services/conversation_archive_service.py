@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import threading
+import uuid
 
 from backend.services.storage_paths import contained_path
 
@@ -72,8 +73,32 @@ def history_count(character):
     return archived_total + recent_total
 
 
+def normalize_messages(history):
+    """Fill message fields both on legacy reads and before committing new lines."""
+    changed = False
+    seen = set()
+    for message in history:
+        if not isinstance(message, dict):
+            continue
+        identity = message.get("message_id")
+        if not isinstance(identity, str) or not identity or identity in seen:
+            identity = "msg_" + uuid.uuid4().hex
+            message["message_id"] = identity
+            changed = True
+        seen.add(identity)
+        for key in ("rating", "reroll_of"):
+            if key not in message:
+                message[key] = None
+                changed = True
+        if not isinstance(message.get("rewrite_candidates"), list):
+            message["rewrite_candidates"] = []
+            changed = True
+    return changed
+
+
 def compact_history(character, root=None):
     history = character.get("conversation_history", [])
+    normalize_messages(history)
     if len(history) <= RECENT_MESSAGES:
         return
     root = _root(root)

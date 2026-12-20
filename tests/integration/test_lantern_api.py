@@ -183,6 +183,16 @@ class LanternAPITests(unittest.TestCase):
         self.assertEqual(back["stage"], "search")
         self.assertEqual(back["clues"], [])
 
+    def test_lantern_steps_do_not_need_save_migration_on_next_read(self):
+        before = storage.load_character(self.cid)
+        with patch("backend.world_manager.write_upgrade_artifacts") as upgrade:
+            page = self.move(self.read(), "paper")
+            self.move(page, "ledger")
+            saved = storage.load_character(self.cid)
+            self.assertEqual(upgrade.call_count, 0)
+        self.assertEqual(saved["state_revision"], before["state_revision"] + 2)
+        self.assertEqual(len(saved["conversation_history"]), len(before["conversation_history"]) + 2)
+
     def test_snapshot_branches_preserve_exact_fork_and_diverge(self):
         page = self.read()
         for choice in ("spark", "bell", "doll"):

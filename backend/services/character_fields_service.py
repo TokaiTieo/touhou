@@ -161,21 +161,6 @@ def ensure_character_fields(character: Dict) -> Dict:
 
     character.setdefault("inventory", [])
 
-    for msg in character.get("conversation_history", []):
-        if isinstance(msg, dict):
-            if "message_id" not in msg:
-                msg["message_id"] = f"msg_{datetime.now().timestamp()}_{len(str(msg))}"
-                migrated = True
-            if "rating" not in msg:
-                msg["rating"] = None
-                migrated = True
-            if "reroll_of" not in msg:
-                msg["reroll_of"] = None
-                migrated = True
-            if not isinstance(msg.get("rewrite_candidates"), list):
-                msg["rewrite_candidates"] = []
-                migrated = True
-
     if not isinstance(character.get("model_runtime"), dict):
         character["model_runtime"] = {}
         migrated = True
