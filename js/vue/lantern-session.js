@@ -8,6 +8,11 @@ import { appUi, openAppModal } from './app-store.js';
 import { refreshNPCList, refreshTasksPanel, renderCharacterInfo } from './game-controller.js';
 import { gameUi, scrollGameChatToBottom } from './game-ui.js';
 
+export function clock(hour) {
+    const minutes = Math.round(Number(hour) * 60);
+    return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
+}
+
 export function cost(minutes) {
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
@@ -25,7 +30,7 @@ export function itinerary(action) {
 export function unavailable() {
     if (state.isInDialogue) return '请先结束当前对话。';
     if (gameUi.recovery) return '请先处理未完成的回合。';
-    if (state.isWaitingForAI || gameUi.inputDisabled) return '正在结算这一回合，稍后再提灯。';
+    if (state.isWaitingForAI || gameUi.inputDisabled) return '正在结算这一回合，请稍候。';
     return '';
 }
 

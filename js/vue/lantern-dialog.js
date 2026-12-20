@@ -7,12 +7,7 @@ import { useModalA11y } from './modal-a11y.js';
 import { LanternNight, paperKey } from './lantern-night.js';
 import { LanternBoard, draftKey } from './lantern-board.js';
 import { LanternAlbum, InkPortrait } from './lantern-album.js';
-import { applyLanternTurn, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
-
-function clock(hour) {
-    const minutes = Math.round(Number(hour) * 60);
-    return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
-}
+import { applyLanternTurn, clock, cost, itinerary, createTraveller, enterTraveller, followLantern, readLantern, unavailable } from './lantern-session.js';
 
 export const LanternDialog = defineComponent({
     name: 'LanternDialog',

@@ -716,9 +716,12 @@ const MapPanel = defineComponent({
     name: 'MapPanel',
     props: { regions: Array, scene: String, isNight: Boolean, lantern: Object },
     emits: ['travel', 'detail'],
-    setup() { return { dangerTone }; },
+    setup() { return { dangerTone, openAppModal }; },
     template: `
         <div class="th-map">
+            <button type="button" class="at-open" @click="openAppModal('atlas')">
+                <span>行旅图</span>找人 · 查路程 · 看邀约<b aria-hidden="true">›</b>
+            </button>
             <div v-if="!regions?.length" class="th-empty">尚未绘入可探索地点</div>
             <section v-for="region in regions" :key="region.name" class="th-map-region">
                 <h4><span>{{ region.icon || '界' }}</span>{{ region.name }}</h4>
@@ -956,6 +959,8 @@ export const GameScreen = defineComponent({
                     run: () => { closePalette(); npcAction('talk', npc); }
                 });
             });
+            items.push({ id: 'cmd:atlas', group: '出行', label: '展开行旅图 · 找人物与邀约', hint: '地图',
+                run: () => { closePalette(); openAppModal('atlas'); } });
             const currentScene = session.value.currentScene || '';
             (locations.value || []).forEach(region => {
                 (region?.locations || []).forEach(loc => {

@@ -1,0 +1,312 @@
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from '../vendor/vue.esm-browser.prod.js';
+import { apiCall } from '../api.js';
+import { state } from '../ghost/core/state.js';
+import { playSfx } from '../ghost/ui/audio.js';
+import { getSceneArtwork } from '../ghost/ui/scene-art.js';
+import { closeAppModal, openAppModal } from './app-store.js';
+import { gameUi, scrollGameChatToBottom } from './game-ui.js';
+import { useModalA11y } from './modal-a11y.js';
+import { InkPortrait } from './lantern-album.js';
+import { clock, cost, enterTraveller, itinerary, unavailable } from './lantern-session.js';
+import { atlasIndex, filters, matchPlace, routeLine } from './atlas-index.js';
+
+export const AtlasDialog = defineComponent({
+    name: 'AtlasDialog',
+    components: { InkPortrait },
+    setup() {
+        const owner = state.currentSession.characterId;
+        const dialog = ref(null);
+        const scroll = ref(null);
+        const body = ref(null);
+        const atlas = ref(null);
+        const busy = ref(false);
+        const error = ref('');
+        const notice = ref('');
+        const mode = ref('map');
+        const query = ref('');
+        const filter = ref('all');
+        const target = ref('');
+        let mounted = true;
+        const active = () => mounted && state.currentSession.characterId === owner;
+        const places = computed(() => atlas.value ? atlasIndex(atlas.value) : []);
+        const current = computed(() => places.value.find(p => p.here));
+        const mapped = computed(() => places.value.filter(p => p.pin));
+        const visited = computed(() => places.value.filter(p => p.visited).length);
+        const term = computed(() => query.value.trim().toLowerCase());
+        const matches = computed(() => {
+            const selected = filters.find(f => f.id === filter.value);
+            const rows = places.value.filter(selected.test)
+                .map(p => ({ ...p, match: matchPlace(p, term.value) }))
+                .filter(p => p.match !== null);
+            if (term.value) rows.sort((a, b) => Number(a.match.endsWith('将离开')) - Number(b.match.endsWith('将离开')));
+            return rows;
+        });
+        const picked = computed(() => matches.value.find(p => p.name === target.value) || matches.value[0]);
+        const preview = computed(() => mode.value === 'list' && matches.value.length <= 3 && picked.value?.pin && current.value?.pin);
+        const path = computed(() => routeLine(current.value?.pin, picked.value?.pin));
+        const blocked = computed(() => {
+            if (atlas.value?.dead) return '请先救护休养或回溯时序。';
+            if (atlas.value?.duel) return '符卡对决中。先结束对决再出发，或用原地图撤离。';
+            return unavailable();
+        });
+        const company = computed(() => {
+            const p = picked.value;
+            if (p?.here && state.currentSession.currentScene === p.name) {
+                return state.currentSceneNPCs.map(n => n.name).filter(Boolean);
+            }
+            return p?.expected || [];
+        });
+
+        function close() {
+            if (!busy.value) closeAppModal();
+        }
+        function centre() {
+            const frame = scroll.value;
+            const pin = frame?.querySelector('[aria-pressed="true"]');
+            if (!pin) return;
+            if (mode.value === 'map') {
+                frame.scrollLeft = pin.offsetLeft - frame.clientWidth / 2;
+                frame.scrollTop = pin.offsetTop - frame.clientHeight / 2;
+            } else {
+                pin.scrollIntoView({ block: 'nearest' });
+            }
+        }
+        function select(name) {
+            if (busy.value) return;
+            target.value = name;
+            notice.value = '';
+            if (body.value) body.value.scrollTop = 0;
+            playSfx('page');
+        }
+        function display(view) {
+            const place = picked.value || current.value;
+            if (view === 'map') {
+                query.value = '';
+                filter.value = 'all';
+                target.value = place?.pin ? place.name : mapped.value[0]?.name;
+            }
+            mode.value = view;
+            nextTick(centre);
+        }
+        function refine(id) {
+            filter.value = id;
+            mode.value = 'list';
+            target.value = '';
+            notice.value = '';
+        }
+        function visit(tab) {
+            close();
+            gameUi.sidebarTab = tab;
+            gameUi.mobileSidebarOpen = true;
+        }
+        watch(term, () => refine(filter.value), { flush: 'sync' });
+        watch(() => picked.value?.name, () => {
+            if (body.value) body.value.scrollTop = 0;
+        });
+        useModalA11y(dialog, close);
+        onBeforeUnmount(() => { mounted = false; });
+
+        async function read(preferred = '') {
+            const page = await apiCall('/ghost/locations/atlas?character_id=' + encodeURIComponent(owner));
+            if (!active()) return;
+            atlas.value = page;
+            target.value = preferred || page.current;
+            if (!picked.value?.pin) mode.value = 'list';
+            await nextTick();
+            centre();
+        }
+        async function load() {
+            if (busy.value) return;
+            busy.value = true;
+            try {
+                if (error.value && atlas.value) await enterTraveller(owner);
+                await read(target.value);
+                error.value = '';
+            } catch (err) {
+                error.value = err.message || '暂时没能展开行旅图。';
+            } finally {
+                busy.value = false;
+            }
+        }
+        async function travel() {
+            const place = picked.value;
+            if (busy.value || blocked.value || error.value || !active() || !place || place.here) return;
+            busy.value = true;
+            notice.value = '';
+            const { revision, epoch } = atlas.value;
+            try {
+                const { switchScene } = await import('../ghost/modules/location.js');
+                const response = await switchScene(place.name, { plan: { revision, epoch } });
+                if (!active()) return;
+                const met = response?.travel?.met || [];
+                query.value = '';
+                filter.value = 'all';
+                scrollGameChatToBottom();
+                await read(place.name);
+                notice.value = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
+            } catch (err) {
+                if (!active()) return;
+                // A lost response may already have changed the world. Reopen
+                // the same save before offering another explicit departure.
+                error.value = err.status === 409 ? '旅途有变。请核对最新位置与费用。' :
+                    '行旅回执不完整。请先核对存档，再决定是否动身。';
+                try {
+                    await enterTraveller(owner);
+                    if (!active()) return;
+                    await read(place.name);
+                    notice.value = atlas.value.current === place.name ? '已确认抵达' + place.name : error.value;
+                    error.value = '';
+                } catch { /* Keep travel locked until the player can reconnect. */ }
+            } finally {
+                busy.value = false;
+            }
+        }
+        onMounted(load);
+        return {
+            dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
+            places, current, mapped, visited, matches, picked, path, preview, company, blocked,
+            centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
+        };
+    },
+    template: `
+        <div class="lt-backdrop" @click.self="close">
+            <section ref="dialog" class="lt-shell at-shell" role="dialog" aria-modal="true" aria-labelledby="at-title">
+                <header class="lt-head">
+                    <h1 id="at-title">行旅绘卷</h1>
+                    <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
+                    <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
+                    <button type="button" class="lt-close" :disabled="busy" aria-label="关闭行旅图" @click="close">×</button>
+                </header>
+                <div v-if="!atlas" class="at-empty" role="status">
+                    <p>{{ error || '正在核对人们的行程…' }}</p>
+                    <button v-if="error" class="lt-secondary" :disabled="busy" @click="load">重新展开</button>
+                </div>
+                <div v-else class="at-layout" :aria-busy="busy">
+                    <section class="at-land">
+                        <div class="at-tools">
+                            <input type="search" aria-label="搜地点、人物或活动" placeholder="搜地点、人物或活动"
+                                    v-model="query" :disabled="busy" @keydown.enter="centre">
+                            <div class="at-switch">
+                                <button @click="display('map')" :aria-pressed="mode === 'map'" :disabled="busy">绘卷</button>
+                                <button @click="display('list')" :aria-pressed="mode === 'list'" :disabled="busy">名录</button>
+                            </div>
+                            <div class="at-filters">
+                                <button v-for="f in filters" :key="f.id" @click="refine(f.id)"
+                                        :aria-pressed="mode === 'list' && filter === f.id" :disabled="busy">
+                                    {{ f.title }}<small v-if="f.id !== 'all'">{{ places.filter(f.test).length }}</small>
+                                </button>
+                            </div>
+                        </div>
+                        <div ref="scroll" class="at-scroll" :class="{ 'is-list': mode === 'list', 'has-path': preview }">
+                            <div v-if="mode === 'map' || preview" class="at-painting" :class="{ 'at-preview': preview }" role="group" aria-label="行旅地点示意图">
+                                <img src="/static/ui/atlas.svg" alt="" draggable="false">
+                                <svg v-if="path" viewBox="0 0 960 660" preserveAspectRatio="none" aria-hidden="true">
+                                    <path :d="path" stroke="#fff6b2" stroke-width="8"/>
+                                    <path :d="path" stroke="#ac2f1c" stroke-width="4" stroke-dasharray="9 6"/>
+                                </svg>
+                                <template v-if="preview">
+                                    <button @click="display('map')" class="at-reveal" :disabled="busy" :aria-label="'在绘卷中查看' + picked.name">
+                                        <span v-for="p in picked.here ? [current] : [current, picked]" :key="p.name"
+                                              class="at-pin" :class="{ here: p.here }"
+                                              :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }">
+                                            {{ p.here ? '◆' : '◇' }} {{ p.name }}
+                                        </span>
+                                        <span class="at-full">展开全图 ›</span>
+                                    </button>
+                                </template>
+                                <template v-else>
+                                    <button v-for="p in mapped" :key="p.name" :data-place="p.name" :disabled="busy"
+                                        class="at-pin" :class="{ here: p.here, visited: p.visited }"
+                                        :aria-pressed="picked?.name === p.name" :aria-current="p.here ? 'location' : null"
+                                        :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
+                                        <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
+                                        <b v-if="p.letter || p.meetings.length || p.trail">{{ p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
+                                    </button>
+                                </template>
+                            </div>
+                            <div v-if="mode === 'list' && matches.length" class="at-list" role="group" aria-label="行旅名录">
+                                <button v-for="p in matches" :key="p.name" :data-place="p.name" :disabled="busy"
+                                        :aria-pressed="picked?.name === p.name" @click="select(p.name)">
+                                    <span><b>{{ p.name }}</b><small>{{ p.match || p.region }}</small></span>
+                                    <em>{{ p.here ? '此处' : cost(p.minutes) }}</em>
+                                </button>
+                            </div>
+                            <div v-else-if="mode === 'list'" class="at-empty" role="status">
+                                <p v-if="term">暂时找不到匹配的去处，试试名字中的几个字。</p>
+                                <p v-else-if="filter === 'letter'">暂无待拆的信。走完灯路，再去见一次故人。</p>
+                                <p v-else-if="filter === 'meeting'">尚无约好的会面。可在日常中查看邀约。</p>
+                                <p v-else>绘卷里的地方都已到访。</p>
+                                <button class="lt-secondary" @click="display('map')">回到绘卷</button>
+                            </div>
+                        </div>
+                        <div v-if="mode === 'map'" class="at-legend">
+                            <span>◆ 此处</span><span>● 已访</span><span>◇ 未访</span>
+                            <button v-if="places.length > mapped.length" @click="display('list')">另有 {{ places.length - mapped.length }} 处见名录</button>
+                            <small v-else>位置示意<span> · 选点查看，确认后动身</span></small>
+                            <small class="at-pan">滑动看图</small>
+                            <button class="at-centre" @click="centre">定位所选</button>
+                        </div>
+                        <p v-else class="at-legend" aria-live="polite">共 {{ matches.length }} 处　按抵达时的日程查找</p>
+                    </section>
+                    <section class="at-panel" v-if="picked">
+                        <div class="at-scenic">
+                            <img :src="getSceneArtwork(picked.name)" alt="" v-if="picked.pin">
+                            <div>
+                                <small>{{ picked.region }} · {{ picked.here ? '身在此处' : picked.visited ? '曾经到访' : '尚未到访' }}</small>
+                                <h2 aria-live="polite">{{ picked.name }}</h2>
+                            </div>
+                        </div>
+                        <div ref="body" class="at-body" tabindex="0" aria-label="地点信息">
+                            <p v-if="notice" role="status" class="at-note">{{ notice }}</p>
+                            <p v-for="event in picked.meetings" :key="event.name + event.day + event.hour" class="at-note">
+                                与{{ event.name }}有约 · 第 {{ event.day }} 天 {{ clock(event.hour) }}
+                                <b v-if="event.late">按当前路程会迟到</b>
+                            </p>
+                            <p v-if="picked.letter" class="at-note">灯下有信 · {{ picked.here ? '现在可以拆阅' : '抵达此处后就能拆阅' }}</p>
+                            <p v-if="picked.trail" class="at-note">灯路 · {{ atlas.lantern.chapter }} 正在这里等你</p>
+                            <div class="at-people">
+                                <h3>{{ picked.here ? '眼前的人' : '抵达时可能遇见' }} <small>{{ company.length }} 人</small></h3>
+                                <div v-if="company.length">
+                                    <span v-for="name in company" :key="name" :class="{ found: term && name.toLowerCase().includes(term) }">
+                                        <InkPortrait :name="name" />{{ name }}
+                                    </span>
+                                </div>
+                                <p v-else>{{ picked.here ? '此刻四下无人。' : '按日程，那里暂时无人。' }}</p>
+                                <p v-if="picked.leaving.length" class="at-warning">
+                                    {{ picked.leaving.join('、') }}可能赶在你之前离开。
+                                </p>
+                                <small v-if="!picked.here">按日程推算，沿途的异变和临时外出会影响相遇。</small>
+                            </div>
+                            <p v-if="picked.activities.length"><strong>当地日常</strong>　{{ picked.activities.join('、') }}</p>
+                            <p v-if="picked.danger_note"><strong>{{ picked.danger_level }}</strong>　{{ picked.danger_note }}</p>
+                            <p v-if="picked.description" class="at-description">{{ picked.description }}</p>
+                            <p v-if="picked.main_rewards"><strong>见闻</strong>　{{ picked.main_rewards }}</p>
+                        </div>
+                        <footer class="at-foot">
+                            <p v-if="error" role="alert">{{ error }}</p>
+                            <button v-if="error" :disabled="busy" @click="load" class="lt-secondary">核对存档</button>
+                            <p v-else-if="blocked" role="status">{{ blocked }}</p>
+                            <template v-else-if="!picked.here">
+                                <p><b>{{ picked.arrival_day === atlas.day ? '今天' : '明天' }} {{ clock(picked.arrival_hour) }} 抵达</b>
+                                    <span>{{ itinerary(picked) }}</span>
+                                </p>
+                                <button class="lt-primary" :disabled="busy" @click="travel">{{ busy ? '途中…' : '前往' + picked.name }}</button>
+                            </template>
+                            <div v-else>
+                                <button v-if="picked.letter || picked.trail" class="lt-primary" :disabled="busy"
+                                        @click="openAppModal('lantern', { letters: picked.letter })">
+                                    {{ picked.letter ? '就地拆信' : '继续灯路' }}
+                                </button>
+                                <button v-else class="lt-primary" :disabled="busy" @click="visit('encounter')">查看在场人物</button>
+                                <button class="lt-secondary" :disabled="busy" @click="visit('life')">当地日常</button>
+                            </div>
+                        </footer>
+                    </section>
+                    <section v-else class="at-empty at-alt">
+                        <p>从名录中选一处去看看。</p>
+                    </section>
+                </div>
+            </section>
+        </div>
+    `
+});

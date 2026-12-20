@@ -5,7 +5,7 @@ import { events, Events } from '../core/events.js';
 import { showLoading, hideLoading, showToast } from '../ui/components.js';
 import { renderCharacterInfo, renderSidebarLocations, refreshNPCList, updateTimeDisplay } from '../../vue/game-controller.js';
 import { updateCharacterScene, getLocationByName, travelToLocation } from '../../api.js';
-import { refreshCharacterTime } from '../core/session.js';
+import { refreshCharacterTime, saveGhostSessionToStorage } from '../core/session.js';
 import { playSfx, syncSceneBgm } from '../ui/audio.js';
 
 // 构建地点树
@@ -159,20 +159,25 @@ export async function switchScene(newScene, options = {}) {
         return;
     }
 
-    showLoading(`正在前往 ${newScene}...`);
-    
+    const owner = state.currentSession.characterId;
+    if (!options.plan) showLoading(`正在前往 ${newScene}...`);
+
     try {
-        // 离开当前场景时干净退出旧 NPC 对话上下文，避免跨场景残留在旧对话中
+        const travelResp = await travelToLocation(owner, newScene, options.plan);
+        const travel = travelResp?.travel || {};
+        const character = travelResp?.character || {};
+        if (state.currentSession.characterId !== owner || (character.character_id && character.character_id !== owner)) return;
+        if (!travel.moved) return travelResp;
+        // A rejected preview or a lost response must not end a conversation.
         if (state.isInDialogue) {
             state.isInDialogue = false;
             state.currentDialogueNPC = null;
         }
-        const travelResp = await travelToLocation(state.currentSession.characterId, newScene);
-        const travel = travelResp?.travel || {};
-        const character = travelResp?.character || {};
         state.syncSceneActions(character);
         state.currentSession.currentScene = newScene;
-        sessionStorage.setItem('ghost_current_scene', newScene);
+        if (character.unlocked_locations) state.currentSession.unlockedLocations = character.unlocked_locations;
+        if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+        saveGhostSessionToStorage();
         if (character.time) state.currentSession.time = character.time;
         if (character.player_state) state.currentSession.playerState = character.player_state;
         if (character.incident_state) state.currentSession.incidentState = character.incident_state;
@@ -197,13 +202,16 @@ export async function switchScene(newScene, options = {}) {
         syncSceneBgm(newScene, Boolean(state.currentSession.activeDuel));
         renderCharacterInfo();
         updateTimeDisplay();
-        await renderSidebarLocations();
-        await refreshNPCList();
+        await Promise.all([renderSidebarLocations(), refreshNPCList()]);
+        if (state.currentSession.characterId !== owner || state.currentSession.currentScene !== newScene) return;
+        if (travel.message_id && state.chatHistory.some(line => line.messageId === travel.message_id)) return travelResp;
 
         const presentNames = (state.currentSceneNPCs || []).map(n => n.name).filter(Boolean).slice(0, 6);
         const systemMsg = {
             role: 'system',
             speaker: '行旅记',
+            messageId: travel.message_id || null,
+            conversationIndex: character.history_total ? character.history_total - 1 : undefined,
             content,
             timestamp: Date.now(),
             isDead: false,
@@ -215,15 +223,16 @@ export async function switchScene(newScene, options = {}) {
             }
         };
         state.addChatMessage(systemMsg);
-        
-        hideLoading();
-        showToast(travel.danger_note ? `已抵达 ${newScene} · ${travel.danger_note}` : `已抵达 ${newScene}`, 2000);
-        // 快速抵达模式：不再每次切换地点强制触发耗时 AI 回合；玩家可直接点击「环顾四周（AI 描写）」或立即行动/对话
-        
+        if (!options.plan) {
+            showToast(travel.danger_note ? `已抵达 ${newScene} · ${travel.danger_note}` : `已抵达 ${newScene}`, 2000);
+        }
+        return travelResp;
     } catch (err) {
-        hideLoading();
+        if (options.plan) throw err;
         console.error('切换场景失败:', err);
         showToast('切换场景失败，请重试', 2000, 'error');
+    } finally {
+        if (!options.plan) hideLoading();
     }
 }
 

@@ -88,26 +88,32 @@ export function renderActionSuggestions() {
 }
 
 export async function renderSidebarLocations() {
+    const cid = state.currentSession.characterId;
     try {
-        const cid = state.currentSession.characterId;
         const query = cid ? `?character_id=${encodeURIComponent(cid)}` : '';
         const response = await fetch(`/api/ghost/locations/all${query}`);
-        state.locationTree = response.ok
-            ? buildTreeFromLocations(await response.json())
-            : await fallbackLocationTree();
+        const tree = response.ok ? buildTreeFromLocations(await response.json()) : await fallbackLocationTree();
+        if (cid !== state.currentSession.characterId) return state.locationTree;
+        state.locationTree = tree;
     } catch (error) {
         console.warn('加载地点失败，使用已解锁地点:', error);
-        state.locationTree = await fallbackLocationTree();
+        const fallback = await fallbackLocationTree();
+        if (cid !== state.currentSession.characterId) return state.locationTree;
+        state.locationTree = fallback;
     }
     refreshGameUi();
     return state.locationTree;
 }
 
 export async function refreshNPCList() {
+    const { currentScene, characterId } = state.currentSession;
+    const stale = () => currentScene !== state.currentSession.currentScene || characterId !== state.currentSession.characterId;
     try {
-        const result = await getNPCsByScene(state.currentSession.currentScene, state.currentSession.characterId);
+        const result = await getNPCsByScene(currentScene, characterId);
+        if (stale()) return state.currentSceneNPCs;
         state.currentSceneNPCs = result.npcs || [];
     } catch (error) {
+        if (stale()) return state.currentSceneNPCs;
         console.error('加载当前场景 NPC 失败:', error);
         state.currentSceneNPCs = [];
     }

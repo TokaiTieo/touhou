@@ -886,13 +886,15 @@ async function producerCompressNPCMemory(characterId, npcName) {
     });
 }
 
-async function travelToLocation(characterId, targetScene) {
+async function travelToLocation(characterId, targetScene, plan) {
     return apiCall('/ghost/travel', {
         method: 'POST',
         body: {
             character_id: characterId,
             target_scene: targetScene,
-            operation_id: safeRandomUUID()
+            // apiCall reuses the operation id for a retried plan with the
+            // same destination, revision, character and timeline.
+            ...(plan ? { plan, retreat_duel: false } : { operation_id: safeRandomUUID() })
         }
     });
 }
