@@ -69,13 +69,13 @@ async def run(root, live):
             context = TurnContext(turn=turn, character=base, tasks={})
             row = {"case": case, "enabled": enabled, "question": question, "save_hash": checksum(base)}
 
-            async def generate(prompt, temperature):
+            async def generate(prompt, temperature, *, _row=row, _rubric=rubric, _case=case, _enabled=enabled):
                 evidence = json.loads(prompt.splitlines()[-1])["evidence"]["world_info"]
-                row.update(prompt_hash=checksum(prompt), evidence=evidence, request_chars=len(prompt),
-                           evidence_terms={term: any(term in e["content"] for e in evidence) for term in rubric})
+                _row.update(prompt_hash=checksum(prompt), evidence=evidence, request_chars=len(prompt),
+                            evidence_terms={term: any(term in e["content"] for e in evidence) for term in _rubric})
                 if not live:
                     return '{"description":"离线测试回执。"}'
-                job = f"{case}:{enabled}"
+                job = f"{_case}:{_enabled}"
                 bound = len(prompt.encode()) + 512 + 1024
                 ledger.reserve({job: bound})
                 call = ledger.start(job, bound)
@@ -91,7 +91,7 @@ async def run(root, live):
                     ok = True
                     return response
                 finally:
-                    row["usage"] = usage
+                    _row["usage"] = usage
                     ledger.finish(call, usage, success=ok)
 
             token = evaluation_context.set(EvaluationContext(base, {}, generate))

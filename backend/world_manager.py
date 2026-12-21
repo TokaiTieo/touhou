@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 from backend.config import BASE_DIR, WORLDS_DIR, DATA_DIR, DEFAULT_WORLD_ID as CONFIG_DEFAULT_WORLD_ID
 from backend.services.save_migrations import LATEST_SAVE_VERSION
 from backend.services.save_upgrade_service import write_upgrade_artifacts
+from backend.utils.runtime_diagnostics import record_suppressed_error
 from backend.services.storage_paths import (
     CorruptSaveError,
     FutureSaveVersion,
@@ -1109,9 +1110,13 @@ def _story_bookmarks(data: Dict) -> Dict:
             logger.warning("无法读取勘误书签，保留原记录")
     if isinstance(life.get("outings"), dict):
         from backend.services.outings.presentation import summary as walk_summary
-        walk = walk_summary(data)
-        if walk and (walk.get("actor") or walk["count"]):
-            result["outings"] = {key: walk.get(key) for key in ("actor", "destination", "count")}
+        try:
+            walk = walk_summary(data)
+            if walk and (walk.get("actor") or walk.get("count")):
+                result["outings"] = {key: walk.get(key) for key in ("actor", "destination", "count")}
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            record_suppressed_error("world_manager.story_bookmarks.outings", exc)
+            logger.warning("无法读取同游书签，保留原记录")
     if isinstance(life.get("soundwalk"), dict):
         from backend.services.soundwalk.presentation import summary as sound_summary
         try:

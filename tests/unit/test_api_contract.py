@@ -26,27 +26,64 @@ def _compile_route_pattern(route_path: str) -> re.Pattern:
     return re.compile(f"^{escaped}$")
 
 
+def _normalize_extracted_path(raw_path: str, tail: str, *, require_api_prefix: bool) -> str:
+    path_only = raw_path.split("?", 1)[0]
+    path_only = re.sub(r"(?<!/)\$\{[^}]+\}$", "", path_only)
+    path_only = re.sub(r"\$\{[^}]+\}", "PLACEHOLDER", path_only)
+    if path_only.endswith("/") and tail.lstrip().startswith("+"):
+        path_only += "PLACEHOLDER"
+    if require_api_prefix:
+        return path_only
+    return path_only if path_only.startswith("/api/") else f"/api{path_only}"
+
+
 def _extract_js_api_calls() -> list[tuple[str, str, str]]:
     """Return list of (rel_file, method, full_api_path) found across js/."""
     calls: list[tuple[str, str, str]] = []
-    # Match apiCall('/ghost/...', { method: 'POST', ... }) or apiCall(`/ghost/...`)
-    api_call_re = re.compile(
+    # Capture file-local string bindings such as `const endpoint = '/ghost/kites'`
+    # or `const ENDPOINT = '/ghost/press/photo'` or `let url = '/ghost/list_characters'`.
+    var_binding_re = re.compile(
+        r"\b(?:const|let|var)\s+(?P<name>[A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?P<q>['\"`])(?P<path>/(?:api/|ghost/)[^'\"`]+?)(?P=q)"
+    )
+    # Match apiCall('/ghost/...', ...), apiCall(endpoint + '?...', ...), apiCall(ENDPOINT, { method: 'POST' })
+    api_call_lit_re = re.compile(
         r"\b(?P<fn>apiCall|streamApiCall|downloadAuthenticatedFile)\(\s*(?P<q>['\"`])(?P<path>/[^'\"`]+?)(?P=q)(?P<tail>[^;]{0,220})",
         re.DOTALL,
     )
-    fetch_re = re.compile(
+    api_call_var_re = re.compile(
+        r"\b(?P<fn>apiCall|streamApiCall|downloadAuthenticatedFile)\(\s*(?P<var>[A-Za-z_$][A-Za-z0-9_$]*)(?P<tail>[^;]{0,220})",
+        re.DOTALL,
+    )
+    api_call_tpl_var_re = re.compile(
+        r"\b(?P<fn>apiCall|streamApiCall|downloadAuthenticatedFile)\(\s*`\$\{(?P<var>[A-Za-z_$][A-Za-z0-9_$]*)\}(?P<rest>[^`]*)`(?P<tail>[^;]{0,220})",
+        re.DOTALL,
+    )
+    fetch_lit_re = re.compile(
         r"\bfetch\(\s*(?P<q>['\"`])(?P<path>/api/[^'\"`]+?)(?P=q)(?P<tail>[^;]{0,220})",
         re.DOTALL,
     )
+    fetch_var_re = re.compile(
+        r"\bfetch\(\s*(?P<var>[A-Za-z_$][A-Za-z0-9_$]*)(?P<tail>[^;]{0,220})",
+        re.DOTALL,
+    )
     method_re = re.compile(r"method\s*:\s*['\"]([A-Z]+)['\"]")
+
+    def resolve_method(fn: str, tail: str) -> str:
+        if fn == "streamApiCall":
+            return "POST"
+        if fn == "downloadAuthenticatedFile":
+            return "GET"
+        m = method_re.search(tail)
+        return m.group(1) if m else "GET"
 
     for js_file in sorted(JS_DIR.rglob("*.js")):
         if "vendor" in js_file.parts:
             continue
         text = js_file.read_text(encoding="utf-8")
         rel = js_file.relative_to(REPO_ROOT).as_posix()
+        bindings = {m.group("name"): m.group("path") for m in var_binding_re.finditer(text)}
 
-        for match in api_call_re.finditer(text):
+        for match in api_call_lit_re.finditer(text):
             fn = match.group("fn")
             raw_path = match.group("path")
             tail = match.group("tail")
@@ -55,33 +92,47 @@ def _extract_js_api_calls() -> list[tuple[str, str, str]]:
                 calls.append((rel, "POST", "/api/ghost/environment_interact"))
                 calls.append((rel, "POST", "/api/ghost/npc_dialogue"))
                 continue
-            # Strip query string and trailing ${query} suffix
-            path_only = raw_path.split("?", 1)[0]
-            path_only = re.sub(r"(?<!/)\$\{[^}]+\}$", "", path_only)
-            path_only = re.sub(r"\$\{[^}]+\}", "PLACEHOLDER", path_only)
-            if path_only.endswith("/") and tail.lstrip().startswith("+"):
-                path_only += "PLACEHOLDER"
-            full_path = path_only if path_only.startswith("/api/") else f"/api{path_only}"
-            if fn == "streamApiCall":
-                method = "POST"
-            elif fn == "downloadAuthenticatedFile":
-                method = "GET"
-            else:
-                m = method_re.search(tail)
-                method = m.group(1) if m else "GET"
-            calls.append((rel, method, full_path))
+            full_path = _normalize_extracted_path(raw_path, tail, require_api_prefix=False)
+            calls.append((rel, resolve_method(fn, tail), full_path))
 
-        for match in fetch_re.finditer(text):
+        for match in api_call_var_re.finditer(text):
+            var_name = match.group("var")
+            if var_name not in bindings:
+                continue
+            fn = match.group("fn")
+            tail = match.group("tail")
+            raw_path = bindings[var_name]
+            full_path = _normalize_extracted_path(raw_path, tail, require_api_prefix=False)
+            calls.append((rel, resolve_method(fn, tail), full_path))
+
+        for match in api_call_tpl_var_re.finditer(text):
+            var_name = match.group("var")
+            if var_name not in bindings:
+                continue
+            fn = match.group("fn")
+            tail = match.group("tail")
+            raw_path = bindings[var_name] + match.group("rest")
+            full_path = _normalize_extracted_path(raw_path, tail, require_api_prefix=False)
+            calls.append((rel, resolve_method(fn, tail), full_path))
+
+        for match in fetch_lit_re.finditer(text):
             raw_path = match.group("path")
             tail = match.group("tail")
-            path_only = raw_path.split("?", 1)[0]
-            path_only = re.sub(r"(?<!/)\$\{[^}]+\}$", "", path_only)
-            path_only = re.sub(r"\$\{[^}]+\}", "PLACEHOLDER", path_only)
-            if path_only.endswith("/") and tail.lstrip().startswith("+"):
-                path_only += "PLACEHOLDER"
+            full_path = _normalize_extracted_path(raw_path, tail, require_api_prefix=True)
             m = method_re.search(tail)
             method = m.group(1) if m else "GET"
-            calls.append((rel, method, path_only))
+            calls.append((rel, method, full_path))
+
+        for match in fetch_var_re.finditer(text):
+            var_name = match.group("var")
+            raw_path = bindings.get(var_name, "")
+            if not raw_path.startswith("/api/"):
+                continue
+            tail = match.group("tail")
+            full_path = _normalize_extracted_path(raw_path, tail, require_api_prefix=True)
+            m = method_re.search(tail)
+            method = m.group(1) if m else "GET"
+            calls.append((rel, method, full_path))
 
     return calls
 
@@ -96,6 +147,24 @@ class ApiContractParityTests(unittest.TestCase):
 
         calls = _extract_js_api_calls()
         self.assertGreater(len(calls), 40, "Expected to extract >40 frontend API calls")
+
+        discovered = {(method, path) for _, method, path in calls}
+        for expected in (
+            ("GET", "/api/ghost/kites"),
+            ("POST", "/api/ghost/kites"),
+            ("GET", "/api/ghost/press/photo"),
+            ("POST", "/api/ghost/press/photo"),
+            ("GET", "/api/ghost/list_characters"),
+            ("GET", "/api/ghost/outings"),
+            ("POST", "/api/ghost/outings"),
+            ("GET", "/api/ghost/soundwalk"),
+            ("POST", "/api/ghost/soundwalk"),
+            ("GET", "/api/ghost/lantern"),
+            ("POST", "/api/ghost/lantern"),
+            ("GET", "/api/ghost/press"),
+            ("POST", "/api/ghost/press"),
+        ):
+            self.assertIn(expected, discovered, f"Variable-bound or offline API call not discovered: {expected}")
 
         missing = []
         for rel, method, path in calls:

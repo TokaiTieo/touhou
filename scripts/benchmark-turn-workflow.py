@@ -86,7 +86,7 @@ async def measure(count: int = 30):
     parity = all(
         {key: left.get(key) for key in comparable_keys}
         == {key: right.get(key) for key in comparable_keys}
-        for left, right in zip(legacy_results, graph_results)
+        for left, right in zip(legacy_results, graph_results, strict=True)
     ) and all(
         cold_result.get(key) == legacy_results[0].get(key) for key in comparable_keys
     )

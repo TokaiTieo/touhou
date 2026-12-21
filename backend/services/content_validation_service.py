@@ -589,6 +589,219 @@ def _validate_cross_tables(
         for loc_name in sorted(location_names - mapped_canonical):
             errors.append(f"cross-table SCENE_BGM_MAP missing canonical location: {loc_name}")
 
+    counts.update(
+        _validate_offline_subsystems(
+            location_names=location_names,
+            npc_names=npc_names,
+            incident_items=incident_items,
+            errors=errors,
+        )
+    )
+
+    return counts
+
+
+def _validate_offline_subsystems(
+    *,
+    location_names: set,
+    npc_names: set,
+    incident_items: List[Dict],
+    errors: List[str],
+) -> Dict[str, int]:
+    """Cross-validate all 5 offline story/activity subsystems using stdlib-only data modules."""
+    counts: Dict[str, int] = {}
+    incident_by_id = {
+        item["id"]: item
+        for item in incident_items
+        if isinstance(item, dict) and item.get("id")
+    }
+    incident_ids = set(incident_by_id)
+
+    # 1. Press (《明日勘误》 + 《余墨花火》)
+    try:
+        from backend.services.press import afterglow as press_afterglow
+        from backend.services.press import editions as press_editions
+        from backend.services.press import sky as press_sky
+    except Exception as exc:
+        errors.append(f"cross-table press: unable to load data modules ({exc})")
+    else:
+        issues = press_editions.ISSUES
+        scores = press_sky.SCORES
+        afterglow_letters = press_afterglow.LETTERS
+        counts["offline_press_issues"] = len(issues)
+        press_witnesses: set = set()
+        for inc_id, issue in issues.items():
+            if inc_id not in incident_ids:
+                errors.append(f"cross-table press.ISSUES unknown incident: {inc_id}")
+            allowed_paths = set((incident_by_id.get(inc_id) or {}).get("resolution_paths") or ())
+            for lead in issue.leads:
+                if lead.place not in location_names:
+                    errors.append(f"cross-table press.ISSUES unknown location: {inc_id} -> {lead.place}")
+                if npc_names and lead.witness not in npc_names:
+                    errors.append(f"cross-table press.ISSUES unknown witness NPC: {inc_id} -> {lead.witness}")
+                press_witnesses.add(lead.witness)
+            for decision in issue.decisions:
+                if allowed_paths and decision.path not in allowed_paths:
+                    errors.append(
+                        f"cross-table press.ISSUES unknown resolution_path: {inc_id} -> {decision.path}"
+                    )
+        for missing_inc in sorted(incident_ids - set(issues)):
+            errors.append(f"cross-table press.ISSUES missing canonical incident: {missing_inc}")
+        for score_inc in scores:
+            if score_inc not in incident_ids:
+                errors.append(f"cross-table press.sky.SCORES unknown incident: {score_inc}")
+        for missing_score in sorted(incident_ids - set(scores)):
+            errors.append(f"cross-table press.sky.SCORES missing canonical incident: {missing_score}")
+        for letter_npc in afterglow_letters:
+            if npc_names and letter_npc not in npc_names:
+                errors.append(f"cross-table press.afterglow.LETTERS unknown NPC: {letter_npc}")
+            if letter_npc not in press_witnesses:
+                errors.append(f"cross-table press.afterglow.LETTERS orphan witness NPC: {letter_npc}")
+        for missing_letter in sorted(press_witnesses - set(afterglow_letters)):
+            errors.append(f"cross-table press.afterglow.LETTERS missing witness NPC: {missing_letter}")
+
+    # 2. Lantern (《借一盏明天》)
+    try:
+        from backend.services.lantern import crossing as lantern_crossing
+        from backend.services.lantern import letters as lantern_letters
+        from backend.services.lantern import tale as lantern_tale
+    except Exception as exc:
+        errors.append(f"cross-table lantern: unable to load data modules ({exc})")
+    else:
+        counts["offline_lantern_guides"] = len(lantern_tale.GUIDES)
+        counts["offline_lantern_endings"] = len(lantern_tale.ENDINGS)
+        counts["offline_lantern_letters"] = len(lantern_letters.LETTERS)
+        for label, scene in (("SHRINE", lantern_tale.SHRINE), ("LAKE", lantern_tale.LAKE)):
+            if scene not in location_names:
+                errors.append(f"cross-table lantern.tale.{label} unknown location: {scene}")
+        for guide_key, guide in lantern_tale.GUIDES.items():
+            if npc_names and guide.name not in npc_names:
+                errors.append(f"cross-table lantern.tale.GUIDES unknown NPC: {guide_key} -> {guide.name}")
+            if guide.scene not in location_names:
+                errors.append(f"cross-table lantern.tale.GUIDES unknown location: {guide_key} -> {guide.scene}")
+        for witness_key, witness in lantern_tale.WITNESSES.items():
+            if npc_names and witness.name not in npc_names:
+                errors.append(f"cross-table lantern.tale.WITNESSES unknown NPC: {witness_key} -> {witness.name}")
+            if witness.scene not in location_names:
+                errors.append(f"cross-table lantern.tale.WITNESSES unknown location: {witness_key} -> {witness.scene}")
+        for trace_guide, trace_map in lantern_tale.TRACES.items():
+            if trace_guide not in lantern_tale.GUIDES:
+                errors.append(f"cross-table lantern.tale.TRACES unknown guide: {trace_guide}")
+            for clue_key in trace_map:
+                if clue_key not in lantern_tale.WITNESSES:
+                    errors.append(f"cross-table lantern.tale.TRACES unknown witness key: {trace_guide}.{clue_key}")
+        for ending_key, ending in lantern_tale.ENDINGS.items():
+            if ending.scene not in location_names:
+                errors.append(f"cross-table lantern.tale.ENDINGS unknown location: {ending_key} -> {ending.scene}")
+        for echo_key in lantern_tale.ECHOES:
+            if echo_key not in lantern_tale.WITNESSES:
+                errors.append(f"cross-table lantern.tale.ECHOES unknown witness key: {echo_key}")
+        for guide_key, ending_key in lantern_tale.RESPONSES:
+            if guide_key not in lantern_tale.GUIDES:
+                errors.append(f"cross-table lantern.tale.RESPONSES unknown guide: {guide_key}")
+            if ending_key not in lantern_tale.ENDINGS:
+                errors.append(f"cross-table lantern.tale.RESPONSES unknown ending: {ending_key}")
+        chart_count = len(lantern_crossing.CHARTS)
+        valid_letter_keys = set(lantern_tale.GUIDES) | set(lantern_tale.WITNESSES)
+        for letter_key, letter in lantern_letters.LETTERS.items():
+            if letter_key not in valid_letter_keys:
+                errors.append(f"cross-table lantern.letters.LETTERS unknown key: {letter_key}")
+            if npc_names and letter.sender not in npc_names:
+                errors.append(f"cross-table lantern.letters.LETTERS unknown sender NPC: {letter_key} -> {letter.sender}")
+            if letter.scene not in location_names:
+                errors.append(f"cross-table lantern.letters.LETTERS unknown scene: {letter_key} -> {letter.scene}")
+            for side_name, reply in (("left", letter.left), ("right", letter.right)):
+                if npc_names and reply.name not in npc_names:
+                    errors.append(
+                        f"cross-table lantern.letters.LETTERS unknown {side_name} NPC: {letter_key} -> {reply.name}"
+                    )
+                if reply.scene not in location_names:
+                    errors.append(
+                        f"cross-table lantern.letters.LETTERS unknown {side_name} scene: {letter_key} -> {reply.scene}"
+                    )
+            for idx_name, idx in (("chart", letter.chart), ("express", letter.express)):
+                if not isinstance(idx, int) or idx < 0 or idx >= chart_count:
+                    errors.append(
+                        f"cross-table lantern.letters.LETTERS out-of-range {idx_name} index: {letter_key} -> {idx}"
+                    )
+
+    # 3. Soundwalk (《窗外有多远》)
+    try:
+        from backend.services.soundwalk import score as soundwalk_score
+    except Exception as exc:
+        errors.append(f"cross-table soundwalk: unable to load data modules ({exc})")
+    else:
+        counts["offline_soundwalk_fields"] = len(soundwalk_score.FIELDS)
+        counts["offline_soundwalk_voices"] = len(soundwalk_score.VOICES)
+        for loc_name, field in soundwalk_score.FIELDS.items():
+            if loc_name not in location_names:
+                errors.append(f"cross-table soundwalk.FIELDS unknown location: {loc_name}")
+            if field.district not in soundwalk_score.RULES:
+                errors.append(f"cross-table soundwalk.FIELDS unknown district: {loc_name} -> {field.district}")
+        for missing_loc in sorted(location_names - set(soundwalk_score.FIELDS)):
+            errors.append(f"cross-table soundwalk.FIELDS missing canonical location: {missing_loc}")
+        for district_key, rule in soundwalk_score.RULES.items():
+            for voice_id in rule.voices:
+                if voice_id not in soundwalk_score.VOICES:
+                    errors.append(f"cross-table soundwalk.RULES unknown voice: {district_key} -> {voice_id}")
+        for voice_id, voice in soundwalk_score.VOICES.items():
+            if voice.destination not in location_names:
+                errors.append(f"cross-table soundwalk.VOICES unknown destination: {voice_id} -> {voice.destination}")
+            if npc_names and voice.name not in npc_names:
+                errors.append(f"cross-table soundwalk.VOICES unknown NPC: {voice_id} -> {voice.name}")
+
+    # 4. Outings (「同游手帖」与寄景拼图)
+    try:
+        from backend.services.outings import postcards as outings_postcards
+        from backend.services.outings import stories as outings_stories
+    except Exception as exc:
+        errors.append(f"cross-table outings: unable to load data modules ({exc})")
+    else:
+        counts["offline_outings_companions"] = len(outings_stories.COMPANIONS)
+        counts["offline_outings_walks"] = len(outings_stories.WALKS)
+        for comp_key, comp in outings_stories.COMPANIONS.items():
+            if npc_names and comp.name not in npc_names:
+                errors.append(f"cross-table outings.COMPANIONS unknown NPC: {comp_key} -> {comp.name}")
+        for walk_key, walk in outings_stories.WALKS.items():
+            if walk.person not in outings_stories.COMPANIONS:
+                errors.append(f"cross-table outings.WALKS unknown companion key: {walk_key} -> {walk.person}")
+            if walk.scene not in location_names:
+                errors.append(f"cross-table outings.WALKS unknown location: {walk_key} -> {walk.scene}")
+            for option in walk.options:
+                if npc_names and option.guest not in npc_names:
+                    errors.append(f"cross-table outings.WALKS unknown guest NPC: {walk_key} -> {option.guest}")
+        for card_walk, cards in outings_postcards.CARDS.items():
+            if card_walk not in outings_stories.WALKS:
+                errors.append(f"cross-table outings.postcards.CARDS unknown walk: {card_walk}")
+            else:
+                expected_cards = len(outings_stories.WALKS[card_walk].options)
+                if len(cards) != expected_cards:
+                    errors.append(
+                        f"cross-table outings.postcards.CARDS option count mismatch: "
+                        f"{card_walk} ({len(cards)} != {expected_cards})"
+                    )
+            for card in cards:
+                if card.scene not in location_names:
+                    errors.append(f"cross-table outings.postcards.CARDS unknown location: {card_walk} -> {card.scene}")
+        for missing_card in sorted(set(outings_stories.WALKS) - set(outings_postcards.CARDS)):
+            errors.append(f"cross-table outings.postcards.CARDS missing walk: {missing_card}")
+
+    # 5. Kites (「纸鸢会」)
+    try:
+        from backend.services.kites import stories as kites_stories
+    except Exception as exc:
+        errors.append(f"cross-table kites: unable to load data modules ({exc})")
+    else:
+        counts["offline_kites_invites"] = len(kites_stories.INVITES)
+        for opponent, invite in kites_stories.INVITES.items():
+            if npc_names and opponent not in npc_names:
+                errors.append(f"cross-table kites.INVITES unknown opponent NPC: {opponent}")
+            for branch_name, tail in (("duel", invite.duel), ("peace", invite.peace)):
+                if npc_names and tail.guest not in npc_names:
+                    errors.append(
+                        f"cross-table kites.INVITES unknown {branch_name} guest NPC: {opponent} -> {tail.guest}"
+                    )
+
     return counts
 
 

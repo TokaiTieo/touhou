@@ -83,9 +83,9 @@ class SaveMigrationTests(unittest.TestCase):
                 prior = {**before, "round": batch}
                 gate = threading.Barrier(4, timeout=10)
 
-                def produce():
-                    gate.wait()
-                    return write_upgrade_artifacts(root, "灯", prior, after)
+                def produce(barrier=gate, snapshot=prior):
+                    barrier.wait()
+                    return write_upgrade_artifacts(root, "灯", snapshot, after)
 
                 jobs = [pool.submit(produce) for _ in range(4)]
                 reports = [job.result() for job in jobs]

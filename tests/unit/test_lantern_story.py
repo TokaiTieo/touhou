@@ -65,7 +65,8 @@ class TaleTests(unittest.TestCase):
             if i:
                 state, _ = story.advance(state, "again")
             clues = ("ledger", "ticket")
-            for _, _, state, effect in play(state, "paper", clues, "ledger", "lamp", "letter", ending):
+            for _, _, next_state, effect in play(state, "paper", clues, "ledger", "lamp", "letter", ending):
+                state = next_state
                 grants.append(effect)
         self.assertEqual(state["run"], 5)
         self.assertEqual(state["discoveries"], ["paper.ledger", "paper.ticket"])

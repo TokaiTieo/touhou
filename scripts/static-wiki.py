@@ -30,7 +30,10 @@ def run(args):
         return {"hash": validate_draft(world, load(draft))}
     if args.command == "diff":
         left = store.reviewed_copy()[1] if (store.packages / "published.json").exists() and store.index()["active"] else {}
-        lines = lambda obj: json.dumps(obj, ensure_ascii=False, indent=2).splitlines()
+
+        def lines(obj):
+            return json.dumps(obj, ensure_ascii=False, indent=2).splitlines()
+
         return "\n".join(difflib.unified_diff(lines(left), lines(load(draft)), "published", "draft", lineterm=""))
     if args.command == "publish":
         return store.publish(load(draft), args.hash, args.reviewer)

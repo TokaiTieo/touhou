@@ -45,6 +45,8 @@ __all__ = [
     'producer_router',
     'records_router',
     'lantern_router',
+    'outings_router',
     'press_router',
     'kites_router',
+    'soundwalk_router',
 ]

@@ -11,6 +11,15 @@ const useMsEdge = process.platform === 'win32' && (preferEdge === '1' ||
     (!preferEdge && !existsSync(chromium.executablePath()) &&
         [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
             .some(root => root && existsSync(join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')))));
+const systemChromium = !useMsEdge && !existsSync(chromium.executablePath())
+    ? [
+        process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+        '/usr/local/bin/google-chrome',
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+    ].find(candidate => candidate && existsSync(candidate))
+    : undefined;
 
 export default defineConfig({
     testDir: './e2e',
@@ -25,6 +34,7 @@ export default defineConfig({
         baseURL: 'http://127.0.0.1:' + (Number(process.env.TOUHOU_E2E_PORT) || 8765),
         browserName: 'chromium',
         ...(useMsEdge ? { channel: 'msedge' } : {}),
+        ...(systemChromium ? { launchOptions: { executablePath: systemChromium } } : {}),
         headless: true,
         viewport: { width: 1440, height: 900 },
         screenshot: 'only-on-failure',

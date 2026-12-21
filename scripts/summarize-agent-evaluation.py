@@ -1,7 +1,7 @@
 """Generate reproducible aggregate evidence without inventing human scores."""
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 import math
 from pathlib import Path
@@ -24,7 +24,7 @@ def summarize(report):
                                        for key in items[0]['checks']},
                      'source_hashes': sorted({item['source_hash'] for item in items})})
     budget = {key: value for key, value in report['budget'].items() if key != 'calls'}
-    return {'generated_at': datetime.now(timezone.utc).isoformat(), 'budget': budget, 'groups': rows,
+    return {'generated_at': datetime.now(UTC).isoformat(), 'budget': budget, 'groups': rows,
             'failures': [{'id': row['id'], 'error': row['error'], 'causes': row.get('error_chain', [])}
                          for row in report['results'] if row['error']],
             'manual_scores_complete': all(all(value is not None for value in row['manual_review']['scores'].values())

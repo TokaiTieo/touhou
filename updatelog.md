@@ -2,6 +2,12 @@
 
 ## 2026-12-21
 
+### v0.19.3 Stage 0（工程收口、离线子系统跨表校验与 E2E 分层）
+
+- **存档书签与路由导出收口**　`backend/world_manager.py`（`_story_bookmarks`）为 `outings` 补齐与其他离线子系统一致的 `try/except` 容错与抑制错误记录；`backend/routes/__init__.py` 在 `__all__` 中补全 `outings_router` 与 `soundwalk_router`。
+- **五大离线子系统跨表内容校验**　`backend/services/content_validation_service.py` 新增纯标准库 `_validate_offline_subsystems()`，在 `scripts/validate-content.py` 中对 `press`、`lantern`、`soundwalk`、`outings`、`kites` 全部引用的 NPC、规范地点、异变与解决路径、渡河图谱索引、同行人及寄景卡片做自动跨表校验。
+- **契约测试、静态检查与 E2E 分层**　`tests/unit/test_api_contract.py` 扩展支持文件内变量绑定与模板拼接接口（补齐 `kites`、`press/photo` 与 `list_characters` 的契约覆盖）；清零 `tests/` 与 `scripts/` 全部 12 处 Ruff 告警；`package.json` 在保留完整 `test:e2e` 的基础上新增快速冒烟脚本 `test:e2e:smoke`；新增 `tests/regression/test_v0193_stage0_hygiene.py`。
+
 ### v0.19.2 测试版
 
 - **接续进度**　采访、取证或校样后再次打开同一角色，不会因数字格式变化让另一窗口的选择过期。新角色建档时就对齐任务，首次结案可正常领取奖励，旧档已结案的奖励不会重复发放。

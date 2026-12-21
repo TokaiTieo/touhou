@@ -1,5 +1,11 @@
 # TouHou Changelog
 
+## Unreleased (v0.19.3 Stage 0)
+
+- Guard `outings` bookmark projection in `backend/world_manager.py` against malformed records and export `outings_router` and `soundwalk_router` in `backend/routes/__init__.py`.
+- Extend dependency-free `content_validation_service.py` (`scripts/validate-content.py`) with cross-table validation for all five offline subsystems (`press`, `lantern`, `soundwalk`, `outings`, `kites`).
+- Expand `tests/unit/test_api_contract.py` to resolve variable-bound and template-concatenated frontend endpoints (`kites`, `press/photo`, `list_characters`), resolve all Ruff warnings across `tests/` and `scripts/`, and add a curated `test:e2e:smoke` tier in `package.json` alongside the full `test:e2e` suite.
+
 ## v0.19.2
 
 - Reopening an unchanged investigation no longer cancels a pending choice in another window. New characters start with their tasks synchronized, while old saves retain their one-time reward protection.
