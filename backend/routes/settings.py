@@ -396,6 +396,7 @@ def get_api_key():
         "has_key": has_key,
         "ai_ready": ai_ready,
         "keyless_local": keyless_local,
+        "origin_mismatch": origin_mismatch,
         "auth_mode": auth_mode,
         "masked_key": masked,
         "key_source": key_source if api_key else "none",

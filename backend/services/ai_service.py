@@ -711,6 +711,7 @@ class AIService:
                                     if cap and cap in request_options:
                                         mark_capability_unsupported(self.base_url, model_name, cap)
                                         request_options.pop(cap, None)
+                                        options.pop(cap, None)
                                         continue
                                     raise
                             if not fallback_to_non_stream:

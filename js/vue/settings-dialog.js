@@ -30,7 +30,7 @@ function isLocalEndpointUrl(rawUrl) {
     try {
         const parsed = new URL(String(rawUrl || '').trim());
         const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-        if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
         if (/^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return true;
         return false;
     } catch {
@@ -113,7 +113,7 @@ export const SettingsDialog = defineComponent({
             () => AGENT_MODE_HINTS[agentMode.value] || AGENT_MODE_HINTS.legacy
         );
         const readinessLabel = computed(() => {
-            if (authMode.value === 'keyless_local') return '已就绪 · 本地免密钥服务';
+            if (authMode.value === 'local_keyless') return '已就绪 · 本地免密钥服务';
             if (aiReady.value) return '已就绪 · API 密钥有效';
             if (originMismatch.value) return '待重新绑定 · 密钥与当前服务地址不匹配';
             return '离线模式 · 尚未配置可用 AI';
@@ -603,7 +603,7 @@ export const SettingsDialog = defineComponent({
                             <div>
                                 <strong>{{ readinessLabel }}</strong>
                                 <small v-if="hasKey">已存密钥：{{ maskedKey || '已安全载入' }} · {{ keySourceText() }}</small>
-                                <small v-else-if="authMode === 'keyless_local'">本机免密钥地址：{{ providerBaseUrl }}</small>
+                                <small v-else-if="authMode === 'local_keyless'">本机免密钥地址：{{ providerBaseUrl }}</small>
                                 <small v-else>未配置密钥时仍可免费游玩全部离线手账玩法。</small>
                             </div>
                             <span class="settings-auth-pill">{{ authMode }}</span>

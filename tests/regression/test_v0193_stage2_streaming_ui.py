@@ -416,6 +416,69 @@ class TestRetrievalAndCollaborativeSseRoutes(unittest.TestCase):
                 client.delete(f"/api/ghost/character/{char_id}", headers=_auth_headers())
 
 
+class TestSettingsContractsStage2(unittest.TestCase):
+    def test_get_api_key_exposes_origin_mismatch_and_local_keyless_auth_mode(self):
+        from backend.api import app
+        from backend.services.ai_service import ai_service
+
+        saved_state = (
+            ai_service.base_url,
+            list(ai_service.available_models),
+            ai_service.model,
+            ai_service._api_key,
+            ai_service._has_key,
+            ai_service._key_origin,
+        )
+        try:
+            with TestClient(app) as client:
+                # 1. Matching key origin -> origin_mismatch=False, ai_ready=True, auth_mode="api_key"
+                ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+                ai_service.set_api_key("sk-stage2-test-key", origin_url="https://api.deepseek.com")
+                with mock.patch("backend.routes.settings.load_secret", return_value="sk-stage2-test-key"):
+                    res_ok = client.get("/api/ghost/get_api_key", headers=_auth_headers())
+                self.assertEqual(res_ok.status_code, 200)
+                body_ok = res_ok.json()
+                self.assertIn("origin_mismatch", body_ok)
+                self.assertFalse(body_ok["origin_mismatch"])
+                self.assertTrue(body_ok["ai_ready"])
+                self.assertEqual(body_ok["auth_mode"], "api_key")
+
+                # 2. Switch provider URL without rebinding stored key -> origin_mismatch=True, ai_ready=False
+                ai_service.set_provider("https://api.openai.com/v1", ["gpt-4o-mini"], "gpt-4o-mini")
+                with mock.patch("backend.routes.settings.load_secret", return_value="sk-stage2-test-key"):
+                    res_mm = client.get("/api/ghost/get_api_key", headers=_auth_headers())
+                self.assertEqual(res_mm.status_code, 200)
+                body_mm = res_mm.json()
+                self.assertTrue(body_mm["origin_mismatch"])
+                self.assertFalse(body_mm["ai_ready"])
+                self.assertEqual(body_mm["auth_mode"], "unconfigured")
+
+                # 3. Keyless local provider (no stored key) -> auth_mode="local_keyless", origin_mismatch=False
+                ai_service._api_key = ""
+                ai_service._has_key = False
+                ai_service._key_origin = None
+                ai_service.set_provider("http://127.0.0.1:11434/v1", ["qwen2.5:14b"], "qwen2.5:14b")
+                with (
+                    mock.patch("backend.routes.settings.load_secret", return_value=""),
+                    mock.patch("backend.routes.settings.DEEPSEEK_API_KEY", ""),
+                ):
+                    res_local = client.get("/api/ghost/get_api_key", headers=_auth_headers())
+                    res_presets = client.get("/api/ghost/provider/presets", headers=_auth_headers())
+                self.assertEqual(res_local.status_code, 200)
+                self.assertEqual(res_presets.status_code, 200)
+                self.assertEqual(res_local.json()["auth_mode"], "local_keyless")
+                self.assertTrue(res_local.json()["ai_ready"])
+                self.assertFalse(res_local.json()["origin_mismatch"])
+                self.assertEqual(res_presets.json()["auth_mode"], "local_keyless")
+                self.assertTrue(res_presets.json()["ai_ready"])
+        finally:
+            base_url, avail_models, current_model, api_key, has_key, key_origin = saved_state
+            ai_service.set_provider(base_url, avail_models, current_model)
+            ai_service._api_key = api_key
+            ai_service._has_key = has_key
+            ai_service._key_origin = key_origin
+
+
 class TestReleaseMetadataV0193(unittest.TestCase):
     def test_v0193_metadata_consistent_and_schemas_preserved(self):
         version = json.loads((REPO_ROOT / "version.json").read_text(encoding="utf-8"))

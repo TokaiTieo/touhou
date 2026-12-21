@@ -121,7 +121,7 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
             keyless_local: mockedReady,
             origin_mismatch: false,
             ai_ready: mockedReady,
-            auth_mode: mockedReady ? 'keyless_local' : 'unconfigured',
+            auth_mode: mockedReady ? 'local_keyless' : 'unconfigured',
             masked_key: '',
             key_source: 'none',
             model: mockedReady ? 'qwen2.5:14b' : 'deepseek-v4-flash'
@@ -131,7 +131,17 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
         const res = await route.fetch();
         const json = await res.json();
         json.ai_ready = mockedReady;
-        json.auth_mode = mockedReady ? 'keyless_local' : 'unconfigured';
+        json.auth_mode = mockedReady ? 'local_keyless' : 'unconfigured';
+        if (mockedReady) {
+            json.current = {
+                ...(json.current || {}),
+                base_url: 'http://127.0.0.1:11434/v1',
+                name: 'Ollama (本地)',
+                preset_id: 'ollama',
+                current_model: 'qwen2.5:14b',
+                models: ['qwen2.5:14b']
+            };
+        }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(json) });
     });
 
@@ -175,7 +185,7 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
                 current_model: 'qwen2.5:14b',
                 preset_id: 'ollama',
                 ai_ready: true,
-                auth_mode: 'keyless_local'
+                auth_mode: 'local_keyless'
             })
         });
     });
@@ -185,6 +195,14 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
     await page.getByRole('button', { name: '保存并测试' }).click();
     await expect(page.locator('#settingsTitle')).toHaveCount(0, { timeout: 4000 });
 
+    // Reopen settings and verify exact backend 'local_keyless' readiness banner copy
+    await page.getByRole('button', { name: '游戏设置', exact: true }).click();
+    const readinessBanner = page.locator('.vue-settings-dialog').getByTestId('ai-readiness-banner');
+    await expect(readinessBanner).toContainText('已就绪 · 本地免密钥服务');
+    await expect(readinessBanner).toContainText('本机免密钥地址：http://127.0.0.1:11434/v1');
+    await expect(readinessBanner).not.toContainText('API 密钥有效');
+    await page.locator('.vue-settings-dialog').getByRole('button', { name: '关闭', exact: true }).click();
+
     // Live fold into 幻想乡手账 without reload
     const trigger = page.locator('.th-handbook-trigger');
     await expect(trigger).toBeVisible();
@@ -193,13 +211,22 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
     await expect(page.locator('.ow-open')).toHaveCount(0);
     await expect(page.locator('.kt-open')).toHaveCount(0);
 
-    // Open drawer, verify all 5 entries, Escape closes & restores focus
+    // Verify 采音帖 active badge reflects backend sound_summary() {count, total} contract
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        state.currentSession.soundwalk = { count: 2, total: 2, destination: '', waiting: [], returning: false };
+    });
+
+    // Open drawer, verify all 5 entries + Soundwalk active badge, Escape closes & restores focus
     await trigger.click();
     const drawer = page.locator('#th-handbook-menu');
     await expect(drawer).toBeVisible();
     for (const panel of ['press', 'lantern', 'soundwalk', 'outings', 'kites']) {
         await expect(drawer.locator(`[data-handbook-entry="${panel}"]`)).toBeVisible();
     }
+    const soundwalkItem = drawer.locator('[data-handbook-entry="soundwalk"]');
+    await expect(soundwalkItem).toHaveClass(/is-active/);
+    await expect(soundwalkItem).toContainText('已采 2/5');
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await expect(trigger).toBeFocused();

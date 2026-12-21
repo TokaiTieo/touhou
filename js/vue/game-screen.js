@@ -444,14 +444,15 @@ const GameToolbar = defineComponent({
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
         const handbookEntries = computed(() => {
             const lanternActive = Boolean(state.currentSession.lantern);
-            const soundwalkFound = state.currentSession.soundwalk?.found?.length || 0;
+            const sw = state.currentSession.soundwalk;
+            const soundwalkFound = Number(sw?.count ?? (Array.isArray(sw?.found) ? sw.found.length : 0)) || 0;
             const outingActor = state.currentSession.outings?.actor;
             const outingWaiting = state.currentSession.outings?.waiting?.length || 0;
             const duelActive = Boolean(state.currentSession.activeDuel);
             return [
                 { panel: 'press', mark: '报', label: '明日勘误', desc: '十二章异变取证与过刊', active: false, badge: '' },
                 { panel: 'lantern', mark: '灯', label: '灯路', desc: '寻线索 · 渡灯河', active: lanternActive, badge: lanternActive ? '进行中' : '' },
-                { panel: 'soundwalk', mark: '音', label: '采音帖', desc: '五地采音与合奏', active: soundwalkFound > 0, badge: soundwalkFound > 0 ? `${soundwalkFound}/5` : '' },
+                { panel: 'soundwalk', mark: '音', label: '采音帖', desc: '五地采音与合奏', active: soundwalkFound > 0, badge: soundwalkFound > 0 ? `已采 ${soundwalkFound}/5` : '' },
                 { panel: 'outings', mark: '伴', label: '同游手帖', desc: '相邀同行与后话', active: Boolean(outingActor || outingWaiting), badge: outingActor ? '同行中' : (outingWaiting ? '待后话' : '') },
                 { panel: 'kites', mark: '决', label: '纸鸢会', desc: '三幕符卡对决与传线', active: duelActive, badge: duelActive ? '应战中' : '' }
             ];
