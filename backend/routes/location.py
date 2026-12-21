@@ -25,7 +25,7 @@ _SAFE_NPC_ID_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fff]{1,80}$")
 
 
 @router.get("/locations/tree")  # 移除 /ghost 前缀
-async def get_locations_tree(character_id: str, chapter_index: int = 1):
+def get_locations_tree(character_id: str, chapter_index: int = 1):
     """获取地点树。所有地点自由开放，unlocked_locations 仅作为到访记录。"""
     from backend.routes.character import load_character
     
@@ -151,7 +151,7 @@ async def get_locations_tree(character_id: str, chapter_index: int = 1):
 
 
 @router.get("/locations/all")  # 移除 /ghost 前缀
-async def get_all_locations_endpoint(character_id: Optional[str] = None):
+def get_all_locations_endpoint(character_id: Optional[str] = None):
     """获取所有地点（用于前端构建地点树；传入 character_id 时合并存档私有探索地点）"""
     from backend.routes.character import load_character
 
@@ -278,7 +278,7 @@ def _location_catalog(character):
 
 
 @router.get("/locations/by_name/{location_name}")  # 移除 /ghost 前缀
-async def get_location_by_name(location_name: str):
+def get_location_by_name(location_name: str):
     """根据名称获取地点信息"""
     logger.info(f"🔍 获取地点信息: {location_name}")
     
@@ -451,7 +451,7 @@ async def travel_to_location(request: TravelRequest):
 
 
 @router.get("/npcs/all")
-async def get_all_npcs(character_id: str = None):
+def get_all_npcs(character_id: str = None):
     """获取当前世界的所有 NPC 列表（含当前存档专属自定义 NPC，严格跨存档隔离）"""
     npc_index_path = get_npcs_dir() / "npc_index.json"
     result_npcs = []
@@ -576,7 +576,7 @@ async def manage_custom_npcs(request: CustomNpcManageRequest):
 
 
 @router.get("/npcs/by_scene/{scene_name}")  # 移除 /ghost 前缀
-async def get_npcs_by_scene(scene_name: str, character_id: str = None):
+def get_npcs_by_scene(scene_name: str, character_id: str = None):
     """获取指定场景的 NPC 列表（含当前存档专属 custom_npcs）"""
     logger.debug("Loading NPCs for scene %s", scene_name)
     
@@ -664,7 +664,7 @@ async def get_npcs_by_scene(scene_name: str, character_id: str = None):
 
 @router.post("/update_scene")  # 移除 /ghost 前缀
 @serialize_character_access
-async def update_scene(request: UpdateSceneRequest):
+def update_scene(request: UpdateSceneRequest):
     """更新角色场景"""
     from backend.routes.character import load_character, save_character
     from datetime import datetime

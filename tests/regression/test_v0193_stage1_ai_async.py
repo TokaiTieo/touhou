@@ -1,0 +1,507 @@
+"""Regression tests for v0.19.3 Stage 1:
+- Static prefix KV cache pinning & multi-provider cached token observability
+- BYOK multi-provider presets, keyless local Ollama/LM Studio, capability fallback, secret-safe diagnostics
+- FastAPI event-loop unblocking (zero blocking async def route handlers without async syntax)
+- 1v1 pure-action input unblock & deterministic offline-to-AI dynamic context bridge
+"""
+
+import ast
+import asyncio
+import copy
+import hashlib
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import httpx
+from fastapi.testclient import TestClient
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ROUTES_DIR = REPO_ROOT / "backend" / "routes"
+
+
+def _auth_headers() -> dict:
+    from backend.security import SESSION_TOKEN, TOKEN_HEADER
+
+    return {TOKEN_HEADER: SESSION_TOKEN}
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _node_has_async_syntax(func_node: ast.AsyncFunctionDef) -> bool:
+    """Return True if an async function body contains await, async for, async with, or yield."""
+    for child in ast.walk(func_node):
+        if isinstance(child, ast.Await | ast.AsyncFor | ast.AsyncWith | ast.Yield | ast.YieldFrom):
+            return True
+    return False
+
+
+def _is_route_decorator(dec: ast.expr) -> bool:
+    if (
+        isinstance(dec, ast.Call)
+        and isinstance(dec.func, ast.Attribute)
+        and isinstance(dec.func.value, ast.Name)
+        and dec.func.value.id in ("router", "app")
+    ):
+        return dec.func.attr in {
+            "get",
+            "post",
+            "put",
+            "delete",
+            "patch",
+            "options",
+            "head",
+            "api_route",
+            "websocket",
+        }
+    return False
+
+
+class TestStaticPrefixKvCacheAndUsage(unittest.TestCase):
+    def test_world_setting_static_prefix_stays_byte_identical_across_growing_turns(self):
+        from backend.services.context_budget_service import budget_context_sections
+        from backend.services.turn_prompt_service import render_prompt_parts
+
+        worldview = "幻想乡由博丽大结界守护。" * 900  # > DEFAULT_LIMITS["world_setting"]
+        env_template = (REPO_ROOT / "prompts" / "environment_interact.txt").read_text(encoding="utf-8")
+        dlg_template = (REPO_ROOT / "prompts" / "npc_dialogue.txt").read_text(encoding="utf-8")
+
+        env_hashes = []
+        dlg_hashes = []
+        for turn in range(1, 4):
+            history = "\n".join(f"回合{i}：在博丽神社与灵梦交谈并观察结界波动。" * 10 for i in range(turn * 40))
+            memories = "\n".join(f"记忆{i}：记住了灵梦喝茶的偏好。" * 8 for i in range(turn * 30))
+            offline = f"- 借一盏明天：章节「第{turn}夜」，已达{turn}结局" if turn > 1 else ""
+
+            env_sections, env_diag = budget_context_sections(
+                {
+                    "rule_context": f"第{turn}回合规则裁定",
+                    "world_setting": worldview,
+                    "player_background": "外来者背景",
+                    "history_text": history,
+                    "npc_memories": memories,
+                    "offline_context": offline,
+                },
+                total_chars=12000,
+                protected=("rule_context", "player_background"),
+            )
+            self.assertTrue(env_diag["static_prefix_pinned"])
+            sys_env, usr_env = render_prompt_parts(
+                env_template,
+                {
+                    "world_setting": env_sections["world_setting"],
+                    "dynamic_world_info": f"第{turn}天动态情报",
+                    "location_id": "博丽神社",
+                    "player_name": "外来者",
+                    "player_identity": "旅人",
+                    "player_appearance": "素色羽织",
+                    "player_personality": "冷静",
+                    "player_background": env_sections["player_background"],
+                    "npc_info": "博丽灵梦",
+                    "history_text": env_sections["history_text"],
+                    "story_summary": f"第{turn}回合摘要",
+                    "progression_context": "进度",
+                    "user_input": f"第{turn}回合行动",
+                    "existing_locations": "博丽神社",
+                    "current_day": turn,
+                    "current_hour": 8 + turn,
+                    "energy_state": "精力充沛",
+                    "time_remaining": "白天",
+                    "current_relationships": "博丽灵梦:友好",
+                    "active_tasks": "调查异变",
+                    "npc_memories": env_sections["npc_memories"],
+                    "offline_context": env_sections["offline_context"],
+                },
+                env_sections["rule_context"],
+            )
+            env_hashes.append(_sha256(sys_env))
+            if offline:
+                self.assertNotIn("借一盏明天", sys_env)
+                self.assertIn("借一盏明天", usr_env)
+
+            dlg_sections, _ = budget_context_sections(
+                {
+                    "rule_context": f"第{turn}回合对话规则",
+                    "world_setting": worldview,
+                    "npc_info": "博丽灵梦设定",
+                    "player_info": "外来者设定",
+                    "history_text": history,
+                    "npc_memories": memories,
+                    "offline_context": offline,
+                },
+                total_chars=12000,
+                protected=("rule_context", "player_info", "npc_info"),
+            )
+            sys_dlg, usr_dlg = render_prompt_parts(
+                dlg_template,
+                {
+                    "world_setting": dlg_sections["world_setting"],
+                    "dynamic_world_info": f"第{turn}天动态",
+                    "npc_info": dlg_sections["npc_info"],
+                    "player_info": dlg_sections["player_info"],
+                    "scene": "博丽神社",
+                    "existing_locations": "博丽神社",
+                    "current_day": turn,
+                    "current_hour": 9 + turn,
+                    "energy_state": "正常",
+                    "time_remaining": "白天",
+                    "scene_npcs": "博丽灵梦",
+                    "history_text": dlg_sections["history_text"],
+                    "story_summary": f"摘要{turn}",
+                    "progression_context": "进度",
+                    "user_input": f"（无声动作：*敲了敲门*）第{turn}回",
+                    "npc_name": "博丽灵梦",
+                    "current_relationships": "友好",
+                    "active_tasks": "无",
+                    "npc_memories": dlg_sections["npc_memories"],
+                    "offline_context": dlg_sections["offline_context"],
+                },
+                dlg_sections["rule_context"],
+            )
+            dlg_hashes.append(_sha256(sys_dlg))
+            if offline:
+                self.assertNotIn("借一盏明天", sys_dlg)
+                self.assertIn("借一盏明天", usr_dlg)
+
+        self.assertEqual(len(set(env_hashes)), 1, "environment_interact system_prompt mutated across turns")
+        self.assertEqual(len(set(dlg_hashes)), 1, "npc_dialogue system_prompt mutated across turns")
+
+    def test_agent_scheduler_host_and_retrieval_keep_gm_directive_out_of_static_prefix(self):
+        src = (REPO_ROOT / "backend" / "services" / "agent_scheduler.py").read_text(encoding="utf-8")
+        self.assertNotIn("+ gm_directive +", src)
+        self.assertIn('publication["gm_directive"]', src)
+        self.assertIn('retrieval_payload["gm_directive"]', src)
+        self.assertIn('publication["offline_context"]', src)
+        self.assertIn('retrieval_payload["offline_context"]', src)
+
+    def test_normalize_usage_supports_all_four_provider_cache_fields_and_diagnostics(self):
+        from backend.services.ai_service import _normalize_usage
+        from backend.services.ai_diagnostics_service import public_usage_summary, update_usage_stats
+
+        # 1. OpenAI (object with prompt_tokens_details.cached_tokens)
+        openai_usage = SimpleNamespace(
+            prompt_tokens=2000,
+            completion_tokens=300,
+            total_tokens=2300,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=1500),
+        )
+        norm_openai = _normalize_usage(openai_usage)
+        self.assertEqual(norm_openai["cached_tokens"], 1500)
+        self.assertEqual(norm_openai["cache_hit_ratio"], 0.75)
+
+        # 2. DeepSeek (prompt_cache_hit_tokens)
+        norm_ds = _normalize_usage(
+            {"prompt_tokens": 1000, "completion_tokens": 100, "total_tokens": 1100, "prompt_cache_hit_tokens": 800}
+        )
+        self.assertEqual(norm_ds["cached_tokens"], 800)
+        self.assertEqual(norm_ds["cache_hit_ratio"], 0.8)
+
+        # 3. Anthropic (cache_read_input_tokens)
+        norm_ant = _normalize_usage(
+            {"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200, "cache_read_input_tokens": 500}
+        )
+        self.assertEqual(norm_ant["cached_tokens"], 500)
+        self.assertEqual(norm_ant["cache_hit_ratio"], 0.5)
+
+        # 4. Gemini (cached_content_token_count)
+        norm_gem = _normalize_usage(
+            {"prompt_tokens": 4000, "completion_tokens": 400, "total_tokens": 4400, "cached_content_token_count": 3000}
+        )
+        self.assertEqual(norm_gem["cached_tokens"], 3000)
+        self.assertEqual(norm_gem["cache_hit_ratio"], 0.75)
+
+        # 5. Clamping & zero prompt_tokens safety
+        norm_zero = _normalize_usage({"prompt_tokens": 0, "completion_tokens": 10, "total_tokens": 10})
+        self.assertEqual(norm_zero["cached_tokens"], 0)
+        self.assertEqual(norm_zero["cache_hit_ratio"], 0.0)
+
+        # 6. Character usage_stats accumulation & public_usage_summary
+        character = {}
+        update_usage_stats(character, norm_ds, 1000, "deepseek-v4-flash")
+        update_usage_stats(character, norm_ant, 1000, "deepseek-v4-flash")
+        summary = public_usage_summary(character)
+        self.assertEqual(summary["prompt_tokens"], 2000)
+        self.assertEqual(summary["cached_tokens"], 1300)
+        self.assertEqual(summary["cache_hit_ratio"], 0.65)
+        self.assertEqual(summary["last_cached_tokens"], 500)
+        self.assertEqual(summary["last_cache_hit_ratio"], 0.5)
+        # Backward-compatible keys preserved
+        for legacy_key in ("requests", "completion_tokens", "total_tokens", "estimated_tokens", "last_model"):
+            self.assertIn(legacy_key, summary)
+
+
+class TestByokMultiProviderLocalAndFallback(unittest.TestCase):
+    def setUp(self):
+        from backend.services.ai_provider_service import clear_capability_fallbacks
+
+        clear_capability_fallbacks()
+
+    def tearDown(self):
+        from backend.services.ai_provider_service import clear_capability_fallbacks
+
+        clear_capability_fallbacks()
+
+    def test_provider_presets_endpoint_exposes_all_seven_presets_and_custom(self):
+        from backend.api import app
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000")
+        resp = client.get("/api/ghost/provider/presets", headers=_auth_headers())
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        preset_ids = [item["id"] for item in data["presets"]]
+        for expected in ("deepseek", "openai", "openrouter", "gemini", "siliconflow", "ollama", "lmstudio", "custom"):
+            self.assertIn(expected, preset_ids)
+        ollama = next(item for item in data["presets"] if item["id"] == "ollama")
+        lmstudio = next(item for item in data["presets"] if item["id"] == "lmstudio")
+        self.assertFalse(ollama["requires_api_key"])
+        self.assertTrue(ollama["is_local"])
+        self.assertFalse(lmstudio["requires_api_key"])
+        self.assertTrue(lmstudio["is_local"])
+        self.assertIn("ai_ready", data)
+        self.assertIn("auth_mode", data)
+
+    def test_keyless_local_client_omits_authorization_header_and_blocks_public_keyless(self):
+        from backend.services.ai_provider_service import is_keyless_local_url
+        from backend.services.ai_service import build_openai_client
+
+        self.assertTrue(is_keyless_local_url("http://127.0.0.1:11434/v1"))
+        self.assertTrue(is_keyless_local_url("http://127.0.0.1:1234/v1"))
+        self.assertTrue(is_keyless_local_url("http://localhost:8080/v1"))
+        self.assertFalse(is_keyless_local_url("https://api.openai.com/v1"))
+        self.assertFalse(is_keyless_local_url("http://169.254.169.254/latest/meta-data"))
+
+        client = build_openai_client(api_key="", base_url="http://127.0.0.1:11434/v1", timeout=5)
+        try:
+            hooks = client._client.event_hooks.get("request", [])
+            self.assertTrue(hooks, "Keyless local client must register request header strip hook")
+            req = httpx.Request(
+                "POST",
+                "http://127.0.0.1:11434/v1/chat/completions",
+                headers={"Authorization": "Bearer local-no-key"},
+            )
+            for hook in hooks:
+                hook(req)
+            self.assertNotIn("authorization", {k.lower() for k in req.headers})
+        finally:
+            client.close()
+
+    def test_ai_ready_indicator_switches_with_keyless_local_provider(self):
+        from backend.api import app
+        from backend.services.ai_service import ai_service
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000")
+        orig_url = ai_service.base_url
+        orig_models = list(ai_service.available_models)
+        orig_model = ai_service.model
+        orig_has_key = ai_service._has_key
+        orig_key = ai_service._api_key
+        try:
+            ai_service._api_key = ""
+            ai_service._has_key = False
+            ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+            with mock.patch("backend.routes.settings.load_secret", return_value=""), \
+                 mock.patch("backend.routes.settings.DEEPSEEK_API_KEY", ""), \
+                 mock.patch("backend.routes.settings.ENV_PATH", Path("/nonexistent/.env.test")):
+                resp_remote = client.get("/api/ghost/get_api_key", headers=_auth_headers())
+                self.assertEqual(resp_remote.status_code, 200)
+                self.assertFalse(resp_remote.json()["has_key"])
+                self.assertFalse(resp_remote.json()["ai_ready"])
+                self.assertEqual(resp_remote.json()["auth_mode"], "unconfigured")
+
+                ai_service.set_provider("http://127.0.0.1:11434/v1", ["qwen2.5:14b"], "qwen2.5:14b")
+                self.assertTrue(ai_service.is_ready)
+                self.assertIsNotNone(ai_service._current_client())
+
+                resp_local = client.get("/api/ghost/get_api_key", headers=_auth_headers())
+                self.assertEqual(resp_local.status_code, 200)
+                self.assertFalse(resp_local.json()["has_key"])
+                self.assertTrue(resp_local.json()["ai_ready"])
+                self.assertTrue(resp_local.json()["keyless_local"])
+                self.assertEqual(resp_local.json()["auth_mode"], "local_keyless")
+        finally:
+            ai_service._api_key = orig_key
+            ai_service._has_key = orig_has_key
+            ai_service.set_provider(orig_url, orig_models, orig_model)
+
+    def test_capability_fallback_retries_and_caches_per_base_url_and_model(self):
+        from backend.services.ai_provider_service import is_capability_unsupported, structured_request_options
+        from backend.services.ai_service import AIService
+
+        service = AIService.__new__(AIService)
+        service._client_lock = threading.RLock()
+        service._async_clients = {}
+        service._api_key = ""
+        service._has_key = False
+        service._base_url = "http://127.0.0.1:11434/v1"
+        service._available_models = ["qwen2.5:14b"]
+        service._model = "qwen2.5:14b"
+
+        calls = []
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                calls.append(dict(kwargs))
+                if "response_format" in kwargs:
+                    exc = RuntimeError("Error code: 400 - response_format json_object is not supported")
+                    exc.status_code = 400
+                    raise exc
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content='{"description":"ok"}'), finish_reason="stop")],
+                    usage=SimpleNamespace(prompt_tokens=100, completion_tokens=20, total_tokens=120),
+                )
+
+        service.client = SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions()))
+
+        out1 = service.call("hello", structured=True, single_attempt=True)
+        self.assertEqual(out1, '{"description":"ok"}')
+        self.assertEqual(len(calls), 2)
+        self.assertIn("response_format", calls[0])
+        self.assertNotIn("response_format", calls[1])
+        self.assertTrue(is_capability_unsupported("http://127.0.0.1:11434/v1", "qwen2.5:14b", "response_format"))
+        self.assertEqual(structured_request_options("http://127.0.0.1:11434/v1", "qwen2.5:14b"), {})
+
+        # Second call skips response_format immediately without triggering a 400
+        out2 = service.call("hello again", structured=True, single_attempt=True)
+        self.assertEqual(out2, '{"description":"ok"}')
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("response_format", calls[2])
+
+    def test_connection_test_structured_secret_safe_diagnostics(self):
+        from backend.api import app
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000")
+        secret_key = "sk-super-secret-value-never-leak-99999"
+
+        cases = [
+            ("http://127.0.0.1:11434/v1", "", ConnectionError("Connection refused to 127.0.0.1:11434"), "local_unreachable"),
+            ("https://api.openai.com/v1", secret_key, RuntimeError(f"401 Unauthorized for {secret_key}"), "authentication"),
+            ("https://api.openai.com/v1", secret_key, RuntimeError("404 model not found"), "model"),
+            ("https://api.openai.com/v1", secret_key, RuntimeError("429 rate limit exceeded"), "rate_limit"),
+            ("https://api.openai.com/v1", secret_key, TimeoutError("request timed out"), "timeout"),
+        ]
+        for base_url, api_key, err, expected_code in cases:
+            fake_client = mock.MagicMock()
+            fake_client.chat.completions.create.side_effect = err
+            with mock.patch("backend.routes.settings.build_openai_client", return_value=fake_client):
+                resp = client.post(
+                    "/api/ghost/test_ai_with_key",
+                    json={"api_key": api_key, "base_url": base_url, "model": "test-model"},
+                    headers=_auth_headers(),
+                )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertFalse(body["success"])
+            self.assertEqual(body["error_code"], expected_code)
+            self.assertIn("latency_ms", body)
+            self.assertNotIn(secret_key, resp.text)
+
+
+class TestAsyncRouteUnblocking(unittest.TestCase):
+    def test_no_route_handler_is_async_def_without_async_syntax(self):
+        offenders = []
+        for path in sorted(ROUTES_DIR.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.AsyncFunctionDef):
+                    is_route = any(_is_route_decorator(dec) for dec in node.decorator_list)
+                    # Also catch inner serve_* functions mounted via app.add_api_route
+                    is_mounted_handler = node.name.startswith("serve_")
+                    if (is_route or is_mounted_handler) and not _node_has_async_syntax(node):
+                        offenders.append(f"{path.name}:{node.lineno} {node.name}")
+        self.assertEqual(
+            offenders,
+            [],
+            "Blocking async def route handlers without await/async syntax found: " + ", ".join(offenders),
+        )
+
+    def test_serialize_character_access_offloads_sync_def_to_worker_thread(self):
+        from backend.services.character_commands import serialize_character_access
+
+        main_thread_id = threading.get_ident()
+        observed_threads = []
+
+        @serialize_character_access
+        def sync_handler(character_id: str):
+            observed_threads.append(threading.get_ident())
+            return {"ok": True, "character_id": character_id}
+
+        result = asyncio.run(sync_handler("char_sync_thread_test"))
+        self.assertEqual(result, {"ok": True, "character_id": "char_sync_thread_test"})
+        self.assertEqual(len(observed_threads), 1)
+        self.assertNotEqual(
+            observed_threads[0],
+            main_thread_id,
+            "Sync handler behind @serialize_character_access must execute on worker threadpool",
+        )
+
+    def test_journal_actions_and_lantern_offload_post_commit_disk_reads(self):
+        journal_src = (ROUTES_DIR / "journal_actions.py").read_text(encoding="utf-8")
+        lantern_src = (ROUTES_DIR / "lantern.py").read_text(encoding="utf-8")
+        self.assertIn("await asyncio.to_thread(read_page,", journal_src)
+        self.assertIn("await asyncio.to_thread(_page,", lantern_src)
+
+
+class TestPureActionInputAndOfflineBridge(unittest.TestCase):
+    def test_1v1_chat_js_accepts_pure_action_and_still_blocks_empty_input(self):
+        chat_src = (REPO_ROOT / "js" / "ghost" / "modules" / "chat.js").read_text(encoding="utf-8")
+        self.assertIn("if (!action && !speech)", chat_src)
+        self.assertIn("state.isInDialogue && state.currentDialogueNPC && (action || speech)", chat_src)
+        self.assertNotIn("请填写想对 NPC 说的话", chat_src)
+
+    def test_offline_bridge_returns_empty_for_legacy_saves_and_formats_all_five_subsystems(self):
+        from backend.services.offline_context_bridge import format_offline_context_for_ai
+
+        # Legacy V8-V14 save with no offline progress returns empty cleanly without mutating save
+        legacy = {"character_id": "legacy_v8", "status": {"current_scene": "博丽神社", "day": 1, "hour": 8}}
+        snapshot = copy.deepcopy(legacy)
+        self.assertEqual(format_offline_context_for_ai(legacy), "")
+        self.assertEqual(legacy, snapshot)
+
+        # Corrupted offline payloads must never raise
+        corrupt = {
+            "character_id": "corrupt_save",
+            "status": {"current_scene": "博丽神社"},
+            "life_state": {
+                "press": {"broken": True},
+                "lantern_trail": {"bad": 123},
+                "soundwalk": {"score": "not-a-dict"},
+                "outings": {"pages": "bad"},
+                "kites": {"bad:key": {"sent": 123}},
+            },
+        }
+        self.assertIsInstance(format_offline_context_for_ai(corrupt), str)
+
+        # Populated save across all 5 subsystems produces deterministic bounded output <= max_chars
+        with mock.patch("backend.services.press.presentation.summary", return_value={"lead": "红雾初探", "place": "红魔馆", "witness": "十六夜咲夜"}), \
+             mock.patch("backend.services.lantern.presentation.summary", return_value={"chapter": "灯影重逢", "stage": "afterword", "endings": 2, "letters": 1, "scene": "人间之里"}), \
+             mock.patch("backend.services.soundwalk.presentation.summary", return_value={"count": 3, "total": 5, "destination": "迷途竹林", "invalid": False}), \
+             mock.patch("backend.services.outings.presentation.summary", return_value={"actor": "雾雨魔理沙", "destination": "魔法之森", "count": 2, "waiting": ["帕秋莉"]}), \
+             mock.patch("backend.services.kites.album.summary", return_value={"sent": 2, "collected": 1, "waiting": ["博丽灵梦"]}):
+            populated = {
+                "character_id": "rich_save",
+                "life_state": {
+                    "press": {},
+                    "lantern_trail": {},
+                    "soundwalk": {},
+                    "outings": {},
+                    "kites": {},
+                },
+            }
+            out_a = format_offline_context_for_ai(populated, max_chars=480)
+            out_b = format_offline_context_for_ai(populated, max_chars=480)
+            self.assertEqual(out_a, out_b)
+            self.assertLessEqual(len(out_a), 480)
+            for label in ("明日勘误", "借一盏明天", "窗外有多远", "同游手帖", "纸鸢会"):
+                self.assertIn(label, out_a)
+
+            tight = format_offline_context_for_ai(populated, max_chars=120)
+            self.assertLessEqual(len(tight), 120)
+            self.assertTrue(len(tight) > 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

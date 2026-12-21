@@ -1,9 +1,11 @@
-"""Validation and display metadata for OpenAI-compatible providers."""
+"""Validation, presets, capability fallback, and metadata for OpenAI-compatible providers."""
 
+import copy
 import ipaddress
 import re
 import socket
-from typing import Iterable, List
+from threading import RLock
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 
@@ -19,13 +21,275 @@ _BLOCKED_METADATA_HOSTS = {
     "fd00:ec2::254",
 }
 
+# Canonical BYOK multi-provider presets (7 named presets + Custom OpenAI-compat).
+PROVIDER_PRESETS: Tuple[Dict, ...] = (
+    {
+        "id": "deepseek",
+        "name": "DeepSeek",
+        "protocol": "openai_compatible",
+        "base_url": "https://api.deepseek.com",
+        "default_models": ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat"],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": True,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "原生前缀缓存，中文叙事性价比高。",
+    },
+    {
+        "id": "openai",
+        "name": "OpenAI",
+        "protocol": "openai_compatible",
+        "base_url": "https://api.openai.com/v1",
+        "default_models": ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1"],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "官方 OpenAI 接口，自动支持 Prompt Caching。",
+    },
+    {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "protocol": "openai_compatible",
+        "base_url": "https://openrouter.ai/api/v1",
+        "default_models": [
+            "deepseek/deepseek-chat-v3-0324",
+            "openai/gpt-4o-mini",
+            "anthropic/claude-3.5-haiku",
+        ],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "单一 Key 路由多家模型。",
+    },
+    {
+        "id": "gemini",
+        "name": "Google Gemini",
+        "protocol": "openai_compatible",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "default_models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "Google Gemini OpenAI 兼容接口。",
+    },
+    {
+        "id": "siliconflow",
+        "name": "硅基流动 (SiliconFlow)",
+        "protocol": "openai_compatible",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "default_models": ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-72B-Instruct"],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": False,
+        },
+        "hint": "国内低延迟开源模型托管服务。",
+    },
+    {
+        "id": "ollama",
+        "name": "Ollama (本地)",
+        "protocol": "openai_compatible",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "default_models": ["qwen2.5:14b", "qwen2.5:7b", "deepseek-r1:14b"],
+        "requires_api_key": False,
+        "is_local": True,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "本机 Ollama 服务，无需 API Key。",
+    },
+    {
+        "id": "lmstudio",
+        "name": "LM Studio (本地)",
+        "protocol": "openai_compatible",
+        "base_url": "http://127.0.0.1:1234/v1",
+        "default_models": ["local-model"],
+        "requires_api_key": False,
+        "is_local": True,
+        "capabilities": {
+            "json_object": True,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": True,
+        },
+        "hint": "本机 LM Studio 服务，无需 API Key。",
+    },
+    {
+        "id": "custom",
+        "name": "自定义兼容服务",
+        "protocol": "openai_compatible",
+        "base_url": "",
+        "default_models": [],
+        "requires_api_key": True,
+        "is_local": False,
+        "capabilities": {
+            "json_object": False,
+            "thinking_disable": False,
+            "stream_options": True,
+            "prefix_cache": False,
+        },
+        "hint": "任意 OpenAI Chat Completions 兼容接口；本机或局域网地址可留空 API Key。",
+    },
+)
+
+_PRESETS_BY_ID: Dict[str, Dict] = {preset["id"]: preset for preset in PROVIDER_PRESETS}
+_CAPABILITY_LOCK = RLock()
+_UNSUPPORTED_CAPABILITIES: Dict[Tuple[str, str], Set[str]] = {}
+
+
+def list_provider_presets() -> List[Dict]:
+    """Return deep copies of canonical provider presets for settings UI consumption."""
+    return [copy.deepcopy(preset) for preset in PROVIDER_PRESETS]
+
+
+def _capability_key(base_url: str, model: str) -> Tuple[str, str]:
+    normalized_url = str(base_url or "").strip().rstrip("/").lower()
+    normalized_model = str(model or "").strip().lower()
+    return (normalized_url, normalized_model)
+
+
+def mark_capability_unsupported(base_url: str, model: str, capability: str) -> None:
+    """Cache an unsupported optional request capability for (base_url, model)."""
+    cap = str(capability or "").strip().lower()
+    if not cap:
+        return
+    key = _capability_key(base_url, model)
+    with _CAPABILITY_LOCK:
+        _UNSUPPORTED_CAPABILITIES.setdefault(key, set()).add(cap)
+
+
+def is_capability_unsupported(base_url: str, model: str, capability: str) -> bool:
+    cap = str(capability or "").strip().lower()
+    if not cap:
+        return False
+    key = _capability_key(base_url, model)
+    with _CAPABILITY_LOCK:
+        return cap in _UNSUPPORTED_CAPABILITIES.get(key, ())
+
+
+def clear_capability_fallbacks() -> None:
+    with _CAPABILITY_LOCK:
+        _UNSUPPORTED_CAPABILITIES.clear()
+
+
+def get_capability_fallbacks(base_url: str, model: str) -> List[str]:
+    key = _capability_key(base_url, model)
+    with _CAPABILITY_LOCK:
+        return sorted(_UNSUPPORTED_CAPABILITIES.get(key, ()))
+
+
+def detect_unsupported_capability(error: object, sent_options: Optional[Dict] = None) -> Optional[str]:
+    """Return capability name if a 400/422 provider error indicates an unsupported optional param."""
+    status_code = getattr(error, "status_code", None)
+    text = str(error or "")
+    lower = text.lower()
+    is_client_param_error = status_code in (400, 422) or any(
+        token in lower
+        for token in (
+            "400",
+            "422",
+            "unsupported",
+            "unrecognized",
+            "unknown field",
+            "extra_forbidden",
+            "invalid_request_error",
+            "invalid parameter",
+            "not supported",
+        )
+    )
+    if not is_client_param_error:
+        return None
+    active = sent_options or {}
+    if "stream_options" in lower and ("stream_options" in active or not active):
+        return "stream_options"
+    if any(token in lower for token in ("thinking", "extra_body")) and ("extra_body" in active or not active):
+        return "extra_body"
+    if any(token in lower for token in ("response_format", "json_object")) and ("response_format" in active or not active):
+        return "response_format"
+    return None
+
+
+def detect_provider_preset(base_url: str) -> Dict:
+    """Identify the canonical preset matching a base URL (falling back to custom)."""
+    parsed = urlparse(str(base_url or "").strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
+    port = parsed.port
+    if host == "deepseek.com" or host.endswith(".deepseek.com"):
+        return copy.deepcopy(_PRESETS_BY_ID["deepseek"])
+    if host == "api.openai.com":
+        return copy.deepcopy(_PRESETS_BY_ID["openai"])
+    if host == "openrouter.ai" or host.endswith(".openrouter.ai"):
+        return copy.deepcopy(_PRESETS_BY_ID["openrouter"])
+    if host == "generativelanguage.googleapis.com":
+        return copy.deepcopy(_PRESETS_BY_ID["gemini"])
+    if host == "api.siliconflow.cn" or host.endswith(".siliconflow.cn"):
+        return copy.deepcopy(_PRESETS_BY_ID["siliconflow"])
+    if _is_local_or_lan_host(host):
+        if port == 11434:
+            return copy.deepcopy(_PRESETS_BY_ID["ollama"])
+        if port == 1234:
+            return copy.deepcopy(_PRESETS_BY_ID["lmstudio"])
+        custom = copy.deepcopy(_PRESETS_BY_ID["custom"])
+        custom["is_local"] = True
+        custom["requires_api_key"] = False
+        return custom
+    return copy.deepcopy(_PRESETS_BY_ID["custom"])
+
+
+def is_keyless_local_url(base_url: str) -> bool:
+    """Return True only when base_url is a validated local/LAN OpenAI-compatible endpoint."""
+    try:
+        normalized = normalize_base_url(base_url)
+    except ValueError:
+        return False
+    host = (urlparse(normalized).hostname or "").lower().rstrip(".")
+    return _is_local_or_lan_host(host)
+
 
 def structured_request_options(base_url: str, model: str) -> dict:
-    # Provider-specific options must never be guessed for compatible proxies.
-    host = (urlparse(base_url).hostname or "").lower()
-    if host == "api.deepseek.com" and model.startswith(("deepseek-v4", "deepseek-flash")):
-        return {"response_format": {"type": "json_object"}, "extra_body": {"thinking": {"type": "disabled"}}}
-    return {}
+    # Provider-specific options are only emitted for recognized presets, never unknown proxies.
+    parsed = urlparse(str(base_url or "").strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
+    preset = detect_provider_preset(base_url)
+    options: Dict = {}
+    if host == "api.deepseek.com" and str(model or "").startswith(("deepseek-v4", "deepseek-flash")):
+        if not is_capability_unsupported(base_url, model, "response_format"):
+            options["response_format"] = {"type": "json_object"}
+        if not is_capability_unsupported(base_url, model, "extra_body"):
+            options["extra_body"] = {"thinking": {"type": "disabled"}}
+        return options
+    if (
+        preset["id"] != "custom"
+        and preset.get("capabilities", {}).get("json_object")
+        and not is_capability_unsupported(base_url, model, "response_format")
+    ):
+        options["response_format"] = {"type": "json_object"}
+    return options
 
 
 def _unwrap_ip(host: str):
@@ -151,16 +415,19 @@ def normalize_models(values: Iterable[str], current_model: str = "") -> List[str
 def provider_descriptor(base_url: str, models: Iterable[str], current_model: str) -> dict:
     normalized_url = normalize_base_url(base_url)
     normalized_models = normalize_models(models, current_model)
-    host = (urlparse(normalized_url).hostname or "").lower()
-    is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
+    preset = detect_provider_preset(normalized_url)
     selected_model = str(current_model or "").strip()
     if selected_model not in normalized_models:
         selected_model = normalized_models[0]
     return {
-        "name": "DeepSeek" if is_deepseek else "自定义兼容服务",
+        "name": preset["name"],
+        "preset_id": preset["id"],
         "protocol": "openai_compatible",
         "base_url": normalized_url,
         "models": normalized_models,
         "current_model": selected_model,
-        "is_custom": not is_deepseek,
+        "is_custom": preset["id"] == "custom",
+        "is_local": bool(preset.get("is_local")),
+        "requires_api_key": bool(preset.get("requires_api_key", True)),
+        "capabilities": dict(preset.get("capabilities") or {}),
     }

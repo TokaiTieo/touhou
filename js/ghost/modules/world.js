@@ -85,10 +85,11 @@ export async function refreshNarrationStatus() {
     try {
         const { getApiKey } = await import('../../api.js');
         const data = await getApiKey();
-        if (typeof data?.has_key !== 'boolean') return;
-        appUi.aiConfigured = data.has_key;
+        if (typeof data?.has_key !== 'boolean' && typeof data?.ai_ready !== 'boolean') return;
+        const aiReady = Boolean(data.ai_ready ?? data.has_key);
+        appUi.aiConfigured = aiReady;
         appUi.offlineHint = false;
-        if (!data.has_key) {
+        if (!aiReady) {
             apiKeyPromptTimer = setTimeout(() => {
                 apiKeyPromptTimer = null;
                 if (appUi.modal || appUi.view === 'game') return;

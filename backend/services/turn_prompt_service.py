@@ -27,6 +27,9 @@ def render_prompt_parts(template: str, values: Dict[str, Any], ruling_text: str)
     weather_context = str(values.get("weather_context") or "").strip()
     if weather_context:
         extras.append(f"## 当前季节与天象氛围\n{weather_context}")
+    offline_context = str(values.get("offline_context") or "").strip()
+    if offline_context:
+        extras.append(f"## 近期手札与离线见闻（仅作背景衔接）\n{offline_context}")
     extra_block = ("\n\n" + "\n\n".join(extras)) if extras else ""
     tail = f"\n\n## 后端游戏规则预裁定（必须遵守）\n{ruling_text}\n{action}{extra_block}"
 

@@ -87,7 +87,9 @@ export const SettingsDialog = defineComponent({
                 const response = await fetch('/api/ghost/get_api_key');
                 const data = await response.json();
                 hasKey.value = Boolean(data.has_key);
-                if (typeof data.has_key === 'boolean') appUi.aiConfigured = data.has_key;
+                if (typeof data.ai_ready === 'boolean' || typeof data.has_key === 'boolean') {
+                    appUi.aiConfigured = Boolean(data.ai_ready ?? data.has_key);
+                }
                 maskedKey.value = data.masked_key || '';
                 keySource.value = data.key_source || 'none';
                 if (data.model) model.value = data.model;
@@ -187,6 +189,10 @@ export const SettingsDialog = defineComponent({
                 if (!providerResponse.ok) throw new Error(providerData.detail || 'AI 服务配置失败');
                 models.value = providerData.models || configuredModels;
                 providerName.value = providerData.name || '兼容服务';
+                if (typeof providerData.ai_ready === 'boolean') {
+                    appUi.aiConfigured = providerData.ai_ready;
+                    if (providerData.ai_ready) appUi.offlineHint = false;
+                }
                 localStorage.setItem('touhou_model', trimmedModel);
                 apiKey.value = '';
                 status.value = `配置有效，当前模型：${trimmedModel}`;

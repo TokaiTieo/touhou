@@ -1,10 +1,16 @@
 # TouHou Changelog
 
-## Unreleased (v0.19.3 Stage 0)
+## Unreleased (v0.19.3 Stage 0–1)
 
-- Guard `outings` bookmark projection in `backend/world_manager.py` against malformed records and export `outings_router` and `soundwalk_router` in `backend/routes/__init__.py`.
-- Extend dependency-free `content_validation_service.py` (`scripts/validate-content.py`) with cross-table validation for all five offline subsystems (`press`, `lantern`, `soundwalk`, `outings`, `kites`).
-- Expand `tests/unit/test_api_contract.py` to resolve variable-bound and template-concatenated frontend endpoints (`kites`, `press/photo`, `list_characters`), resolve all Ruff warnings across `tests/` and `scripts/`, and add a curated `test:e2e:smoke` tier in `package.json` alongside the full `test:e2e` suite.
+- **Stage 1 — AI KV Cache, BYOK + Local Models, Async Route Unblocking, 1v1 Pure-Action Input & Offline-to-AI Bridge**:
+  - Pin `world_setting` as a static prefix section in `context_budget_service.py` and keep `gm_directive` inside dynamic JSON in `agent_scheduler.py` so static system prompts stay byte-identical across turns; normalize `cached_tokens` and `cache_hit_ratio` across OpenAI, DeepSeek, Anthropic, and Gemini in `ai_service.py` and `ai_diagnostics_service.py`.
+  - Add 7 canonical BYOK provider presets (DeepSeek, OpenAI, OpenRouter, Google Gemini, SiliconFlow, Ollama local, LM Studio local) plus custom OpenAI-compatible support (`GET /api/ghost/provider/presets`, canonical `ai_ready` indicator), keyless local execution with clean `Authorization` header stripping, per-`(base_url, model)` 400/422 capability fallback caching, and structured secret-safe connection diagnostics.
+  - Convert 60 blocking `async def` route handlers without `await` across `backend/routes/` (plus static asset handlers in `system.py`) to `def`, offload sync handlers behind `@serialize_character_access` and post-commit reads in `journal_actions.py` / `lantern.py` via `asyncio.to_thread`, and add an AST regression test guarding all route files.
+  - Unblock pure-action inputs in 1v1 dialogue (`js/ghost/modules/chat.js`, `backend/routes/ghost.py`) and add a token-bounded, deterministic dynamic context bridge (`backend/services/offline_context_bridge.py`) summarizing active progress from all five offline subsystems (`press`, `lantern`, `soundwalk`, `outings`, `kites`) without touching the static KV prefix or legacy V8–V14 saves.
+- **Stage 0 — Engineering Hygiene & Cross-Table Validation**:
+  - Guard `outings` bookmark projection in `backend/world_manager.py` against malformed records and export `outings_router` and `soundwalk_router` in `backend/routes/__init__.py`.
+  - Extend dependency-free `content_validation_service.py` (`scripts/validate-content.py`) with cross-table validation for all five offline subsystems (`press`, `lantern`, `soundwalk`, `outings`, `kites`).
+  - Expand `tests/unit/test_api_contract.py` to resolve variable-bound and template-concatenated frontend endpoints (`kites`, `press/photo`, `list_characters`), resolve all Ruff warnings across `tests/` and `scripts/`, and add a curated `test:e2e:smoke` tier in `package.json` alongside the full `test:e2e` suite.
 
 ## v0.19.2
 

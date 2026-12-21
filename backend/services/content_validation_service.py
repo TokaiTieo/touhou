@@ -720,7 +720,7 @@ def _validate_offline_subsystems(
                         f"cross-table lantern.letters.LETTERS unknown {side_name} scene: {letter_key} -> {reply.scene}"
                     )
             for idx_name, idx in (("chart", letter.chart), ("express", letter.express)):
-                if not isinstance(idx, int) or idx < 0 or idx >= chart_count:
+                if isinstance(idx, bool) or not isinstance(idx, int) or idx < 0 or idx >= chart_count:
                     errors.append(
                         f"cross-table lantern.letters.LETTERS out-of-range {idx_name} index: {letter_key} -> {idx}"
                     )

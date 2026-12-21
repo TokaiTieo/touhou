@@ -4,11 +4,11 @@ import asyncio
 import logging
 import os
 import tempfile
+import time
 from typing import Literal, Optional
 from pydantic import BaseModel
 
 from fastapi import APIRouter, HTTPException
-from openai import OpenAI
 
 from backend.config import (
     DEEPSEEK_API_KEY,
@@ -22,9 +22,16 @@ from backend.models.requests import (
     TestAiWithKeyRequest,
     UpdateApiKeyRequest,
 )
-from backend.services.ai_service import ai_service
-from backend.services.ai_provider_service import provider_descriptor
-from backend.services.ai_diagnostics_service import public_usage_summary
+from backend.services.ai_service import ai_service, build_openai_client
+from backend.services.ai_provider_service import (
+    is_keyless_local_url,
+    list_provider_presets,
+    provider_descriptor,
+)
+from backend.services.ai_diagnostics_service import (
+    classify_ai_error,
+    public_usage_summary,
+)
 from backend.utils.runtime_diagnostics import get_diagnostics_snapshot
 from backend.services.memory_retrieval import semantic_backend_status
 from backend.services.turn_workflow import (
@@ -60,7 +67,7 @@ def public_agent_state(character):
 
 
 @router.get("/agent_mode")
-async def get_agent_mode(character_id: str):
+def get_agent_mode(character_id: str):
     character = load_character(character_id)
     if not character:
         raise HTTPException(404, "角色不存在")
@@ -132,17 +139,31 @@ def _save_env_settings(updates: dict) -> None:
 
 
 @router.get("/get_model")
-async def get_model():
+def get_model():
     return {"current_model": ai_service.model, "available_models": ai_service.available_models}
 
 
+@router.get("/provider/presets")
+def get_provider_presets():
+    return {
+        "presets": list_provider_presets(),
+        "current": ai_service.provider,
+        "ai_ready": ai_service.is_ready,
+        "auth_mode": ai_service.auth_mode,
+    }
+
+
 @router.get("/provider")
-async def get_provider():
-    return ai_service.provider
+def get_provider():
+    return {
+        **ai_service.provider,
+        "ai_ready": ai_service.is_ready,
+        "auth_mode": ai_service.auth_mode,
+    }
 
 
 @router.post("/provider")
-async def set_provider(request: SetProviderRequest):
+def set_provider(request: SetProviderRequest):
     base_url = str(request.base_url or "").strip()
     models = request.models or []
     model = str(request.model or "").strip()
@@ -158,11 +179,16 @@ async def set_provider(request: SetProviderRequest):
         "DEEPSEEK_MODEL": descriptor["current_model"],
         "TOUHOU_AI_MODELS": ",".join(descriptor["models"]),
     })
-    return {"status": "ok", **descriptor}
+    return {
+        "status": "ok",
+        **descriptor,
+        "ai_ready": ai_service.is_ready,
+        "auth_mode": ai_service.auth_mode,
+    }
 
 
 @router.get("/diagnostics")
-async def diagnostics(character_id: str = ""):
+def diagnostics(character_id: str = ""):
     if not character_id:
         return {
             "usage": None,
@@ -199,7 +225,7 @@ async def clear_turn_recovery():
 
 
 @router.post("/set_model")
-async def set_model(request: SetModelRequest):
+def set_model(request: SetModelRequest):
     model_name = request.model
     if not model_name:
         raise HTTPException(status_code=400, detail="缺少 model 参数")
@@ -220,17 +246,26 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
     api_key = provided_key
     if not api_key and request.use_stored_key:
         api_key = str(load_secret(SECRET_PATH) or DEEPSEEK_API_KEY or "").strip()
-        using_stored_key = True
+        using_stored_key = bool(api_key)
     model = request.model or ai_service.model
     base_url = str(request.base_url or ai_service.base_url).strip()
     requested_models = request.models or [model]
-    if not api_key:
-        return {"success": False, "message": "未提供 API Key"}
     try:
         descriptor = provider_descriptor(base_url, requested_models, model)
         resolved_model = descriptor["current_model"]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    keyless_local = is_keyless_local_url(descriptor["base_url"])
+    if not api_key and not keyless_local:
+        return {
+            "success": False,
+            "error_code": "missing_key",
+            "message": "未提供 API Key",
+            "model": resolved_model,
+            "preset_id": descriptor["preset_id"],
+            "keyless_local": False,
+        }
 
     if using_stored_key:
         try:
@@ -244,15 +279,22 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
                 detail="使用已保存密钥测试连接时，接口地址必须与当前已配置服务商一致；更换服务商地址请重新输入 API Key",
             )
 
+    started_at = time.perf_counter()
     try:
 
         def _probe():
-            client = OpenAI(api_key=api_key, base_url=descriptor["base_url"], timeout=30, max_retries=1)
+            client = build_openai_client(
+                api_key=api_key,
+                base_url=descriptor["base_url"],
+                timeout=30,
+                max_retries=1,
+                async_mode=False,
+            )
             try:
                 response = client.chat.completions.create(
                     model=resolved_model,
                     messages=[{"role": "user", "content": "请回复：OK"}],
-                    temperature=0.2
+                    temperature=0.2,
                 )
                 choices = getattr(response, "choices", None) or []
                 message = getattr(choices[0], "message", None) if choices else None
@@ -266,17 +308,41 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
                         pass
 
         success = await asyncio.to_thread(_probe)
-        return {"success": success, "message": "连接成功" if success else "API 返回异常", "model": resolved_model}
+        latency_ms = int((time.perf_counter() - started_at) * 1000)
+        return {
+            "success": success,
+            "error_code": "" if success else "response_format",
+            "message": "连接成功" if success else "API 返回异常",
+            "model": resolved_model,
+            "latency_ms": latency_ms,
+            "preset_id": descriptor["preset_id"],
+            "keyless_local": keyless_local,
+        }
     except Exception as exc:
-        logger.warning("API Key connection test failed: %s", type(exc).__name__)
-        return {"success": False, "message": "连接失败，请检查 Key、网络与模型设置"}
+        latency_ms = int((time.perf_counter() - started_at) * 1000)
+        classified = classify_ai_error(exc, is_local=keyless_local)
+        logger.warning(
+            "Provider connection test failed: preset=%s code=%s exc=%s",
+            descriptor["preset_id"],
+            classified["code"],
+            type(exc).__name__,
+        )
+        return {
+            "success": False,
+            "error_code": classified["code"],
+            "message": classified["message"],
+            "model": resolved_model,
+            "latency_ms": latency_ms,
+            "preset_id": descriptor["preset_id"],
+            "keyless_local": keyless_local,
+        }
 
 
 _API_KEY_ENV_LINE_RE = __import__("re").compile(r"^\s*(?:export\s+)?DEEPSEEK_API_KEY\s*=")
 
 
 @router.get("/get_api_key")
-async def get_api_key():
+def get_api_key():
     encrypted_key = load_secret(SECRET_PATH)
     api_key = encrypted_key or DEEPSEEK_API_KEY or ""
     key_source = "encrypted_store" if encrypted_key else DEEPSEEK_API_KEY_SOURCE
@@ -291,8 +357,15 @@ async def get_api_key():
         masked = api_key[:3] + "***"
     else:
         masked = ""
+    has_key = bool(api_key)
+    keyless_local = ai_service.is_keyless_local
+    ai_ready = bool(has_key or keyless_local)
+    auth_mode = "api_key" if has_key else ("local_keyless" if keyless_local else "unconfigured")
     return {
-        "has_key": bool(api_key),
+        "has_key": has_key,
+        "ai_ready": ai_ready,
+        "keyless_local": keyless_local,
+        "auth_mode": auth_mode,
         "masked_key": masked,
         "key_source": key_source if api_key else "none",
         "model": ai_service.model,
@@ -300,7 +373,7 @@ async def get_api_key():
 
 
 @router.post("/update_api_key")
-async def update_api_key(request: UpdateApiKeyRequest):
+def update_api_key(request: UpdateApiKeyRequest):
     new_api_key = str(request.api_key or "").strip()
     if not new_api_key:
         raise HTTPException(status_code=400, detail="缺少 API Key")

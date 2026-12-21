@@ -1,4 +1,3 @@
-import asyncio
 import copy
 import hashlib
 import json
@@ -155,7 +154,7 @@ class NPCIdentityTests(unittest.TestCase):
                        for identity, name in (("npc_patchouli", NAME), ("npc_patchouli_n", ALIAS))]
             path.write_text(json.dumps({"npcs": records}), encoding="utf-8")
             with patch("backend.world_manager.get_npcs_dir", return_value=Path(directory)):
-                result = asyncio.run(get_npcs_by_scene("红魔馆"))
+                result = get_npcs_by_scene("红魔馆")
             self.assertEqual([item["id"] for item in result["npcs"]], ["npc_patchouli"])
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["npcs"], records)
 

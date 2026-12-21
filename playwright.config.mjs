@@ -11,14 +11,19 @@ const useMsEdge = process.platform === 'win32' && (preferEdge === '1' ||
     (!preferEdge && !existsSync(chromium.executablePath()) &&
         [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
             .some(root => root && existsSync(join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')))));
-const systemChromium = !useMsEdge && !existsSync(chromium.executablePath())
-    ? [
-        process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-        '/usr/local/bin/google-chrome',
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium',
-        '/usr/bin/chromium-browser',
-    ].find(candidate => candidate && existsSync(candidate))
+const explicitChromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+const systemChromium = !useMsEdge
+    ? (explicitChromium && existsSync(explicitChromium)
+        ? explicitChromium
+        : (!existsSync(chromium.executablePath())
+            ? [
+                '/usr/local/bin/google-chrome',
+                '/usr/bin/google-chrome',
+                '/usr/bin/chromium',
+                '/usr/bin/chromium-browser',
+                '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+            ].find(candidate => candidate && existsSync(candidate))
+            : undefined))
     : undefined;
 
 export default defineConfig({

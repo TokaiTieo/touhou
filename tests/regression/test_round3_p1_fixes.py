@@ -123,8 +123,8 @@ class TestEP12StorageCachingAndIsolation(unittest.TestCase):
                 self.assertTrue(any(loc["name"] == "星辉密室" for loc in ctx.character.get("custom_locations", [])))
                 self.assertFalse(char_b.get("custom_locations"))
 
-                tree_a = asyncio.run(get_locations_tree(character_id="char_a"))
-                tree_b = asyncio.run(get_locations_tree(character_id="char_b"))
+                tree_a = get_locations_tree(character_id="char_a")
+                tree_b = get_locations_tree(character_id="char_b")
                 names_a = {loc["name"] for reg in tree_a["tree"] for loc in reg["locations"]}
                 names_b = {loc["name"] for reg in tree_b["tree"] for loc in reg["locations"]}
                 self.assertIn("星辉密室", names_a)
@@ -789,9 +789,9 @@ class TestRound3P1AuditFixes(unittest.TestCase):
             with mock.patch.object(world_manager, "get_locations_dir", return_value=loc_dir), \
                  mock.patch("backend.routes.location.get_locations_dir", return_value=loc_dir), \
                  mock.patch("backend.routes.character.load_character", side_effect=lambda cid: char_a if cid == "char_a" else char_b):
-                data_a = asyncio.run(get_all_locations_endpoint(character_id="char_a"))
-                data_b = asyncio.run(get_all_locations_endpoint(character_id="char_b"))
-                data_none = asyncio.run(get_all_locations_endpoint())
+                data_a = get_all_locations_endpoint(character_id="char_a")
+                data_b = get_all_locations_endpoint(character_id="char_b")
+                data_none = get_all_locations_endpoint()
 
             self.assertTrue(any(loc["name"] == "隐秘星台" for loc in data_a["locations"]))
             self.assertTrue(any(reg["id"] == "custom_discovered" for reg in data_a["regions"]))

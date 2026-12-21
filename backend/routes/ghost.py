@@ -72,6 +72,7 @@ from backend.services.turn_workflow import (
     workflow_enabled,
 )
 from backend.services.consequence_service import format_consequence_context
+from backend.services.offline_context_bridge import format_offline_context_for_ai
 from backend.services.npc_simulation_service import format_npc_simulation_context
 from backend.services.npc_agency_service import format_npc_agency_context
 from backend.services import npc_memory_service as memory_runtime
@@ -704,6 +705,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
                 exclude_history=recent_history,
             ),
             "relationship_policy": relationship_policy_context,
+            "offline_context": format_offline_context_for_ai(character),
         }, protected=("rule_context", "player_background"))
         character["_last_context_budget"] = context_budget
         from backend.services.story_summary_service import format_narrative_guidance
@@ -732,6 +734,7 @@ async def environment_interact(request: EnvironmentInteractRequest):
             "npc_memories": context_sections["npc_memories"],
             "narrative_guidance": format_narrative_guidance(character),
             "weather_context": format_weather_context_for_ai(character),
+            "offline_context": context_sections["offline_context"],
         }, (
             context_sections["rule_context"]
             + "\n\n## 长篇叙事导演（只作连贯性建议，不限制探索）\n"
@@ -934,7 +937,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
         if action and speech:
             user_input_display = f"（动作：{action}）对 {request.npc_name} 说：\"{speech}\""
         elif action:
-            user_input_display = f"（动作：{action}）"
+            user_input_display = f"（无声动作：{action}；玩家未开口说话，请以动作与神态回应 {request.npc_name}）"
         elif speech:
             user_input_display = f"对 {request.npc_name} 说：\"{speech}\""
         else:
@@ -971,6 +974,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
             exclude_history=recent_history,
         ),
         "relationship_policy": relationship_policy_context,
+        "offline_context": format_offline_context_for_ai(character),
     }, protected=("rule_context", "player_info", "npc_info"))
     character["_last_context_budget"] = context_budget
     from backend.services.story_summary_service import format_narrative_guidance
@@ -997,6 +1001,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
         "npc_memories": context_sections["npc_memories"],
         "narrative_guidance": format_narrative_guidance(character),
         "weather_context": format_weather_context_for_ai(character),
+        "offline_context": context_sections["offline_context"],
     }, (
         context_sections["rule_context"]
         + "\n\n## 长篇叙事导演（只作连贯性建议，不限制探索）\n"

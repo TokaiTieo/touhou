@@ -118,7 +118,16 @@ class Round2AuditP0FixesTests(unittest.TestCase):
             self.assertEqual(out, "retry-ok")
             self.assertEqual(len(nonstream_calls), 2)
             self.assertTrue(fake_client_1.closed)
-            self.assertEqual(usage_1, {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150})
+            self.assertEqual(
+                usage_1,
+                {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 30,
+                    "total_tokens": 150,
+                    "cached_tokens": 0,
+                    "cache_hit_ratio": 0.0,
+                },
+            )
             self.assertEqual(runtime_1.get("attempts"), 2)
             self.assertTrue(runtime_1.get("compressed"))
 
@@ -149,7 +158,16 @@ class Round2AuditP0FixesTests(unittest.TestCase):
             streamed, usage_2 = asyncio.run(run_stream())
             self.assertEqual(streamed, "幻想乡")
             self.assertEqual(chunks, ["幻想", "乡"])
-            self.assertEqual(usage_2, {"prompt_tokens": 40, "completion_tokens": 15, "total_tokens": 55})
+            self.assertEqual(
+                usage_2,
+                {
+                    "prompt_tokens": 40,
+                    "completion_tokens": 15,
+                    "total_tokens": 55,
+                    "cached_tokens": 0,
+                    "cache_hit_ratio": 0.0,
+                },
+            )
 
             # 1c) Concurrent asyncio tasks do not clobber each other's ContextVar usage/runtime
             async def concurrent_check():

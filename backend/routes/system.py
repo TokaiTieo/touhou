@@ -104,13 +104,13 @@ def _asset_file_response(file_path: Path, *, webp_fallback: bool) -> FileRespons
 
 
 @router.get("/health")
-async def health_check():
+def health_check():
     """健康检查"""
     return {"status": "ok", "version": APP_VERSION, "timestamp": datetime.now().isoformat()}
 
 
 @router.get("/version")
-async def version_info():
+def version_info():
     build = {}
     if getattr(sys, "frozen", False):
         try:
@@ -142,7 +142,7 @@ async def shutdown_app(request: Request):
 
 
 @router.get("/bgm/manifest")
-async def bgm_manifest():
+def bgm_manifest():
     """返回可用的本地 BGM 曲目清单（支持 DATA_DIR/bgm 与内置 bgm/）。"""
     return {"tracks": _scan_bgm_manifest()}
 
@@ -176,7 +176,7 @@ def mount_static_files(app):
                 return f"/avatars/{quote(canonical, safe='')}{suffix}"
             return None
 
-        async def serve_avatar(filename: str, request: Request):
+        def serve_avatar(filename: str, request: Request):
             clean = str(filename or "").strip().lstrip("/")
             alias_target = _avatar_alias_redirect(clean)
             if alias_target:
@@ -206,7 +206,7 @@ def mount_static_files(app):
     if static_dir.exists():
         bound_static_dir = static_dir
 
-        async def serve_favicon():
+        def serve_favicon():
             ico_path = bound_static_dir / "touhou.ico"
             if ico_path.is_file():
                 return FileResponse(
@@ -223,7 +223,7 @@ def mount_static_files(app):
                 )
             raise HTTPException(status_code=404, detail="未找到站点图标")
 
-        async def serve_static_asset(filename: str, request: Request):
+        def serve_static_asset(filename: str, request: Request):
             resolved, webp_fallback = _resolve_asset_with_webp_fallback(
                 [bound_static_dir], filename, request.headers.get("accept", "")
             )
@@ -252,7 +252,7 @@ def mount_static_files(app):
             include_in_schema=False,
         )
 
-    async def serve_bgm(filename: str):
+    def serve_bgm(filename: str):
         clean = str(filename or "").strip().lstrip("/")
         if not clean or ".." in Path(clean).parts or "\\" in clean:
             raise HTTPException(status_code=400, detail="无效的音频路径")

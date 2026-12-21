@@ -1,5 +1,6 @@
 """Durable, idempotent character commands sharing the player turn queue."""
 
+import asyncio
 import hashlib
 import inspect
 import json
@@ -13,17 +14,32 @@ from backend.services.character_view_service import command_result
 
 
 def serialize_character_access(handler):
-    """Queue one existing lifecycle handler without changing its storage logic."""
+    """Queue one existing lifecycle handler without changing its storage logic.
+
+    Sync ``def`` handlers are offloaded via ``asyncio.to_thread`` so file/SQLite
+    I/O never blocks the FastAPI event loop while still respecting the per-character lock.
+    """
+    is_async = inspect.iscoroutinefunction(handler)
+
+    async def _invoke(*args, **kwargs):
+        if is_async:
+            return await handler(*args, **kwargs)
+        return await asyncio.to_thread(handler, *args, **kwargs)
+
     @wraps(handler)
     async def wrapped(*args, **kwargs):
         request = args[0] if args else kwargs.get("request", kwargs.get("character_id"))
         owner = request.get("character_id") if isinstance(request, dict) else getattr(request, "character_id", request if isinstance(request, str) else None)
         if not owner:
-            return await handler(*args, **kwargs)
+            return await _invoke(*args, **kwargs)
         require_identifier(owner)
         try:
-            return await turn_coordinator.execute(character_id=str(owner), turn_id=f"access:{uuid.uuid4()}",
-                kind="command", operation=lambda: handler(*args, **kwargs))
+            return await turn_coordinator.execute(
+                character_id=str(owner),
+                turn_id=f"access:{uuid.uuid4()}",
+                kind="command",
+                operation=lambda: _invoke(*args, **kwargs),
+            )
         except TimeoutError as exc:
             raise HTTPException(status_code=409, detail="角色当前正忙，请稍后重试") from exc
     return wrapped

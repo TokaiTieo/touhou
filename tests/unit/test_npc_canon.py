@@ -1,4 +1,3 @@
-import asyncio
 import copy
 import json
 import tempfile
@@ -160,7 +159,7 @@ class CanonContentTests(unittest.TestCase):
 
     def test_scene_api_has_one_chimata_at_market(self):
         from backend.routes.location import get_npcs_by_scene
-        result = asyncio.run(get_npcs_by_scene("虹龙洞集市"))
+        result = get_npcs_by_scene("虹龙洞集市")
         matches = [npc for npc in result["npcs"] if npc["name"] in ("千亦", "天弓千亦")]
         self.assertEqual([npc["id"] for npc in matches], ["npc_takane"])
 

@@ -239,7 +239,7 @@ class TestRound5P0SecurityAndStorageFixes(unittest.TestCase):
 
             (root / "hero_bom_tasks.json").write_text(json.dumps({"tasks": []}), encoding="utf-8")
             with _patch_chars_dir(root):
-                info = asyncio.run(records_routes.storage_info())
+                info = records_routes.storage_info()
             self.assertEqual(info["character_count"], 2)
 
     def test_c3_ssrf_nonstandard_ipv4_dns_and_stored_key_origin_pinning(self):

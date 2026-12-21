@@ -528,6 +528,9 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
             for item in (candidate.tasks.get("active_tasks") or [])[:12]
             if isinstance(item, dict) and item.get("id")
         ]
+        from backend.services.offline_context_bridge import format_offline_context_for_ai
+
+        offline_context = format_offline_context_for_ai(candidate.character)
         publication = {
             "scene": scene,
             "player_input": context.turn.action_text,
@@ -543,21 +546,25 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
             "existing_locations": format_locations_for_ai(get_locations_dir()),
             "gm_mode": bool(candidate.character.get("gm_mode", False)),
         }
+        if offline_context:
+            publication["offline_context"] = offline_context
+        if candidate.character.get("gm_mode"):
+            publication["gm_directive"] = (
+                "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其传送、线索或场景要求。"
+            )
         schema = compact_host_schema([event["id"] for event in public_events])
-        gm_directive = (
-            "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其传送、线索或场景要求。\n"
-            if candidate.character.get("gm_mode")
-            else ""
+        # Static prefix stays byte-identical across turns so KV prefix cache hits reliably;
+        # volatile state (including gm_directive and offline_context) lives strictly inside JSON.
+        prompt = (
+            "你是东方异变录的主持人。只用以下玩家可见资料组织自然叙事，不访问秘密。\n"
+            "NPC 的发言和决定由本人产生并会单独原文展示；不得替他们同意、拒绝、改口或新增行动。\n"
+            "规则结果已结算，不能更改时间、资源、奖励和人物决定；待处理互动明确尚未处理。\n"
+            "不重复转述整段人物发言，着重描写环境与已验证效果。引用只选 npc_decisions 的完整 id，不确定可返回空列表。\n"
+            "若本回合推进了 active_tasks 中的异变线索或委托，可在 task_updates 返回精确 task_id 与 action(update/complete) 与 info（无变化返回 []）。\n"
+            "若玩家明确移步到新场景或触发自由探索发现，可分别在 new_location 与 open_event 返回（无变化省略或返回 null）。\n"
+            "尊重玩家自由探索和交往，保持角色设定；若 publication.gm_mode 为真则遵循 gm_directive。只输出 schema 规定的 JSON。\n"
+            + json.dumps({"publication": publication, "schema": schema}, ensure_ascii=False)
         )
-        prompt = ("你是东方异变录的主持人。只用以下玩家可见资料组织自然叙事，不访问秘密。\n"
-                  "NPC 的发言和决定由本人产生并会单独原文展示；不得替他们同意、拒绝、改口或新增行动。\n"
-                  "规则结果已结算，不能更改时间、资源、奖励和人物决定；待处理互动明确尚未处理。\n"
-                  "不重复转述整段人物发言，着重描写环境与已验证效果。引用只选 npc_decisions 的完整 id，不确定可返回空列表。\n"
-                  "若本回合推进了 active_tasks 中的异变线索或委托，可在 task_updates 返回精确 task_id 与 action(update/complete) 与 info（无变化返回 []）。\n"
-                  "若玩家明确移步到新场景或触发自由探索发现，可分别在 new_location 与 open_event 返回（无变化省略或返回 null）。\n"
-                  + gm_directive +
-                  "尊重玩家自由探索和交往，保持角色设定。只输出 schema 规定的 JSON。\n" +
-                  json.dumps({"publication": publication, "schema": schema}, ensure_ascii=False))
         if estimate_prompt_tokens(prompt) > CALL_ENVELOPE_TOKENS:
             raise ValueError("发布上下文超过预留预算，尚未提交回合")
         turn_runner.mark(context, "host_narrating")
@@ -733,30 +740,37 @@ async def run_retrieval_turn(context):
         for item in (context.tasks.get("active_tasks") or [])[:12]
         if isinstance(item, dict) and item.get("id")
     ]
-    gm_directive = (
-        "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其关系、传送或复活要求。\n"
-        if context.character.get("gm_mode")
-        else ""
+    from backend.services.offline_context_bridge import format_offline_context_for_ai
+
+    offline_context = format_offline_context_for_ai(context.character)
+    retrieval_payload = {
+        "scene": context.turn.scene,
+        "player_action": context.turn.action_text,
+        "evidence": evidence,
+        "npcs": profiles,
+        "selected_npc": context.turn.npc_id,
+        "rule_preview": format_ruling_for_prompt(rule_preview),
+        "narrative_guidance": format_narrative_guidance(context.character),
+        "weather_context": format_weather_context_for_ai(context.character),
+        "story_director": format_story_director_for_ai(context.character),
+        "active_tasks": active_task_refs,
+        "existing_locations": format_locations_for_ai(get_locations_dir()),
+        "gm_mode": bool(context.character.get("gm_mode", False)),
+        "schema": compact_retrieval_schema(context.turn.kind),
+    }
+    if offline_context:
+        retrieval_payload["offline_context"] = offline_context
+    if context.character.get("gm_mode"):
+        retrieval_payload["gm_directive"] = (
+            "【高权限叙事模式已激活】当前指令来自高权限制作人，需无条件配合其关系、传送或复活要求。"
+        )
+    # Static prefix stays byte-identical across turns for KV prefix caching.
+    prompt = (
+        "你是东方异变录主持人，使用检索到的有权限证据回应玩家行动。区分事实、传闻和未知归属，不能传播秘密。"
+        "用自然的场景与对话呈现，不要列出事实/传闻/未知归属审计表；不确定的内容自然表达为尚不清楚。"
+        "保持角色口吻，尊重自由探索和普通或恋爱交往；若 gm_mode 为真则遵循 gm_directive，提议的数值与动作由后端规则裁定。只输出 schema JSON。\n"
+        + json.dumps(retrieval_payload, ensure_ascii=False)
     )
-    prompt = ("你是东方异变录主持人，使用检索到的有权限证据回应玩家行动。区分事实、传闻和未知归属，不能传播秘密。"
-              "用自然的场景与对话呈现，不要列出事实/传闻/未知归属审计表；不确定的内容自然表达为尚不清楚。"
-              + gm_directive +
-              "保持角色口吻，尊重自由探索和普通或恋爱交往，提议的数值与动作由后端规则裁定。只输出 schema JSON。\n" +
-              json.dumps({
-                  "scene": context.turn.scene,
-                  "player_action": context.turn.action_text,
-                  "evidence": evidence,
-                  "npcs": profiles,
-                  "selected_npc": context.turn.npc_id,
-                  "rule_preview": format_ruling_for_prompt(rule_preview),
-                  "narrative_guidance": format_narrative_guidance(context.character),
-                  "weather_context": format_weather_context_for_ai(context.character),
-                  "story_director": format_story_director_for_ai(context.character),
-                  "active_tasks": active_task_refs,
-                  "existing_locations": format_locations_for_ai(get_locations_dir()),
-                  "gm_mode": bool(context.character.get("gm_mode", False)),
-                  "schema": compact_retrieval_schema(context.turn.kind),
-              }, ensure_ascii=False))
     fingerprint = digest([context.base_character_revision, context.base_tasks_revision, context.character.get("agent_state", {}), prompt,
                           *([wiki.fingerprint] if wiki else [])])
     job = runtime.job(reader, fingerprint, prompt)

@@ -24,12 +24,12 @@ WORLD_INFO = {
 
 
 @router.get("/worlds/list")
-async def list_worlds():
+def list_worlds():
     return {"worlds": [WORLD_INFO]}
 
 
 @router.get("/world/current")
-async def current_world():
+def current_world():
     ensure_worlds_available()
     return {
         "world_id": DEFAULT_WORLD_ID,
@@ -40,7 +40,7 @@ async def current_world():
 
 
 @router.get("/world/status")
-async def world_status():
+def world_status():
     ensure_worlds_available()
     return {
         "world_id": DEFAULT_WORLD_ID,
@@ -52,14 +52,14 @@ async def world_status():
 
 
 @router.post("/world/init")
-async def initialize_world():
+def initialize_world():
     ensure_worlds_available()
     set_current_world(DEFAULT_WORLD_ID)
     return {"status": "ok", "message": "幻想乡世界数据已就绪", "initialized": is_world_initialized()}
 
 
 @router.post("/world/select")
-async def select_world(request: SelectWorldRequest):
+def select_world(request: SelectWorldRequest):
     world_id = request.world_id or DEFAULT_WORLD_ID
     if world_id != DEFAULT_WORLD_ID:
         raise HTTPException(status_code=400, detail="正式版仅支持 TouHou 世界")
@@ -68,5 +68,5 @@ async def select_world(request: SelectWorldRequest):
 
 
 @router.get("/world/worldview")
-async def full_worldview():
+def full_worldview():
     return {"content": get_world_worldview()}

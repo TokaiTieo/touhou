@@ -291,7 +291,7 @@ async def delete_history(request: DeleteHistoryRequest):
 
 
 @router.get("/tasks")
-async def get_tasks(character_id: str):
+def get_tasks(character_id: str):
     tasks_data = load_tasks(character_id)
     character = load_character(character_id)
     if character:
@@ -372,7 +372,7 @@ async def delete_task(request: DeleteTaskRequest):
 
 
 @router.get("/relationships")
-async def get_relationships(character_id: str):
+def get_relationships(character_id: str):
     character = _require_character(character_id)
     get_current_relationships(character)
     return {
@@ -399,7 +399,7 @@ async def set_spellcard_loadout(request: SpellcardLoadoutRequest):
 
 
 @router.get("/life")
-async def get_life_state(character_id: str):
+def get_life_state(character_id: str):
     from backend.services.life_simulation_service import life_view
     return life_view(_require_character(character_id))
 
@@ -489,7 +489,7 @@ async def update_onboarding(request: OnboardingRequest):
 
 
 @router.get("/character_journal")
-async def get_character_journal(character_id: str, view: str = "full"):
+def get_character_journal(character_id: str, view: str = "full"):
     from backend.services.progression_service import SPELLCARD_TRAITS, get_active_faction_perks
     from backend.services.relationship_dynamics_service import BOND_ARCHETYPES, get_bond_summary
     from backend.services.story_summary_service import ensure_narrative_preferences, ensure_promises_ledger
@@ -560,7 +560,7 @@ async def get_character_journal(character_id: str, view: str = "full"):
 
 
 @router.get("/snapshots")
-async def get_character_snapshots(character_id: str):
+def get_character_snapshots(character_id: str):
     _require_character(character_id)
     snapshots = list_character_snapshots(character_id)
     return {"snapshots": snapshots}
@@ -568,7 +568,7 @@ async def get_character_snapshots(character_id: str):
 
 @router.post("/snapshots/restore")
 @serialize_character_access
-async def restore_snapshot(request: RestoreSnapshotRequest):
+def restore_snapshot(request: RestoreSnapshotRequest):
     _require_character(request.character_id)
     try:
         return restore_character_snapshot(
@@ -587,7 +587,7 @@ async def restore_snapshot(request: RestoreSnapshotRequest):
 
 
 @router.get("/save_health")
-async def get_save_health(character_id: str):
+def get_save_health(character_id: str):
     characters_dir = get_characters_dir()
     report = inspect_character_file(contained_path(characters_dir, f"{require_identifier(character_id)}.json"))
     snapshots = inspect_character_snapshots(character_id)
@@ -601,7 +601,7 @@ async def get_save_health(character_id: str):
 
 @router.post("/save_health/repair")
 @serialize_character_access
-async def repair_save(request: RepairSaveRequest):
+def repair_save(request: RepairSaveRequest):
     character_id = str(request.character_id or "").strip()
     if not character_id:
         raise HTTPException(status_code=400, detail="缺少 character_id")
@@ -635,7 +635,7 @@ async def repair_save(request: RepairSaveRequest):
 
 
 @router.get("/export_character/{character_id}")
-async def export_character(character_id: str):
+def export_character(character_id: str):
     character = _require_character(character_id)
     exported = portable_character(character)
     exported["tasks_export"] = load_tasks(character_id)
@@ -698,7 +698,7 @@ def _sanitize_imported_tasks(raw_tasks) -> dict:
 
 
 @router.post("/import_character")
-async def import_character(request: ImportCharacterRequest):
+def import_character(request: ImportCharacterRequest):
     if isinstance(request, dict):
         request = ImportCharacterRequest.model_validate(request)
     payload = request.character_data
@@ -765,7 +765,7 @@ async def import_character(request: ImportCharacterRequest):
 
 
 @router.get("/storage_info")
-async def storage_info():
+def storage_info():
     characters_dir = get_characters_dir()
     files = [path for path in characters_dir.rglob("*") if path.is_file()]
     return {
@@ -777,7 +777,7 @@ async def storage_info():
 
 @router.post("/archive_character")
 @serialize_character_access
-async def archive_character(request: ArchiveCharacterRequest):
+def archive_character(request: ArchiveCharacterRequest):
     import shutil
 
     character_id = str(request.character_id or "").strip()
@@ -821,7 +821,7 @@ async def archive_character(request: ArchiveCharacterRequest):
 
 
 @router.get("/npc_memories")
-async def get_npc_memories(character_id: str, npc_name: Optional[str] = None, offset: int = 0, limit: Optional[int] = None):
+def get_npc_memories(character_id: str, npc_name: Optional[str] = None, offset: int = 0, limit: Optional[int] = None):
     character = _require_character(character_id)
     memories = character.get("npc_memories", {})
     summaries = character.get("npc_memory_summaries", {})
@@ -841,7 +841,7 @@ async def get_npc_memories(character_id: str, npc_name: Optional[str] = None, of
 
 
 @router.get("/conversation_history")
-async def conversation_page(character_id: str, before_id: Optional[str] = None, limit: int = 80, query: str = ""):
+def conversation_page(character_id: str, before_id: Optional[str] = None, limit: int = 80, query: str = ""):
     character = _require_character(character_id)
     try:
         return history_page(character, before_id, limit, query)
@@ -850,7 +850,7 @@ async def conversation_page(character_id: str, before_id: Optional[str] = None, 
 
 
 @router.get("/export_feedback")
-async def export_feedback(character_id: str):
+def export_feedback(character_id: str):
     character = portable_character(_require_character(character_id))
     tasks = load_tasks(character_id)
     payload = {
@@ -924,7 +924,7 @@ from backend.models.requests import (
 
 @router.post("/snapshots/create")
 @serialize_character_access
-async def create_named_snapshot(request: CreateSnapshotRequest):
+def create_named_snapshot(request: CreateSnapshotRequest):
     """创建命名的故事分支快照，支持随时回退或创建平行世界线"""
     with character_write_lock(request.character_id):
         character = _require_character(request.character_id)
@@ -1056,7 +1056,7 @@ async def choose_bond_track(request: BondTrackRequest):
 
 
 @router.get("/codex")
-async def get_gensokyo_codex(character_id: Optional[str] = None):
+def get_gensokyo_codex(character_id: Optional[str] = None):
     """获取跨存档幻想乡图鉴（若提供 character_id 则先同步当前存档 Canonical 成就）"""
     from backend.services.codex_service import codex_summary, sync_character_to_codex
 
@@ -1068,7 +1068,7 @@ async def get_gensokyo_codex(character_id: Optional[str] = None):
 
 
 @router.get("/world_services")
-async def get_world_services(character_id: str):
+def get_world_services(character_id: str):
     """获取当前地点的商店、神社赛钱祈愿、NPC以物易物、节庆与文文。新闻"""
     from backend.services.world_economy_service import get_world_services_view
     character = _require_character(character_id)

@@ -49,21 +49,15 @@ export async function handleSendMessage() {
         return;
     }
     
-    // 对话模式
-    if (state.isInDialogue && state.currentDialogueNPC && speech) {
+    // 对话模式（支持台词、动作+台词以及纯动作如 *敲了敲门* / 递茶）
+    if (state.isInDialogue && state.currentDialogueNPC && (action || speech)) {
         state.isWaitingForAI = true;
         updateInputsDisabled(true, false);
         try { await sendDialogueMessage(action, speech); }
         finally { state.isWaitingForAI = false; updateInputsDisabled(state.currentSession.isDead); }
         return;
     }
-    
-    // 对话模式但有动作无语言
-    if (state.isInDialogue && state.currentDialogueNPC && action && !speech) {
-        showToast('请填写想对 NPC 说的话', 2000);
-        return;
-    }
-    
+
     // 环境交互
     state.isWaitingForAI = true;
     updateInputsDisabled(true, false);

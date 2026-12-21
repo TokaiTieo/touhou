@@ -248,7 +248,7 @@ class CharacterStatusUpdateRequest(BaseModel):
 
 
 @router.post("/gm_grant")
-async def request_gm_grant_endpoint(request: GmGrantRequest):
+def request_gm_grant_endpoint(request: GmGrantRequest):
     """轻量校验高权限口令并签发服务端一次性 GM 令牌（不触发 LLM 调用）。"""
     candidate = "\n".join(
         part for part in (request.text, request.keyword)
@@ -429,14 +429,14 @@ async def validate_character(request: ValidateCharacterRequest):
 
 
 @router.get("/origin_presets")
-async def list_origin_presets():
+def list_origin_presets():
     """获取东方幻想乡开局出身预设"""
     from backend.services.world_economy_service import get_origin_presets
     return {"presets": get_origin_presets()}
 
 
 @router.post("/create_character")
-async def create_character_endpoint(request: CreateCharacterRequest):
+def create_character_endpoint(request: CreateCharacterRequest):
     """Retry a single submitted form without reusing names as save identities."""
     operation = request.operation_id
     # Only the server chooses filenames. Modern forms keep one random operation
@@ -630,7 +630,7 @@ def _create_record(request: CreateCharacterRequest, character_id: str, signature
 
 @router.post("/load_character")
 @serialize_character_access
-async def load_character_endpoint(request: LoadCharacterRequest):
+def load_character_endpoint(request: LoadCharacterRequest):
     """加载角色"""
     character = load_character(request.character_id)
     
@@ -694,7 +694,7 @@ async def load_character_endpoint(request: LoadCharacterRequest):
 
 
 @router.get("/list_characters")
-async def list_characters_endpoint():
+def list_characters_endpoint():
     """获取角色列表"""
     characters = get_all_characters()
     result = []
@@ -723,7 +723,7 @@ async def list_characters_endpoint():
 
 @router.delete("/delete_character/{character_id}")
 @serialize_character_access
-async def delete_character_endpoint(character_id: str):
+def delete_character_endpoint(character_id: str):
     """删除角色并清理附属任务与快照目录"""
     import shutil
 
@@ -777,7 +777,7 @@ async def delete_character_endpoint(character_id: str):
 
 @router.post("/update_status")
 @serialize_character_access
-async def update_status_endpoint(request: CharacterStatusUpdateRequest):
+def update_status_endpoint(request: CharacterStatusUpdateRequest):
     """更新角色状态"""
     character = load_character(request.character_id)
     
@@ -816,7 +816,7 @@ async def update_status_endpoint(request: CharacterStatusUpdateRequest):
 
 
 @router.get("/character/{character_id}")
-async def get_character_endpoint(character_id: str, view: str = "full"):
+def get_character_endpoint(character_id: str, view: str = "full"):
     """获取角色详情"""
     character = load_character(character_id)
     

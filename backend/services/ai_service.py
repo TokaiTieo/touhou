@@ -29,9 +29,14 @@ from backend.utils.ai_json import clean_json_response, safe_json_loads
 from backend.services.ai_diagnostics_service import classify_ai_error, missing_key_error
 from backend.services.ai_provider_service import (
     DEFAULT_MODELS,
+    detect_unsupported_capability,
+    is_capability_unsupported,
+    is_keyless_local_url,
+    mark_capability_unsupported,
     normalize_base_url,
     normalize_models,
     provider_descriptor,
+    structured_request_options,
 )
 
 # AI 调用超时（秒）
@@ -107,20 +112,102 @@ def _schedule_client_close(client, loop=None) -> None:
         logger.debug("Failed to schedule async OpenAI client close", exc_info=True)
 
 
+def _usage_field(obj, name: str, default=None):
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
+
+
+def _extract_cached_tokens(usage) -> int:
+    """Normalize provider-specific KV prefix cache hit token counts."""
+    details = _usage_field(usage, "prompt_tokens_details")
+    candidates = (
+        _usage_field(details, "cached_tokens"),
+        _usage_field(usage, "prompt_cache_hit_tokens"),
+        _usage_field(usage, "cache_read_input_tokens"),
+        _usage_field(usage, "cached_content_token_count"),
+        _usage_field(usage, "cached_tokens"),
+    )
+    for value in candidates:
+        if value is not None:
+            try:
+                parsed = int(value)
+                if parsed >= 0:
+                    return parsed
+            except (TypeError, ValueError):
+                continue
+    return 0
+
+
 def _normalize_usage(usage=None) -> dict:
     if not usage:
         return {}
-    if isinstance(usage, dict):
-        return {
-            "prompt_tokens": int(usage.get("prompt_tokens", 0) or 0),
-            "completion_tokens": int(usage.get("completion_tokens", 0) or 0),
-            "total_tokens": int(usage.get("total_tokens", 0) or 0),
-        }
+    prompt_tokens = max(0, int(_usage_field(usage, "prompt_tokens", 0) or 0))
+    completion_tokens = max(0, int(_usage_field(usage, "completion_tokens", 0) or 0))
+    total_tokens = max(0, int(_usage_field(usage, "total_tokens", 0) or 0))
+    cached_tokens = _extract_cached_tokens(usage)
+    if prompt_tokens > 0:
+        cached_tokens = min(cached_tokens, prompt_tokens)
+    cache_hit_ratio = round(cached_tokens / prompt_tokens, 4) if prompt_tokens > 0 else 0.0
     return {
-        "prompt_tokens": int(getattr(usage, "prompt_tokens", 0) or 0),
-        "completion_tokens": int(getattr(usage, "completion_tokens", 0) or 0),
-        "total_tokens": int(getattr(usage, "total_tokens", 0) or 0),
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": total_tokens,
+        "cached_tokens": cached_tokens,
+        "cache_hit_ratio": cache_hit_ratio,
     }
+
+
+def _strip_auth_header_sync(request) -> None:
+    request.headers.pop("authorization", None)
+
+
+async def _strip_auth_header_async(request) -> None:
+    request.headers.pop("authorization", None)
+
+
+def build_openai_client(
+    *,
+    api_key: str,
+    base_url: str,
+    timeout: float = AI_TIMEOUT,
+    max_retries: int = 0,
+    async_mode: bool = False,
+):
+    """Build OpenAI/AsyncOpenAI client; omit Authorization header cleanly for keyless local endpoints."""
+    cleaned_key = str(api_key or "").strip()
+    keyless = not cleaned_key
+    kwargs = {
+        "api_key": cleaned_key if cleaned_key else "local-no-key",
+        "base_url": base_url,
+        "timeout": timeout,
+        "max_retries": max_retries,
+    }
+    if async_mode:
+        if httpx is not None:
+            http_client_cls = DefaultAsyncHttpxClient or httpx.AsyncClient
+            client_kwargs = {
+                "follow_redirects": True,
+                "timeout": httpx.Timeout(float(timeout), connect=10.0),
+                "limits": httpx.Limits(
+                    max_connections=max(8, AI_MAX_CONCURRENT * 2),
+                    max_keepalive_connections=max(4, AI_MAX_CONCURRENT),
+                    keepalive_expiry=30.0,
+                ),
+            }
+            if keyless:
+                client_kwargs["event_hooks"] = {"request": [_strip_auth_header_async]}
+            kwargs["http_client"] = http_client_cls(**client_kwargs)
+        return AsyncOpenAI(**kwargs)
+    if keyless and httpx is not None:
+        kwargs["http_client"] = httpx.Client(
+            follow_redirects=True,
+            timeout=httpx.Timeout(float(timeout), connect=10.0),
+            event_hooks={"request": [_strip_auth_header_sync]},
+        )
+    return OpenAI(**kwargs)
 
 
 def compress_prompt(prompt: str, max_chars: int = None):
@@ -326,37 +413,43 @@ class AIService:
     def _remember_runtime(self, runtime=None):
         _service_runtime_var.set(dict(runtime or {}))
     
+    @property
+    def is_keyless_local(self) -> bool:
+        return is_keyless_local_url(self.base_url)
+
+    @property
+    def is_ready(self) -> bool:
+        return bool(getattr(self, "_has_key", False) or self.is_keyless_local)
+
+    @property
+    def auth_mode(self) -> str:
+        if getattr(self, "_has_key", False):
+            return "api_key"
+        if self.is_keyless_local:
+            return "local_keyless"
+        return "unconfigured"
+
     def _make_client(self):
-        if not self._has_key:
+        if not self.is_ready:
             return None
-        return OpenAI(
-            api_key=self._api_key,
+        return build_openai_client(
+            api_key=self._api_key if self._has_key else "",
             base_url=self._base_url,
             timeout=AI_TIMEOUT,
             max_retries=0,
+            async_mode=False,
         )
 
     def _make_async_client(self):
-        if not self._has_key:
+        if not self.is_ready:
             return None
-        kwargs = {
-            "api_key": self._api_key,
-            "base_url": self._base_url,
-            "timeout": AI_TIMEOUT,
-            "max_retries": 0,
-        }
-        if httpx is not None:
-            http_client_cls = DefaultAsyncHttpxClient or httpx.AsyncClient
-            kwargs["http_client"] = http_client_cls(
-                follow_redirects=True,
-                timeout=httpx.Timeout(float(AI_TIMEOUT), connect=10.0),
-                limits=httpx.Limits(
-                    max_connections=max(8, AI_MAX_CONCURRENT * 2),
-                    max_keepalive_connections=max(4, AI_MAX_CONCURRENT),
-                    keepalive_expiry=30.0,
-                ),
-            )
-        return AsyncOpenAI(**kwargs)
+        return build_openai_client(
+            api_key=self._api_key if self._has_key else "",
+            base_url=self._base_url,
+            timeout=AI_TIMEOUT,
+            max_retries=0,
+            async_mode=True,
+        )
 
     def _get_async_client(self):
         """Return (client, pooled) reusing persistent AsyncOpenAI per (base_url, api_key, loop)."""
@@ -457,7 +550,7 @@ class AIService:
         """Coroutine-cancellable AsyncOpenAI call returning (text, usage, error, runtime)."""
         started_at = time.perf_counter()
         requested_model = self.model
-        if not self._has_key:
+        if not self.is_ready:
             error = missing_key_error()
             runtime = {
                 "requested_model": requested_model,
@@ -493,19 +586,18 @@ class AIService:
             }
             return f"【AI调用失败】{error['message']}", {}, error, runtime
 
-        from backend.services.ai_provider_service import structured_request_options
-
         attempts = []
         last_error = None
         partial_output = False
+        is_local = self.is_keyless_local
         try:
             for model_index, model_name in enumerate(models):
                 if cancelled and cancelled.is_set():
-                    last_error = classify_ai_error("timeout")
+                    last_error = classify_ai_error("timeout", is_local=is_local)
                     break
                 for attempt in range(1, max_attempts + 1):
                     if cancelled and cancelled.is_set():
-                        last_error = classify_ai_error("timeout")
+                        last_error = classify_ai_error("timeout", is_local=is_local)
                         break
                     options = {}
                     if structured:
@@ -526,15 +618,33 @@ class AIService:
                                 "stream": True,
                                 **options,
                             }
-                            try:
-                                stream = await client.chat.completions.create(
-                                    **request_options,
-                                    stream_options={"include_usage": True},
-                                )
-                            except Exception as stream_exc:
-                                if "stream_options" not in str(stream_exc).lower():
+                            stream = None
+                            for _cap_round in range(4):
+                                try:
+                                    use_stream_opts = not is_capability_unsupported(
+                                        self.base_url, model_name, "stream_options"
+                                    )
+                                    if use_stream_opts:
+                                        stream = await client.chat.completions.create(
+                                            **request_options,
+                                            stream_options={"include_usage": True},
+                                        )
+                                    else:
+                                        stream = await client.chat.completions.create(**request_options)
+                                    break
+                                except Exception as stream_exc:
+                                    sent = dict(request_options)
+                                    if not is_capability_unsupported(self.base_url, model_name, "stream_options"):
+                                        sent["stream_options"] = {"include_usage": True}
+                                    cap = detect_unsupported_capability(stream_exc, sent)
+                                    if cap == "stream_options":
+                                        mark_capability_unsupported(self.base_url, model_name, "stream_options")
+                                        continue
+                                    if cap and cap in request_options:
+                                        mark_capability_unsupported(self.base_url, model_name, cap)
+                                        request_options.pop(cap, None)
+                                        continue
                                     raise
-                                stream = await client.chat.completions.create(**request_options)
                             async for chunk in stream:
                                 if cancelled and cancelled.is_set():
                                     closer = getattr(stream, "close", None)
@@ -564,7 +674,7 @@ class AIService:
                                     else:
                                         leading_ws.append(text)
                             if cancelled and cancelled.is_set():
-                                last_error = classify_ai_error("timeout")
+                                last_error = classify_ai_error("timeout", is_local=is_local)
                                 partial_output = emitted_non_ws
                                 attempts.append({
                                     "model": model_name,
@@ -589,13 +699,24 @@ class AIService:
                             }
                             return joined, captured_usage, {}, runtime
 
-                        response = await client.chat.completions.create(
-                            model=model_name,
-                            messages=messages,
-                            temperature=temperature,
-                            timeout=attempt_timeout,
-                            **options,
-                        )
+                        response = None
+                        for _cap_round in range(3):
+                            try:
+                                response = await client.chat.completions.create(
+                                    model=model_name,
+                                    messages=messages,
+                                    temperature=temperature,
+                                    timeout=attempt_timeout,
+                                    **options,
+                                )
+                                break
+                            except Exception as cap_exc:
+                                cap = detect_unsupported_capability(cap_exc, options)
+                                if cap and cap in options:
+                                    mark_capability_unsupported(self.base_url, model_name, cap)
+                                    options.pop(cap, None)
+                                    continue
+                                raise
                         choices = getattr(response, "choices", None) or []
                         if not choices:
                             raise ValueError("AI 响应缺少 choices")
@@ -621,7 +742,7 @@ class AIService:
                     except asyncio.CancelledError:
                         raise
                     except Exception as exc:
-                        last_error = classify_ai_error(exc)
+                        last_error = classify_ai_error(exc, is_local=is_local)
                         attempts.append({
                             "model": model_name,
                             "attempt": attempt,
@@ -637,7 +758,7 @@ class AIService:
                             await asyncio.sleep(delay)
                             continue
                         break
-                if partial_output or (cancelled and cancelled.is_set()) or (last_error and last_error["code"] in ("authentication", "quota", "missing_key")):
+                if partial_output or (cancelled and cancelled.is_set()) or (last_error and last_error["code"] in ("authentication", "quota", "missing_key", "local_unreachable")):
                     break
         finally:
             if not pooled:
@@ -804,27 +925,40 @@ class AIService:
         attempt_timeout = _per_attempt_timeout(single_attempt, len(models))
         client = active_client.with_options(max_retries=0) if (single_attempt and hasattr(active_client, "with_options")) else active_client
         request_limits = {"max_tokens": max(1, int(max_output_tokens))} if max_output_tokens is not None else {}
-        from backend.services.ai_provider_service import structured_request_options
         attempts = []
         final_error = None
+        is_local = self.is_keyless_local
         for model_index, model_name in enumerate(models):
             if cancelled and cancelled.is_set():
-                final_error = classify_ai_error("timeout")
+                final_error = classify_ai_error("timeout", is_local=is_local)
                 break
             for attempt in range(1, max_attempts + 1):
                 if cancelled and cancelled.is_set():
-                    final_error = classify_ai_error("timeout")
+                    final_error = classify_ai_error("timeout", is_local=is_local)
                     break
                 try:
                     self._remember_error()
-                    response = client.chat.completions.create(
-                        model=model_name,
-                        messages=messages,
-                        temperature=temperature,
-                        timeout=attempt_timeout,
-                        **request_limits,
-                        **(structured_request_options(self.base_url, model_name) if structured else {}),
-                    )
+                    call_options = dict(request_limits)
+                    if structured:
+                        call_options.update(structured_request_options(self.base_url, model_name))
+                    response = None
+                    for _cap_round in range(3):
+                        try:
+                            response = client.chat.completions.create(
+                                model=model_name,
+                                messages=messages,
+                                temperature=temperature,
+                                timeout=attempt_timeout,
+                                **call_options,
+                            )
+                            break
+                        except Exception as cap_exc:
+                            cap = detect_unsupported_capability(cap_exc, call_options)
+                            if cap and cap in call_options:
+                                mark_capability_unsupported(self.base_url, model_name, cap)
+                                call_options.pop(cap, None)
+                                continue
+                            raise
                     choices = getattr(response, "choices", None) or []
                     if not choices:
                         raise ValueError("AI 响应缺少 choices")
@@ -846,7 +980,7 @@ class AIService:
                     })
                     return content
                 except Exception as exc:
-                    final_error = classify_ai_error(exc)
+                    final_error = classify_ai_error(exc, is_local=is_local)
                     attempts.append({
                         "model": model_name,
                         "attempt": attempt,
@@ -941,15 +1075,16 @@ class AIService:
         max_attempts = max(1, min(4, int(os.environ.get("TOUHOU_AI_MAX_ATTEMPTS", "2") or 2)))
         attempt_timeout = _per_attempt_timeout(False, len(models))
         attempts = []
-        error = classify_ai_error("unknown")
+        is_local = self.is_keyless_local
+        error = classify_ai_error("unknown", is_local=is_local)
         partial_output = False
         for model_index, model_name in enumerate(models):
             if cancelled and cancelled.is_set():
-                error = classify_ai_error("timeout")
+                error = classify_ai_error("timeout", is_local=is_local)
                 break
             for attempt in range(1, max_attempts + 1):
                 if cancelled and cancelled.is_set():
-                    error = classify_ai_error("timeout")
+                    error = classify_ai_error("timeout", is_local=is_local)
                     break
                 emitted_non_ws = False
                 try:
@@ -964,15 +1099,33 @@ class AIService:
                     }
                     if max_output_tokens is not None:
                         request_options["max_tokens"] = int(max_output_tokens)
-                    try:
-                        response = active_client.chat.completions.create(
-                            **request_options,
-                            stream_options={"include_usage": True},
-                        )
-                    except Exception as exc:
-                        if "stream_options" not in str(exc).lower():
+                    response = None
+                    for _cap_round in range(3):
+                        try:
+                            use_stream_opts = not is_capability_unsupported(
+                                self.base_url, model_name, "stream_options"
+                            )
+                            if use_stream_opts:
+                                response = active_client.chat.completions.create(
+                                    **request_options,
+                                    stream_options={"include_usage": True},
+                                )
+                            else:
+                                response = active_client.chat.completions.create(**request_options)
+                            break
+                        except Exception as exc:
+                            sent = dict(request_options)
+                            if not is_capability_unsupported(self.base_url, model_name, "stream_options"):
+                                sent["stream_options"] = {"include_usage": True}
+                            cap = detect_unsupported_capability(exc, sent)
+                            if cap == "stream_options":
+                                mark_capability_unsupported(self.base_url, model_name, "stream_options")
+                                continue
+                            if cap and cap in request_options:
+                                mark_capability_unsupported(self.base_url, model_name, cap)
+                                request_options.pop(cap, None)
+                                continue
                             raise
-                        response = active_client.chat.completions.create(**request_options)
                     leading_ws = []
                     for chunk in response:
                         if cancelled and cancelled.is_set():
@@ -1021,7 +1174,7 @@ class AIService:
                     })
                     return
                 except Exception as exc:
-                    error = classify_ai_error(exc)
+                    error = classify_ai_error(exc, is_local=is_local)
                     attempts.append({
                         "model": model_name,
                         "attempt": attempt,
@@ -1041,7 +1194,7 @@ class AIService:
                             time.sleep(delay)
                         continue
                     break
-            if partial_output or (cancelled and cancelled.is_set()) or error["code"] in ("authentication", "quota", "missing_key"):
+            if partial_output or (cancelled and cancelled.is_set()) or error["code"] in ("authentication", "quota", "missing_key", "local_unreachable"):
                 break
         self._remember_usage()
         self._remember_error(error)

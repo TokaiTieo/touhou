@@ -1,4 +1,3 @@
-import asyncio
 import copy
 import json
 import tempfile
@@ -48,7 +47,7 @@ class StorageSafetyTests(unittest.TestCase):
         from backend.routes.records import import_character
         value = {**character(), "character_id": "../outside", "custom": {"keep": True}}
         with tempfile.TemporaryDirectory() as directory, patch.object(storage, "get_characters_dir", return_value=Path(directory)), patch("backend.routes.records.get_characters_dir", return_value=Path(directory)):
-            result = asyncio.run(import_character({"character_data": value}))
+            result = import_character({"character_data": value})
             loaded = storage.load_character(result["character_id"])
             self.assertEqual(loaded["custom"], value["custom"])
             self.assertEqual(loaded["import_origin"]["character_id"], "../outside")
@@ -132,7 +131,7 @@ class LongHistoryTests(unittest.TestCase):
             self.assertEqual(all_history(storage.load_character(branch_id))[0]["rating"], "good")
             exported = portable_character(original)
             self.assertFalse(exported["conversation_archive"]["chunks"])
-            imported = asyncio.run(import_character({"character_data": exported}))
+            imported = import_character({"character_data": exported})
             self.assertEqual(all_history(storage.load_character(imported["character_id"])), exported["conversation_history"])
 
     def test_archive_write_does_not_commit_a_failed_transaction(self):

@@ -1,5 +1,7 @@
 """Local story commands use the same queue, revision check and save as normal turns."""
 
+import asyncio
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -36,7 +38,7 @@ def _page(character_id):
 
 
 @router.get("/lantern")
-async def read_lantern(character_id: str):
+def read_lantern(character_id: str):
     return _page(character_id)[1]
 
 
@@ -55,5 +57,5 @@ async def follow_lantern(request: LanternCommand):
     receipt = await execute_character_command(
         request.character_id, request.operation_id, {"command": "lantern", **fields}, change,
     )
-    current, page = _page(request.character_id)
+    current, page = await asyncio.to_thread(_page, request.character_id)
     return {"receipt": receipt, "page": page, "character": character_state(current)}

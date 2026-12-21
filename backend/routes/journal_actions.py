@@ -1,5 +1,7 @@
 """Shared, retry-safe transport for optional activities kept in the current save."""
 
+import asyncio
+
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -46,5 +48,5 @@ async def record_page(request, *, namespace, view, settle, conflict, create_snap
         create_snapshot=create_snapshot, after_commit=after_commit,
     )
     # Return the latest book even if a delayed retry found an older receipt.
-    current, page = read_page(request.character_id, view)
+    current, page = await asyncio.to_thread(read_page, request.character_id, view)
     return {"receipt": receipt, "page": page, "character": character_state(current)}

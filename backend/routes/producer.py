@@ -98,7 +98,7 @@ async def state(character_id: str, memory_offset: int = 0, memory_limit: int = 8
 
 
 @router.get("/producer_console/content")
-async def get_content(character_id: str, path: str = ""):
+def get_content(character_id: str, path: str = ""):
     _character(character_id)
     world_root = WORLDS_DIR / DEFAULT_WORLD_ID
     if not path:
@@ -110,7 +110,7 @@ async def get_content(character_id: str, path: str = ""):
 
 
 @router.post("/producer_console/content/validate")
-async def validate_content(request: dict):
+def validate_content(request: dict):
     _character(request.get("character_id"))
     try:
         result = validate_editable_content(
@@ -122,7 +122,7 @@ async def validate_content(request: dict):
 
 
 @router.post("/producer_console/content/save")
-async def save_content(request: dict):
+def save_content(request: dict):
     _character(request.get("character_id"))
     try:
         result = save_editable_content(
@@ -142,7 +142,7 @@ async def save_content(request: dict):
 
 
 @router.get("/producer_console/content/backups")
-async def content_backups(character_id: str, path: str):
+def content_backups(character_id: str, path: str):
     _character(character_id)
     try:
         backups = list_content_backups(
@@ -154,7 +154,7 @@ async def content_backups(character_id: str, path: str):
 
 
 @router.post("/producer_console/content/restore_backup")
-async def content_restore_backup(request: dict):
+def content_restore_backup(request: dict):
     _character(request.get("character_id"))
     try:
         result = restore_content_backup(
@@ -188,7 +188,7 @@ async def run_evaluation(request: dict, http_request: Request = None):
 
 
 @router.post("/producer_console/evaluation/review")
-async def review_evaluation(request: dict):
+def review_evaluation(request: dict):
     character = _character(request.get("character_id"))
     try:
         path = contained_path(DATA_DIR / "evaluations", require_identifier(request.get("report_id")) + ".json")
@@ -213,7 +213,7 @@ async def review_evaluation(request: dict):
 
 
 @router.get("/producer_console/evaluation/latest")
-async def latest_evaluation(character_id: str):
+def latest_evaluation(character_id: str):
     _character(character_id)
     paths = sorted((DATA_DIR / "evaluations").glob("live_*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
     for path in paths:
@@ -239,7 +239,7 @@ async def maintain_memory(request: dict):
 
 
 @router.get("/producer_console/diagnostic_bundle")
-async def diagnostic_bundle(character_id: str):
+def diagnostic_bundle(character_id: str):
     character = _character(character_id)
     payload = build_diagnostic_bundle(character, load_tasks(character_id), DISPLAY_VERSION)
     buffer = io.BytesIO()
@@ -258,7 +258,7 @@ async def diagnostic_bundle(character_id: str):
 
 
 @router.get("/producer_console/diagnostics")
-async def diagnostic_page(character_id: str, offset: int = 0, limit: int = 20):
+def diagnostic_page(character_id: str, offset: int = 0, limit: int = 20):
     character = _character(character_id)
     items = list(reversed(character.get("turn_diagnostics_history", [])))
     start, count = max(0, offset), max(1, min(100, limit))
@@ -395,7 +395,7 @@ async def compress_memory(request: dict):
 
 
 @router.get("/producer_console/memory/archive")
-async def memory_archive(character_id: str, npc_name: str, offset: int = 0, limit: int = 30):
+def memory_archive(character_id: str, npc_name: str, offset: int = 0, limit: int = 30):
     character = _character(character_id)
     archive = character.get("npc_memory_archive", {}).get(npc_name, [])
     offset, limit = max(0, offset), max(1, min(100, limit))

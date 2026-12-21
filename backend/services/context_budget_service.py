@@ -22,7 +22,12 @@ DEFAULT_LIMITS = {
     "npc_simulation": 1600,
     "relationship_policy": 2200,
     "rule_context": 1800,
+    "offline_context": 480,
 }
+
+# Static prefix sections live above SYSTEM_DYNAMIC_DELIMITER and must remain
+# byte-identical across turns so provider KV prefix caches hit reliably.
+STATIC_PREFIX_SECTIONS = frozenset({"world_setting"})
 
 TAIL_SECTIONS = {"history_text", "npc_memories", "npc_simulation", "consequences"}
 
@@ -111,6 +116,13 @@ def _truncate_records(text: str, limit: int, *, tail: bool = False) -> str:
     return "\n".join(selected_map[idx] for idx in sorted(selected_map))
 
 
+def normalize_static_prefix_section(text: object, limit: int = DEFAULT_LIMITS["world_setting"]) -> str:
+    """Deterministically cap a static prefix section using only its own fixed limit."""
+    raw = str(text or "")
+    cap = max(0, int(limit))
+    return _truncate(raw, cap, tail=False) if cap else ""
+
+
 def budget_context_sections(
     sections: Dict[str, object],
     *,
@@ -128,11 +140,38 @@ def budget_context_sections(
         "original_chars": sum(len(value) for value in normalized.values()),
         "used_chars": 0,
         "estimated_tokens": 0,
+        "static_prefix_pinned": False,
         "sections": [],
     }
+
+    # Pin static prefix sections outside dynamic pool competition so per-turn growth
+    # in history, memory, or offline context never mutates the KV-cached prefix,
+    # and static world lore never starves dynamic tiered minimums under tight budgets.
+    static_keys = [key for key in normalized if key in STATIC_PREFIX_SECTIONS]
+    dynamic_keys = [key for key in normalized if key not in STATIC_PREFIX_SECTIONS]
     remaining = max(0, total_chars)
-    ordered_keys = list(normalized)
-    ordered_keys.sort(key=lambda key: (key not in protected, list(normalized).index(key)))
+    static_used = 0
+    for key in static_keys:
+        original = normalized[key]
+        own_limit = max(0, int(section_limits.get(key, len(original))))
+        value = normalize_static_prefix_section(original, own_limit)
+        allocated[key] = value
+        used = len(value)
+        static_used += used
+        diagnostics["static_prefix_pinned"] = True
+        diagnostics["sections"].append({
+            "name": key,
+            "original_chars": len(original),
+            "used_chars": used,
+            "estimated_tokens": math.ceil(used / 2),
+            "truncated": used < len(original),
+            "priority": "static_prefix",
+            "prefix_pinned": True,
+        })
+    diagnostics["static_prefix_chars"] = static_used
+
+    ordered_keys = list(dynamic_keys)
+    ordered_keys.sort(key=lambda key: (key not in protected, dynamic_keys.index(key)))
 
     # First reserve guaranteed minimums for high-priority dynamic sections (only when non-empty
     # and total_chars is large enough to cover protected sections first).

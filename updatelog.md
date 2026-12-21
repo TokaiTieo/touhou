@@ -2,6 +2,13 @@
 
 ## 2026-12-21
 
+### v0.19.3 Stage 1（AI 前缀缓存固定、多服务商 BYOK 与本地零 Key、路由事件循环解阻塞、1v1 纯动作输入与离线见闻桥接）
+
+- **静态前缀 KV 缓存固定与命中观测**　`backend/services/context_budget_service.py` 将 `world_setting` 固定为 `STATIC_PREFIX_SECTIONS`，使其独立于动态记忆与历史增长并保持跨回合字节一致；`backend/services/agent_scheduler.py` 将 `gm_directive` 移入动态 JSON 负载以固定协作/检索主持人静态前缀；`backend/services/ai_service.py` 与 `backend/services/ai_diagnostics_service.py` 统一提取 OpenAI / DeepSeek / Anthropic / Gemini 四种前缀缓存字段，暴露 `cached_tokens`、`cache_hit_ratio`、`last_cached_tokens` 与 `last_cache_hit_ratio`。
+- **多服务商 BYOK 预设、本地零 Key 与能力自动回退**　`backend/services/ai_provider_service.py` 新增 7 个规范服务商预设（DeepSeek / OpenAI / OpenRouter / Google Gemini / 硅基流动 / Ollama 本地 / LM Studio 本地）及自定义兼容服务，并提供 `GET /api/ghost/provider/presets` 与统一就绪标记 `ai_ready`；支持本机/局域网端点零 API Key 运行并通过请求钩子移除空 `Authorization` 头；`ai_service.py` 对 400/422 不支持参数（`response_format`、`extra_body`、`stream_options`）自动回退并按 `(base_url, model)` 缓存能力提示；`POST /api/ghost/test_ai_with_key` 返回脱敏的结构化错误码（`local_unreachable`、`authentication`、`model`、`rate_limit`、`timeout` 等）。
+- **FastAPI 事件循环解阻塞**　将 `backend/routes/` 下 60 个无 `await` 的同步阻塞 `async def` 路由处理器（及 `system.py` 静态资产处理器）转为 `def` 交由工作线程池执行；增强 `@serialize_character_access` 对同步处理器自动走 `asyncio.to_thread`，并为 `journal_actions.py` 与 `lantern.py` 的提交后读盘补齐 `asyncio.to_thread`；新增 AST 回归测试防止同步阻塞 `async def` 路由回退。
+- **1v1 纯动作输入与离线到 AI 动态上下文桥接**　修复 `js/ghost/modules/chat.js` 在 1v1 对话中拦截纯动作输入（如 `*敲了敲门*`、`递上一杯茶`）的问题，同时保留空白提交拦截；新增 `backend/services/offline_context_bridge.py`，将五大离线子系统（`press`、`lantern_trail`、`soundwalk`、`outings`、`kites`）的当前进度以确定性、定长摘要仅注入动态回合上下文，对无离线进度的 V8–V14 存档返回空串零开销。
+
 ### v0.19.3 Stage 0（工程收口、离线子系统跨表校验与 E2E 分层）
 
 - **存档书签与路由导出收口**　`backend/world_manager.py`（`_story_bookmarks`）为 `outings` 补齐与其他离线子系统一致的 `try/except` 容错与抑制错误记录；`backend/routes/__init__.py` 在 `__all__` 中补全 `outings_router` 与 `soundwalk_router`。
