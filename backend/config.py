@@ -127,6 +127,7 @@ if not DEEPSEEK_API_KEY:
 
 DEEPSEEK_BASE_URL = _get_setting("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = _get_setting("DEEPSEEK_MODEL", "deepseek-v4-flash")
+API_KEY_ORIGIN = _get_setting("TOUHOU_API_KEY_ORIGIN", "")
 
 # AI 默认参数
 DEFAULT_TEMPERATURE = float(_get_setting("DEFAULT_TEMPERATURE", "0.3"))

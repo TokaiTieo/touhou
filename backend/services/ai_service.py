@@ -24,7 +24,13 @@ except ImportError:  # pragma: no cover
     httpx = None
 
 logger = logging.getLogger(__name__)
-from backend.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEFAULT_TEMPERATURE
+from backend.config import (
+    API_KEY_ORIGIN,
+    DEEPSEEK_API_KEY,
+    DEEPSEEK_BASE_URL,
+    DEEPSEEK_MODEL,
+    DEFAULT_TEMPERATURE,
+)
 from backend.utils.ai_json import clean_json_response, safe_json_loads
 from backend.services.ai_diagnostics_service import classify_ai_error, missing_key_error
 from backend.services.ai_provider_service import (
@@ -389,10 +395,36 @@ class AIService:
         self._api_key = DEEPSEEK_API_KEY
         self._has_key = bool(self._api_key)
         self._base_url = normalize_base_url(DEEPSEEK_BASE_URL)
-        self._key_origin = url_origin_key(self._base_url) if self._has_key else None
+        self._key_origin = (
+            self._resolve_initial_key_origin(API_KEY_ORIGIN) if self._has_key else None
+        )
+        self._key_origin_for_key = self._api_key if self._key_origin is not None else None
         self._available_models = list(AVAILABLE_MODELS)
         self.client = self._make_client()
         self._model = DEEPSEEK_MODEL if DEEPSEEK_MODEL in self._available_models else self._available_models[0]
+
+    def _resolve_initial_key_origin(self, persisted_origin: str):
+        raw_origin = str(persisted_origin or "").strip()
+        if raw_origin:
+            try:
+                return url_origin_key(raw_origin)
+            except ValueError:
+                logger.warning("Ignoring invalid TOUHOU_API_KEY_ORIGIN; failing closed for stored key")
+                return ("", "", 0)
+        try:
+            return url_origin_key(self._base_url)
+        except ValueError:
+            return None
+
+    @property
+    def key_origin(self):
+        origin = getattr(self, "_key_origin", None)
+        if origin is None:
+            return None
+        bound_key = getattr(self, "_key_origin_for_key", None)
+        if bound_key is not None and str(getattr(self, "_api_key", "") or "") != bound_key:
+            return None
+        return origin
 
     @property
     def last_usage(self):
@@ -415,21 +447,26 @@ class AIService:
     def _remember_runtime(self, runtime=None):
         _service_runtime_var.set(dict(runtime or {}))
     
+    def _has_origin_mismatch(self) -> bool:
+        """True when the stored API key is explicitly bound to a different origin than base_url."""
+        key_origin = self.key_origin
+        if key_origin is None:
+            return False
+        try:
+            current_origin = url_origin_key(self.base_url)
+        except ValueError:
+            return True
+        return key_origin != current_origin
+
     def _effective_api_key(self) -> str:
-        """Return API key eligible for the active base_url, never forwarding cloud keys to local HTTP."""
+        """Return API key eligible for the active base_url, never forwarding keys across origins."""
         if not getattr(self, "_has_key", False):
             return ""
         key = str(getattr(self, "_api_key", "") or "").strip()
         if not key:
             return ""
-        if self.is_keyless_local:
-            key_origin = getattr(self, "_key_origin", None)
-            try:
-                current_origin = url_origin_key(self.base_url)
-            except ValueError:
-                current_origin = None
-            if key_origin is not None and current_origin is not None and key_origin != current_origin:
-                return ""
+        if self._has_origin_mismatch():
+            return ""
         return key
 
     @property
@@ -438,13 +475,17 @@ class AIService:
 
     @property
     def is_ready(self) -> bool:
-        return bool(self._has_key or self.is_keyless_local)
+        if self.is_keyless_local:
+            return True
+        return bool(getattr(self, "_has_key", False) and not self._has_origin_mismatch())
 
     @property
     def auth_mode(self) -> str:
         if self.is_keyless_local:
             return "api_key" if self._effective_api_key() else "local_keyless"
-        return "api_key" if self._has_key else "unconfigured"
+        if getattr(self, "_has_key", False) and not self._has_origin_mismatch():
+            return "api_key"
+        return "unconfigured"
 
     def _make_client(self):
         if not self.is_ready:
@@ -877,11 +918,13 @@ class AIService:
             selected = normalized_models[0]
         # Pin existing key to its prior origin before moving so switching from a cloud
         # provider to a keyless local HTTP endpoint never forwards the cloud API key.
-        if getattr(self, "_has_key", False) and getattr(self, "_key_origin", None) is None:
+        if getattr(self, "_has_key", False) and self.key_origin is None:
             try:
                 self._key_origin = url_origin_key(previous_url)
+                self._key_origin_for_key = str(getattr(self, "_api_key", "") or "")
             except ValueError:
                 self._key_origin = None
+                self._key_origin_for_key = None
         self._base_url = normalized_url
         self._available_models = normalized_models
         self._model = selected
@@ -911,6 +954,7 @@ class AIService:
                     self._key_origin = url_origin_key(self.base_url)
                 except ValueError:
                     self._key_origin = None
+            self._key_origin_for_key = api_key if self._key_origin is not None else None
             self._invalidate_async_clients()
             self._swap_client(self._make_client())
             logger.info("🔄 API Key 已更新")

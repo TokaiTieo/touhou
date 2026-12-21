@@ -414,6 +414,16 @@ def url_origin_key(url: str) -> tuple[str, str, int]:
     return (scheme, host, port)
 
 
+def format_origin_url(origin_key: tuple[str, str, int]) -> str:
+    """Format a normalized (scheme, hostname, port) origin tuple as a canonical URL."""
+    scheme, host, port = origin_key
+    rendered_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    default_port = 443 if scheme == "https" else 80
+    if port == default_port:
+        return f"{scheme}://{rendered_host}"
+    return f"{scheme}://{rendered_host}:{port}"
+
+
 def normalize_base_url(value: str) -> str:
     url = str(value or "").strip().rstrip("/")
     if any(ord(character) < 32 for character in url):

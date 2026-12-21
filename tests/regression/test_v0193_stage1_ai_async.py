@@ -609,6 +609,191 @@ class TestByokMultiProviderLocalAndFallback(unittest.TestCase):
             ai_service._key_origin = orig_key_origin
             ai_service.set_provider(orig_url, orig_models, orig_model)
 
+    def test_key_origin_persists_across_restart_and_prevents_stale_cloud_key_leakage(self):
+        import tempfile
+        from unittest.mock import patch
+        import httpx
+        from dotenv import dotenv_values
+        from fastapi.testclient import TestClient
+        from backend.api import app
+        from backend.routes import settings as settings_route
+        from backend.services import ai_service as ai_mod
+        from backend.services.ai_service import AIService, ai_service
+        from backend.utils.secret_store import load_secret
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000")
+        orig_url = ai_service.base_url
+        orig_models = list(ai_service.available_models)
+        orig_model = ai_service.model
+        orig_key = ai_service._api_key
+        orig_has_key = ai_service._has_key
+        orig_key_origin = getattr(ai_service, "_key_origin", None)
+        cloud_key = "sk-cloud-restart-persist-0001"
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                env_file = tmp_path / ".env"
+                secret_file = tmp_path / "config" / "api_key.dat"
+
+                with patch.object(settings_route, "ENV_PATH", env_file), patch.object(
+                    settings_route, "SECRET_PATH", secret_file
+                ):
+                    # 1) Save cloud key for Cloud A -> persists TOUHOU_API_KEY_ORIGIN
+                    ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+                    resp_key = client.post(
+                        "/api/ghost/update_api_key",
+                        json={"api_key": cloud_key, "base_url": "https://api.deepseek.com"},
+                        headers=_auth_headers(),
+                    )
+                    self.assertEqual(resp_key.status_code, 200)
+                    env_after_key = dotenv_values(env_file, encoding="utf-8-sig")
+                    self.assertEqual(env_after_key.get("TOUHOU_API_KEY_ORIGIN"), "https://api.deepseek.com")
+
+                    # Switch to keyless local HTTP -> persists DEEPSEEK_BASE_URL while keeping TOUHOU_API_KEY_ORIGIN
+                    resp_local = client.post(
+                        "/api/ghost/provider",
+                        json={
+                            "base_url": "http://127.0.0.1:11434/v1",
+                            "models": ["qwen2.5:14b"],
+                            "model": "qwen2.5:14b",
+                        },
+                        headers=_auth_headers(),
+                    )
+                    self.assertEqual(resp_local.status_code, 200)
+                    env_after_local = dotenv_values(env_file, encoding="utf-8-sig")
+                    self.assertEqual(env_after_local.get("DEEPSEEK_BASE_URL"), "http://127.0.0.1:11434/v1")
+                    self.assertEqual(env_after_local.get("TOUHOU_API_KEY_ORIGIN"), "https://api.deepseek.com")
+
+                    # 2) Legacy upgrade path: .env without TOUHOU_API_KEY_ORIGIN still persists prior cloud origin
+                    env_file.write_text("DEEPSEEK_BASE_URL=https://api.deepseek.com\n", encoding="utf-8")
+                    ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+                    ai_service._key_origin = None
+                    resp_lan = client.post(
+                        "/api/ghost/provider",
+                        json={
+                            "base_url": "http://192.168.1.50:11434/v1",
+                            "models": ["qwen2.5:14b"],
+                            "model": "qwen2.5:14b",
+                        },
+                        headers=_auth_headers(),
+                    )
+                    self.assertEqual(resp_lan.status_code, 200)
+                    persisted_env = dotenv_values(env_file, encoding="utf-8-sig")
+                    self.assertEqual(persisted_env.get("DEEPSEEK_BASE_URL"), "http://192.168.1.50:11434/v1")
+                    self.assertEqual(persisted_env.get("TOUHOU_API_KEY_ORIGIN"), "https://api.deepseek.com")
+                    persisted_key = load_secret(secret_file)
+                    self.assertEqual(persisted_key, cloud_key)
+
+                    # 3) Simulated restart from disk: construct fresh AIService from persisted .env + SECRET_PATH
+                    restarted = object.__new__(AIService)
+                    restarted._initialized = False
+                    with patch.object(ai_mod, "DEEPSEEK_API_KEY", persisted_key), patch.object(
+                        ai_mod, "DEEPSEEK_BASE_URL", persisted_env["DEEPSEEK_BASE_URL"]
+                    ), patch.object(
+                        ai_mod, "API_KEY_ORIGIN", persisted_env["TOUHOU_API_KEY_ORIGIN"]
+                    ):
+                        restarted.__init__()
+
+                    self.assertEqual(restarted._effective_api_key(), "")
+                    self.assertEqual(restarted.auth_mode, "local_keyless")
+                    self.assertTrue(restarted.is_ready)
+
+                    # Both sync and async clients strip Authorization over cleartext HTTP
+                    sync_client = restarted._current_client()
+                    async_client = restarted._make_async_client()
+                    self.assertIsNotNone(sync_client)
+                    self.assertIsNotNone(async_client)
+                    try:
+                        sync_req = httpx.Request(
+                            "POST",
+                            "http://192.168.1.50:11434/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {cloud_key}"},
+                        )
+                        for hook in sync_client._client.event_hooks.get("request", []):
+                            hook(sync_req)
+                        self.assertNotIn("authorization", {k.lower() for k in sync_req.headers})
+
+                        async_req = httpx.Request(
+                            "POST",
+                            "http://192.168.1.50:11434/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {cloud_key}"},
+                        )
+
+                        async def _run_async_hooks():
+                            for hook in async_client._client.event_hooks.get("request", []):
+                                await hook(async_req)
+                            await async_client.close()
+
+                        asyncio.run(_run_async_hooks())
+                        self.assertNotIn("authorization", {k.lower() for k in async_req.headers})
+                    finally:
+                        sync_client.close()
+
+                    # 4) After restart on local HTTP, switching BACK to Cloud A reuses stored key seamlessly
+                    captured_probes = []
+
+                    def _fake_probe_client(api_key, base_url, **_kwargs):
+                        captured_probes.append((api_key, base_url))
+                        return SimpleNamespace(
+                            chat=SimpleNamespace(
+                                completions=SimpleNamespace(
+                                    create=lambda **_ck: SimpleNamespace(
+                                        choices=[SimpleNamespace(message=SimpleNamespace(content="OK"))]
+                                    )
+                                )
+                            ),
+                            close=lambda: None,
+                        )
+
+                    with patch.object(settings_route, "ai_service", restarted), patch.object(
+                        settings_route, "build_openai_client", side_effect=_fake_probe_client
+                    ):
+                        resp_back_cloud_a = client.post(
+                            "/api/ghost/test_ai_with_key",
+                            json={
+                                "api_key": "",
+                                "use_stored_key": True,
+                                "base_url": "https://api.deepseek.com",
+                                "model": "deepseek-v4-flash",
+                            },
+                            headers=_auth_headers(),
+                        )
+                        # 5) After restart on local HTTP, switching to Cloud B without new key is blocked (HTTP 400)
+                        resp_cloud_b = client.post(
+                            "/api/ghost/test_ai_with_key",
+                            json={
+                                "api_key": "",
+                                "use_stored_key": True,
+                                "base_url": "https://api.openai.com/v1",
+                                "model": "gpt-4o-mini",
+                            },
+                            headers=_auth_headers(),
+                        )
+
+                    self.assertEqual(resp_back_cloud_a.status_code, 200)
+                    self.assertTrue(resp_back_cloud_a.json()["success"])
+                    self.assertEqual(captured_probes, [(cloud_key, "https://api.deepseek.com")])
+                    self.assertEqual(resp_cloud_b.status_code, 400)
+
+                    # Switching restarted service back to Cloud A restores full key readiness
+                    restarted.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+                    self.assertEqual(restarted._effective_api_key(), cloud_key)
+                    self.assertEqual(restarted.auth_mode, "api_key")
+                    self.assertTrue(restarted.is_ready)
+
+                    # Switching restarted service directly to Cloud B without a new key blocks forwarding
+                    restarted.set_provider("https://api.openai.com/v1", ["gpt-4o-mini"], "gpt-4o-mini")
+                    self.assertEqual(restarted._effective_api_key(), "")
+                    self.assertEqual(restarted.auth_mode, "unconfigured")
+                    self.assertFalse(restarted.is_ready)
+                    self.assertIsNone(restarted._current_client())
+                    self.assertIsNone(restarted._make_async_client())
+        finally:
+            ai_service._api_key = orig_key
+            ai_service._has_key = orig_has_key
+            ai_service._key_origin = orig_key_origin
+            ai_service.set_provider(orig_url, orig_models, orig_model)
+
 
 class TestAsyncRouteUnblocking(unittest.TestCase):
     def test_no_route_handler_is_async_def_without_async_syntax(self):

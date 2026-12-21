@@ -24,9 +24,11 @@ from backend.models.requests import (
 )
 from backend.services.ai_service import ai_service, build_openai_client
 from backend.services.ai_provider_service import (
+    format_origin_url,
     is_keyless_local_url,
     list_provider_presets,
     provider_descriptor,
+    url_origin_key,
 )
 from backend.services.ai_diagnostics_service import (
     classify_ai_error,
@@ -130,6 +132,16 @@ def _atomic_write_env(lines: list[str]) -> None:
         raise
 
 
+def _read_env_setting(name: str) -> str:
+    if not ENV_PATH.exists():
+        return ""
+    prefix = f"{name}="
+    for line in ENV_PATH.read_text(encoding="utf-8-sig").splitlines():
+        if line.startswith(prefix):
+            return line[len(prefix):].strip().strip("\"'")
+    return ""
+
+
 def _save_env_settings(updates: dict) -> None:
     lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
     names = set(updates)
@@ -167,6 +179,7 @@ def set_provider(request: SetProviderRequest):
     base_url = str(request.base_url or "").strip()
     models = request.models or []
     model = str(request.model or "").strip()
+    previous_url = ai_service.base_url
     try:
         descriptor = provider_descriptor(base_url, models, model)
         ai_service.set_provider(
@@ -174,11 +187,24 @@ def set_provider(request: SetProviderRequest):
         )
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _save_env_settings({
+    env_updates = {
         "DEEPSEEK_BASE_URL": descriptor["base_url"],
         "DEEPSEEK_MODEL": descriptor["current_model"],
         "TOUHOU_AI_MODELS": ",".join(descriptor["models"]),
-    })
+    }
+    has_persisted_key = bool(ai_service._has_key or load_secret(SECRET_PATH))
+    if has_persisted_key and not _read_env_setting("TOUHOU_API_KEY_ORIGIN"):
+        bound_origin = ai_service.key_origin
+        if bound_origin is None:
+            try:
+                bound_origin = url_origin_key(previous_url)
+            except ValueError:
+                bound_origin = None
+        if bound_origin is not None:
+            env_updates["TOUHOU_API_KEY_ORIGIN"] = format_origin_url(bound_origin)
+    elif not has_persisted_key and _read_env_setting("TOUHOU_API_KEY_ORIGIN"):
+        env_updates["TOUHOU_API_KEY_ORIGIN"] = ""
+    _save_env_settings(env_updates)
     return {
         "status": "ok",
         **descriptor,
@@ -239,8 +265,6 @@ def set_model(request: SetModelRequest):
 
 @router.post("/test_ai_with_key")
 async def test_ai_with_key(request: TestAiWithKeyRequest):
-    from backend.services.ai_provider_service import url_origin_key
-
     provided_key = str(request.api_key or "").strip()
     model = request.model or ai_service.model
     base_url = str(request.base_url or ai_service.base_url).strip()
@@ -253,6 +277,7 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    allowed_origin = ai_service.key_origin or configured_origin
     keyless_local = is_keyless_local_url(descriptor["base_url"])
     using_stored_key = False
     api_key = provided_key
@@ -260,7 +285,7 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
         if keyless_local:
             # Never forward a stored cloud key to a keyless local HTTP endpoint on another origin,
             # nor reuse a cloud key that is not bound to this local origin.
-            if target_origin == configured_origin and ai_service._effective_api_key():
+            if target_origin == allowed_origin and ai_service._effective_api_key():
                 api_key = ai_service._effective_api_key()
                 using_stored_key = True
         else:
@@ -277,7 +302,7 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
             "keyless_local": False,
         }
 
-    if using_stored_key and target_origin != configured_origin:
+    if using_stored_key and target_origin != allowed_origin:
         raise HTTPException(
             status_code=400,
             detail="使用已保存密钥测试连接时，接口地址必须与当前已配置服务商一致；更换服务商地址请重新输入 API Key",
@@ -363,8 +388,10 @@ def get_api_key():
         masked = ""
     has_key = bool(api_key)
     keyless_local = ai_service.is_keyless_local
-    ai_ready = bool(has_key or keyless_local)
-    auth_mode = ai_service.auth_mode if keyless_local else ("api_key" if has_key else "unconfigured")
+    origin_mismatch = ai_service._has_origin_mismatch()
+    key_usable = bool(has_key and not origin_mismatch)
+    ai_ready = bool(key_usable or keyless_local)
+    auth_mode = ai_service.auth_mode if keyless_local else ("api_key" if key_usable else "unconfigured")
     return {
         "has_key": has_key,
         "ai_ready": ai_ready,
@@ -382,11 +409,18 @@ def update_api_key(request: UpdateApiKeyRequest):
     if not new_api_key:
         raise HTTPException(status_code=400, detail="缺少 API Key")
     save_secret(SECRET_PATH, new_api_key)
-    lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
-    lines = [line for line in lines if not _API_KEY_ENV_LINE_RE.match(line)]
-    lines.insert(0, "DEEPSEEK_API_KEY=")
-    _atomic_write_env(lines)
     origin_url = str(request.base_url or "").strip() or None
     ai_service.set_api_key(new_api_key, origin_url=origin_url)
+    persisted_origin = format_origin_url(ai_service.key_origin) if ai_service.key_origin else ""
+    lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines() if ENV_PATH.exists() else []
+    lines = [
+        line for line in lines
+        if not _API_KEY_ENV_LINE_RE.match(line)
+        and not line.startswith("TOUHOU_API_KEY_ORIGIN=")
+    ]
+    lines.insert(0, "DEEPSEEK_API_KEY=")
+    if persisted_origin:
+        lines.append(f"TOUHOU_API_KEY_ORIGIN={persisted_origin}")
+    _atomic_write_env(lines)
     logger.info("Encrypted API Key updated")
     return {"status": "ok", "message": "API Key 已加密保存并生效"}
