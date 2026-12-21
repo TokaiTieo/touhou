@@ -216,6 +216,7 @@ def budget_context_sections(
             "truncated": used < len(original),
             "priority": "protected" if key in protected else ("tiered" if key in TIERED_MINIMUMS else "normal"),
         })
+    diagnostics["dynamic_used_chars"] = sum(len(allocated[k]) for k in ordered_keys)
     diagnostics["used_chars"] = sum(len(value) for value in allocated.values())
     diagnostics["estimated_tokens"] = math.ceil(diagnostics["used_chars"] / 2)
     diagnostics["budget_exhausted"] = remaining <= 0

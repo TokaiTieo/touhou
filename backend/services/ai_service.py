@@ -37,6 +37,7 @@ from backend.services.ai_provider_service import (
     normalize_models,
     provider_descriptor,
     structured_request_options,
+    url_origin_key,
 )
 
 # AI 调用超时（秒）
@@ -388,6 +389,7 @@ class AIService:
         self._api_key = DEEPSEEK_API_KEY
         self._has_key = bool(self._api_key)
         self._base_url = normalize_base_url(DEEPSEEK_BASE_URL)
+        self._key_origin = url_origin_key(self._base_url) if self._has_key else None
         self._available_models = list(AVAILABLE_MODELS)
         self.client = self._make_client()
         self._model = DEEPSEEK_MODEL if DEEPSEEK_MODEL in self._available_models else self._available_models[0]
@@ -413,27 +415,42 @@ class AIService:
     def _remember_runtime(self, runtime=None):
         _service_runtime_var.set(dict(runtime or {}))
     
+    def _effective_api_key(self) -> str:
+        """Return API key eligible for the active base_url, never forwarding cloud keys to local HTTP."""
+        if not getattr(self, "_has_key", False):
+            return ""
+        key = str(getattr(self, "_api_key", "") or "").strip()
+        if not key:
+            return ""
+        if self.is_keyless_local:
+            key_origin = getattr(self, "_key_origin", None)
+            try:
+                current_origin = url_origin_key(self.base_url)
+            except ValueError:
+                current_origin = None
+            if key_origin is not None and current_origin is not None and key_origin != current_origin:
+                return ""
+        return key
+
     @property
     def is_keyless_local(self) -> bool:
         return is_keyless_local_url(self.base_url)
 
     @property
     def is_ready(self) -> bool:
-        return bool(getattr(self, "_has_key", False) or self.is_keyless_local)
+        return bool(self._has_key or self.is_keyless_local)
 
     @property
     def auth_mode(self) -> str:
-        if getattr(self, "_has_key", False):
-            return "api_key"
         if self.is_keyless_local:
-            return "local_keyless"
-        return "unconfigured"
+            return "api_key" if self._effective_api_key() else "local_keyless"
+        return "api_key" if self._has_key else "unconfigured"
 
     def _make_client(self):
         if not self.is_ready:
             return None
         return build_openai_client(
-            api_key=self._api_key if self._has_key else "",
+            api_key=self._effective_api_key(),
             base_url=self._base_url,
             timeout=AI_TIMEOUT,
             max_retries=0,
@@ -444,7 +461,7 @@ class AIService:
         if not self.is_ready:
             return None
         return build_openai_client(
-            api_key=self._api_key if self._has_key else "",
+            api_key=self._effective_api_key(),
             base_url=self._base_url,
             timeout=AI_TIMEOUT,
             max_retries=0,
@@ -452,15 +469,16 @@ class AIService:
         )
 
     def _get_async_client(self):
-        """Return (client, pooled) reusing persistent AsyncOpenAI per (base_url, api_key, loop)."""
-        if not self._has_key:
+        """Return (client, pooled) reusing persistent AsyncOpenAI per (base_url, effective_key, loop)."""
+        if not self.is_ready:
             return None, False
         loop = asyncio.get_running_loop()
         pool = getattr(self, "_async_clients", None)
         if pool is None:
             pool = {}
             self._async_clients = pool
-        key = (self._base_url, self._api_key, id(loop))
+        effective_key = self._effective_api_key()
+        key = (self._base_url, effective_key, id(loop))
         with self._client_lock:
             stale_keys = []
             for cached_key, (loop_ref, _cached_client) in list(pool.items()):
@@ -851,11 +869,19 @@ class AIService:
         return getattr(self, "client", None)
 
     def set_provider(self, base_url: str, models, model_name: str = "") -> bool:
+        previous_url = self.base_url
         normalized_url = normalize_base_url(base_url)
         normalized_models = normalize_models(models, model_name or self.model)
         selected = str(model_name or self.model).strip()
         if selected not in normalized_models:
             selected = normalized_models[0]
+        # Pin existing key to its prior origin before moving so switching from a cloud
+        # provider to a keyless local HTTP endpoint never forwards the cloud API key.
+        if getattr(self, "_has_key", False) and getattr(self, "_key_origin", None) is None:
+            try:
+                self._key_origin = url_origin_key(previous_url)
+            except ValueError:
+                self._key_origin = None
         self._base_url = normalized_url
         self._available_models = normalized_models
         self._model = selected
@@ -872,11 +898,19 @@ class AIService:
         logger.warning(f"⚠️ 不支持的模型: {model_name}，可用模型: {self.available_models}")
         return False
     
-    def set_api_key(self, api_key: str) -> bool:
+    def set_api_key(self, api_key: str, *, origin_url: Optional[str] = None) -> bool:
         """动态设置 API Key"""
         if api_key:
             self._api_key = api_key
             self._has_key = True
+            target_url = str(origin_url or "").strip() or self.base_url
+            try:
+                self._key_origin = url_origin_key(normalize_base_url(target_url))
+            except ValueError:
+                try:
+                    self._key_origin = url_origin_key(self.base_url)
+                except ValueError:
+                    self._key_origin = None
             self._invalidate_async_clients()
             self._swap_client(self._make_client())
             logger.info("🔄 API Key 已更新")
@@ -999,7 +1033,7 @@ class AIService:
                             time.sleep(delay)
                         continue
                     break
-            if final_error and final_error["code"] in ("authentication", "quota", "missing_key"):
+            if final_error and final_error["code"] in ("authentication", "quota", "missing_key", "local_unreachable"):
                 break
         self._remember_usage()
         final_error = final_error or classify_ai_error("unknown")

@@ -161,6 +161,7 @@ class TestAiWithKeyRequest(BaseModel):
 class UpdateApiKeyRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
     api_key: Optional[str] = Field(default="", max_length=512)
+    base_url: Optional[str] = Field(default=None, max_length=512)
 
 
 class AddTaskRequest(BaseModel):

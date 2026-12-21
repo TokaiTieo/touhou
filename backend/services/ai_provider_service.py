@@ -1,5 +1,6 @@
 """Validation, presets, capability fallback, and metadata for OpenAI-compatible providers."""
 
+from collections import OrderedDict
 import copy
 import ipaddress
 import re
@@ -159,7 +160,43 @@ PROVIDER_PRESETS: Tuple[Dict, ...] = (
 
 _PRESETS_BY_ID: Dict[str, Dict] = {preset["id"]: preset for preset in PROVIDER_PRESETS}
 _CAPABILITY_LOCK = RLock()
-_UNSUPPORTED_CAPABILITIES: Dict[Tuple[str, str], Set[str]] = {}
+_MAX_CAPABILITY_CACHE_ENTRIES = 256
+_UNSUPPORTED_CAPABILITIES: "OrderedDict[Tuple[str, str], Set[str]]" = OrderedDict()
+_STATUS_400_422_RE = re.compile(r"\b(?:400|422)\b")
+_FORBIDDEN_AUTH_RE = re.compile(r"\b(?:403|forbidden)\b")
+_NON_CAPABILITY_ERROR_MARKERS = (
+    "context_length",
+    "context length",
+    "maximum context",
+    "too many tokens",
+    "token limit",
+    "payload too large",
+    "request too large",
+    "unauthorized",
+    "authentication",
+    "api key",
+    "api_key",
+    "quota",
+    "billing",
+    "balance",
+    "insufficient",
+    "rate limit",
+    "too many requests",
+    "content_filter",
+    "content filter",
+)
+_UNSUPPORTED_PARAM_MARKERS = (
+    "unsupported",
+    "not supported",
+    "does not support",
+    "unrecognized",
+    "unknown field",
+    "unknown parameter",
+    "extra_forbidden",
+    "extra inputs are not permitted",
+    "invalid parameter",
+    "not allowed",
+)
 
 
 def list_provider_presets() -> List[Dict]:
@@ -174,13 +211,21 @@ def _capability_key(base_url: str, model: str) -> Tuple[str, str]:
 
 
 def mark_capability_unsupported(base_url: str, model: str, capability: str) -> None:
-    """Cache an unsupported optional request capability for (base_url, model)."""
+    """Cache an unsupported optional request capability for (base_url, model) with bounded LRU eviction."""
     cap = str(capability or "").strip().lower()
     if not cap:
         return
     key = _capability_key(base_url, model)
     with _CAPABILITY_LOCK:
-        _UNSUPPORTED_CAPABILITIES.setdefault(key, set()).add(cap)
+        existing = _UNSUPPORTED_CAPABILITIES.get(key)
+        if existing is None:
+            existing = set()
+            _UNSUPPORTED_CAPABILITIES[key] = existing
+        else:
+            _UNSUPPORTED_CAPABILITIES.move_to_end(key)
+        existing.add(cap)
+        while len(_UNSUPPORTED_CAPABILITIES) > _MAX_CAPABILITY_CACHE_ENTRIES:
+            _UNSUPPORTED_CAPABILITIES.popitem(last=False)
 
 
 def is_capability_unsupported(base_url: str, model: str, capability: str) -> bool:
@@ -189,7 +234,11 @@ def is_capability_unsupported(base_url: str, model: str, capability: str) -> boo
         return False
     key = _capability_key(base_url, model)
     with _CAPABILITY_LOCK:
-        return cap in _UNSUPPORTED_CAPABILITIES.get(key, ())
+        existing = _UNSUPPORTED_CAPABILITIES.get(key)
+        if existing is None:
+            return False
+        _UNSUPPORTED_CAPABILITIES.move_to_end(key)
+        return cap in existing
 
 
 def clear_capability_fallbacks() -> None:
@@ -204,25 +253,19 @@ def get_capability_fallbacks(base_url: str, model: str) -> List[str]:
 
 
 def detect_unsupported_capability(error: object, sent_options: Optional[Dict] = None) -> Optional[str]:
-    """Return capability name if a 400/422 provider error indicates an unsupported optional param."""
+    """Return capability name only when a 400/422 error explicitly rejects an optional parameter."""
     status_code = getattr(error, "status_code", None)
+    if status_code is not None and status_code not in (400, 422):
+        return None
     text = str(error or "")
     lower = text.lower()
-    is_client_param_error = status_code in (400, 422) or any(
-        token in lower
-        for token in (
-            "400",
-            "422",
-            "unsupported",
-            "unrecognized",
-            "unknown field",
-            "extra_forbidden",
-            "invalid_request_error",
-            "invalid parameter",
-            "not supported",
-        )
+    if any(marker in lower for marker in _NON_CAPABILITY_ERROR_MARKERS) or _FORBIDDEN_AUTH_RE.search(lower):
+        return None
+    has_400_422 = (status_code in (400, 422)) or (
+        status_code is None and bool(_STATUS_400_422_RE.search(lower))
     )
-    if not is_client_param_error:
+    has_unsupported_marker = any(marker in lower for marker in _UNSUPPORTED_PARAM_MARKERS)
+    if not (has_400_422 and has_unsupported_marker):
         return None
     active = sent_options or {}
     if "stream_options" in lower and ("stream_options" in active or not active):

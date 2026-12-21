@@ -399,6 +399,216 @@ class TestByokMultiProviderLocalAndFallback(unittest.TestCase):
             self.assertIn("latency_ms", body)
             self.assertNotIn(secret_key, resp.text)
 
+    def test_keyless_local_async_client_and_native_capture_succeed_without_api_key(self):
+        from openai import AsyncOpenAI
+
+        from backend.services.ai_service import AIService
+
+        service = AIService.__new__(AIService)
+        service._client_lock = threading.RLock()
+        service._async_clients = {}
+        service._api_key = ""
+        service._has_key = False
+        service._key_origin = None
+        service._base_url = "http://127.0.0.1:11434/v1"
+        service._available_models = ["qwen2.5:14b", "qwen2.5:7b"]
+        service._model = "qwen2.5:14b"
+        service.client = service._make_client()
+
+        async def _verify_async():
+            client, pooled = service._get_async_client()
+            try:
+                self.assertIsNotNone(client)
+                self.assertIsInstance(client, AsyncOpenAI)
+                self.assertTrue(pooled)
+                # Confirm wire auth hook strips Authorization on async client
+                hooks = client._client.event_hooks.get("request", [])
+                self.assertTrue(hooks)
+                req = httpx.Request(
+                    "POST",
+                    "http://127.0.0.1:11434/v1/chat/completions",
+                    headers={"Authorization": "Bearer local-no-key"},
+                )
+                for hook in hooks:
+                    await hook(req)
+                self.assertNotIn("authorization", {k.lower() for k in req.headers})
+
+                # Confirm _acall_native_capture executes end-to-end when keyless local
+                async def _fake_create(**kwargs):
+                    return SimpleNamespace(
+                        choices=[SimpleNamespace(message=SimpleNamespace(content="local-async-ok"), finish_reason="stop")],
+                        usage=SimpleNamespace(prompt_tokens=60, completion_tokens=10, total_tokens=70),
+                    )
+
+                fake_async = SimpleNamespace(
+                    chat=SimpleNamespace(completions=SimpleNamespace(create=_fake_create)),
+                    close=lambda: None,
+                )
+                with mock.patch.object(service, "_get_async_client", return_value=(fake_async, True)):
+                    text, usage, err, runtime = await service._acall_native_capture("ping", 0.2)
+                self.assertEqual(text, "local-async-ok")
+                self.assertEqual(err, {})
+                self.assertEqual(usage["prompt_tokens"], 60)
+                self.assertEqual(runtime["error_code"], "")
+            finally:
+                await service.close_async_clients()
+
+        try:
+            asyncio.run(_verify_async())
+        finally:
+            if service.client is not None:
+                service.client.close()
+
+        # Verify sync call() breaks immediately on local_unreachable instead of retrying fallback models
+        attempts = []
+
+        class _UnreachableCompletions:
+            def create(self, **kwargs):
+                attempts.append(kwargs["model"])
+                raise ConnectionError("Connection refused to 127.0.0.1:11434")
+
+        service.client = SimpleNamespace(chat=SimpleNamespace(completions=_UnreachableCompletions()))
+        res = service.call("ping")
+        self.assertIn("无法连接本地模型服务", res)
+        self.assertEqual(attempts, ["qwen2.5:14b"])
+
+    def test_detect_unsupported_capability_rejects_false_positives_and_bounds_cache(self):
+        from backend.services.ai_provider_service import (
+            _MAX_CAPABILITY_CACHE_ENTRIES,
+            _UNSUPPORTED_CAPABILITIES,
+            detect_unsupported_capability,
+            is_capability_unsupported,
+            mark_capability_unsupported,
+        )
+
+        # Positive cases: explicit 400/422 + unsupported/unknown parameter
+        err_400 = RuntimeError("Error code: 400 - response_format json_object is not supported")
+        err_400.status_code = 400
+        self.assertEqual(detect_unsupported_capability(err_400, {"response_format": {"type": "json_object"}}), "response_format")
+
+        err_422 = RuntimeError("422 extra_forbidden: thinking parameter is unsupported")
+        self.assertEqual(detect_unsupported_capability(err_422, {"extra_body": {"thinking": {"type": "disabled"}}}), "extra_body")
+
+        # Negative cases: non-400/422 status codes, auth/quota/rate/context-length/substring-4000
+        negatives = [
+            (401, "Error code: 401 - invalid_request_error: API key not authorized for thinking"),
+            (403, "403 Forbidden: response_format not supported on your plan"),
+            (429, "429 Too Many Requests: rate limit while using stream_options"),
+            (500, "500 Internal Server Error: unsupported response_format crash"),
+            (400, "Error code: 400 - maximum context length 4096 exceeded while generating response_format json_object"),
+            (None, "maximum context length 4000 exceeded during thinking"),
+            (400, "Error code: 400 - malformed user message near response_format"),
+        ]
+        for code, msg in negatives:
+            exc = RuntimeError(msg)
+            if code is not None:
+                exc.status_code = code
+            self.assertIsNone(
+                detect_unsupported_capability(
+                    exc,
+                    {"response_format": {"type": "json_object"}, "extra_body": {"thinking": {"type": "disabled"}}, "stream_options": {"include_usage": True}},
+                ),
+                f"Must not classify as unsupported capability: ({code}) {msg}",
+            )
+
+        # Cache LRU eviction bound
+        total = _MAX_CAPABILITY_CACHE_ENTRIES + 40
+        for idx in range(total):
+            mark_capability_unsupported(f"http://127.0.0.1:11434/v1/slot-{idx}", f"model-{idx}", "response_format")
+        self.assertLessEqual(len(_UNSUPPORTED_CAPABILITIES), _MAX_CAPABILITY_CACHE_ENTRIES)
+        self.assertFalse(is_capability_unsupported("http://127.0.0.1:11434/v1/slot-0", "model-0", "response_format"))
+        self.assertTrue(
+            is_capability_unsupported(
+                f"http://127.0.0.1:11434/v1/slot-{total - 1}", f"model-{total - 1}", "response_format"
+            )
+        )
+
+    def test_keyless_local_setup_cloud_to_local_switching_and_no_cloud_key_leakage(self):
+        from backend.api import app
+        from backend.services.ai_service import ai_service
+
+        client = TestClient(app, base_url="http://127.0.0.1:8000")
+        cloud_key = "sk-cloud-secret-never-forward-to-localhost"
+        orig_url = ai_service.base_url
+        orig_models = list(ai_service.available_models)
+        orig_model = ai_service.model
+        orig_has_key = ai_service._has_key
+        orig_key = ai_service._api_key
+        orig_key_origin = getattr(ai_service, "_key_origin", None)
+        try:
+            # (a) SettingsDialog allows submitting blank key when base_url is present (delegating to backend)
+            dialog_src = (REPO_ROOT / "js" / "vue" / "settings-dialog.js").read_text(encoding="utf-8")
+            self.assertNotIn("if (!trimmedKey && !hasKey.value) {", dialog_src)
+            self.assertIn("if (!trimmedKey && !hasKey.value && !trimmedBaseUrl)", dialog_src)
+
+            # (b) Brand-new user (no stored key) testing Ollama keyless succeeds with api_key=""
+            ai_service._api_key = ""
+            ai_service._has_key = False
+            ai_service._key_origin = None
+            ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+
+            captured_keys = []
+
+            def _fake_builder(*, api_key, base_url, timeout=30, max_retries=1, async_mode=False):
+                captured_keys.append((api_key, base_url))
+                fake = mock.MagicMock()
+                fake.chat.completions.create.return_value = SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content="OK"))]
+                )
+                return fake
+
+            with mock.patch("backend.routes.settings.load_secret", return_value=""), \
+                 mock.patch("backend.routes.settings.DEEPSEEK_API_KEY", ""), \
+                 mock.patch("backend.routes.settings.build_openai_client", side_effect=_fake_builder):
+                resp_new = client.post(
+                    "/api/ghost/test_ai_with_key",
+                    json={"api_key": "", "use_stored_key": True, "base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:14b"},
+                    headers=_auth_headers(),
+                )
+            self.assertEqual(resp_new.status_code, 200)
+            self.assertTrue(resp_new.json()["success"])
+            self.assertEqual(captured_keys[-1], ("", "http://127.0.0.1:11434/v1"))
+
+            # (c) Existing cloud-key user switching to Ollama with blank key + use_stored_key=True:
+            # must NOT fail with HTTP 400 and must NOT forward cloud_key
+            ai_service.set_provider("https://api.deepseek.com", ["deepseek-v4-flash"], "deepseek-v4-flash")
+            ai_service.set_api_key(cloud_key)
+            with mock.patch("backend.routes.settings.load_secret", return_value=cloud_key), \
+                 mock.patch("backend.routes.settings.build_openai_client", side_effect=_fake_builder):
+                resp_switch = client.post(
+                    "/api/ghost/test_ai_with_key",
+                    json={"api_key": "", "use_stored_key": True, "base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:14b"},
+                    headers=_auth_headers(),
+                )
+                # Cloud-to-different-cloud with stored key must STILL be rejected with HTTP 400
+                resp_cloud_cross = client.post(
+                    "/api/ghost/test_ai_with_key",
+                    json={"api_key": "", "use_stored_key": True, "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+                    headers=_auth_headers(),
+                )
+            self.assertEqual(resp_switch.status_code, 200)
+            self.assertTrue(resp_switch.json()["success"])
+            self.assertEqual(captured_keys[-1], ("", "http://127.0.0.1:11434/v1"))
+            self.assertEqual(resp_cloud_cross.status_code, 400)
+
+            # (d) set_provider() cross-origin switch from cloud to local HTTP never forwards cloud _api_key
+            ai_service.set_provider("http://127.0.0.1:11434/v1", ["qwen2.5:14b"], "qwen2.5:14b")
+            self.assertEqual(ai_service._effective_api_key(), "")
+            self.assertEqual(ai_service.auth_mode, "local_keyless")
+            sync_client = ai_service._current_client()
+            self.assertIsNotNone(sync_client)
+            sync_hooks = sync_client._client.event_hooks.get("request", [])
+            self.assertTrue(sync_hooks, "Cross-origin switch to local HTTP must strip Authorization header")
+            req = httpx.Request("POST", "http://127.0.0.1:11434/v1/chat/completions", headers={"Authorization": f"Bearer {cloud_key}"})
+            for hook in sync_hooks:
+                hook(req)
+            self.assertNotIn("authorization", {k.lower() for k in req.headers})
+        finally:
+            ai_service._api_key = orig_key
+            ai_service._has_key = orig_has_key
+            ai_service._key_origin = orig_key_origin
+            ai_service.set_provider(orig_url, orig_models, orig_model)
+
 
 class TestAsyncRouteUnblocking(unittest.TestCase):
     def test_no_route_handler_is_async_def_without_async_syntax(self):
@@ -501,6 +711,90 @@ class TestPureActionInputAndOfflineBridge(unittest.TestCase):
             tight = format_offline_context_for_ai(populated, max_chars=120)
             self.assertLessEqual(len(tight), 120)
             self.assertTrue(len(tight) > 0)
+
+    def test_offline_bridge_unmocked_real_state_across_all_five_subsystems(self):
+        from backend.services.kites import album as kites_album
+        from backend.services.lantern import story as lantern_story
+        from backend.services.offline_context_bridge import format_offline_context_for_ai
+        from backend.services.outings import rules as outings_rules
+        from backend.services.outings import stories as outings_stories
+        from backend.services.press import sky as press_sky
+        from backend.services.soundwalk import game as soundwalk_game
+        from backend.services.soundwalk import score as soundwalk_score
+        from backend.services.outings.presentation import absolute_hour
+
+        # 1. Real archived press plate with a genuinely developed photo
+        plate = {"key": "touhou_rift", "route": 0, "cycle": 1, "interview": "博丽神社", "decision": 0}
+        _, rows = press_sky.chart(plate["key"], plate["route"], plate["decision"])
+
+        def _find_sun_path(r_idx: int, col: int, caught_s: int, acc: str):
+            if r_idx == len(rows):
+                return acc if caught_s >= 2 else None
+            row = rows[r_idx]
+            candidates = range(len(row)) if col is None else range(max(0, col - 1), min(len(row), col + 2))
+            for nxt in candidates:
+                if row[nxt] == "x":
+                    continue
+                found = _find_sun_path(r_idx + 1, nxt, caught_s + (1 if row[nxt] == "s" else 0), acc + str(nxt))
+                if found is not None:
+                    return found
+            return None
+
+        sun_path = _find_sun_path(0, press_sky.START, 0, "")
+        self.assertIsNotNone(sun_path)
+        self.assertEqual(press_sky.develop(plate, sun_path)[0], "sun")
+        plate["photos"] = {"sun": {"scene": "博丽神社", "path": sun_path}}
+
+        # 2. Real lantern_trail state (chosen first guide -> stage "search")
+        init_lantern = lantern_story.initial()
+        first_choice_id = lantern_story.choices(init_lantern)[0]["id"]
+        lantern_state, _ = lantern_story.advance(init_lantern, first_choice_id)
+
+        # 3. Real soundwalk state (one recorded take at 博丽神社)
+        first_district = soundwalk_score.FIELDS["博丽神社"].district
+        first_voice = soundwalk_score.RULES[first_district].voices[0]
+        sw_state = soundwalk_game.initial()
+        sw_state["origin"] = "博丽神社"
+        sw_state["takes"][first_voice] = "博丽神社"
+        sw_state["score"].append(first_voice)
+
+        # 4. Real outings state (one active walk started via real outings rules engine)
+        base_status = {"current_scene": "博丽神社", "current_day": 1, "current_hour": 9}
+        now = absolute_hour({"status": base_status})
+        first_walk = next(iter(outings_stories.WALKS))
+        companion_name = outings_rules.person(first_walk).name
+        outings_state, _ = outings_rules.advance(
+            outings_rules.initial(),
+            now=now,
+            here="博丽神社",
+            present=[companion_name],
+            key=first_walk,
+            command="invite",
+        )
+
+        # 5. Real kites state (one sent kite tail)
+        first_kite_key = next(iter(kites_album.TAILS))
+        kites_state = {first_kite_key: {"sent": "博丽神社"}}
+
+        character = {
+            "character_id": "real_unmocked_offline",
+            "status": base_status,
+            "incident_state": {"id": "touhou_rift", "status": "resolved", "cycle": 1},
+            "life_state": {
+                "press": {"version": 1, "active": None, "archive": [plate]},
+                "lantern_trail": lantern_state,
+                "soundwalk": sw_state,
+                "outings": outings_state,
+                "kites": kites_state,
+            },
+        }
+        snapshot = copy.deepcopy(character)
+        rendered = format_offline_context_for_ai(character, max_chars=480)
+        self.assertEqual(character, snapshot, "format_offline_context_for_ai must never mutate character")
+        self.assertLessEqual(len(rendered), 480)
+        self.assertIn("明日勘误：已刊印1期、留影1帧", rendered)
+        for label in ("明日勘误", "借一盏明天", "窗外有多远", "同游手帖", "纸鸢会"):
+            self.assertIn(label, rendered)
 
 
 if __name__ == "__main__":

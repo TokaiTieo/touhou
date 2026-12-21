@@ -242,21 +242,31 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
     from backend.services.ai_provider_service import url_origin_key
 
     provided_key = str(request.api_key or "").strip()
-    using_stored_key = False
-    api_key = provided_key
-    if not api_key and request.use_stored_key:
-        api_key = str(load_secret(SECRET_PATH) or DEEPSEEK_API_KEY or "").strip()
-        using_stored_key = bool(api_key)
     model = request.model or ai_service.model
     base_url = str(request.base_url or ai_service.base_url).strip()
     requested_models = request.models or [model]
     try:
         descriptor = provider_descriptor(base_url, requested_models, model)
         resolved_model = descriptor["current_model"]
+        configured_origin = url_origin_key(ai_service.base_url)
+        target_origin = url_origin_key(descriptor["base_url"])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     keyless_local = is_keyless_local_url(descriptor["base_url"])
+    using_stored_key = False
+    api_key = provided_key
+    if not api_key and request.use_stored_key:
+        if keyless_local:
+            # Never forward a stored cloud key to a keyless local HTTP endpoint on another origin,
+            # nor reuse a cloud key that is not bound to this local origin.
+            if target_origin == configured_origin and ai_service._effective_api_key():
+                api_key = ai_service._effective_api_key()
+                using_stored_key = True
+        else:
+            api_key = str(load_secret(SECRET_PATH) or DEEPSEEK_API_KEY or "").strip()
+            using_stored_key = bool(api_key)
+
     if not api_key and not keyless_local:
         return {
             "success": False,
@@ -267,17 +277,11 @@ async def test_ai_with_key(request: TestAiWithKeyRequest):
             "keyless_local": False,
         }
 
-    if using_stored_key:
-        try:
-            configured_origin = url_origin_key(ai_service.base_url)
-            target_origin = url_origin_key(descriptor["base_url"])
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if target_origin != configured_origin:
-            raise HTTPException(
-                status_code=400,
-                detail="使用已保存密钥测试连接时，接口地址必须与当前已配置服务商一致；更换服务商地址请重新输入 API Key",
-            )
+    if using_stored_key and target_origin != configured_origin:
+        raise HTTPException(
+            status_code=400,
+            detail="使用已保存密钥测试连接时，接口地址必须与当前已配置服务商一致；更换服务商地址请重新输入 API Key",
+        )
 
     started_at = time.perf_counter()
     try:
@@ -360,7 +364,7 @@ def get_api_key():
     has_key = bool(api_key)
     keyless_local = ai_service.is_keyless_local
     ai_ready = bool(has_key or keyless_local)
-    auth_mode = "api_key" if has_key else ("local_keyless" if keyless_local else "unconfigured")
+    auth_mode = ai_service.auth_mode if keyless_local else ("api_key" if has_key else "unconfigured")
     return {
         "has_key": has_key,
         "ai_ready": ai_ready,
@@ -382,6 +386,7 @@ def update_api_key(request: UpdateApiKeyRequest):
     lines = [line for line in lines if not _API_KEY_ENV_LINE_RE.match(line)]
     lines.insert(0, "DEEPSEEK_API_KEY=")
     _atomic_write_env(lines)
-    ai_service.set_api_key(new_api_key)
+    origin_url = str(request.base_url or "").strip() or None
+    ai_service.set_api_key(new_api_key, origin_url=origin_url)
     logger.info("Encrypted API Key updated")
     return {"status": "ok", "message": "API Key 已加密保存并生效"}

@@ -41,13 +41,17 @@ def _press_line(character: Dict[str, Any], life: Dict[str, Any]) -> str:
             return "，".join(details)
         state = rules.read(character)
         archive = state.get("archive") or []
-        photos = state.get("photos") or []
-        if archive or photos:
+        photo_count = sum(
+            len(plate.get("photos") or ())
+            for plate in archive
+            if isinstance(plate, dict)
+        )
+        if archive or photo_count:
             parts = []
             if archive:
                 parts.append(f"已刊印{len(archive)}期")
-            if photos:
-                parts.append(f"留影{len(photos)}帧")
+            if photo_count:
+                parts.append(f"留影{photo_count}帧")
             return "明日勘误：" + "、".join(parts)
     except Exception as exc:
         record_suppressed_error("offline_context_bridge.press", exc)

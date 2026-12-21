@@ -138,7 +138,7 @@ export const SettingsDialog = defineComponent({
             const trimmedKey = apiKey.value.trim();
             const trimmedModel = model.value.trim();
             const trimmedBaseUrl = providerBaseUrl.value.trim();
-            if (!trimmedKey && !hasKey.value) {
+            if (!trimmedKey && !hasKey.value && !trimmedBaseUrl) {
                 status.value = '请输入 API Key';
                 statusType.value = 'error';
                 return;
@@ -168,7 +168,7 @@ export const SettingsDialog = defineComponent({
                     const saveResponse = await fetch('/api/ghost/update_api_key', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ api_key: trimmedKey })
+                        body: JSON.stringify({ api_key: trimmedKey, base_url: trimmedBaseUrl })
                     });
                     if (!saveResponse.ok) throw new Error('保存 API Key 失败');
                     hasKey.value = true;
