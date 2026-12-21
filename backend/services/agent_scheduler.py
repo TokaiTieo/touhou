@@ -428,6 +428,19 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
     async def workflow():
         nonlocal candidate
         turn_runner.mark(context, "npc_deciding")
+        if active:
+            participant_queue = [
+                {"id": identity, "name": (records.get(identity) or {}).get("name") or identity}
+                for identity in active
+            ]
+            names_preview = "、".join(item["name"] for item in participant_queue)
+            emit_stream_event("status", {
+                "character_id": context.turn.character_id,
+                "turn_id": context.turn.turn_id,
+                "state": "npc_deciding",
+                "participants": participant_queue,
+                "message": f"{names_preview} 正在回应…",
+            })
         waiting = list(active)
         while waiting:
             batch = waiting[:runtime.limits.concurrency]
@@ -445,29 +458,43 @@ async def run_agent_turn(context, *, runtime=None, records=None, present_ids=Non
                 batch = [chosen]
                 logger.warning("Breaking circular NPC dependency batch by scheduling %s first", chosen)
             jobs = [asyncio.create_task(decide(identity)) for identity in batch]
+            batch_outcomes = {}
             try:
-                outcomes = await asyncio.gather(*jobs)
+                for finished in asyncio.as_completed(jobs):
+                    identity, outcome, usage = await finished
+                    if asyncio.current_task().cancelling():
+                        raise asyncio.CancelledError()
+                    batch_outcomes[identity] = (outcome, usage)
+                    evidence_ids = [item["id"] for rows in outcome["evidence"].values() for item in rows if item.get("id")]
+                    # Preview player-visible events live as soon as each NPC finishes while keeping
+                    # formal merge order strictly deterministic across checkpoint replays.
+                    preview_merger = ProposalMerger(
+                        copy.deepcopy(merger.character),
+                        records,
+                        context.turn.turn_id,
+                        scene,
+                        present,
+                    )
+                    preview_results = preview_merger.merge(identity, outcome["result"], evidence_ids)
+                    for ev in preview_results:
+                        if PLAYER in ev.get("visibility", {}).get("audience", []):
+                            emit_stream_event("agent_event", {
+                                "turn_id": context.turn.turn_id,
+                                "event": copy.deepcopy(ev),
+                            })
             except BaseException:
                 for task in jobs:
-                    # gather already cancels siblings on parent cancellation. A
-                    # second cancel would interrupt their ledger cleanup await.
                     if not task.done() and not task.cancelling():
                         task.cancel()
                 await asyncio.gather(*jobs, return_exceptions=True)
                 raise
-            for identity, outcome, usage in outcomes:
-                if asyncio.current_task().cancelling():
-                    raise asyncio.CancelledError()
+
+            for identity in batch:
+                outcome, usage = batch_outcomes[identity]
                 completed[identity] = outcome
                 access.extend(usage)
                 evidence_ids = [item["id"] for rows in outcome["evidence"].values() for item in rows if item.get("id")]
                 results = merger.merge(identity, outcome["result"], evidence_ids)
-                for ev in results:
-                    if PLAYER in ev.get("visibility", {}).get("audience", []):
-                        emit_stream_event("agent_event", {
-                            "turn_id": context.turn.turn_id,
-                            "event": copy.deepcopy(ev),
-                        })
                 for old_event in merger.state["events"]:
                     if old_event.get("target_id") == identity and old_event.get("kind") == "player_interaction" and old_event.get("status") == "pending":
                         old_event["status"] = "processed"
@@ -703,6 +730,12 @@ async def run_retrieval_turn(context):
     from backend.world_manager import get_locations_dir
 
     scene_npc_records = [records[key] for key in present]
+    emit_stream_event("status", {
+        "character_id": context.turn.character_id,
+        "turn_id": context.turn.turn_id,
+        "state": "retrieving",
+        "message": "正在检索相关记忆与设定…",
+    })
     rule_preview = preview_turn_ruling(
         context.character,
         context.turn.action_text,
@@ -780,6 +813,12 @@ async def run_retrieval_turn(context):
         async with asyncio.timeout(runtime.limits.timeout_seconds):
             if wiki:
                 await ledger_io(wiki.check)
+            emit_stream_event("status", {
+                "character_id": context.turn.character_id,
+                "turn_id": context.turn.turn_id,
+                "state": "generating",
+                "message": "正在组织场景叙事…",
+            })
             retrieval_kind = "retrieval_dialogue" if context.turn.kind == "npc_dialogue" else "retrieval"
             generated = await runtime.invoke(reader, prompt, evidence, job, kind=retrieval_kind)
             if asyncio.current_task().cancelling():

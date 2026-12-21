@@ -39,6 +39,7 @@ test('uses the Vue settings dialog without restoring the saved key', async ({ pa
     await expect(page.locator('.vue-settings-dialog')).toBeVisible();
     await expect(page.locator('#vueApiKeyInput')).toHaveValue('');
     await expect(page.locator('.vue-settings-dialog')).toContainText('Key 不会保存在浏览器');
+    await page.getByRole('tab', { name: '界面与无障碍' }).click();
     await expect(page.locator('.accessibility-settings')).toContainText('本地朗读');
     await page.locator('#vueFontScale').evaluate(element => {
         element.value = '1.2';

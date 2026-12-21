@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { openTravellerMap } from './traveller.mjs';
+import { mockOfflineApiKey, openTravellerMap } from './traveller.mjs';
+
+test.beforeEach(async ({ page }) => {
+    await mockOfflineApiKey(page);
+});
 
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 const travel = async (page, name) => {

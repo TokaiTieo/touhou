@@ -74,14 +74,26 @@ export const TouhouApp = defineComponent({
             document.documentElement.dataset.theme = theme.value;
         }
 
-        function toggleTheme() {
-            theme.value = theme.value === 'light' ? 'dark' : 'light';
+        function setTheme(next) {
+            theme.value = next === 'dark' ? 'dark' : 'light';
             try {
                 localStorage.setItem(THEME_KEY, theme.value);
             } catch {
                 // Ignore storage quota or private mode restrictions.
             }
             applyTheme();
+        }
+
+        function toggleTheme() {
+            setTheme(theme.value === 'light' ? 'dark' : 'light');
+        }
+
+        function onSetTheme(event) {
+            if (event.detail?.theme === 'dark' || event.detail?.theme === 'light') {
+                setTheme(event.detail.theme);
+            } else {
+                toggleTheme();
+            }
         }
 
         function reloadApp() {
@@ -152,6 +164,7 @@ export const TouhouApp = defineComponent({
             window.addEventListener('touhou:ready', onReady);
             window.addEventListener('touhou:startup-error', onStartupError);
             window.addEventListener('touhou:developer-mode', onDeveloperMode);
+            window.addEventListener('touhou:set-theme', onSetTheme);
         });
 
         onBeforeUnmount(() => {
@@ -162,6 +175,7 @@ export const TouhouApp = defineComponent({
             window.removeEventListener('touhou:ready', onReady);
             window.removeEventListener('touhou:startup-error', onStartupError);
             window.removeEventListener('touhou:developer-mode', onDeveloperMode);
+            window.removeEventListener('touhou:set-theme', onSetTheme);
         });
 
         return {

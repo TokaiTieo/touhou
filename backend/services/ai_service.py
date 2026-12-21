@@ -320,7 +320,7 @@ def _mock_response(prompt: str) -> str:
         return json.dumps({"commands": [{"kind": "speak", "text": "先坐下喝杯茶吧。接下来的安排，我会自己想清楚。", "target_id": "@player"}]}, ensure_ascii=False)
     if prompt.startswith("你是东方异变录的主持人"):
         return json.dumps({"description": "庭院中的风轻轻拂过，方才的回应仍留在耳边。你可以继续交谈，也可以按自己的想法行动。", "cited_event_ids": []}, ensure_ascii=False)
-    is_dialogue = "## 当前NPC信息" in prompt
+    is_dialogue = "## 当前NPC信息" in prompt or ('"selected_npc": "' in prompt and '"exit_dialogue"' in prompt)
     completes_incident = "完成结界裂隙" in prompt or "稳定博丽大结界" in prompt
     payload = {
         "description": "灵力沿着御札纹路稳定下来，周围的结界波纹逐渐恢复平静。",
@@ -665,7 +665,11 @@ class AIService:
                         options["max_tokens"] = max(1, int(max_output_tokens))
                     emitted_non_ws = False
                     try:
-                        if on_chunk is not None:
+                        stream_allowed = (
+                            on_chunk is not None
+                            and not is_capability_unsupported(self.base_url, model_name, "stream")
+                        )
+                        if stream_allowed:
                             parts = []
                             leading_ws = []
                             captured_usage = {}
@@ -678,7 +682,8 @@ class AIService:
                                 **options,
                             }
                             stream = None
-                            for _cap_round in range(4):
+                            fallback_to_non_stream = False
+                            for _cap_round in range(5):
                                 try:
                                     use_stream_opts = not is_capability_unsupported(
                                         self.base_url, model_name, "stream_options"
@@ -699,64 +704,69 @@ class AIService:
                                     if cap == "stream_options":
                                         mark_capability_unsupported(self.base_url, model_name, "stream_options")
                                         continue
+                                    if cap == "stream":
+                                        mark_capability_unsupported(self.base_url, model_name, "stream")
+                                        fallback_to_non_stream = True
+                                        break
                                     if cap and cap in request_options:
                                         mark_capability_unsupported(self.base_url, model_name, cap)
                                         request_options.pop(cap, None)
                                         continue
                                     raise
-                            async for chunk in stream:
+                            if not fallback_to_non_stream:
+                                async for chunk in stream:
+                                    if cancelled and cancelled.is_set():
+                                        closer = getattr(stream, "close", None)
+                                        if callable(closer):
+                                            try:
+                                                res = closer()
+                                                if asyncio.iscoroutine(res):
+                                                    await res
+                                            except Exception:
+                                                pass
+                                        break
+                                    if getattr(chunk, "usage", None):
+                                        captured_usage = _normalize_usage(chunk.usage)
+                                    choices = getattr(chunk, "choices", None) or []
+                                    delta = getattr(choices[0], "delta", None) if choices else None
+                                    text = getattr(delta, "content", None) if delta is not None else None
+                                    if text:
+                                        parts.append(text)
+                                        if emitted_non_ws:
+                                            on_chunk(text)
+                                        elif text.strip():
+                                            emitted_non_ws = True
+                                            for ws in leading_ws:
+                                                on_chunk(ws)
+                                            leading_ws.clear()
+                                            on_chunk(text)
+                                        else:
+                                            leading_ws.append(text)
                                 if cancelled and cancelled.is_set():
-                                    closer = getattr(stream, "close", None)
-                                    if callable(closer):
-                                        try:
-                                            res = closer()
-                                            if asyncio.iscoroutine(res):
-                                                await res
-                                        except Exception:
-                                            pass
+                                    last_error = classify_ai_error("timeout", is_local=is_local)
+                                    partial_output = emitted_non_ws
+                                    attempts.append({
+                                        "model": model_name,
+                                        "attempt": attempt,
+                                        "status": "cancelled",
+                                        "code": last_error["code"],
+                                    })
                                     break
-                                if getattr(chunk, "usage", None):
-                                    captured_usage = _normalize_usage(chunk.usage)
-                                choices = getattr(chunk, "choices", None) or []
-                                delta = getattr(choices[0], "delta", None) if choices else None
-                                text = getattr(delta, "content", None) if delta is not None else None
-                                if text:
-                                    parts.append(text)
-                                    if emitted_non_ws:
-                                        on_chunk(text)
-                                    elif text.strip():
-                                        emitted_non_ws = True
-                                        for ws in leading_ws:
-                                            on_chunk(ws)
-                                        leading_ws.clear()
-                                        on_chunk(text)
-                                    else:
-                                        leading_ws.append(text)
-                            if cancelled and cancelled.is_set():
-                                last_error = classify_ai_error("timeout", is_local=is_local)
-                                partial_output = emitted_non_ws
-                                attempts.append({
-                                    "model": model_name,
-                                    "attempt": attempt,
-                                    "status": "cancelled",
-                                    "code": last_error["code"],
-                                })
-                                break
-                            joined = "".join(parts)
-                            if not joined.strip():
-                                raise ValueError("AI 流式响应内容为空")
-                            attempts.append({"model": model_name, "attempt": attempt, "status": "ok"})
-                            runtime = {
-                                **compression,
-                                "requested_model": requested_model,
-                                "used_model": model_name,
-                                "attempts": len(attempts),
-                                "attempt_log": attempts,
-                                "fallback_used": model_index > 0,
-                                "error_code": "",
-                                "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
-                            }
-                            return joined, captured_usage, {}, runtime
+                                joined = "".join(parts)
+                                if not joined.strip():
+                                    raise ValueError("AI 流式响应内容为空")
+                                attempts.append({"model": model_name, "attempt": attempt, "status": "ok"})
+                                runtime = {
+                                    **compression,
+                                    "requested_model": requested_model,
+                                    "used_model": model_name,
+                                    "attempts": len(attempts),
+                                    "attempt_log": attempts,
+                                    "fallback_used": model_index > 0,
+                                    "error_code": "",
+                                    "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
+                                }
+                                return joined, captured_usage, {}, runtime
 
                         response = None
                         for _cap_round in range(3):
@@ -784,6 +794,9 @@ class AIService:
                         if content is None:
                             raise ValueError("AI 响应内容为空")
                         captured_usage = _normalize_usage(getattr(response, "usage", None))
+                        if on_chunk is not None and content and not (cancelled and cancelled.is_set()):
+                            emitted_non_ws = True
+                            on_chunk(content)
                         attempts.append({"model": model_name, "attempt": attempt, "status": "ok"})
                         runtime = {
                             **compression,
@@ -1177,58 +1190,75 @@ class AIService:
                     }
                     if max_output_tokens is not None:
                         request_options["max_tokens"] = int(max_output_tokens)
+                    use_stream = not is_capability_unsupported(self.base_url, model_name, "stream")
                     response = None
-                    for _cap_round in range(3):
-                        try:
-                            use_stream_opts = not is_capability_unsupported(
-                                self.base_url, model_name, "stream_options"
-                            )
-                            if use_stream_opts:
-                                response = active_client.chat.completions.create(
-                                    **request_options,
-                                    stream_options={"include_usage": True},
+                    if use_stream:
+                        for _cap_round in range(4):
+                            try:
+                                use_stream_opts = not is_capability_unsupported(
+                                    self.base_url, model_name, "stream_options"
                                 )
-                            else:
-                                response = active_client.chat.completions.create(**request_options)
-                            break
-                        except Exception as exc:
-                            sent = dict(request_options)
-                            if not is_capability_unsupported(self.base_url, model_name, "stream_options"):
-                                sent["stream_options"] = {"include_usage": True}
-                            cap = detect_unsupported_capability(exc, sent)
-                            if cap == "stream_options":
-                                mark_capability_unsupported(self.base_url, model_name, "stream_options")
-                                continue
-                            if cap and cap in request_options:
-                                mark_capability_unsupported(self.base_url, model_name, cap)
-                                request_options.pop(cap, None)
-                                continue
-                            raise
-                    leading_ws = []
-                    for chunk in response:
-                        if cancelled and cancelled.is_set():
-                            closer = getattr(response, "close", None)
-                            if callable(closer):
-                                try:
-                                    closer()
-                                except Exception:
-                                    pass
-                            break
-                        if getattr(chunk, "usage", None):
-                            self._remember_usage(chunk.usage)
-                        choices = getattr(chunk, "choices", None) or []
-                        delta_obj = getattr(choices[0], "delta", None) if choices else None
-                        delta = getattr(delta_obj, "content", None) if delta_obj is not None else ""
-                        if delta:
-                            if emitted_non_ws:
-                                yield delta
-                            elif delta.strip():
-                                emitted_non_ws = True
-                                yield from leading_ws
-                                leading_ws.clear()
-                                yield delta
-                            else:
-                                leading_ws.append(delta)
+                                if use_stream_opts:
+                                    response = active_client.chat.completions.create(
+                                        **request_options,
+                                        stream_options={"include_usage": True},
+                                    )
+                                else:
+                                    response = active_client.chat.completions.create(**request_options)
+                                break
+                            except Exception as exc:
+                                sent = dict(request_options)
+                                if not is_capability_unsupported(self.base_url, model_name, "stream_options"):
+                                    sent["stream_options"] = {"include_usage": True}
+                                cap = detect_unsupported_capability(exc, sent)
+                                if cap == "stream_options":
+                                    mark_capability_unsupported(self.base_url, model_name, "stream_options")
+                                    continue
+                                if cap == "stream":
+                                    mark_capability_unsupported(self.base_url, model_name, "stream")
+                                    use_stream = False
+                                    break
+                                if cap and cap in request_options:
+                                    mark_capability_unsupported(self.base_url, model_name, cap)
+                                    request_options.pop(cap, None)
+                                    continue
+                                raise
+                    if not use_stream:
+                        non_stream_opts = {k: v for k, v in request_options.items() if k != "stream"}
+                        response = active_client.chat.completions.create(**non_stream_opts)
+                        self._remember_usage(getattr(response, "usage", None))
+                        choices = getattr(response, "choices", None) or []
+                        msg_obj = getattr(choices[0], "message", None) if choices else None
+                        content = getattr(msg_obj, "content", None) if msg_obj is not None else ""
+                        if content and content.strip():
+                            emitted_non_ws = True
+                            yield content
+                    else:
+                        leading_ws = []
+                        for chunk in response:
+                            if cancelled and cancelled.is_set():
+                                closer = getattr(response, "close", None)
+                                if callable(closer):
+                                    try:
+                                        closer()
+                                    except Exception:
+                                        pass
+                                break
+                            if getattr(chunk, "usage", None):
+                                self._remember_usage(chunk.usage)
+                            choices = getattr(chunk, "choices", None) or []
+                            delta_obj = getattr(choices[0], "delta", None) if choices else None
+                            delta = getattr(delta_obj, "content", None) if delta_obj is not None else ""
+                            if delta:
+                                if emitted_non_ws:
+                                    yield delta
+                                elif delta.strip():
+                                    emitted_non_ws = True
+                                    yield from leading_ws
+                                    leading_ws.clear()
+                                    yield delta
+                                else:
+                                    leading_ws.append(delta)
                     if cancelled and cancelled.is_set():
                         error = classify_ai_error("timeout")
                         partial_output = emitted_non_ws
@@ -1351,9 +1381,7 @@ async def call_ai_async(
     call_cancel = Event()
     outer_timeout = get_outer_timeout(single_attempt=bool(single_attempt))
 
-    if stream_context and (
-        allow_stream or (max_output_tokens is None and not single_attempt and not structured)
-    ):
+    if stream_context:
         class _CompositeCancel:
             @staticmethod
             def is_set() -> bool:
@@ -1369,10 +1397,17 @@ async def call_ai_async(
                     call_cancel.wait(min(0.05, remaining))
                 return True
 
+        effective_cancel = _CompositeCancel()
+    else:
+        effective_cancel = call_cancel
+
+    if stream_context and (
+        allow_stream or (max_output_tokens is None and not single_attempt and not structured)
+    ):
         caller = partial(
             ai_service.call_streaming,
             on_chunk=stream_context.on_chunk,
-            cancelled=_CompositeCancel(),
+            cancelled=effective_cancel,
             max_output_tokens=max_output_tokens,
             **({"system_prompt": system_prompt} if system_prompt else {}),
         )
@@ -1384,7 +1419,7 @@ async def call_ai_async(
             caller = partial(caller, structured=True)
         if system_prompt:
             caller = partial(caller, system_prompt=system_prompt)
-        caller = partial(caller, cancelled=call_cancel)
+        caller = partial(caller, cancelled=effective_cancel)
     args = (prompt, temperature)
 
     if not _AI_CAPACITY.acquire(blocking=False):
@@ -1430,7 +1465,7 @@ async def call_ai_async(
                 single_attempt=single_attempt,
                 structured=structured,
                 on_chunk=stream_context.on_chunk if use_streaming else None,
-                cancelled=stream_context.cancelled if use_streaming else call_cancel,
+                cancelled=effective_cancel,
                 system_prompt=system_prompt,
             )
             result, usage, error, runtime = await asyncio.wait_for(native_coro, timeout=outer_timeout)

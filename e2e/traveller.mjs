@@ -2,6 +2,24 @@ import { expect } from '@playwright/test';
 
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 
+export async function mockOfflineApiKey(page) {
+    await page.route('**/api/ghost/get_api_key', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+            has_key: false,
+            key_usable: false,
+            keyless_local: false,
+            origin_mismatch: false,
+            ai_ready: false,
+            auth_mode: 'unconfigured',
+            masked_key: '',
+            key_source: 'none',
+            model: 'deepseek-v4-flash'
+        })
+    }));
+}
+
 export async function openTravellerMap(page, name, mobile = false) {
     await page.goto('/');
     await page.locator('.lt-trial').click();

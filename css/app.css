@@ -1216,6 +1216,207 @@ button:disabled {
     }
 }
 
+.vue-settings-center .dialog-content {
+    max-height: calc(92vh - 108px);
+}
+
+.settings-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px 14px 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.settings-tab-btn {
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.settings-tab-btn:hover {
+    color: var(--ink);
+    background: rgba(199, 58, 77, 0.05);
+}
+
+.settings-tab-btn.active {
+    color: var(--shu, #b53a46);
+    border-bottom-color: var(--shu, #b53a46);
+    background: rgba(199, 58, 77, 0.08);
+}
+
+.settings-tabpanel {
+    display: grid;
+    gap: 12px;
+}
+
+.settings-readiness-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: rgba(120, 100, 82, 0.06);
+}
+
+.settings-readiness-banner.is-ready {
+    border-color: rgba(46, 125, 82, 0.36);
+    background: rgba(46, 125, 82, 0.08);
+}
+
+.settings-readiness-banner.is-offline {
+    border-color: rgba(181, 120, 42, 0.36);
+    background: rgba(181, 120, 42, 0.08);
+}
+
+.settings-readiness-banner > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.settings-readiness-banner strong {
+    font-size: 0.86rem;
+    color: var(--ink);
+}
+
+.settings-readiness-banner small {
+    font-size: 0.74rem;
+    color: var(--ink-soft);
+}
+
+.settings-auth-pill {
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    white-space: nowrap;
+}
+
+.settings-preset-section {
+    display: grid;
+    gap: 8px;
+}
+
+.settings-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.settings-preset-btn {
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.78rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.settings-preset-btn small {
+    font-size: 0.66rem;
+    color: var(--shu, #b53a46);
+}
+
+.settings-preset-btn:hover {
+    border-color: var(--shu, #b53a46);
+}
+
+.settings-preset-btn.active {
+    border-color: var(--shu, #b53a46);
+    background: rgba(199, 58, 77, 0.11);
+    color: var(--shu, #b53a46);
+    font-weight: 700;
+}
+
+.settings-test-diag {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 4px;
+}
+
+.settings-test-diag.ok {
+    border-color: rgba(46, 125, 82, 0.4);
+    background: rgba(46, 125, 82, 0.08);
+}
+
+.settings-test-diag.error {
+    border-color: rgba(181, 47, 61, 0.42);
+    background: rgba(181, 47, 61, 0.08);
+}
+
+.settings-test-diag p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--ink);
+}
+
+.settings-test-diag small {
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+}
+
+.settings-theme-row,
+.settings-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.settings-choice-btn {
+    flex: 1 1 140px;
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.settings-choice-btn.active {
+    border-color: var(--shu, #b53a46);
+    background: rgba(199, 58, 77, 0.1);
+    color: var(--shu, #b53a46);
+    font-weight: 700;
+}
+
+@media (max-width: 640px) {
+    .settings-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .settings-preset-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

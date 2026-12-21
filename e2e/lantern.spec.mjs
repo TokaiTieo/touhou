@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { mockOfflineApiKey } from './traveller.mjs';
+
+test.beforeEach(async ({ page }) => {
+    await mockOfflineApiKey(page);
+});
 
 const shot = async (page, name) => {
     await page.locator('.lt-sheet[aria-busy=false]').waitFor();

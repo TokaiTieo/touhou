@@ -1,7 +1,11 @@
 # TouHou Changelog
 
-## Unreleased (v0.19.3 Stage 0–1)
+## v0.19.3
 
+- **Stage 2 — Collaborative & Retrieval Full Streaming, Unified 4-Tab Settings Center & Adaptive `"幻想乡手账"` Navigation**:
+  - Upgrade `collaborative` (multi-NPC concurrent decisions via `asyncio.as_completed` + incremental `agent_event` SSE delivery + host streaming narration) and `retrieval` (phase status events + token-by-token streaming narration) with automatic non-streaming capability fallback (`stream`) and clean abort/error rollback across backend (`ai_service.py`, `ai_provider_service.py`, `agent_scheduler.py`) and frontend (`agent-results.js`, `chat.js`, `dialogue.js`).
+  - Redesign `SettingsDialog` (`js/vue/settings-dialog.js`) into an accessible 4-Tab Settings Center (`AI 模型与服务`, `叙事与体验`, `界面与无障碍`, `存档与诊断`) consuming `GET /api/ghost/provider/presets`, one-click BYOK & keyless local Ollama/LM Studio setup, live structured connection diagnostics, KV cache telemetry, theme & `"幻想乡手账"` density controls, quick PNG/JSON save export/import, and runtime/schema summary.
+  - Introduce adaptive API-key navigation (`isHandbookNavFolded`): keep the 5 offline gameplay entries (`press`, `lantern`, `soundwalk`, `outings`, `kites`) flat when `!ai_ready`, and automatically fold them into a collapsible `"幻想乡手账"` toolbar menu/drawer when `ai_ready === true` (with real-time reactivity and optional `localStorage` override in Tab 3).
 - **Stage 1 — AI KV Cache, BYOK + Local Models, Async Route Unblocking, 1v1 Pure-Action Input & Offline-to-AI Bridge**:
   - Pin `world_setting` as a static prefix section in `context_budget_service.py` and keep `gm_directive` inside dynamic JSON in `agent_scheduler.py` so static system prompts stay byte-identical across turns; normalize `cached_tokens` and `cache_hit_ratio` across OpenAI, DeepSeek, Anthropic, and Gemini in `ai_service.py` and `ai_diagnostics_service.py`.
   - Add 7 canonical BYOK provider presets (DeepSeek, OpenAI, OpenRouter, Google Gemini, SiliconFlow, Ollama local, LM Studio local) plus custom OpenAI-compatible support (`GET /api/ghost/provider/presets`, canonical `ai_ready` indicator), keyless local execution with clean `Authorization` header stripping, per-`(base_url, model)` 400/422 capability fallback caching, and structured secret-safe connection diagnostics.

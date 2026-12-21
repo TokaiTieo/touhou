@@ -274,6 +274,8 @@ def detect_unsupported_capability(error: object, sent_options: Optional[Dict] = 
         return "extra_body"
     if any(token in lower for token in ("response_format", "json_object")) and ("response_format" in active or not active):
         return "response_format"
+    if active.get("stream") is True and re.search(r"\bstream(?:ing)?\b", lower):
+        return "stream"
     return None
 
 

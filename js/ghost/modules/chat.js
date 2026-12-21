@@ -11,7 +11,7 @@ import { beginGeneration, cancelActiveGeneration, endGeneration, hasActiveGenera
 import { switchScene } from './location.js';
 import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn, isTerminalPreStreamError } from '../core/pending-turn.js';
 import { getTaskDisplayName } from '../ui/text.js';
-import { appendAgentDecisions } from '../../vue/agent-results.js';
+import { appendAgentDecisions, appendLiveAgentDecision, removeLiveAgentDecisions } from '../../vue/agent-results.js';
 import {
     clearComposer,
     gameUi,
@@ -177,6 +177,12 @@ export async function callAIAndRespond(userInput, userMsg = null) {
                 onStatus: payload => {
                     if (!hasStreamedText && payload?.message) {
                         assistantMsg.content = `（${payload.message}）`;
+                        renderChatHistory();
+                    }
+                },
+                onAgentEvent: payload => {
+                    removeLoadingIndicator(loadingIndicator);
+                    if (appendLiveAgentDecision(payload, assistantMsg)) {
                         renderChatHistory();
                     }
                 },
@@ -350,6 +356,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
     } catch (err) {
         console.error('AI调用失败:', err);
         removeLoadingIndicator(loadingIndicator);
+        removeLiveAgentDecisions(turnId);
         if (err.name === 'AbortError') {
             const partial = assistantMsg || state.chatHistory.findLast?.(msg => msg.isStreaming);
             if (partial) {

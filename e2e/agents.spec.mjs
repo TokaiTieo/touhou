@@ -14,6 +14,7 @@ test('optional NPC mode publishes separate canonical decisions and survives relo
     await page.locator('.character-card').filter({ hasText: 'E2E人物独立回应' }).getByRole('button', { name: '继续异变' }).click();
     await expect(page.locator('.th-game')).toBeVisible();
     await page.getByRole('button', { name: '游戏设置', exact: true }).click();
+    await page.getByRole('tab', { name: '叙事与体验' }).click();
     await expect(page.locator('#vueAgentMode')).toHaveValue('legacy');
     await page.locator('#vueAgentMode').selectOption('collaborative');
     await expect(page.locator('.vue-settings-dialog')).toContainText('本存档叙事方式已更新');

@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { openTravellerMap } from './traveller.mjs';
+import { mockOfflineApiKey, openTravellerMap } from './traveller.mjs';
+
+test.beforeEach(async ({ page }) => {
+    await mockOfflineApiKey(page);
+});
 
 test('all twenty puzzle guides agree with the server and five distinct tones render without clipping', async ({ page }) => {
     const problems = JSON.parse(execFileSync('python', ['-B', '-c', [

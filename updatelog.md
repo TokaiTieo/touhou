@@ -2,6 +2,12 @@
 
 ## 2026-12-21
 
+### v0.19.3（全模式流式输出、四标签设置中心与自适应「幻想乡手账」导航）
+
+- **协作 / 检索模式全流式输出与无损回退**　`backend/services/agent_scheduler.py` 将 `collaborative` 模式改为 `asyncio.as_completed` 并发结算并逐条实时推送 `agent_event`，配合主持人和 `retrieval` 检索模式的阶段状态与逐字流式叙事；`backend/services/ai_service.py` 与 `ai_provider_service.py` 新增 `stream` 能力自动回退与客户端断开联动取消；前端 `js/vue/agent-results.js`、`js/ghost/modules/chat.js` 与 `js/ghost/modules/dialogue.js` 实时渲染人物回应并在中断或报错时自动清理未提交气泡。
+- **统一四标签设置中心**　升级 `js/vue/settings-dialog.js` 为支持键盘导航的四标签设置中心（`AI 模型与服务`、`叙事与体验`、`界面与无障碍`、`存档与诊断`），接入 `GET /api/ghost/provider/presets`（7 个 BYOK 预设 + 自定义兼容服务）、本地 Ollama/LM Studio 零 Key 一键切换、结构化连接探测诊断、KV 前缀缓存命中遥测、主题与手账密度切换、快捷 PNG/JSON 存档导出与架构版本摘要。
+- **自适应 API Key 导航（「幻想乡手账」）**　根据统一就绪状态 `ai_ready`（及「界面与无障碍」中的手动覆写）自动切换：未配置 AI 时平铺展示五大离线玩法入口（明日勘误 / 灯路 / 采音帖 / 同游手帖 / 纸鸢会）；配置 API Key 或本地免密钥模型后实时折叠为顶栏可展开的「幻想乡手账」菜单，聚焦自由 AI 叙事，且所有离线入口仍保持一键可达与活跃状态提示。保留 V14 存档结构与 V8 内容结构。
+
 ### v0.19.3 Stage 1（AI 前缀缓存固定、多服务商 BYOK 与本地零 Key、路由事件循环解阻塞、1v1 纯动作输入与离线见闻桥接）
 
 - **静态前缀 KV 缓存固定与命中观测**　`backend/services/context_budget_service.py` 将 `world_setting` 固定为 `STATIC_PREFIX_SECTIONS`，使其独立于动态记忆与历史增长并保持跨回合字节一致；`backend/services/agent_scheduler.py` 将 `gm_directive` 移入动态 JSON 负载以固定协作/检索主持人静态前缀；`backend/services/ai_service.py` 与 `backend/services/ai_diagnostics_service.py` 统一提取 OpenAI / DeepSeek / Anthropic / Gemini 四种前缀缓存字段，暴露 `cached_tokens`、`cache_hit_ratio`、`last_cached_tokens` 与 `last_cache_hit_ratio`。

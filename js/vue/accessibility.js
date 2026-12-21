@@ -7,8 +7,15 @@ const DEFAULTS = Object.freeze({
     ttsVoice: '',
     highContrast: false,
     reduceMotion: false,
-    sendKey: 'enter'
+    sendKey: 'enter',
+    handbookNavMode: 'auto'
 });
+
+const VALID_HANDBOOK_MODES = new Set(['auto', 'flat', 'folded']);
+
+function normalizeHandbookNavMode(value) {
+    return VALID_HANDBOOK_MODES.has(value) ? value : DEFAULTS.handbookNavMode;
+}
 
 function clamp(value, minimum, maximum, fallback) {
     const number = Number(value);
@@ -48,8 +55,15 @@ export const accessibilityState = reactive({
     ttsVoice: readString('touhou_tts_voice', DEFAULTS.ttsVoice),
     highContrast: readBoolean('touhou_high_contrast', DEFAULTS.highContrast),
     reduceMotion: readBoolean('touhou_reduce_motion', DEFAULTS.reduceMotion),
-    sendKey: readString('touhou_send_key', DEFAULTS.sendKey) === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
+    sendKey: readString('touhou_send_key', DEFAULTS.sendKey) === 'ctrl-enter' ? 'ctrl-enter' : 'enter',
+    handbookNavMode: normalizeHandbookNavMode(readString('touhou_handbook_nav_mode', DEFAULTS.handbookNavMode))
 });
+
+export function isHandbookNavFolded(aiConfigured) {
+    if (accessibilityState.handbookNavMode === 'folded') return true;
+    if (accessibilityState.handbookNavMode === 'flat') return false;
+    return aiConfigured === true;
+}
 
 export const ttsVoices = reactive({ list: [] });
 
@@ -79,6 +93,9 @@ export function updateAccessibilitySettings(settings = {}) {
     if (settings.sendKey !== undefined) {
         accessibilityState.sendKey = settings.sendKey === 'ctrl-enter' ? 'ctrl-enter' : 'enter';
     }
+    if (settings.handbookNavMode !== undefined) {
+        accessibilityState.handbookNavMode = normalizeHandbookNavMode(settings.handbookNavMode);
+    }
     try {
         localStorage.setItem('touhou_font_scale', String(accessibilityState.fontScale));
         localStorage.setItem('touhou_tts_enabled', String(accessibilityState.ttsEnabled));
@@ -87,6 +104,7 @@ export function updateAccessibilitySettings(settings = {}) {
         localStorage.setItem('touhou_high_contrast', String(accessibilityState.highContrast));
         localStorage.setItem('touhou_reduce_motion', String(accessibilityState.reduceMotion));
         localStorage.setItem('touhou_send_key', accessibilityState.sendKey);
+        localStorage.setItem('touhou_handbook_nav_mode', accessibilityState.handbookNavMode);
     } catch {
         // Active settings remain effective when browser storage is unavailable.
     }

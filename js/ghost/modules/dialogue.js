@@ -12,7 +12,7 @@ import { getTaskDisplayName } from '../ui/text.js';
 import { refreshCharacterTime } from '../core/session.js';
 import { beginGeneration, endGeneration } from '../core/generation.js';
 import { rememberTurn, finishTurn, readPendingTurn, checkPendingTurn, isTerminalPreStreamError } from '../core/pending-turn.js';
-import { appendAgentDecisions } from '../../vue/agent-results.js';
+import { appendAgentDecisions, appendLiveAgentDecision, removeLiveAgentDecisions } from '../../vue/agent-results.js';
 import {
     scrollGameChatToBottom as scrollChatToBottom,
     setComposerDisabled as updateInputsDisabled
@@ -287,6 +287,13 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
                         renderChatHistory();
                     }
                 },
+                onAgentEvent: payload => {
+                    removeLoadingIndicator(loadingIndicator);
+                    if (appendLiveAgentDecision(payload, assistantMsg)) {
+                        renderChatHistory();
+                        scrollChatToBottom();
+                    }
+                },
                 onToken: text => {
                     if (!hasStreamedText) {
                         hasStreamedText = true;
@@ -481,6 +488,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
     } catch (err) {
         console.error('NPC对话失败:', err);
         removeLoadingIndicator(loadingIndicator);
+        removeLiveAgentDecisions(turnId);
         if (err.name === 'AbortError') {
             const partial = assistantMsg || state.chatHistory.findLast?.(msg => msg.isStreaming);
             if (partial) {

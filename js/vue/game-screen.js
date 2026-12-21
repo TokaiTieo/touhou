@@ -19,7 +19,7 @@ import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
 import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
-import { accessibilityState, speakText } from './accessibility.js';
+import { accessibilityState, isHandbookNavFolded, speakText } from './accessibility.js';
 import { appUi, openAppModal, requireNarration } from './app-store.js';
 import { hasOpenModal, useConditionalModalA11y } from './modal-a11y.js';
 import {
@@ -439,15 +439,47 @@ const GameToolbar = defineComponent({
             }
         }
         const menuWrapRef = ref(null);
+        const handbookOpen = ref(false);
+        const handbookWrapRef = ref(null);
+        const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+        const handbookEntries = computed(() => {
+            const lanternActive = Boolean(state.currentSession.lantern);
+            const soundwalkFound = state.currentSession.soundwalk?.found?.length || 0;
+            const outingActor = state.currentSession.outings?.actor;
+            const outingWaiting = state.currentSession.outings?.waiting?.length || 0;
+            const duelActive = Boolean(state.currentSession.activeDuel);
+            return [
+                { panel: 'press', mark: '报', label: '明日勘误', desc: '十二章异变取证与过刊', active: false, badge: '' },
+                { panel: 'lantern', mark: '灯', label: '灯路', desc: '寻线索 · 渡灯河', active: lanternActive, badge: lanternActive ? '进行中' : '' },
+                { panel: 'soundwalk', mark: '音', label: '采音帖', desc: '五地采音与合奏', active: soundwalkFound > 0, badge: soundwalkFound > 0 ? `${soundwalkFound}/5` : '' },
+                { panel: 'outings', mark: '伴', label: '同游手帖', desc: '相邀同行与后话', active: Boolean(outingActor || outingWaiting), badge: outingActor ? '同行中' : (outingWaiting ? '待后话' : '') },
+                { panel: 'kites', mark: '决', label: '纸鸢会', desc: '三幕符卡对决与传线', active: duelActive, badge: duelActive ? '应战中' : '' }
+            ];
+        });
+        const handbookActiveCount = computed(() => handbookEntries.value.filter(item => item.active).length);
+        function openHandbookEntry(panel) {
+            handbookOpen.value = false;
+            handbookWrapRef.value?.querySelector('.th-handbook-trigger')?.focus();
+            openAppModal(panel);
+        }
+        watch(handbookFolded, folded => {
+            if (!folded) handbookOpen.value = false;
+        });
         function onEscKey(event) {
-            if (event.key === 'Escape' && menuOpen.value && !hasOpenModal()) {
-                menuOpen.value = false;
+            if (event.key !== 'Escape' || hasOpenModal()) return;
+            if (menuOpen.value) menuOpen.value = false;
+            if (handbookOpen.value) {
+                handbookOpen.value = false;
+                handbookWrapRef.value?.querySelector('.th-handbook-trigger')?.focus();
             }
         }
         function onOutsideClick(event) {
-            if (!menuOpen.value) return;
-            if (menuWrapRef.value && menuWrapRef.value.contains(event.target)) return;
-            menuOpen.value = false;
+            if (menuOpen.value && !(menuWrapRef.value && menuWrapRef.value.contains(event.target))) {
+                menuOpen.value = false;
+            }
+            if (handbookOpen.value && !(handbookWrapRef.value && handbookWrapRef.value.contains(event.target))) {
+                handbookOpen.value = false;
+            }
         }
         onMounted(() => {
             window.addEventListener('keydown', onEscKey);
@@ -460,7 +492,7 @@ const GameToolbar = defineComponent({
 
         return {
             applySnapshot, audioState, closeNews, codexData, codexDialogRef, codexLoading, codexOpen, exitGame, exportFeedback,
-            gameUi, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openNews, openSnapshots,
+            gameUi, handbookActiveCount, handbookEntries, handbookFolded, handbookOpen, handbookWrapRef, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openHandbookEntry, openNews, openSnapshots,
             saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, onlyMarkers, markers, visibleSnapshots, snapshotsOpen, testAi
         };
     },
@@ -482,7 +514,46 @@ const GameToolbar = defineComponent({
                 <strong>{{ snapshot.time }}</strong><span>{{ snapshot.energy }}</span><small>{{ snapshot.node }}</small>
             </div>
             <div class="th-toolbar-actions">
-                <LanternEntry compact />
+                <LanternEntry v-if="!handbookFolded" compact />
+                <div v-else ref="handbookWrapRef" class="th-handbook-wrap">
+                    <button
+                        type="button"
+                        class="th-handbook-trigger"
+                        :class="{ 'is-open': handbookOpen, 'has-active': handbookActiveCount > 0 }"
+                        :aria-expanded="handbookOpen ? 'true' : 'false'"
+                        aria-haspopup="menu"
+                        aria-controls="th-handbook-menu"
+                        title="幻想乡手账 · 五项离线探索入口"
+                        @click="handbookOpen = !handbookOpen"
+                    >
+                        <span class="th-handbook-seal" aria-hidden="true">账</span>
+                        <span class="th-handbook-label">幻想乡手账</span>
+                        <span v-if="handbookActiveCount" class="th-handbook-dot" aria-hidden="true"></span>
+                    </button>
+                    <div v-if="handbookOpen" id="th-handbook-menu" class="th-handbook-drawer" role="menu" aria-label="幻想乡手账">
+                        <header class="th-handbook-drawer__head">
+                            <strong>幻想乡手账</strong>
+                            <small>五项离线玩法 · 随时展开</small>
+                        </header>
+                        <button
+                            v-for="item in handbookEntries"
+                            :key="item.panel"
+                            type="button"
+                            role="menuitem"
+                            class="th-handbook-item"
+                            :class="{ 'is-active': item.active }"
+                            :data-handbook-entry="item.panel"
+                            @click="openHandbookEntry(item.panel)"
+                        >
+                            <span class="th-handbook-item__mark" aria-hidden="true">{{ item.mark }}</span>
+                            <span class="th-handbook-item__copy">
+                                <strong>{{ item.label }}</strong>
+                                <small>{{ item.desc }}</small>
+                            </span>
+                            <span v-if="item.badge" class="th-handbook-item__badge">{{ item.badge }}</span>
+                        </button>
+                    </div>
+                </div>
                 <button type="button" class="th-palette-btn" title="快捷行动面板 (Ctrl/⌘+K)" aria-label="快捷行动面板" @click="gameUi.quickPaletteOpen = !gameUi.quickPaletteOpen">快</button>
                 <button type="button" class="th-news-btn" title="阅读《文文。新闻》" @click="openNews">
                     报<span v-if="snapshot.unreadNews" class="th-news-badge">{{ snapshot.unreadNews }}</span>
@@ -759,7 +830,8 @@ const MapPanel = defineComponent({
     emits: ['travel', 'detail'],
     setup() {
         const signs = name => storyAt(state.currentSession, name).signs;
-        return { dangerTone, openAppModal, signs };
+        const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+        return { dangerTone, handbookFolded, openAppModal, signs };
     },
     template: `
         <div class="th-map">
@@ -767,7 +839,7 @@ const MapPanel = defineComponent({
                 <button type="button" class="at-open" @click="openAppModal('atlas')">
                     <span>行旅图</span><small>找人 · 查路程</small>
                 </button>
-                <button type="button" class="at-open sw-open" @click="openAppModal('soundwalk')">
+                <button v-if="!handbookFolded" type="button" class="at-open sw-open" @click="openAppModal('soundwalk')">
                     <span>采音帖</span><small>五音解谜 · 无需密钥</small>
                 </button>
             </div>
@@ -831,10 +903,13 @@ const TaskPanel = defineComponent({
     name: 'TaskPanel',
     props: { active: Array, completed: Array, incident: Object, currentScene: String, busy: { type: Boolean, default: false } },
     emits: ['delete', 'banquet', 'next-incident', 'ng-plus', 'peace-mode'],
-    setup() { return { gameUi, openAppModal, softenPublicText }; },
+    setup() {
+        const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+        return { gameUi, handbookFolded, openAppModal, softenPublicText };
+    },
     template: `
         <div class="th-tasks">
-            <button type="button" class="pr-open" :disabled="busy || gameUi.inputDisabled" @click="openAppModal('press')">
+            <button v-if="!handbookFolded" type="button" class="pr-open" :disabled="busy || gameUi.inputDisabled" @click="openAppModal('press')">
                 <img src="/static/ui/press.svg" alt="">
                 <span><b>明日勘误</b><small>主线调查 · 取证、采访与过刊</small></span><strong aria-hidden="true">›</strong>
             </button>
@@ -1352,8 +1427,10 @@ export const GameScreen = defineComponent({
             openAppModal(item.panel, item.request);
         }
 
+        const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+
         return {
-            appUi, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1461,10 +1538,10 @@ export const GameScreen = defineComponent({
                 </nav>
                 <div class="th-side-scroll">
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
-                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
-                        <button type="button" class="kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
-                    </header><LanternEntry /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
-                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
+                    <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button v-if="!handbookFolded" type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
+                        <button v-if="!handbookFolded" type="button" class="kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
+                    </header><LanternEntry v-if="!handbookFolded" /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="!handbookFolded && session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>
