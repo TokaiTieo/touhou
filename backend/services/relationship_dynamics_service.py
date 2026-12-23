@@ -121,12 +121,23 @@ def set_bond_archetype(character, npc_name, archetype):
 
 
 def get_bond_summary(character, npc_name):
+    from backend.services.relationship_service import (
+        _stage_for_score,
+        ensure_relationship_progress,
+        high_bond_payoff,
+    )
+
     name = canonical_npc_name(npc_name)
+    progress = ensure_relationship_progress(character).get(name, {})
     state = relationship_dimensions(character, name)
     score = max(
-        float(character.get("relationship_progress", {}).get(name, {}).get("score", 0) or 0),
+        float(progress.get("score", 0) or 0),
         float(state.get("familiarity", 0) or 0),
     )
+    stage = str(progress.get("stage") or _stage_for_score(score))
+    if state.get("status") in ("lover", "partner", "legacy_confirmed"):
+        stage = "伴侣" if state.get("status") == "partner" else ("恋人" if state.get("status") == "lover" else (stage or "恋人"))
+    payoff = high_bond_payoff(stage, score)
     archetype = str(state.get("bond_archetype") or "")
     tier = (2 if score >= 75 else 1) if (archetype and score >= 45) else int(state.get("bond_tier") or 0)
     if archetype and tier != state.get("bond_tier"):
@@ -135,11 +146,15 @@ def get_bond_summary(character, npc_name):
     return {
         "npc_name": name,
         "score": int(score),
+        "stage": stage,
         "bond_archetype": archetype,
         "bond_tier": tier,
         "title": (info["tier2_title"] if tier >= 2 else info["tier1_title"]) if info else "",
         "perk": info["perk"] if info else "",
         "can_choose_track": score >= 45 or bool(character.get("gm_mode")),
+        "high_bond_unlocked": payoff["unlocked"],
+        "high_bond_badge": payoff["badge"],
+        "high_bond_note": payoff["note"],
     }
 
 
@@ -286,13 +301,30 @@ def respond_relationship(character, proposal_id, choice):
 
 
 def relationship_context(character, names):
+    from backend.services.relationship_service import (
+        TOP_BOND_THRESHOLD,
+        _stage_for_score,
+        ensure_relationship_progress,
+        high_bond_payoff,
+    )
+
+    progress_map = ensure_relationship_progress(character)
     lines = ["高好感不是恋人确认。人物可按性格主动示好、邀约、告白或商量更长久的相伴；等待玩家回应，不替玩家接受。"]
     for name in dict.fromkeys(filter(None, names)):
         state = relationship_dimensions(character, name)
+        prog = progress_map.get(name, {}) if isinstance(progress_map, dict) else {}
+        score = max(float(prog.get("score", 0) or 0), float(state.get("familiarity", 0) or 0))
+        stage = str(prog.get("stage") or _stage_for_score(score))
         bond_label = BOND_ARCHETYPES.get(state.get("bond_archetype") or "", {}).get("label", "未定向")
-        lines.append(f"{name} [NPC ID: {state['npc_id'] or '未登记'}]：性格表达={traits_for(name)['style']}；"
+        lines.append(f"{name} [NPC ID: {state['npc_id'] or '未登记'}]：关系阶段={stage}；性格表达={traits_for(name)['style']}；"
                      f"熟悉={state['familiarity']}，信任={state['trust']}，亲近={state['closeness']}，"
                      f"恋爱意愿={state['romantic_interest']}，当前心情={state['mood']}；确认状态={state['status']}；羁绊路线={bond_label}")
+        payoff = high_bond_payoff(stage, score)
+        if payoff["unlocked"] and score >= TOP_BOND_THRESHOLD:
+            lines.append(
+                f"【最高羁绊·{stage}（{payoff['badge']}）】{name}与你已是幻想乡中难得的{stage}（好感 {int(score)}）："
+                f"可自然分享平日不对外人道的心事与隐秘传闻、在危急时主动援手；未确认恋爱前仍须严守恋爱边界。"
+            )
     for proposal in character.get("relationship_proposals", []):
         if proposal.get("status") == "pending" and proposal.get("npc_name") in names:
             lines.append(f"待回应心意：{proposal['npc_name']} {proposal['title']}；尚未接受。")

@@ -9,11 +9,15 @@ from backend.services.npc_identity_service import canonical_npc_name
 logger = logging.getLogger(__name__)
 
 
+TOP_BOND_STAGE = "挚友"
+TOP_BOND_THRESHOLD = 88
+
 ATTITUDE_SCORES = (
     (("不共戴天", "死敌"), -100, "死敌"),
     (("仇恨", "敌对"), -75, "敌对"),
     (("蔑视", "轻视", "警惕"), -30, "疏离"),
     (("热恋", "深爱", "伴侣"), 90, "恋人"),
+    (("挚友", "莫逆", "生死之交"), 88, TOP_BOND_STAGE),
     (("亲密", "两肋插刀"), 70, "亲密"),
     (("崇拜", "信任"), 55, "信赖"),
     (("友好", "熟悉"), 30, "友好"),
@@ -58,20 +62,69 @@ def _stage_for_score(score: float) -> str:
         return "友好"
     if score < 70:
         return "信赖"
-    if score < 88:
+    if score < TOP_BOND_THRESHOLD:
         return "亲密"
-    return "亲密"
+    return TOP_BOND_STAGE
+
+
+def high_bond_payoff(stage: str, score: float) -> Dict:
+    """Return high-bond badge and unlockable narrative note for top-tier bonds."""
+    unlocked = float(score or 0) >= TOP_BOND_THRESHOLD or stage in (TOP_BOND_STAGE, "恋人", "伴侣")
+    if not unlocked:
+        return {"unlocked": False, "stage": stage, "badge": "", "note": ""}
+    if stage == "伴侣":
+        badge = "一生相伴"
+        note = "已缔结长久相伴之约：在日常同游、心事吐露与危机协战中彼此无条件托付。"
+    elif stage == "恋人":
+        badge = "心意相许"
+        note = "已确认恋心：可触发专属私密对话与更亲近的日常回应。"
+    else:
+        badge = "莫逆之交"
+        note = "已达幻想乡最高普通羁绊「挚友」：会主动吐露平日不对外人道的心事与隐秘传闻，并在符卡对决与异变调查中倾力相助。"
+    return {"unlocked": True, "stage": stage, "badge": badge, "note": note}
+
+
+def _apply_high_bond_metadata(entry: Dict, stage: str, score: float) -> Dict:
+    payoff = high_bond_payoff(stage, score)
+    if payoff["unlocked"]:
+        entry["high_bond_unlocked"] = True
+        entry["high_bond_badge"] = payoff["badge"]
+        entry["high_bond_note"] = payoff["note"]
+    else:
+        entry.pop("high_bond_unlocked", None)
+        entry.pop("high_bond_badge", None)
+        entry.pop("high_bond_note", None)
+    return payoff
 
 
 def ensure_relationship_progress(character: Dict) -> Dict:
     progress = character.setdefault("relationship_progress", {})
+    dims_map = character.get("relationship_dimensions") or {}
     for name, attitude in (character.get("relationships_map", {}) or {}).items():
         if name not in progress:
             score, stage = _progress_for_attitude(attitude)
-            progress[name] = {
+            entry = {
                 "score": score, "stage": stage, "attitude": attitude,
                 "reason": "从旧关系记录自动索引", "updated_at": None,
             }
+            _apply_high_bond_metadata(entry, stage, score)
+            progress[name] = entry
+    for name, entry in list(progress.items()):
+        if not isinstance(entry, dict):
+            continue
+        score = float(entry.get("score", 0) or 0)
+        dims = dims_map.get(name) if isinstance(dims_map, dict) else None
+        status = dims.get("status") if isinstance(dims, dict) else "unconfirmed"
+        stage = str(entry.get("stage") or "")
+        # Backward-compat for V8-V14 saves where >=88 was previously stored as duplicate "亲密"
+        if (
+            score >= TOP_BOND_THRESHOLD
+            and status not in ("lover", "partner", "legacy_confirmed")
+            and stage in ("", "亲密")
+        ):
+            stage = TOP_BOND_STAGE
+            entry["stage"] = stage
+        _apply_high_bond_metadata(entry, stage or _stage_for_score(score), score)
     return progress
 
 
@@ -177,12 +230,21 @@ def update_relationships(
         if policy["clamped"] or (requested_stage == "恋人" and dimensions["status"] == "unconfirmed"):
             effective_attitude = f"{stage}({reason}；关系按既有经历逐步发展)"
         rel_map[name] = effective_attitude
-        progress[name] = {
+        progress_entry = {
             "score": score, "stage": stage, "attitude": effective_attitude,
             "reason": reason, "updated_at": datetime.now().isoformat(),
             "requested_stage": requested_stage,
             "pacing_reason": policy["reason"],
         }
+        payoff = _apply_high_bond_metadata(progress_entry, stage, score)
+        progress[name] = progress_entry
+        if payoff["unlocked"] and float(old_score or 0) < TOP_BOND_THRESHOLD:
+            try:
+                from backend.services.codex_service import record_bond_milestone
+                record_bond_milestone(name, f"top_bond:{stage}", character=character)
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("relationship_service.codex_top_bond", exc)
         accepted[name] = {
             "attitude": effective_attitude,
             "score": score,
@@ -190,6 +252,8 @@ def update_relationships(
             "requested_stage": requested_stage,
             "clamped": policy["clamped"],
             "pacing_reason": policy["reason"],
+            "high_bond_unlocked": payoff["unlocked"],
+            "high_bond_badge": payoff["badge"],
         }
 
     full_content = build_relationship_string(rel_map)
@@ -236,7 +300,7 @@ def apply_relationship_delta(
         stage = current.get("stage") or "恋人"
     attitude = f"{stage}({reason})"
     character["relationships_map"][npc_name] = attitude
-    progress[npc_name] = {
+    progress_entry = {
         "score": new_score,
         "stage": stage,
         "attitude": attitude,
@@ -244,6 +308,15 @@ def apply_relationship_delta(
         "updated_at": datetime.now().isoformat(),
         "pacing_reason": "deterministic_local_action",
     }
+    payoff = _apply_high_bond_metadata(progress_entry, stage, new_score)
+    progress[npc_name] = progress_entry
+    if payoff["unlocked"] and old_score < TOP_BOND_THRESHOLD:
+        try:
+            from backend.services.codex_service import record_bond_milestone
+            record_bond_milestone(npc_name, f"top_bond:{stage}", character=character)
+        except Exception as exc:
+            from backend.utils.runtime_diagnostics import record_suppressed_error
+            record_suppressed_error("relationship_service.codex_top_bond_delta", exc)
     history = character.setdefault("relationships_history", [])
     time_info = character.get("time") or {}
     day = max(1, int(float(time_info.get("current_day", 1) or 1)))

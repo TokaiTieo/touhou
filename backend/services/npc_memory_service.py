@@ -508,6 +508,13 @@ def record_npc_memories(
         if isinstance(tags, str):
             tags = [part.strip() for part in re.split(r"[、,，]", tags) if part.strip()]
         bucket = memories.setdefault(name, [])
+        archive_bucket = (character.get("npc_memory_archive") or {}).get(name, [])
+        source_event_id = str(item.get("source_event_id") or "").strip()
+        if source_event_id and any(
+            isinstance(entry, dict) and entry.get("source_event_id") == source_event_id
+            for entry in (*bucket, *archive_bucket)
+        ):
+            continue
         if turn_id and any(
             entry.get("source_turn_id") == turn_id and entry.get("summary") == summary[:300]
             for entry in bucket if isinstance(entry, dict)
@@ -536,6 +543,8 @@ def record_npc_memories(
             "proposed_npc_id": item.get("proposed_npc_id"),
             "evidence_text": item.get("evidence_text"),
         }
+        if source_event_id:
+            entry["source_event_id"] = source_event_id
         _resolve_fact_conflicts(character.get("npc_memory_archive", {}).get(name, []) + bucket, entry)
         bucket.append(entry)
         compress_npc_memory_bucket(character, name)

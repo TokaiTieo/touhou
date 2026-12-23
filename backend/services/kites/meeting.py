@@ -11,6 +11,7 @@ from backend.services.kites.stories import INVITES
 from backend.services.npc_identity_service import npc_registry
 from backend.services.npc_memory_service import record_spellcard_result
 from backend.services.npc_schedule_service import meeting_conflict
+from backend.services.offline_memory_keepsakes import award_offline_keepsake, record_offline_memory
 from backend.services.progression_service import publish_spellcard_unlock
 from backend.services.turn_resolution_service import apply_turn_resolution
 from backend.services.turn_service import absolute_hour
@@ -105,8 +106,40 @@ def _bout(character, tasks, here, present, actor, move, card):
         character["active_duel"]["kite_scene"] = here
 
     key = ""
-    if not ruling["duel_continues"] and move != "leave" and actor in INVITES:
-        key = album.send(character, here, actor, "peace" if move == "peace" else "duel")
+    if not ruling["duel_continues"] and move != "leave":
+        ending_kind = "peace" if move == "peace" else "duel"
+        if actor in INVITES:
+            key = album.send(character, here, actor, ending_kind)
+        mode_label = "边打边谈达成停云和解" if ending_kind == "peace" else f"完成三幕符卡对决（{ruling['outcome']}）"
+        record_offline_memory(
+            character,
+            npc_name=actor,
+            source_event_id=f"offline:kites:finish:{actor}:{ending_kind}",
+            summary=f"《纸鸢会》：在{here}与{actor}{mode_label}。{combat.describe(actor, move, ruling)}",
+            subsystem="kites",
+            tags=["纸鸢会", "符卡", "谈和" if ending_kind == "peace" else "对决", actor],
+            importance=8,
+        )
+        if ending_kind == "peace":
+            award_offline_keepsake(
+                character,
+                keepsake_id="keepsake:kites:peace",
+                name="纸鸢会·停云和鸣线轴",
+                description=f"在{here}与{actor}于纸鸢会半空停战谈和后互换的纪念线轴。",
+                subsystem="kites",
+                npc_name=actor,
+                tags=["纸鸢会", "谈和", "纪念"],
+            )
+        else:
+            award_offline_keepsake(
+                character,
+                keepsake_id="keepsake:kites:duel",
+                name="纸鸢会·决胜线轴",
+                description=f"在{here}与{actor}于纸鸢会完成三幕符卡对决后收存的纪念线轴。",
+                subsystem="kites",
+                npc_name=actor,
+                tags=["纸鸢会", "符卡", "纪念"],
+            )
     lines = [f"{actor} · {what} · {ruling['outcome']}", combat.describe(actor, move, ruling)]
     if key:
         tail = album.TAILS[key][2]

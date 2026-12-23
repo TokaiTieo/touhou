@@ -6,6 +6,7 @@ from datetime import datetime
 from backend.services.campaign_service import finalize_incident_history, publish_incident_clear
 from backend.services.incident_service import sync_incident_from_tasks, sync_investigation_stage
 from backend.services.life_simulation_service import ensure_life_state, record_experience, sync_completed_events
+from backend.services.offline_memory_keepsakes import award_offline_keepsake, record_offline_memory
 from backend.services.onboarding_service import advance_onboarding
 from backend.services.press import presentation, rules
 from backend.services.press.editions import ISSUES
@@ -79,15 +80,47 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
     note = ""
     page = state["active"]
     if command == "interview":
-        name = ISSUES[key].leads[page["route"]].witness
+        lead = ISSUES[key].leads[page["route"]]
+        name = lead.witness
         reason = presentation.boundary(character, name)
         if reason:
             raise ValueError(reason)
         record_experience(character, f"press:{cycle}:{key}", ISSUES[key].headline, [name], here, detail)
+        record_offline_memory(
+            character,
+            npc_name=name,
+            source_event_id=f"offline:press:interview:{cycle}:{key}:{page['route']}",
+            summary=f"《明日勘误》采访「{ISSUES[key].headline} · {lead.title}」：玩家在{here}向{name}当面取证，{detail}",
+            subsystem="press",
+            tags=["明日勘误", "采访", "线索", ISSUES[key].headline],
+            importance=7,
+        )
     ensure_life_state(character)["press"] = state
     advance_onboarding(character, "incident")
     if command == "issue":
         note = _resolve(character, tasks, incident, state)
+        published = state["archive"][-1]
+        issue = ISSUES[published["key"]]
+        lead = issue.leads[published["route"]]
+        decision = issue.decisions[published["decision"]]
+        record_offline_memory(
+            character,
+            npc_name=lead.witness,
+            source_event_id=f"offline:press:issue:{cycle}:{published['key']}:{published['route']}:{published['decision']}",
+            summary=f"《明日勘误》正式刊印「{issue.headline} · {lead.title}」：{decision.ending}（由{lead.witness}作证核实）",
+            subsystem="press",
+            tags=["明日勘误", "特刊", "异变", issue.headline],
+            importance=8,
+        )
+        award_offline_keepsake(
+            character,
+            keepsake_id="keepsake:press:edition",
+            name="《明日勘误》铅字特刊",
+            description=f"亲手校样付印的《明日勘误》纪念特刊，留存着「{issue.headline}」的真相与铅印墨香。",
+            subsystem="press",
+            npc_name=lead.witness,
+            tags=["明日勘误", "特刊", "书籍"],
+        )
     elif page:
         # Floors keep any stronger progress already achieved through free actions.
         facts = int(page["inspected"]) + bool(page["interview"])

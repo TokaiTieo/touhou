@@ -1075,10 +1075,10 @@ def resolve_turn_rules(
                 duel_state["ally_assist_used"] = True
                 duel_state["assist_ally"] = ruling["assist_ally"]
                 duel_state["adaptation_reset"] = True
-            if ruling.get("eligible_ally"):
-                duel_state["eligible_ally"] = ruling["eligible_ally"]
-            elif duel_state.get("ally_assist_used"):
+            if duel_state.get("ally_assist_used"):
                 duel_state["eligible_ally"] = None
+            elif "eligible_ally" in ruling:
+                duel_state["eligible_ally"] = ruling.get("eligible_ally")
             if ruling.get("countered_intent"):
                 duel_state["counter_bonus"] = round(float(_number(duel_state.get("counter_bonus"), 0)) + 6.0, 1)
             if isinstance(ruling.get("enemy_intent"), dict):

@@ -364,7 +364,12 @@ export const DetailDialog = defineComponent({
                         <div class="spellcard-loadout-heading"><strong>多轨羁绊路线</strong><span>好感 ≥ 45 可定向</span></div>
                         <div class="th-workshop-list">
                             <div v-for="(info, npcName) in bondTracks" :key="npcName">
-                                <span><strong>{{ npcName }}</strong> <small>好感 {{ info.score }} · {{ info.title || '未定向' }}</small></span>
+                                <span>
+                                    <strong>{{ npcName }}</strong>
+                                    <span v-if="info.high_bond_unlocked && info.high_bond_badge" class="th-high-bond-badge" :title="info.high_bond_note || ''">{{ info.stage || '挚友' }} · {{ info.high_bond_badge }}</span>
+                                    <small>好感 {{ info.score }} · {{ info.title || '未定向' }}</small>
+                                    <small v-if="info.high_bond_unlocked && info.high_bond_note" class="th-high-bond-note">{{ info.high_bond_note }}</small>
+                                </span>
                                 <span v-if="info.can_choose_track" class="th-bond-btns">
                                     <button v-for="opt in [{id:'confidant',label:'知己'},{id:'danmaku_rival',label:'宿敌'},{id:'faction_ally',label:'盟友'},{id:'romance',label:'恋心'}]"
                                         :key="opt.id" type="button" :class="{ 'is-selected': info.bond_archetype === opt.id }"

@@ -136,7 +136,7 @@ class RelationshipDynamicsTests(unittest.TestCase):
         value = character()
         value["gm_mode"] = True
         update_relationships(value, "博丽灵梦:热恋", 8)
-        self.assertEqual(value["relationship_progress"]["博丽灵梦"]["stage"], "亲密")
+        self.assertEqual(value["relationship_progress"]["博丽灵梦"]["stage"], "挚友")
         self.assertEqual(relationship_dimensions(value, "博丽灵梦")["status"], "unconfirmed")
 
     def high_affection(self, name="雾雨魔理沙"):
@@ -148,7 +148,7 @@ class RelationshipDynamicsTests(unittest.TestCase):
     def test_high_affection_never_automatically_creates_romance(self):
         value = self.high_affection()
         apply_relationship_delta(value, "雾雨魔理沙", 10, "共同经历")
-        self.assertEqual(value["relationship_progress"]["雾雨魔理沙"]["stage"], "亲密")
+        self.assertEqual(value["relationship_progress"]["雾雨魔理沙"]["stage"], "挚友")
         self.assertEqual(relationship_dimensions(value, "雾雨魔理沙")["status"], "unconfirmed")
 
     def test_personality_affects_initiative_threshold(self):

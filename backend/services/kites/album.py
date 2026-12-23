@@ -3,6 +3,7 @@
 from backend.services.character_fields_service import adjust_player_stat
 from backend.services.kites.stories import BOTH_END, FIRST_END, INVITES
 from backend.services.life_simulation_service import ensure_life_state, record_experience
+from backend.services.offline_memory_keepsakes import award_offline_keepsake, record_offline_memory
 
 TAILS = {f"{who}:{ending}": (who, ending, getattr(invite, ending))
          for who, invite in INVITES.items() for ending in ("duel", "peace")}
@@ -75,4 +76,22 @@ def receive(character, scene, actor, key):
         change = adjust_player_stat(character, "疲劳", -8)
         effect = f"坐下来理了会儿线。疲劳 {change:+g}。" if change else "两人一起理好了线。你已经休息得很好了。"
     record_experience(character, f"kites:return:{key}", tail.title, [actor], scene, f"交还纸鸢线。{actor}说：{tail.reply}")
+    record_offline_memory(
+        character,
+        npc_name=actor,
+        source_event_id=f"offline:kites:deliver:{key}",
+        summary=f"《纸鸢会》交还线头《{tail.title}》：在{scene}把线交给{actor}，{actor}回道：「{tail.reply}」",
+        subsystem="kites",
+        tags=["纸鸢会", "传线", "回信", tail.title],
+        importance=7,
+    )
+    award_offline_keepsake(
+        character,
+        keepsake_id="keepsake:kites:deliver",
+        name="纸鸢会·回信线结",
+        description=f"把《{tail.title}》纸鸢线亲手交到{actor}手中后系成纪念的回信线结。",
+        subsystem="kites",
+        npc_name=actor,
+        tags=["纸鸢会", "传线", "纪念"],
+    )
     return "\n".join([f"{actor}接过《{tail.title}》。", f"「{tail.reply}」", effect, *epilogues(saved)[before:]])

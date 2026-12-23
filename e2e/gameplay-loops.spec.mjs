@@ -104,3 +104,59 @@ test('travel, world services, defeat recovery, and incident progression sync UI 
     await expect(page.locator('.th-message').last()).toBeVisible({ timeout: 15000 });
     expect(errors).toEqual([]);
 });
+
+test('duel HUD exposes eligible_ally badge and accessible one-click assist action', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+
+    await createAndEnterCharacter(page, 'E2E援护旅人');
+
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { appUi } = await import('/js/vue/app-store.js');
+        const { gameUi, refreshGameUi } = await import('/js/vue/game-ui.js');
+        appUi.aiConfigured = true;
+        gameUi.inputDisabled = false;
+        state.currentSession.activeDuel = {
+            status: 'active',
+            opponent: '博丽灵梦',
+            spellcard_name: '梦符「二重结界」',
+            phase: 1,
+            max_phases: 3,
+            observed_pattern: true,
+            graze_stacks: 1,
+            adaptation_reset: false,
+            eligible_ally: '雾雨魔理沙',
+            ally_assist_used: false,
+            assist_ally: null,
+        };
+        refreshGameUi();
+    });
+
+    const hud = page.locator('.th-duel-hud');
+    await expect(hud).toBeVisible();
+    await expect(hud.locator('.th-duel-ally-badge.is-ally')).toHaveText('盟友可援护 · 雾雨魔理沙');
+    const assistBtn = hud.getByRole('button', { name: '呼唤盟友雾雨魔理沙援护' });
+    await expect(assistBtn).toBeVisible();
+    await expect(assistBtn).toBeEnabled();
+    await assistBtn.click();
+
+    await expect(page.locator('.th-composer textarea').nth(0)).toHaveValue(/呼唤在场的雾雨魔理沙施展盟友援护/);
+    await expect(page.locator('.th-composer textarea').nth(1)).toHaveValue('雾雨魔理沙，助我一臂之力！');
+
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { refreshGameUi } = await import('/js/vue/game-ui.js');
+        state.currentSession.activeDuel = {
+            ...state.currentSession.activeDuel,
+            eligible_ally: null,
+            ally_assist_used: true,
+            assist_ally: '雾雨魔理沙',
+        };
+        refreshGameUi();
+    });
+
+    await expect(hud.locator('.th-duel-assist')).toHaveCount(0);
+    await expect(hud.locator('.th-duel-ally-badge.is-used')).toHaveText('援护已用 · 雾雨魔理沙');
+    expect(errors).toEqual([]);
+});

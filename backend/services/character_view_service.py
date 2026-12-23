@@ -43,7 +43,16 @@ def _derived_hud_fields(character):
 
 
 def character_state(character):
+    from backend.services.relationship_service import ensure_relationship_progress
+
     result = {key: copy.deepcopy(character[key]) for key in STATE_FIELDS if key in character}
+    if "relationship_progress" in result or "relationships_map" in result:
+        normalized_view = {
+            "relationship_progress": result.get("relationship_progress") or {},
+            "relationships_map": result.get("relationships_map") or {},
+            "relationship_dimensions": character.get("relationship_dimensions") or {},
+        }
+        result["relationship_progress"] = ensure_relationship_progress(normalized_view)
     result.update(response_version=1, history_total=history_count(character))
     result.update(_derived_hud_fields(character))
     return result

@@ -64,7 +64,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         const tasksResult = await apiLoadTasks(characterId);
         state.updateTasks(tasksResult);
         const relationshipsResult = await apiLoadRelationships(characterId);
-        state.updateRelationships(relationshipsResult.relationships || {});
+        state.updateRelationships(relationshipsResult.relationships || {}, relationshipsResult.progress || result.relationship_progress || {});
         await refreshNpcAvatarMap(characterId);
         
         // 检查响应是否有效
@@ -85,6 +85,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             isDead: result.is_dead || false,
             gmMode: result.gm_mode || false,
             relationshipsMap: relationshipsResult.relationships || {},
+            relationshipProgress: relationshipsResult.progress || result.relationship_progress || {},
             playerState: result.player_state || {},
             inventoryState: result.inventory_state || { items: [], currency: 0, equipped: [] },
             spellcardLoadout: Array.isArray(result.spellcard_loadout) ? result.spellcard_loadout : [],

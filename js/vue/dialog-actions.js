@@ -61,7 +61,7 @@ export async function openPlayerJournal() {
     }
     const profile = journal.profile || {};
     const progress = Object.fromEntries(Object.entries(journal.relationship_progress || {}).map(
-        ([name, value]) => [name, `${value.stage || '相识'} · ${value.score ?? 0}`]
+        ([name, value]) => [name, `${value.stage || '相识'} · ${value.score ?? 0}${value.high_bond_badge ? ` · ${value.high_bond_badge}` : ''}`]
     ));
     const availableSpellcards = [...new Set([
         ...Object.keys(journal.spellcard_mastery || {}),

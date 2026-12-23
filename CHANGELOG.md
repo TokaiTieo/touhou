@@ -1,5 +1,13 @@
 # TouHou Changelog
 
+## Unreleased (Track A — Stage A1)
+
+- **Stage A1 — Offline-to-AI `npc_memories` & Keepsakes Loop, `.th-duel-hud` Ally Assist & Top Relationship Stage Fix**:
+  - Add deterministic `source_event_id` deduplication (covering both hot buckets and `npc_memory_archive`) in `backend/services/npc_memory_service.py` and shared helper `backend/services/offline_memory_keepsakes.py`.
+  - Wire all 5 offline subsystems (`press`, `lantern`, `soundwalk`, `outings`, `kites`) to persist structured long-term memories into `npc_memories` and award lightweight, idempotent named keepsakes into `inventory_state` on key milestones, naturally recalled by `memory_retrieval.py` in AI mode with static KV prefixes untouched.
+  - Expose `eligible_ally` inside `.th-duel-hud` (`js/vue/game-screen.js`, `js/vue/kite-journal.js`, `css/vue-game.css`) with a clear ally status badge and accessible, double-click-safe one-click assist button wired into both AI and offline duel flows, and keep `active_duel.eligible_ally` strictly synced in `backend/services/game_rules.py`.
+  - Fix the duplicate `"亲密"` stage at `>=88` in `backend/services/relationship_service.py` (`70–87` remains `"亲密"`, `>=88` resolves `"挚友"` without auto-creating unconfirmed romance), add high-bond prompt framing (`relationship_dynamics_service.py`), milestone badges/notes in UI (`game-dialogs.js`, `dialog-actions.js`, `game-screen.js`), and seamless V8–V14 save backward compatibility (`save_schema: 14`, `content_schema: 8`).
+
 ## v0.19.3
 
 - **Stage 2 — Collaborative & Retrieval Full Streaming, Unified 4-Tab Settings Center & Adaptive `"幻想乡手账"` Navigation**:

@@ -155,7 +155,7 @@ export async function applyStoryTurn({ character, page, receipt }) {
         time: 'time', player_state: 'playerState', inventory_state: 'inventoryState',
         spellcard_loadout: 'spellcardLoadout',
         season_weather: 'seasonWeather', active_festival: 'activeFestival', active_duel: 'activeDuel',
-        incident_state: 'incidentState', relationships_map: 'relationshipsMap', aya_news: 'ayaNews',
+        incident_state: 'incidentState', relationships_map: 'relationshipsMap', relationship_progress: 'relationshipProgress', aya_news: 'ayaNews',
         campaign_state: 'campaignState', resources: 'resources', reputation: 'reputation',
         current_goals: 'currentGoals', onboarding: 'onboarding', unlocked_locations: 'unlockedLocations'
     };

@@ -20,6 +20,7 @@ export const GhostState = reactive({
         currentGoals: [],
         activeTasks: [],
         relationshipsMap: {},
+        relationshipProgress: {},
         lastTurnSummary: null,
         playerState: {},
         inventoryState: { items: [], currency: 0, equipped: [] },
@@ -80,6 +81,7 @@ export const GhostState = reactive({
             currentGoals: [],
             activeTasks: [],
             relationshipsMap: {},
+            relationshipProgress: {},
             lastTurnSummary: null,
             playerState: {},
             inventoryState: { items: [], currency: 0, equipped: [] },
@@ -146,8 +148,11 @@ export const GhostState = reactive({
         };
     },
 
-    updateRelationships(relationshipsMap) {
+    updateRelationships(relationshipsMap, relationshipProgress = null) {
         this.currentSession.relationshipsMap = relationshipsMap || {};
+        if (relationshipProgress && typeof relationshipProgress === 'object') {
+            this.currentSession.relationshipProgress = relationshipProgress;
+        }
     },
 
     setLastTurnSummary(summary) {

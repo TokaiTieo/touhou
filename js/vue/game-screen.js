@@ -55,9 +55,12 @@ function dangerTone(danger = '') {
 
 function relationshipRingTone(speaker) {
     const rel = String(state.currentSession.relationshipsMap?.[speaker] || '');
-    if (rel.includes('恋人') || rel.includes('伴侣') || rel.includes('亲密') || rel.includes('倾心')) return 'is-bond-deep';
-    if (rel.includes('友善') || rel.includes('友好') || rel.includes('信赖')) return 'is-bond-warm';
-    if (rel.includes('警惕') || rel.includes('戒备') || rel.includes('敌对')) return 'is-bond-tense';
+    const stage = String(state.currentSession.relationshipProgress?.[speaker]?.stage || '');
+    const combined = `${rel} ${stage}`;
+    if (combined.includes('挚友') || combined.includes('莫逆')) return 'is-bond-apex';
+    if (combined.includes('恋人') || combined.includes('伴侣') || combined.includes('亲密') || combined.includes('倾心')) return 'is-bond-deep';
+    if (combined.includes('友善') || combined.includes('友好') || combined.includes('信赖')) return 'is-bond-warm';
+    if (combined.includes('警惕') || combined.includes('戒备') || combined.includes('敌对')) return 'is-bond-tense';
     return 'is-bond-neutral';
 }
 
@@ -1004,6 +1007,12 @@ export const GameScreen = defineComponent({
             const d = state.currentSession.activeDuel;
             return d && d.status === 'active' ? d : null;
         });
+        const eligibleAlly = computed(() => {
+            const d = activeDuel.value;
+            if (!d || d.ally_assist_used) return '';
+            return String(d.eligible_ally || '').trim();
+        });
+        const duelAssistBusy = ref(false);
         const spellcardLoadout = computed(() => Array.isArray(state.currentSession.spellcardLoadout) ? state.currentSession.spellcardLoadout : []);
         const loadoutExpanded = ref(false);
         const showLoadoutPills = computed(() => Boolean(activeDuel.value) || loadoutExpanded.value);
@@ -1304,6 +1313,26 @@ export const GameScreen = defineComponent({
             fillComposer(`向${opponent}示意停战撤离，按符卡规则体面脱离对决`, '今日先到此为止，改日再切磋吧。');
             playSfx('clack');
         }
+        function triggerAllyAssist() {
+            const ally = eligibleAlly.value;
+            if (!ally || duelAssistBusy.value || gameUi.inputDisabled) return;
+            duelAssistBusy.value = true;
+            try {
+                if (appUi.aiConfigured === false) {
+                    openAppModal('kites', { assist: true });
+                    return;
+                }
+                const opponent = activeDuel.value?.opponent || '对手';
+                fillComposer(
+                    `呼唤在场的${ally}施展盟友援护，协同打乱${opponent}的适应节奏`,
+                    `${ally}，助我一臂之力！`
+                );
+                playSfx('spellcard');
+                showToast(`已填入「${ally}」盟友援护行动`, 1800);
+            } finally {
+                window.setTimeout(() => { duelAssistBusy.value = false; }, 220);
+            }
+        }
         function quickCastSpellcard(card) {
             if (appUi.aiConfigured === false) return openAppModal('kites', { card });
             const opponent = activeDuel.value?.opponent || state.currentDialogueNPC?.name || state.currentSceneNPCs?.[0]?.name || '对手';
@@ -1431,13 +1460,13 @@ export const GameScreen = defineComponent({
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
 
         return {
-            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, earlier, earlierLoading, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, duelAssistBusy, earlier, earlierLoading, eligibleAlly, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
             playerState, quickCastSpellcard, recoverDefeat, relationships, reroll, retreatFromDuel, selectSuggestion, send, sendRef, session, showLoadoutPills,
             speechRecognitionSupported, speechRef, spellcardLoadout, suggestions, testAi,
-            travel, triggerIncidentAction, turnAnnouncement, voice
+            travel, triggerAllyAssist, triggerIncidentAction, turnAnnouncement, voice
         };
     },
     template: `
@@ -1505,6 +1534,10 @@ export const GameScreen = defineComponent({
                         <span v-if="activeDuel.observed_pattern" class="is-ready">已识破弹道</span>
                         <span v-if="activeDuel.graze_stacks">擦弹 ×{{ activeDuel.graze_stacks }}</span>
                         <span v-if="activeDuel.adaptation_reset">已破对手适应</span>
+                        <span v-if="eligibleAlly" class="th-duel-ally-badge is-ally">盟友可援护 · {{ eligibleAlly }}</span>
+                        <span v-else-if="activeDuel.ally_assist_used" class="th-duel-ally-badge is-used">援护已用{{ activeDuel.assist_ally ? ' · ' + activeDuel.assist_ally : '' }}</span>
+                        <button v-if="eligibleAlly" type="button" class="th-duel-assist" :disabled="duelAssistBusy || gameUi.inputDisabled"
+                                :aria-label="'呼唤盟友' + eligibleAlly + '援护'" @click="triggerAllyAssist">盟友援护 · {{ eligibleAlly }}</button>
                         <button type="button" class="th-duel-retreat kt-resume" @click="openAppModal('kites')">看战术</button>
                         <button type="button" class="th-duel-retreat" @click="retreatFromDuel">停战撤离</button>
                     </div>

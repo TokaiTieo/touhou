@@ -108,7 +108,9 @@ class LanternAPITests(TravellerAPICase):
         page = self.move(first.json()["page"], "visit")
         self.assertEqual(page["album"]["endings"][0]["keepsake"], "一张百家灯谱")
         self.assertEqual(page["current"], "人间之里")
-        self.assertEqual(len(storage.load_character(self.cid)["inventory_state"]["items"]), 0)
+        inv_items = storage.load_character(self.cid)["inventory_state"]["items"]
+        self.assertEqual([item["name"] for item in inv_items], ["一张百家灯谱"])
+        self.assertEqual(inv_items[0]["category"], "纪念信物")
         self.assertEqual(self.submit(**payload).json()["page"], page)
         page = self.move(page, "again")
         self.assertEqual(page["run"], 2)

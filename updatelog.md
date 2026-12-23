@@ -1,5 +1,13 @@
 # TouHou 更新日志
 
+## 2026-12-23
+
+### v0.19.4 Stage A1（五大离线记忆与纪念信物闭环、`.th-duel-hud` 盟友援护与最高羁绊「挚友」修复）
+
+- **五大离线玩法 → `npc_memories` 幂等长期记忆与纪念信物闭环**　在 `backend/services/npc_memory_service.py` 新增基于 `source_event_id` 的跨热区/归档区去重机制，并新增共用模块 `backend/services/offline_memory_keepsakes.py`；为全部五大离线子系统（`press` 采访与刊印、`lantern` 雾湖渡口/结局/回信与 canon 信物、`soundwalk` 采音留声与五区合奏、`outings` 同游完成与后话重逢、`kites` 三幕决胜/谈和与交线）补齐结构化长期记忆写入与幂等纪念信物发放，确保重复游玩不产生重复记忆与重复物品，并可由 `memory_retrieval.py` 在 AI 模式下自然召回，静态 KV 缓存前缀保持 100% 字节不变。
+- **`.th-duel-hud` 盟友援护可视化与一键触发**　修复 `backend/services/game_rules.py` 中 `active_duel.eligible_ally` 的逐回合同步（盟友离场或援护已用时即时清空）；在 `js/vue/game-screen.js`、`js/vue/kite-journal.js` 与 `css/vue-game.css` 中于 `.th-duel-hud` 呈现可援护盟友徽标与防连击、无障碍、移动端友好的「盟友援护」一键按钮，兼容 AI 与离线纸鸢会对决流程。
+- **修复 `>=88` 重复「亲密」阶段并补齐高羁绊回报**　修复 `backend/services/relationship_service.py` 中 `70–87` 与 `>=88` 均返回「亲密」的问题（`70–87` 保持「亲密」，`>=88` 独立为「挚友」，严守未确认不自动恋爱的边界）；在 `relationship_dynamics_service.py` 补齐最高羁绊动态叙事提示、里程碑徽标「莫逆之交」与解锁说明，在角色档案/羁绊面板与头像环同步展现，并对旧版 V8–V14 存档实现零结构破坏的平滑兼容（维持 `save_schema: 14`、`content_schema: 8`）。
+
 ## 2026-12-21
 
 ### v0.19.3（全模式流式输出、四标签设置中心与自适应「幻想乡手账」导航）

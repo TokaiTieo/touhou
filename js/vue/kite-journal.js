@@ -73,6 +73,11 @@ export function useKites() {
         card.value = availableCards.value.some(c => c.name === request.card) ? request.card : '';
         leaving.value = !!fresh.active && (request.leave || !!fresh.blocked);
         pending.value = null;
+        if (request.assist && fresh.active) {
+            nextTick(() => {
+                dialog.value?.querySelector('[data-kite-move="ally_assist"]')?.focus();
+            });
+        }
     }
     async function load() {
         busy.value = true;

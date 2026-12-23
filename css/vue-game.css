@@ -1144,6 +1144,7 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     object-fit: cover;
     display: block;
 }
+.th-stage-portrait.is-bond-apex { border-color: #c88a2b; box-shadow: 0 0 0 2px rgba(200, 138, 43, 0.32); }
 .th-stage-portrait.is-bond-deep { border-color: #d1496f; box-shadow: 0 0 0 2px rgba(209, 73, 111, 0.25); }
 .th-stage-portrait.is-bond-warm { border-color: #4f8b6c; }
 .th-stage-portrait.is-bond-tense { border-color: #b45309; }
@@ -1400,6 +1401,55 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     background: transparent;
     font-size: 0.76rem;
     cursor: pointer;
+}
+.th-duel-tags .th-duel-ally-badge.is-ally {
+    background: rgba(62, 117, 159, 0.2);
+    border-color: rgba(62, 117, 159, 0.65);
+    color: #214e73;
+    font-weight: 600;
+}
+.th-duel-tags .th-duel-ally-badge.is-used {
+    opacity: 0.72;
+}
+.th-duel-assist {
+    padding: 4px 10px;
+    min-height: 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(62, 117, 159, 0.7);
+    background: linear-gradient(135deg, rgba(62, 117, 159, 0.22), rgba(79, 139, 108, 0.18));
+    color: var(--ink);
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.th-duel-assist:hover:not(:disabled) {
+    background: linear-gradient(135deg, rgba(62, 117, 159, 0.34), rgba(79, 139, 108, 0.28));
+}
+.th-duel-assist:focus-visible {
+    outline: 2px solid #3e759f;
+    outline-offset: 2px;
+}
+.th-duel-assist:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+}
+.th-high-bond-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    border: 1px solid rgba(200, 138, 43, 0.55);
+    background: rgba(200, 138, 43, 0.14);
+    color: #8a560b;
+}
+.th-high-bond-note {
+    display: block;
+    margin-top: 2px;
+    opacity: 0.85;
 }
 .th-defeat-rescue {
     display: flex;
