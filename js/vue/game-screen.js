@@ -18,7 +18,7 @@ import { journeyCue, storyAt } from './journey-signs.js';
 import LifePanel from './life-panel.js';
 import { renderMarkdownLite, softenPublicText } from '../ghost/ui/text.js';
 import { showToast } from '../ghost/ui/components.js';
-import { audioState, playSfx, toggleMute } from '../ghost/ui/audio.js';
+import { audioState, playSfx, syncSceneAmbience, teardownSceneAudio, toggleMute } from '../ghost/ui/audio.js';
 import { accessibilityState, isHandbookNavFolded, speakText } from './accessibility.js';
 import { appUi, openAppModal, requireNarration } from './app-store.js';
 import { hasOpenModal, useConditionalModalA11y } from './modal-a11y.js';
@@ -1074,6 +1074,19 @@ export const GameScreen = defineComponent({
             () => gameUi.focusNonce,
             () => nextTick(() => actionRef.value?.focus())
         );
+        const stopAmbientWatch = watch(
+            [
+                () => state.currentSession.currentScene,
+                () => state.currentSession.seasonWeather?.weather || gameUi.lifeData?.season_weather?.weather || ambiance.value.weatherCss,
+                () => ambiance.value.period
+            ],
+            ([scene, weather, period]) => {
+                if (scene) {
+                    syncSceneAmbience({ scene, weather: String(weather || ''), period: String(period || 'day') });
+                }
+            },
+            { immediate: true }
+        );
         function closePalette() {
             gameUi.quickPaletteOpen = false;
             paletteQuery.value = '';
@@ -1225,6 +1238,8 @@ export const GameScreen = defineComponent({
             window.removeEventListener('keydown', onGlobalShortcut);
             stopScrollWatch();
             stopFocusWatch();
+            stopAmbientWatch();
+            teardownSceneAudio();
         });
 
         const showGuide = computed(() => appUi.aiConfigured === false && !gameUi.allowCancel &&

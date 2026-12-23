@@ -4,7 +4,10 @@
 from datetime import datetime
 import json
 import logging
+import os
+import re
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
@@ -21,7 +24,9 @@ router = APIRouter()
 js_dir = BASE_DIR / "js"
 css_dir = BASE_DIR / "css"
 avatars_dir = BASE_DIR / "avatars"
-_ALLOWED_BGM_EXTS = (".ogg", ".mp3", ".wav")
+_ALLOWED_BGM_EXTS = (".mp3", ".ogg", ".wav", ".flac", ".m4a")
+_MAX_BGM_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB hard cap per local BGM track
+_SAFE_BGM_NAME_RE = re.compile(r"^[\w\u4e00-\u9fff\u3040-\u30ff\u3400-\u4dbf .()\-]{1,100}$")
 _WEBP_FALLBACK_EXTS = (".png", ".jpg", ".jpeg")
 
 
@@ -33,15 +38,63 @@ def _bgm_search_dirs():
     return dirs
 
 
-def _scan_bgm_manifest() -> dict[str, str]:
+def _bgm_url_for(filename: str) -> str:
+    return f"/bgm/{quote(filename, safe='')}"
+
+
+def _validate_bgm_filename(raw_name: str) -> str:
+    """Strictly validate a single BGM filename; reject traversal, null bytes, and disallowed extensions."""
+    name = str(raw_name or "").strip()
+    if not name or "\x00" in name or "/" in name or "\\" in name:
+        raise HTTPException(status_code=400, detail="音频文件名无效")
+    if name in (".", "..") or name.startswith(".") or ".." in name:
+        raise HTTPException(status_code=400, detail="音频文件名包含非法路径片段")
+    if any(ord(ch) < 32 for ch in name):
+        raise HTTPException(status_code=400, detail="音频文件名包含非法控制字符")
+    path_obj = Path(name)
+    suffix = path_obj.suffix.lower()
+    if suffix not in _ALLOWED_BGM_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"不支持的音频格式（仅支持 {', '.join(_ALLOWED_BGM_EXTS)}）",
+        )
+    stem = path_obj.stem.strip()
+    if not stem or stem.startswith(".") or not _SAFE_BGM_NAME_RE.match(stem):
+        raise HTTPException(status_code=400, detail="音频文件名包含不支持的特殊字符")
+    return f"{stem}{suffix}"
+
+
+def _scan_bgm_items() -> tuple[dict[str, str], list[dict]]:
     tracks: dict[str, str] = {}
+    items_by_slug: dict[str, dict] = {}
+    user_dir = (DATA_DIR / "bgm").resolve()
     # DATA_DIR/bgm overrides bundled BASE_DIR/bgm
     for directory in reversed(_bgm_search_dirs()):
         if not directory.is_dir():
             continue
+        is_user_dir = directory.resolve() == user_dir
         for path in sorted(directory.iterdir()):
             if path.is_file() and path.suffix.lower() in _ALLOWED_BGM_EXTS:
-                tracks[path.stem] = f"/bgm/{path.name}"
+                url = _bgm_url_for(path.name)
+                try:
+                    size_bytes = path.stat().st_size
+                except OSError:
+                    size_bytes = 0
+                tracks[path.stem] = url
+                items_by_slug[path.stem] = {
+                    "slug": path.stem,
+                    "filename": path.name,
+                    "url": url,
+                    "source": "user" if is_user_dir else "bundled",
+                    "size_bytes": size_bytes,
+                    "deletable": is_user_dir,
+                }
+    items = sorted(items_by_slug.values(), key=lambda entry: (entry["source"] != "user", entry["slug"].lower()))
+    return tracks, items
+
+
+def _scan_bgm_manifest() -> dict[str, str]:
+    tracks, _ = _scan_bgm_items()
     return tracks
 
 
@@ -144,7 +197,95 @@ async def shutdown_app(request: Request):
 @router.get("/bgm/manifest")
 def bgm_manifest():
     """返回可用的本地 BGM 曲目清单（支持 DATA_DIR/bgm 与内置 bgm/）。"""
-    return {"tracks": _scan_bgm_manifest()}
+    tracks, items = _scan_bgm_items()
+    return {
+        "tracks": tracks,
+        "items": items,
+        "allowed_extensions": list(_ALLOWED_BGM_EXTS),
+        "max_upload_bytes": _MAX_BGM_UPLOAD_BYTES,
+    }
+
+
+@router.post("/bgm/upload")
+async def upload_bgm(request: Request, filename: str = ""):
+    """安全上传本地 BGM 到 DATA_DIR/bgm（严格校验后缀、路径与体积上限，原子写入）。"""
+    clean_name = _validate_bgm_filename(filename)
+    content_length_raw = request.headers.get("content-length")
+    if content_length_raw:
+        try:
+            if int(content_length_raw) > _MAX_BGM_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"音频文件超过上限（最大 {_MAX_BGM_UPLOAD_BYTES // (1024 * 1024)} MB）",
+                )
+        except ValueError:
+            pass
+
+    target_dir = DATA_DIR / "bgm"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    resolved_dir = target_dir.resolve()
+    dest_path = (resolved_dir / clean_name).resolve()
+    if resolved_dir not in dest_path.parents or dest_path.parent != resolved_dir:
+        raise HTTPException(status_code=400, detail="音频写入路径越界")
+
+    tmp_path: Path | None = None
+    total_bytes = 0
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix=".bgm_upload_", suffix=".tmp", dir=str(resolved_dir))
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "wb") as handle:
+            async for chunk in request.stream():
+                if not chunk:
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > _MAX_BGM_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"音频文件超过上限（最大 {_MAX_BGM_UPLOAD_BYTES // (1024 * 1024)} MB）",
+                    )
+                handle.write(chunk)
+        if total_bytes <= 0:
+            raise HTTPException(status_code=400, detail="上传的音频文件为空")
+        os.replace(tmp_path, dest_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+    tracks, items = _scan_bgm_items()
+    saved_item = next((item for item in items if item["filename"] == clean_name), None)
+    return {
+        "status": "ok",
+        "item": saved_item,
+        "tracks": tracks,
+        "items": items,
+    }
+
+
+@router.delete("/bgm/{filename}")
+def delete_bgm(filename: str):
+    """仅删除用户上传目录 DATA_DIR/bgm 中的本地 BGM，绝不触碰内置目录。"""
+    clean_name = _validate_bgm_filename(filename)
+    user_dir = (DATA_DIR / "bgm").resolve()
+    if not user_dir.is_dir():
+        raise HTTPException(status_code=404, detail="未找到可删除的用户音频")
+    target = (user_dir / clean_name).resolve()
+    if user_dir not in target.parents or target.parent != user_dir or not target.is_file():
+        raise HTTPException(status_code=404, detail="未找到可删除的用户音频")
+    try:
+        target.unlink()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"删除音频失败：{exc}") from exc
+    tracks, items = _scan_bgm_items()
+    return {
+        "status": "ok",
+        "deleted": clean_name,
+        "tracks": tracks,
+        "items": items,
+    }
 
 
 def mount_static_files(app):
@@ -254,7 +395,7 @@ def mount_static_files(app):
 
     def serve_bgm(filename: str):
         clean = str(filename or "").strip().lstrip("/")
-        if not clean or ".." in Path(clean).parts or "\\" in clean:
+        if not clean or "\x00" in clean or ".." in Path(clean).parts or "\\" in clean or clean.startswith("."):
             raise HTTPException(status_code=400, detail="无效的音频路径")
         if Path(clean).suffix.lower() not in _ALLOWED_BGM_EXTS:
             raise HTTPException(status_code=404, detail="不支持的音频格式")

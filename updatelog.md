@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### v0.19.4（零素材场景与天象环境音、本地 BGM 管理与场景绑定、全员 94/94 设定补完与离线-AI 记忆闭环）
+
+- **零素材 Web Audio 场景与天象环境音**　在 `js/ghost/ui/audio.js` 内置纯程序合成的 20 地点环境声景（神社山风与风铃、竹林清风、红魔馆壁炉与钟摆、人间之里微风与远钟、雾之湖林涛、冥界梵音、深谷地鸣），叠加雨/雪/雾/夜色实时调制；严格遵守浏览器自动播放策略（手势延迟解锁、无头环境静默降级、场景切换/静音/退回标题零节点与定时器泄漏），并在 `localStorage` 独立保存环境音开关与音量。
+- **设置中心 Tab 3 本地 BGM 管理与场景绑定**　在 `js/vue/settings-dialog.js` 与 `css/app.css` 的「界面与无障碍」标签页新增「场景环境音与本地 BGM」面板，对接 `/api/bgm/manifest`（并新增严格白名单 `.mp3/.ogg/.wav/.flac/.m4a`、路径隔离、25 MB 流式上限与原子写入的 `POST /api/bgm/upload` 与 `DELETE /api/bgm/{filename}` 接口），支持曲库刷新、试听/停止、用户曲目上传删除及按场景/全局默认的持久绑定（未绑定或曲目不可用时自动无缝回退至环境音），兼顾昼夜模式 WCAG AA 对比度与移动端布局。
+- **v0.19.4 正式发布元数据同步**　同步更新 `version.json`、`package.json`、`package-lock.json`、`README.md`、`玩前必读.txt`、`CHANGELOG.md` 与 `updatelog.md` 至 `v0.19.4`，严格保持 `save_schema: 14`、`content_schema: 8` 及 V8–V14 存档向后兼容。
+
 ### v0.19.4 Stage A2（全员 94/94 性格癖好与示范口吻、49 位角色个人事件扩容与 12 异变三段线索/80% 升级节拍）
 
 - **全员 94/94 `npc_traits` 补全**　在 `worlds/world_touhou/life_content.json` 补齐剩余 50 位角色的偏好标签、厌恶标签、社交风格与日常需求，实现全阵容 94/94 覆盖，全部标签均与 `item_effects.py` 可达物品体系对齐。

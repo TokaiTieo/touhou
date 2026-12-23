@@ -817,7 +817,7 @@ class StageA1TopRelationshipStageTests(unittest.TestCase):
 
     def test_legacy_v8_to_v14_saves_seamlessly_resolve_top_tier_and_keep_schema_versions(self):
         version_data = json.loads((PROJECT_ROOT / "version.json").read_text(encoding="utf-8"))
-        self.assertEqual(version_data["version"], "0.19.3")
+        self.assertEqual(version_data["version"], "0.19.4")
         self.assertEqual(version_data["save_schema"], 14)
         self.assertEqual(version_data["content_schema"], 8)
         self.assertEqual(LATEST_SAVE_VERSION, 14)

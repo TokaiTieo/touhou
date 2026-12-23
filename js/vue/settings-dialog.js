@@ -10,7 +10,21 @@ import {
 } from './accessibility.js';
 import { appUi, openAppModal } from './app-store.js';
 import { apiCall, exportCharacter, loadCharacterJournal, updateNarrativePreferences } from '../api.js';
-import { audioState, playSfx, setBgmVolume, setSfxVolume } from '../ghost/ui/audio.js';
+import {
+    audioState,
+    CANONICAL_BGM_SCENES,
+    clearSceneBgmBinding,
+    GLOBAL_BGM_BINDING_KEY,
+    playSfx,
+    previewBgmTrack,
+    refreshBgmManifest,
+    setAmbientEnabled,
+    setAmbientVolume,
+    setBgmVolume,
+    setSceneBgmBinding,
+    setSfxVolume,
+    stopBgmPreview
+} from '../ghost/ui/audio.js';
 import { useModalA11y } from './modal-a11y.js';
 
 const SETTINGS_TABS = Object.freeze([
@@ -54,6 +68,7 @@ export const SettingsDialog = defineComponent({
                 clearTimeout(autoCloseTimer);
                 autoCloseTimer = null;
             }
+            stopBgmPreview();
         });
         useModalA11y(dialogRef, () => props.onClose());
 
@@ -94,6 +109,14 @@ export const SettingsDialog = defineComponent({
         const handbookNavMode = ref(accessibilityState.handbookNavMode);
         const bgmVolume = ref(audioState.bgmVolume);
         const sfxVolume = ref(audioState.sfxVolume);
+        const ambientEnabled = ref(audioState.ambientEnabled);
+        const ambientVolume = ref(audioState.ambientVolume);
+        const bgmBusy = ref(false);
+        const bgmNotice = ref('');
+        const bgmNoticeType = ref('');
+        const bgmFileInputRef = ref(null);
+        const bgmBindScene = ref(gameState.currentSession.currentScene || GLOBAL_BGM_BINDING_KEY);
+        const bgmBindTrack = ref(audioState.sceneBindings[bgmBindScene.value] || '');
         const narrativeStyle = ref('balanced');
         const narrativeLength = ref('medium');
         const narrativeInitiative = ref('normal');
@@ -121,6 +144,163 @@ export const SettingsDialog = defineComponent({
 
         function onBgmVolume() { setBgmVolume(bgmVolume.value); }
         function onSfxVolume() { setSfxVolume(sfxVolume.value); playSfx('page'); }
+        function onAmbientToggle() { setAmbientEnabled(ambientEnabled.value); }
+        function onAmbientVolume() { setAmbientVolume(ambientVolume.value); }
+
+        const bgmBindingEntries = computed(() =>
+            Object.entries(audioState.sceneBindings || {}).map(([sceneKey, url]) => {
+                const matched = (audioState.bgmItems || []).find(item => item.url === url);
+                return {
+                    sceneKey,
+                    sceneLabel: sceneKey === GLOBAL_BGM_BINDING_KEY ? '全局默认' : sceneKey,
+                    url,
+                    trackLabel: matched ? matched.filename : decodeURIComponent(String(url).split('/').pop() || url)
+                };
+            })
+        );
+
+        const bgmTrackOptions = computed(() => {
+            const list = (audioState.bgmItems || []).map(item => ({
+                url: item.url,
+                label: `${item.filename} (${item.source === 'user' ? '本地上传' : '内置'})`
+            }));
+            const currentBound = bgmBindTrack.value;
+            if (currentBound && !list.some(item => item.url === currentBound)) {
+                list.push({
+                    url: currentBound,
+                    label: `${decodeURIComponent(currentBound.split('/').pop() || currentBound)} (已绑定)`
+                });
+            }
+            return list;
+        });
+
+        function onSelectBindScene() {
+            bgmBindTrack.value = audioState.sceneBindings[bgmBindScene.value] || '';
+        }
+
+        function saveBgmBinding() {
+            setSceneBgmBinding(bgmBindScene.value, bgmBindTrack.value);
+            const label = bgmBindScene.value === GLOBAL_BGM_BINDING_KEY ? '全局默认' : bgmBindScene.value;
+            bgmNotice.value = bgmBindTrack.value
+                ? `已将「${label}」绑定到所选 BGM（切换场景后自动生效）`
+                : `已清除「${label}」的自定义 BGM 绑定`;
+            bgmNoticeType.value = 'ok';
+        }
+
+        function removeBgmBinding(sceneKey) {
+            clearSceneBgmBinding(sceneKey);
+            if (bgmBindScene.value === sceneKey) {
+                bgmBindTrack.value = '';
+            }
+            const label = sceneKey === GLOBAL_BGM_BINDING_KEY ? '全局默认' : sceneKey;
+            bgmNotice.value = `已解除「${label}」的 BGM 绑定`;
+            bgmNoticeType.value = 'ok';
+        }
+
+        async function loadBgmList(showFeedback = false) {
+            bgmBusy.value = true;
+            try {
+                const payload = await refreshBgmManifest();
+                bgmBindTrack.value = audioState.sceneBindings[bgmBindScene.value] || '';
+                if (showFeedback) {
+                    bgmNotice.value = payload.items.length
+                        ? `已扫描到 ${payload.items.length} 首本地 BGM`
+                        : '暂未扫描到本地音频文件，当前将自动回退至场景环境音';
+                    bgmNoticeType.value = 'ok';
+                }
+            } catch (error) {
+                if (showFeedback) {
+                    bgmNotice.value = error?.message || '刷新本地 BGM 清单失败';
+                    bgmNoticeType.value = 'error';
+                }
+            } finally {
+                bgmBusy.value = false;
+            }
+        }
+
+        function onPreviewBgm(url) {
+            previewBgmTrack(url);
+        }
+
+        function triggerBgmUpload() {
+            bgmFileInputRef.value?.click();
+        }
+
+        async function onBgmFileSelected(event) {
+            const input = event?.target;
+            const file = input?.files?.[0];
+            if (!file) return;
+            bgmBusy.value = true;
+            bgmNotice.value = `正在上传 ${file.name}...`;
+            bgmNoticeType.value = '';
+            try {
+                const headers = { 'Content-Type': file.type || 'application/octet-stream' };
+                if (window.TOUHOU_SESSION_TOKEN) {
+                    headers['X-Touhou-Token'] = window.TOUHOU_SESSION_TOKEN;
+                }
+                const resp = await fetch(`/api/bgm/upload?filename=${encodeURIComponent(file.name)}`, {
+                    method: 'POST',
+                    headers,
+                    body: file
+                });
+                const payload = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(payload.detail || `上传失败 (HTTP ${resp.status})`);
+                }
+                await refreshBgmManifest();
+                if (payload.item?.url) {
+                    bgmBindTrack.value = payload.item.url;
+                }
+                bgmNotice.value = `已上传「${payload.item?.filename || file.name}」`;
+                bgmNoticeType.value = 'ok';
+            } catch (error) {
+                bgmNotice.value = error?.message || '上传本地 BGM 失败';
+                bgmNoticeType.value = 'error';
+            } finally {
+                if (input) input.value = '';
+                bgmBusy.value = false;
+            }
+        }
+
+        async function onDeleteBgm(item) {
+            if (!item?.filename || !item.deletable || bgmBusy.value) return;
+            bgmBusy.value = true;
+            bgmNotice.value = '';
+            try {
+                const headers = {};
+                if (window.TOUHOU_SESSION_TOKEN) {
+                    headers['X-Touhou-Token'] = window.TOUHOU_SESSION_TOKEN;
+                }
+                const resp = await fetch(`/api/bgm/${encodeURIComponent(item.filename)}`, {
+                    method: 'DELETE',
+                    headers
+                });
+                const payload = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(payload.detail || `删除失败 (HTTP ${resp.status})`);
+                }
+                if (audioState.bgmPreviewUrl === item.url) stopBgmPreview();
+                for (const [sceneKey, boundUrl] of Object.entries(audioState.sceneBindings || {})) {
+                    if (boundUrl === item.url) clearSceneBgmBinding(sceneKey);
+                }
+                await refreshBgmManifest();
+                bgmBindTrack.value = audioState.sceneBindings[bgmBindScene.value] || '';
+                bgmNotice.value = `已删除「${item.filename}」`;
+                bgmNoticeType.value = 'ok';
+            } catch (error) {
+                bgmNotice.value = error?.message || '删除本地 BGM 失败';
+                bgmNoticeType.value = 'error';
+            } finally {
+                bgmBusy.value = false;
+            }
+        }
+
+        function formatFileSize(bytes) {
+            const n = Number(bytes || 0);
+            if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+            if (n >= 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+            return `${n} B`;
+        }
 
         function selectTab(tabId) {
             activeTab.value = tabId;
@@ -206,6 +386,7 @@ export const SettingsDialog = defineComponent({
 
         onMounted(async () => {
             refreshTtsVoices();
+            loadBgmList(false);
             try {
                 const [keyRes, presetRes, recoveryRes, versionRes] = await Promise.all([
                     fetch('/api/ghost/get_api_key'),
@@ -555,6 +736,12 @@ export const SettingsDialog = defineComponent({
 
         return {
             SETTINGS_TABS, activeTab, selectTab, onTabKeydown,
+            CANONICAL_BGM_SCENES, GLOBAL_BGM_BINDING_KEY, audioState,
+            ambientEnabled, ambientVolume, bgmBindScene, bgmBindTrack, bgmBindingEntries,
+            bgmBusy, bgmFileInputRef, bgmNotice, bgmNoticeType, bgmTrackOptions,
+            formatFileSize, loadBgmList, onAmbientToggle, onAmbientVolume, onBgmFileSelected,
+            onDeleteBgm, onPreviewBgm, onSelectBindScene, removeBgmBinding, saveBgmBinding,
+            triggerBgmUpload,
             agentMode, agentModeHint, aiReady, authMode, originMismatch, readinessLabel,
             presets, selectedPresetId, selectedPreset, selectPreset, isKeylessLocal, onBaseUrlInput,
             dialogRef, hasCharacter, saveAgentMode, gameStateWaiting,
@@ -764,14 +951,18 @@ export const SettingsDialog = defineComponent({
                             </label>
                         </section>
 
-                        <section class="accessibility-settings" aria-labelledby="accessibilitySettingsTitle">
+                        <section class="usage-diagnostics settings-audio-section" aria-labelledby="audioBgmManagerTitle" data-testid="audio-bgm-manager">
                             <div class="usage-diagnostics__heading">
-                                <strong id="accessibilitySettingsTitle">阅读与语音</strong>
-                                <button type="button" class="text-command" @click="resetAccessibility">恢复默认</button>
+                                <strong id="audioBgmManagerTitle">场景环境音与本地 BGM</strong>
+                                <span data-testid="ambient-profile-indicator">{{ ambientEnabled ? (audioState.ambientProfileLabel || '待进入场景') : '环境音已关闭' }}</span>
                             </div>
-                            <label class="accessibility-range" for="vueFontScale">
-                                <span>界面字号 <strong>{{ Math.round(fontScale * 100) }}%</strong></span>
-                                <input id="vueFontScale" v-model.number="fontScale" type="range" min="0.85" max="1.25" step="0.05" @input="saveAccessibility">
+                            <label class="accessibility-toggle" for="vueAmbientEnabled">
+                                <input id="vueAmbientEnabled" v-model="ambientEnabled" type="checkbox" @change="onAmbientToggle">
+                                <span><strong>零素材场景与天象环境音</strong><small>纯 Web Audio 实时合成，随地点、天象与昼夜自动变化；未绑定 BGM 时无缝托底。</small></span>
+                            </label>
+                            <label class="accessibility-range" for="vueAmbientVolume">
+                                <span>环境音音量 <strong>{{ Math.round(ambientVolume * 100) }}%</strong></span>
+                                <input id="vueAmbientVolume" v-model.number="ambientVolume" type="range" min="0" max="1" step="0.05" :disabled="!ambientEnabled" @input="onAmbientVolume">
                             </label>
                             <label class="accessibility-range" for="vueBgmVolume">
                                 <span>背景音乐音量 <strong>{{ Math.round(bgmVolume * 100) }}%</strong></span>
@@ -780,6 +971,86 @@ export const SettingsDialog = defineComponent({
                             <label class="accessibility-range" for="vueSfxVolume">
                                 <span>和风音效音量 <strong>{{ Math.round(sfxVolume * 100) }}%</strong></span>
                                 <input id="vueSfxVolume" v-model.number="sfxVolume" type="range" min="0" max="1" step="0.05" @change="onSfxVolume">
+                            </label>
+
+                            <div class="settings-bgm-toolbar">
+                                <button type="button" class="cancel-btn" :disabled="bgmBusy" @click="loadBgmList(true)">刷新本地曲库</button>
+                                <button type="button" class="cancel-btn" :disabled="bgmBusy" @click="triggerBgmUpload">上传本地 BGM</button>
+                                <input
+                                    ref="bgmFileInputRef"
+                                    type="file"
+                                    accept=".mp3,.ogg,.wav,.flac,.m4a"
+                                    class="sr-only"
+                                    @change="onBgmFileSelected"
+                                >
+                            </div>
+                            <div v-if="bgmNotice" class="api-key-status" :class="bgmNoticeType" role="status">{{ bgmNotice }}</div>
+
+                            <div v-if="audioState.bgmItems.length" class="settings-bgm-list" data-testid="bgm-track-list">
+                                <div v-for="item in audioState.bgmItems" :key="item.url" class="settings-bgm-item">
+                                    <div class="settings-bgm-item__meta">
+                                        <strong>{{ item.filename }}</strong>
+                                        <small>{{ item.source === 'user' ? '本地上传' : '内置曲目' }}<template v-if="item.size_bytes"> · {{ formatFileSize(item.size_bytes) }}</template></small>
+                                    </div>
+                                    <div class="settings-bgm-item__actions">
+                                        <button type="button" class="settings-mini-btn" @click="onPreviewBgm(item.url)">
+                                            {{ audioState.bgmPreviewUrl === item.url ? '停止试听' : '试听' }}
+                                        </button>
+                                        <button
+                                            v-if="item.deletable"
+                                            type="button"
+                                            class="settings-mini-btn is-danger"
+                                            :disabled="bgmBusy"
+                                            @click="onDeleteBgm(item)"
+                                        >删除</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <p v-else class="settings-bgm-empty">暂未发现本地 BGM，当前自动回退至场景环境音；可点击「上传本地 BGM」或将 .mp3 / .ogg / .wav / .flac / .m4a 放入 bgm/ 目录。</p>
+
+                            <div class="settings-bgm-bind-panel" data-testid="bgm-binding-panel">
+                                <div class="settings-bgm-bind-grid">
+                                    <label class="field-stack" for="vueBgmBindScene">
+                                        <span>绑定场景</span>
+                                        <select id="vueBgmBindScene" v-model="bgmBindScene" @change="onSelectBindScene">
+                                            <option :value="GLOBAL_BGM_BINDING_KEY">全局默认（未单独绑定的场景）</option>
+                                            <option v-for="loc in CANONICAL_BGM_SCENES" :key="loc" :value="loc">{{ loc }}</option>
+                                        </select>
+                                    </label>
+                                    <label class="field-stack" for="vueBgmBindTrack">
+                                        <span>对应曲目</span>
+                                        <select id="vueBgmBindTrack" v-model="bgmBindTrack">
+                                            <option value="">自动匹配 / 回退至环境音</option>
+                                            <option v-for="opt in bgmTrackOptions" :key="opt.url" :value="opt.url">{{ opt.label }}</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div class="settings-action-row">
+                                    <button type="button" class="cancel-btn" @click="saveBgmBinding">保存场景绑定</button>
+                                    <button
+                                        v-if="audioState.sceneBindings[bgmBindScene]"
+                                        type="button"
+                                        class="text-command"
+                                        @click="removeBgmBinding(bgmBindScene)"
+                                    >解除当前绑定</button>
+                                </div>
+                                <div v-if="bgmBindingEntries.length" class="settings-bgm-bindings" data-testid="bgm-active-bindings">
+                                    <span v-for="entry in bgmBindingEntries" :key="entry.sceneKey" class="settings-bgm-chip">
+                                        <span>{{ entry.sceneLabel }} → {{ entry.trackLabel }}</span>
+                                        <button type="button" :aria-label="'解除 ' + entry.sceneLabel + ' 的 BGM 绑定'" @click="removeBgmBinding(entry.sceneKey)">×</button>
+                                    </span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="accessibility-settings" aria-labelledby="accessibilitySettingsTitle">
+                            <div class="usage-diagnostics__heading">
+                                <strong id="accessibilitySettingsTitle">阅读与语音</strong>
+                                <button type="button" class="text-command" @click="resetAccessibility">恢复默认</button>
+                            </div>
+                            <label class="accessibility-range" for="vueFontScale">
+                                <span>界面字号 <strong>{{ Math.round(fontScale * 100) }}%</strong></span>
+                                <input id="vueFontScale" v-model.number="fontScale" type="range" min="0.85" max="1.25" step="0.05" @input="saveAccessibility">
                             </label>
                             <label class="accessibility-toggle" :class="{ disabled: !ttsSupported }">
                                 <input v-model="ttsEnabled" type="checkbox" :disabled="!ttsSupported" @change="saveAccessibility">
