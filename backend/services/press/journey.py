@@ -4,7 +4,11 @@ import uuid
 from datetime import datetime
 
 from backend.services.campaign_service import finalize_incident_history, publish_incident_clear
-from backend.services.incident_service import sync_incident_from_tasks, sync_investigation_stage
+from backend.services.incident_service import (
+    sync_incident_clues_from_press,
+    sync_incident_from_tasks,
+    sync_investigation_stage,
+)
 from backend.services.life_simulation_service import ensure_life_state, record_experience, sync_completed_events
 from backend.services.offline_memory_keepsakes import award_offline_keepsake, record_offline_memory
 from backend.services.onboarding_service import advance_onboarding
@@ -98,6 +102,7 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
     ensure_life_state(character)["press"] = state
     advance_onboarding(character, "incident")
     if command == "issue":
+        sync_incident_clues_from_press(character, incident, None)
         note = _resolve(character, tasks, incident, state)
         published = state["archive"][-1]
         issue = ISSUES[published["key"]]
@@ -123,6 +128,7 @@ def settle(character, *, tasks, revision, epoch, key, command, pick=None, order=
         )
     elif page:
         # Floors keep any stronger progress already achieved through free actions.
+        sync_incident_clues_from_press(character, incident, page)
         facts = int(page["inspected"]) + bool(page["interview"])
         progress = 85 if page["proved"] else (0, 25, 55)[facts]
         incident["investigation_progress"] = max(safe_float(incident.get("investigation_progress")), progress)

@@ -21,7 +21,7 @@ from backend.services.content_validation_service import (
     restore_content_backup,
     validate_editable_content,
 )
-from backend.services.relationship_service import update_relationships
+from backend.services.relationship_service import ensure_relationship_progress, update_relationships
 from backend.services import npc_memory_service as memory_runtime
 from backend.services.turn_coordinator import turn_coordinator
 from backend.services.turn_workflow import (
@@ -318,7 +318,11 @@ async def set_relationship(request: dict):
             "npc_name": npc_name, "summary": f"制作人控制台改写关系：{relation}",
             "tags": ["关系", "制作人控制台"], "importance": 8,
         }], "producer_relationship")
-        return {"status": "ok", "relationships": character.get("relationships_map", {})}
+        return {
+            "status": "ok",
+            "relationships": character.get("relationships_map", {}),
+            "relationship_progress": ensure_relationship_progress(character),
+        }
     payload = {key: value for key, value in request.items() if key != "operation_id"}
     return await execute_character_command(request.get("character_id"), request.get("operation_id"),
         {"command": "set_relationship", **payload}, change)

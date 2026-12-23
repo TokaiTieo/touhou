@@ -198,8 +198,17 @@ class EvidenceContext:
             row = {"id": key, "kind": "npc", "npc_id": key, "name": name}
             profile = npc.get("profile", {})
             if key == self.reader.npc_id:
+                from backend.services.turn_context_service import select_focus_sample_lines
+
                 name = storage_name(self._records, key)
-                row.update(profile=copy.deepcopy(profile),
+                self_profile = copy.deepcopy(profile)
+                if "sample_lines" in self_profile:
+                    capped_samples = select_focus_sample_lines([npc], focus_names=[npc.get("name")], max_npcs=1)
+                    if capped_samples:
+                        self_profile["sample_lines"] = next(iter(capped_samples.values()))
+                    else:
+                        self_profile.pop("sample_lines", None)
+                row.update(profile=self_profile,
                            state=copy.deepcopy(self._character.get("npc_runtime", {}).get(name, {})),
                            goals=copy.deepcopy(self._character.get("npc_agency", {}).get("npcs", {}).get(name, {})),
                            resources=copy.deepcopy(self._character.get("life_state", {}).get("npc_resources", {}).get(name, {})),

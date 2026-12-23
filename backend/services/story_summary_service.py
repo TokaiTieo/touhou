@@ -607,6 +607,11 @@ def format_story_director_for_ai(character: Dict) -> str:
         f"当前故事弧：{arc.get('title', '自由巡游')}（{arc.get('status', 'roaming')}）",
         f"当前焦点：{arc.get('focus', '依照玩家选择展开')}",
     ]
+    from backend.services.incident_service import format_incident_context_for_ai
+
+    incident_note = format_incident_context_for_ai(character)
+    if incident_note:
+        lines.append(f"异变线索与危机动态：{incident_note}")
     threads = director.get("unresolved_threads", []) or []
     if threads:
         lines.append("未解线索：" + "；".join(item.get("title", "线索") for item in threads[:6]))

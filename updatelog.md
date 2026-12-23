@@ -2,6 +2,13 @@
 
 ## 2026-12-23
 
+### v0.19.4 Stage A2（全员 94/94 性格癖好与示范口吻、49 位角色个人事件扩容与 12 异变三段线索/80% 升级节拍）
+
+- **全员 94/94 `npc_traits` 补全**　在 `worlds/world_touhou/life_content.json` 补齐剩余 50 位角色的偏好标签、厌恶标签、社交风格与日常需求，实现全阵容 94/94 覆盖，全部标签均与 `item_effects.py` 可达物品体系对齐。
+- **全员 94/94 角色示范口吻（`sample_lines`）与低开销动态选择性注入**　为 `worlds/world_touhou/npcs/npc_index.json` 全部 94 位角色写入 3 句贴合原作人设的中文口癖锚点（并升级 `npc_content_service.py` 自动回填版本至 `5` 及 `content_schemas/npcs.schema.json`）；在 `turn_context_service.py`、`routes/ghost.py`、`agent_scheduler.py` 与 `agent_context_service.py` 中仅针对当前场景焦点角色动态注入（每人 `<= 2` 句、`< 80` tokens 且设多角色总上限），静态 KV 缓存前缀 100% 字节不变。
+- **`personal_events` 20 → 49 位角色（98 个双阶段个人事件）**　在 `worlds/world_touhou/events.json` 补齐地狱、魔法之森三妖精、月兔、依神姐妹、三途河畔、灵长园、草根妖怪以及命莲寺、神灵庙、虹龙洞、刚欲同盟等留白阵营，所有地点与日常活动引用均经跨表校验。
+- **12 异变结构化三段线索（与《明日勘误》同步）与 80% 倒计时升级节拍**　为 `worlds/world_touhou/incidents.json` 全部 12 场异变补齐 3 条结构化线索 `clues` 及 `escalation_beat`（80% 威胁阈值触发天气异象与紧急角色来信）；在 `incident_service.py`、`press/journey.py`、`world_economy_service.py` 与 `story_summary_service.py` 中实现与离线《明日勘误》里程碑的零重复同步、每轮异变至多触发一次的幂等升级节拍、动态叙事导演提示及旧版 V8–V14 存档无缝兼容；同步在 `backend/routes/producer.py` 的好感设置接口补充返回 `relationship_progress`，并将全部 Stage A2 覆盖率门禁接入纯标准库 `scripts/validate-content.py`。
+
 ### v0.19.4 Stage A1（五大离线记忆与纪念信物闭环、`.th-duel-hud` 盟友援护与最高羁绊「挚友」修复）
 
 - **五大离线玩法 → `npc_memories` 幂等长期记忆与纪念信物闭环**　在 `backend/services/npc_memory_service.py` 新增基于 `source_event_id` 的跨热区/归档区去重机制，并新增共用模块 `backend/services/offline_memory_keepsakes.py`；为全部五大离线子系统（`press` 采访与刊印、`lantern` 雾湖渡口/结局/回信与 canon 信物、`soundwalk` 采音留声与五区合奏、`outings` 同游完成与后话重逢、`kites` 三幕决胜/谈和与交线）补齐结构化长期记忆写入与幂等纪念信物发放，确保重复游玩不产生重复记忆与重复物品，并可由 `memory_retrieval.py` 在 AI 模式下自然召回，静态 KV 缓存前缀保持 100% 字节不变。

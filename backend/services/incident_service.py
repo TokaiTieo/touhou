@@ -182,6 +182,235 @@ def build_chronicle_summary(character: Dict) -> Dict[str, Any]:
     }
 
 
+def _build_incident_clues_view(definition: Dict, discovered_ids) -> list:
+    discovered = {str(item) for item in (discovered_ids or []) if item}
+    views = []
+    for clue in definition.get("clues") or []:
+        if not isinstance(clue, dict) or not clue.get("id"):
+            continue
+        cid = str(clue["id"])
+        views.append({
+            "id": cid,
+            "title": str(clue.get("title") or cid),
+            "scene": str(clue.get("scene") or ""),
+            "npc": str(clue.get("npc") or ""),
+            "summary": str(clue.get("summary") or ""),
+            "press_milestone": str(clue.get("press_milestone") or ""),
+            "discovered": cid in discovered,
+        })
+    return views
+
+
+def _sync_incident_clues_view(incident: Dict, definition: Dict) -> None:
+    raw_discovered = incident.get("discovered_clues")
+    if not isinstance(raw_discovered, list):
+        raw_discovered = []
+    valid_ids = {
+        str(clue["id"])
+        for clue in (definition.get("clues") or [])
+        if isinstance(clue, dict) and clue.get("id")
+    }
+    deduped = []
+    for item in raw_discovered:
+        cid = str(item or "").strip()
+        if cid and cid not in deduped and (not valid_ids or cid in valid_ids):
+            deduped.append(cid)
+    incident["discovered_clues"] = deduped
+    clues_view = _build_incident_clues_view(definition, deduped)
+    incident["clues"] = clues_view
+    incident["clues_discovered_count"] = sum(1 for item in clues_view if item["discovered"])
+    incident["clues_total"] = len(clues_view)
+    beat = definition.get("escalation_beat")
+    if isinstance(beat, dict):
+        incident["escalation_beat"] = {
+            "threshold": _number(beat.get("threshold"), 80.0),
+            "weather": str(beat.get("weather") or ""),
+            "sender": str(beat.get("sender") or ""),
+            "letter_title": str(beat.get("letter_title") or ""),
+        }
+
+
+def discover_incident_clue(
+    character: Dict,
+    incident: Dict,
+    clue_id: str,
+    *,
+    source: str = "free_play",
+) -> Optional[Dict[str, Any]]:
+    """Idempotently unlock one structured incident clue and raise progress floors."""
+    if not isinstance(incident, dict) or not clue_id:
+        return None
+    definition = _definition(incident.get("id"))
+    clue = next(
+        (
+            item
+            for item in (definition.get("clues") or [])
+            if isinstance(item, dict) and str(item.get("id")) == str(clue_id)
+        ),
+        None,
+    )
+    if not clue:
+        return None
+    discovered = incident.setdefault("discovered_clues", [])
+    if not isinstance(discovered, list):
+        discovered = []
+        incident["discovered_clues"] = discovered
+    cid = str(clue["id"])
+    if cid in discovered:
+        _sync_incident_clues_view(incident, definition)
+        return None
+    discovered.append(cid)
+    _sync_incident_clues_view(incident, definition)
+    return {
+        "id": cid,
+        "title": str(clue.get("title") or cid),
+        "scene": str(clue.get("scene") or ""),
+        "npc": str(clue.get("npc") or ""),
+        "summary": str(clue.get("summary") or ""),
+        "press_milestone": str(clue.get("press_milestone") or ""),
+        "discovered": True,
+        "source": source,
+    }
+
+
+def sync_incident_clues_from_press(
+    character: Dict,
+    incident: Dict,
+    press_page: Optional[Dict] = None,
+) -> list:
+    """Share structured clue progress with 《明日勘误》 without duplicating state."""
+    if not isinstance(incident, dict):
+        return []
+    definition = _definition(incident.get("id"))
+    milestones = set()
+    if press_page is None:
+        milestones.update({"inspect", "interview", "prove"})
+    elif isinstance(press_page, dict):
+        if press_page.get("inspected"):
+            milestones.add("inspect")
+        if press_page.get("interview"):
+            milestones.add("interview")
+        if press_page.get("proved"):
+            milestones.add("prove")
+    unlocked = []
+    for clue in definition.get("clues") or []:
+        if not isinstance(clue, dict):
+            continue
+        if str(clue.get("press_milestone") or "") in milestones:
+            item = discover_incident_clue(character, incident, str(clue.get("id") or ""), source="press")
+            if item:
+                unlocked.append(item)
+    return unlocked
+
+
+def _fire_escalation_beat_if_due(
+    character: Dict,
+    incident: Dict,
+    definition: Dict,
+    threat: float,
+    result: Optional[Dict] = None,
+) -> Optional[Dict[str, Any]]:
+    """Idempotently fire the 80% countdown escalation beat at most once per incident cycle."""
+    beat = definition.get("escalation_beat")
+    if not isinstance(beat, dict):
+        return None
+    threshold = _number(beat.get("threshold"), 80.0)
+    if threat < threshold:
+        return None
+    cycle = max(1, int(_number((character.get("campaign_state") or {}).get("cycle"), 1)))
+    receipt_key = f"escalation:{cycle}:{incident.get('id')}"
+    receipts = character.setdefault("incident_escalation_receipts", [])
+    if not isinstance(receipts, list):
+        receipts = []
+        character["incident_escalation_receipts"] = receipts
+    if incident.get("escalation_beat_fired") or receipt_key in receipts:
+        incident["escalation_beat_fired"] = True
+        return None
+
+    weather = str(beat.get("weather") or "").strip()
+    atmosphere = str(beat.get("atmosphere") or "").strip()
+    sender = str(beat.get("sender") or "").strip()
+    letter_title = str(beat.get("letter_title") or f"{incident.get('title', '异变')}紧急来信").strip()
+    letter_body = str(beat.get("letter_body") or "").strip()
+    time_info = character.get("time") or {}
+    dispatch = {
+        "id": receipt_key,
+        "incident_id": incident.get("id"),
+        "cycle": cycle,
+        "threshold": threshold,
+        "weather": weather,
+        "atmosphere": atmosphere,
+        "sender": sender,
+        "title": letter_title,
+        "body": letter_body,
+        "day": int(_number(time_info.get("current_day"), 1)),
+        "hour": round(_number(time_info.get("current_hour"), 8), 2),
+        "dispatched_at": datetime.now().isoformat(),
+    }
+    incident["escalation_beat_fired"] = True
+    incident["escalation_weather"] = weather
+    incident["escalation_dispatch"] = dispatch
+    if atmosphere:
+        incident["escalation_note"] = atmosphere
+    receipts.append(receipt_key)
+    if len(receipts) > 60:
+        character["incident_escalation_receipts"] = receipts[-60:]
+
+    open_events = character.setdefault("open_events", [])
+    if isinstance(open_events, list) and not any(
+        isinstance(ev, dict) and ev.get("id") == receipt_key for ev in open_events
+    ):
+        open_events.append({
+            "id": receipt_key,
+            "type": "来信与邀约",
+            "title": letter_title,
+            "npc_name": sender,
+            "scene": (incident.get("related_locations") or ["博丽神社"])[0],
+            "description": f"{atmosphere} {letter_body}".strip(),
+            "source": "incident_escalation_beat",
+            "created_at": dispatch["dispatched_at"],
+        })
+        if len(open_events) > 24:
+            character["open_events"] = open_events[-24:]
+
+    if result is not None:
+        esc = result.setdefault("incident_escalation", {
+            "level": max(1, int(_number(incident.get("escalation_level"), 1))),
+            "note": incident.get("escalation_note") or atmosphere,
+        })
+        esc["beat"] = dict(dispatch)
+        result["incident_escalation_beat"] = dict(dispatch)
+    return dispatch
+
+
+def format_incident_context_for_ai(character: Dict) -> str:
+    """Concise dynamic-only summary of structured incident clues and active 80% escalation beat."""
+    incident = character.get("incident_state")
+    if not isinstance(incident, dict) or incident.get("status") != "active":
+        return ""
+    definition = _definition(incident.get("id"))
+    clues_view = _build_incident_clues_view(definition, incident.get("discovered_clues"))
+    parts = []
+    if clues_view:
+        found = [c for c in clues_view if c["discovered"]]
+        remaining = [c for c in clues_view if not c["discovered"]]
+        if found:
+            found_text = "、".join(c["title"] for c in found[:3])
+            parts.append(f"异变线索进度 {len(found)}/{len(clues_view)}（已掌握：{found_text}）")
+        else:
+            parts.append(f"异变线索进度 0/{len(clues_view)}")
+        if remaining:
+            nxt = remaining[0]
+            parts.append(f"可追查方向：{nxt['scene']}·{nxt['npc']}（{nxt['title']}）")
+    dispatch = incident.get("escalation_dispatch")
+    if incident.get("escalation_beat_fired") and isinstance(dispatch, dict):
+        parts.append(
+            f"危急天象「{dispatch.get('weather') or '异象'}」：{dispatch.get('atmosphere', '')}"
+            f"；已收到{dispatch.get('sender', '相关人物')}紧急来信《{dispatch.get('title', '')}》"
+        )
+    return "；".join(parts)
+
+
 def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) -> Dict[str, Any]:
     """Add the incident model without deleting or renaming any legacy fields."""
     time_info = character.setdefault("time", {})
@@ -245,6 +474,10 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
         "escalation_note": "",
         "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
+        "discovered_clues": [],
+        "escalation_beat_fired": False,
+        "escalation_dispatch": None,
+        "escalation_weather": "",
         "started_at": character.get("created_at") or datetime.now().isoformat(),
         "resolved_at": None,
         "rewards_claimed": False,
@@ -282,6 +515,7 @@ def ensure_incident_state(character: Dict, tasks_data: Optional[Dict] = None) ->
             existing["chronicle"] = build_chronicle_summary(character)
     if not isinstance(existing.get("clue_ids"), list):
         existing["clue_ids"] = []
+    _sync_incident_clues_view(existing, current_definition)
     _sync_legacy_time(character, existing)
     return existing
 
@@ -589,8 +823,12 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
         "hard_mode": hard_mode,
         "escalation_level": 0,
         "escalation_note": "",
+        "escalation_beat_fired": False,
+        "escalation_dispatch": None,
+        "escalation_weather": "",
         "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
+        "discovered_clues": [],
         "task_baseline_ids": sorted(_completed_ids(tasks_data)),
         "started_at": datetime.now().isoformat(),
         "resolved_at": None,
@@ -627,6 +865,7 @@ def start_next_incident(character: Dict, tasks_data: Dict) -> Optional[Dict[str,
             "campaign_cycle": cycle,
             "created_at": datetime.now().isoformat(),
         })
+    _sync_incident_clues_view(incident, definition)
     apply_incident_variant(character, definition, tasks_data)
     return definition
 
@@ -698,8 +937,40 @@ def advance_incident_state(
         _number(incident.get("investigation_progress")) + min(investigation_gain, 18)
     )
 
-    # Use actual incident base_hours (respecting NG+ hard_mode override if set)
+    # Unlock structured incident clues via free-play scene/keyword/NPC investigation or progress milestones
     definition = _definition(incident.get("id"))
+    current_scene = str((character.get("status") or {}).get("current_scene") or "")
+    has_inv_intent = any(word in text for word in INVESTIGATION_WORDS)
+    newly_discovered = []
+    for clue in definition.get("clues") or []:
+        if not isinstance(clue, dict) or not clue.get("id"):
+            continue
+        cid = str(clue["id"])
+        if cid in (incident.get("discovered_clues") or []):
+            continue
+        keywords = clue.get("keywords") or ()
+        kw_hit = any(str(kw) and str(kw) in text for kw in keywords)
+        scene_hit = bool(current_scene and current_scene == str(clue.get("scene") or ""))
+        npc_hit = bool(clue.get("npc") and str(clue["npc"]) in text)
+        if (kw_hit and (scene_hit or npc_hit or has_inv_intent)) or (scene_hit and has_inv_intent and not newly_discovered):
+            unlocked = discover_incident_clue(character, incident, cid, source="free_play")
+            if unlocked:
+                newly_discovered.append(unlocked)
+    # Catch-up unlock if investigation_progress crossed a 30/60/85 tier without hitting specific keywords
+    inv_prog = _number(incident.get("investigation_progress"), 0.0)
+    target_clue_count = 3 if inv_prog >= 85 else (2 if inv_prog >= 60 else (1 if inv_prog >= 30 else 0))
+    if target_clue_count > len(incident.get("discovered_clues") or []):
+        for clue in definition.get("clues") or []:
+            if len(incident.get("discovered_clues") or []) >= target_clue_count:
+                break
+            if isinstance(clue, dict) and clue.get("id"):
+                unlocked = discover_incident_clue(character, incident, str(clue["id"]), source="progress")
+                if unlocked:
+                    newly_discovered.append(unlocked)
+    if newly_discovered:
+        result["incident_clues_discovered"] = newly_discovered
+
+    # Use actual incident base_hours (respecting NG+ hard_mode override if set)
     hard_mode = bool(incident.get("hard_mode") or (character.get("campaign_state") or {}).get("hard_mode"))
     base_hours = max(24.0, _number(incident.get("base_hours"), _base_hours(definition)))
     time_info = character.setdefault("time", {})
@@ -735,6 +1006,8 @@ def advance_incident_state(
             "level": new_escalation,
             "note": incident["escalation_note"],
         }
+
+    _fire_escalation_beat_if_due(character, incident, definition, threat, result)
 
     sync_incident_from_tasks(character, tasks_data or {}, result)
     return incident

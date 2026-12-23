@@ -756,18 +756,37 @@ async def run_retrieval_turn(context):
         "spellcard_style",
         "story_hook",
     )
-    profiles = [
-        {
+    from backend.services.npc_attribution_service import interaction_targets
+    from backend.services.npc_identity_service import canonical_npc_name
+    from backend.services.turn_context_service import select_focus_sample_lines
+
+    retrieval_focus_names = (
+        [context.turn.npc_name]
+        if context.turn.npc_name
+        else (
+            interaction_targets(context.turn.action_text, scene_npcs=scene_npc_records)
+            or [records[key]["name"] for key in present[:2]]
+        )
+    )
+    focus_sample_map = select_focus_sample_lines(
+        [records[key] for key in present],
+        focus_names=retrieval_focus_names,
+    )
+    profiles = []
+    for key in present:
+        prof = {
+            field: records[key].get("profile", {}).get(field)
+            for field in profile_fields
+            if records[key].get("profile", {}).get(field)
+        }
+        cname = canonical_npc_name(records[key]["name"])
+        if cname in focus_sample_map:
+            prof["sample_lines"] = focus_sample_map[cname]
+        profiles.append({
             "id": key,
             "name": records[key]["name"],
-            "profile": {
-                field: records[key].get("profile", {}).get(field)
-                for field in profile_fields
-                if records[key].get("profile", {}).get(field)
-            },
-        }
-        for key in present
-    ]
+            "profile": prof,
+        })
     active_task_refs = [
         {"task_id": item.get("id"), "name": item.get("name"), "description": item.get("description")}
         for item in (context.tasks.get("active_tasks") or [])[:12]

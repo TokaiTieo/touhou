@@ -681,13 +681,16 @@ async def environment_interact(request: EnvironmentInteractRequest):
         else:
             active_tasks_text = "（无活跃任务）"
         
+        focus_scene_npcs = interaction_targets(user_input_text, scene_npcs=scene_npcs) or [
+            npc.get("name") for npc in scene_npcs[:2] if isinstance(npc, dict) and npc.get("name")
+        ]
         rule_preview = preview_turn_ruling(character, user_input_text, scene_npcs)
         context_sections, context_budget = budget_context_sections({
             "rule_context": format_ruling_for_prompt(rule_preview) + "\n" + format_life_action_preview(character, user_input_text, request.scene),
             "world_setting": worldview,
             "dynamic_world_info": dynamic_world_info,
             "player_background": player_background,
-            "npc_info": format_npcs_for_ai(scene_npcs, character),
+            "npc_info": format_npcs_for_ai(scene_npcs, character, focus_names=focus_scene_npcs),
             "history_text": history_text,
             "story_summary": story_summary_text,
             "story_director": story_director_text,
@@ -866,7 +869,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
         {request.npc_name: npc_profile},
     )
     target_npc_record = npc_data or {"id": request.npc_id, "name": request.npc_name, "profile": npc_profile}
-    npc_info = format_npcs_for_ai([target_npc_record], character)
+    npc_info = format_npcs_for_ai([target_npc_record], character, focus_names=[request.npc_name])
     existing_locations = format_locations_for_ai()
     time_info = character.get("time", {})
     current_day = time_info.get("current_day", 1)
@@ -882,7 +885,7 @@ async def npc_dialogue(request: NPCDialogueRequest):
     player_info += f"- 当前状态与能力：\n{format_player_state_for_ai(character)}\n"
     player_info += "  这些状态会影响行动气势、反应速度、战斗发挥和NPC判断，但不要机械播报数值。"
     progression_context = format_progression_for_ai(character)
-    scene_npcs_info = format_npcs_for_ai(request.scene_npcs, character) if request.scene_npcs else "（没有其他人在场）"
+    scene_npcs_info = format_npcs_for_ai(request.scene_npcs, character, focus_names=()) if request.scene_npcs else "（没有其他人在场）"
     current_relationships = get_current_relationships(character)
     npc_memories = memory_runtime.get_npc_memory_text(
         character,

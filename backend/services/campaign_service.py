@@ -164,8 +164,12 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = Fal
         "base_hours": base_hours,
         "escalation_level": 0,
         "escalation_note": "",
+        "escalation_beat_fired": False,
+        "escalation_dispatch": None,
+        "escalation_weather": "",
         "route_weights": {"negotiation": 0, "spellcard": 0, "ritual": 0, "investigation": 0},
         "clue_ids": [],
+        "discovered_clues": [],
         "task_baseline_ids": [str(item.get("id") or item.get("task_id")) for item in tasks_data.get("completed_tasks", []) if isinstance(item, dict)],
         "started_at": datetime.now().isoformat(),
         "resolved_at": None,
@@ -188,6 +192,8 @@ def _start_repeat_cycle(character: Dict, tasks_data: Dict, hard_mode: bool = Fal
         "related_locations": list(definition.get("related_locations", []) or []),
         "related_npcs": list(definition.get("related_npcs", []) or []),
     })
+    from backend.services.incident_service import _sync_incident_clues_view
+    _sync_incident_clues_view(incident, definition)
     character.setdefault("time", {}).update({
         "chapter_status": "active",
         "anomaly_state": "active",

@@ -400,6 +400,7 @@ def _validate_cross_tables(
     incident_items: List[Dict],
     errors: List[str],
     *,
+    npc_items: Optional[List[Dict]] = None,
     npc_names: Optional[set] = None,
     schedules: Optional[Dict] = None,
     life: Optional[Dict] = None,
@@ -460,12 +461,15 @@ def _validate_cross_tables(
                     "ENGRAVING_SCENES",
                     "HIGH_DANGER_SCENES",
                     "INCIDENT_WEATHER_MAP",
+                    "WEATHER_META",
                     "ORIGIN_PRESETS",
                 ),
             )
         except (OSError, SyntaxError, ValueError) as exc:
             errors.append(f"cross-table: unable to parse world_economy_service.py ({exc})")
             constants = {}
+
+        valid_weathers = set((constants.get("WEATHER_META") or {}).keys()) if isinstance(constants.get("WEATHER_META"), dict) else set()
 
         region_groups = constants.get("REGION_GROUPS") or {}
         if isinstance(region_groups, dict):
@@ -520,6 +524,8 @@ def _validate_cross_tables(
                     errors.append(f"cross-table INCIDENT_WEATHER_MAP unknown incident: {inc_id}")
             for inc_id in sorted(incident_ids - set(weather_map)):
                 errors.append(f"cross-table INCIDENT_WEATHER_MAP missing incident: {inc_id}")
+    else:
+        valid_weathers = set()
 
     rules_path = project_root / "backend" / "services" / "game_rules.py"
     if rules_path.is_file():
@@ -568,6 +574,71 @@ def _validate_cross_tables(
         counts["scheduled_canonical_npcs"] = len(scheduled_canonical)
         for missing_npc in sorted(npc_names - set(schedules)):
             errors.append(f"cross-table npc_schedules.json missing canonical NPC: {missing_npc}")
+
+    # Stage A2 roster coverage gates: 94/94 npc_traits, 94/94 sample_lines, >=42 personal_events NPCs,
+    # and 12/12 incidents with >=3 structured clues + valid 80% escalation_beat.
+    if isinstance(life, dict) and npc_names:
+        traits_map = life.get("npc_traits") if isinstance(life.get("npc_traits"), dict) else {}
+        covered_traits = set(traits_map) & npc_names
+        counts["npc_traits"] = len(covered_traits)
+        for missing_npc in sorted(npc_names - covered_traits):
+            errors.append(f"coverage life_content.npc_traits missing canonical NPC: {missing_npc}")
+        for npc_name in sorted(covered_traits):
+            trait = traits_map.get(npc_name)
+            if not isinstance(trait, dict):
+                errors.append(f"coverage life_content.npc_traits invalid entry: {npc_name}")
+                continue
+            if str(trait.get("style") or "").strip() not in ("主动", "含蓄", "直率"):
+                errors.append(f"coverage life_content.npc_traits invalid style: {npc_name} -> {trait.get('style')}")
+            if not str(trait.get("need") or "").strip():
+                errors.append(f"coverage life_content.npc_traits missing need: {npc_name}")
+
+    if npc_items is not None and npc_names:
+        sample_covered = 0
+        for npc in npc_items:
+            name = npc.get("name")
+            profile = npc.get("profile") if isinstance(npc.get("profile"), dict) else {}
+            raw_lines = profile.get("sample_lines")
+            valid_lines = [
+                str(line).strip()
+                for line in (raw_lines if isinstance(raw_lines, list) else [])
+                if isinstance(line, str) and 0 < len(line.strip()) <= 60
+            ]
+            if len(valid_lines) >= 2:
+                sample_covered += 1
+            else:
+                errors.append(f"coverage npc_index.sample_lines requires >=2 bounded lines: {name}")
+        counts["npc_sample_lines"] = sample_covered
+
+    if isinstance(events_document, dict) and npc_names:
+        pe_npcs = {
+            ev.get("npc")
+            for ev in (events_document.get("personal_events") or [])
+            if isinstance(ev, dict) and ev.get("npc") in npc_names
+        }
+        counts["personal_event_npcs"] = len(pe_npcs)
+        if len(pe_npcs) < 42:
+            errors.append(f"coverage events.personal_events requires >=42 distinct canonical NPCs, got {len(pe_npcs)}")
+
+    clue_total = 0
+    beat_total = 0
+    for inc in incident_items:
+        inc_id = inc.get("id")
+        clues = inc.get("clues") if isinstance(inc.get("clues"), list) else []
+        valid_clues = [c for c in clues if isinstance(c, dict) and c.get("id") and c.get("title") and c.get("summary")]
+        clue_total += len(valid_clues)
+        if len(valid_clues) < 3:
+            errors.append(f"coverage incidents.json requires >=3 structured clues: {inc_id} (got {len(valid_clues)})")
+        beat = inc.get("escalation_beat")
+        if not isinstance(beat, dict):
+            errors.append(f"coverage incidents.json missing escalation_beat: {inc_id}")
+        else:
+            beat_total += 1
+            weather = str(beat.get("weather") or "").strip()
+            if valid_weathers and weather not in valid_weathers:
+                errors.append(f"coverage incidents.escalation_beat unknown weather: {inc_id} -> {weather}")
+    counts["incident_clues"] = clue_total
+    counts["incident_escalation_beats"] = beat_total
 
     if isinstance(events_document, dict) and isinstance(life, dict):
         life_activity_ids = {
@@ -925,6 +996,14 @@ def validate_world_content(
         avatar_url = npc.get("avatar_url")
         if avatar_url and (project_root / "avatars").is_dir() and _resolve_repo_asset_file(project_root, avatar_url) is None:
             errors.append(f"npc avatar asset does not exist: {npc.get('name')} -> {avatar_url}")
+        profile = npc.get("profile") if isinstance(npc.get("profile"), dict) else {}
+        if "sample_lines" in profile:
+            raw_samples = profile.get("sample_lines")
+            if not isinstance(raw_samples, list) or any(
+                not isinstance(line, str) or not line.strip() or len(line.strip()) > 60
+                for line in raw_samples
+            ):
+                errors.append(f"npc sample_lines must be non-empty strings (<=60 chars): {npc.get('name')}")
     for npc_name, periods in schedules.items():
         if npc_name not in valid_npcs:
             errors.append(f"schedule npc does not exist: {npc_name}")
@@ -951,13 +1030,51 @@ def validate_world_content(
             activity_id = event.get("activity_id")
             if activity_id and life_activity_ids and activity_id not in life_activity_ids:
                 errors.append(f"event activity_id does not exist in life_content.json: {event.get('id')} -> {activity_id}")
+    seen_clue_ids = set()
     for incident in incident_items:
+        inc_id = incident.get("id")
         for npc_name in (incident.get("related_npcs") if isinstance(incident.get("related_npcs"), list) else []):
             if npc_name not in valid_npcs:
-                errors.append(f"incident npc does not exist: {incident.get('id')} -> {npc_name}")
+                errors.append(f"incident npc does not exist: {inc_id} -> {npc_name}")
         for scene in (incident.get("related_locations") if isinstance(incident.get("related_locations"), list) else []):
             if scene not in location_names:
-                errors.append(f"incident scene must be a canonical location: {incident.get('id')} -> {scene}")
+                errors.append(f"incident scene must be a canonical location: {inc_id} -> {scene}")
+        if "clues" in incident:
+            clues = incident.get("clues")
+            if not isinstance(clues, list):
+                errors.append(f"incident clues must be a list: {inc_id}")
+            else:
+                for clue in clues:
+                    if not isinstance(clue, dict):
+                        errors.append(f"incident clue must be an object: {inc_id}")
+                        continue
+                    cid = str(clue.get("id") or "").strip()
+                    if not cid:
+                        errors.append(f"incident clue missing id: {inc_id}")
+                    elif cid in seen_clue_ids:
+                        errors.append(f"duplicate incident clue id: {cid}")
+                    else:
+                        seen_clue_ids.add(cid)
+                    if clue.get("scene") not in location_names:
+                        errors.append(f"incident clue scene must be canonical: {inc_id}.{cid} -> {clue.get('scene')}")
+                    if clue.get("npc") not in valid_npcs:
+                        errors.append(f"incident clue npc does not exist: {inc_id}.{cid} -> {clue.get('npc')}")
+                    if not str(clue.get("title") or "").strip() or not str(clue.get("summary") or "").strip():
+                        errors.append(f"incident clue missing title or summary: {inc_id}.{cid}")
+        if "escalation_beat" in incident:
+            beat = incident.get("escalation_beat")
+            if not isinstance(beat, dict):
+                errors.append(f"incident escalation_beat must be an object: {inc_id}")
+            else:
+                sender = beat.get("sender")
+                if sender not in valid_npcs:
+                    errors.append(f"incident escalation_beat unknown sender NPC: {inc_id} -> {sender}")
+                threshold = beat.get("threshold")
+                if not isinstance(threshold, int | float) or isinstance(threshold, bool) or not (0 < float(threshold) <= 100):
+                    errors.append(f"incident escalation_beat invalid threshold: {inc_id} -> {threshold}")
+                for req_field in ("weather", "atmosphere", "letter_title", "letter_body"):
+                    if not str(beat.get(req_field) or "").strip():
+                        errors.append(f"incident escalation_beat missing {req_field}: {inc_id}")
     for entry in world_info_items:
         for npc_name in (entry.get("npcs") if isinstance(entry.get("npcs"), list) else []):
             if npc_name not in valid_npcs:
@@ -989,6 +1106,7 @@ def validate_world_content(
                 location_items,
                 incident_items,
                 errors,
+                npc_items=npc_items,
                 npc_names=npc_names,
                 schedules=schedules,
                 life=life,

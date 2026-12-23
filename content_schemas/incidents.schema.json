@@ -16,7 +16,35 @@
           "task_name": {"type": "string", "minLength": 1},
           "related_locations": {"type": "array", "items": {"type": "string", "minLength": 1}},
           "related_npcs": {"type": "array", "items": {"type": "string", "minLength": 1}},
-          "resolution_paths": {"type": "object"}
+          "resolution_paths": {"type": "object"},
+          "clues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "scene", "npc", "summary"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "title": {"type": "string", "minLength": 1},
+                "scene": {"type": "string", "minLength": 1},
+                "npc": {"type": "string", "minLength": 1},
+                "summary": {"type": "string", "minLength": 1},
+                "keywords": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "press_milestone": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "escalation_beat": {
+            "type": "object",
+            "required": ["threshold", "weather", "atmosphere", "sender", "letter_title", "letter_body"],
+            "properties": {
+              "threshold": {"type": "number"},
+              "weather": {"type": "string", "minLength": 1},
+              "atmosphere": {"type": "string", "minLength": 1},
+              "sender": {"type": "string", "minLength": 1},
+              "letter_title": {"type": "string", "minLength": 1},
+              "letter_body": {"type": "string", "minLength": 1}
+            }
+          }
         }
       }
     }

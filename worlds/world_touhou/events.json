@@ -865,6 +865,1324 @@
         "谈论四季与花"
       ],
       "activity_id": "flower_tending"
+    },
+    {
+      "id": "pe_hecatia_1",
+      "chain": "hecatia",
+      "stage": 1,
+      "npc": "赫卡提亚·拉碧斯拉祖利",
+      "title": "三界潮流巡检",
+      "scenes": [
+        "月之都",
+        "地狱"
+      ],
+      "keywords": [
+        "三界",
+        "穿搭",
+        "地狱",
+        "潮流"
+      ],
+      "description": "赫卡提亚正兴致勃勃地挑选新衣配色，顺便打听地上与月都最近流行的风尚。",
+      "hooks": [
+        "帮她挑选配色方案",
+        "听她闲谈三界旧事"
+      ],
+      "activity_id": "scarlet_tea"
+    },
+    {
+      "id": "pe_hecatia_2",
+      "chain": "hecatia",
+      "stage": 2,
+      "npc": "赫卡提亚·拉碧斯拉祖利",
+      "title": "异界茶会邀约",
+      "scenes": [
+        "地狱",
+        "人间之里"
+      ],
+      "keywords": [
+        "茶会",
+        "护短",
+        "朋友",
+        "异界"
+      ],
+      "description": "难得卸下女神架子的赫卡提亚邀你在静谧檐下小聚，说起自己护短的理由。",
+      "hooks": [
+        "赴约共饮红茶",
+        "向她请教异界法则"
+      ],
+      "activity_id": "scarlet_tea"
+    },
+    {
+      "id": "pe_clownpiece_1",
+      "chain": "clownpiece",
+      "stage": 1,
+      "npc": "克劳恩皮丝",
+      "title": "火把恶作剧大会",
+      "scenes": [
+        "月之都",
+        "地狱"
+      ],
+      "keywords": [
+        "火把",
+        "狂气",
+        "妖精",
+        "恶作剧"
+      ],
+      "description": "克劳恩皮丝举着炽热火把四处寻找耐玩的对手，声称要办一场最热闹的弹幕游戏。",
+      "hooks": [
+        "接下她的弹幕挑衅",
+        "替她把火势引向空旷处"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_clownpiece_2",
+      "chain": "clownpiece",
+      "stage": 2,
+      "npc": "克劳恩皮丝",
+      "title": "献给主人的纪念品",
+      "scenes": [
+        "博丽神社",
+        "地狱"
+      ],
+      "keywords": [
+        "礼物",
+        "主人",
+        "神社",
+        "点心"
+      ],
+      "description": "皮丝偷偷跑来地上，想替赫卡提亚挑选一份能让人眼前一亮的新奇小玩意。",
+      "hooks": [
+        "陪她挑选地上点心",
+        "教她挑一份体面纪念品"
+      ],
+      "activity_id": "shrine_work"
+    },
+    {
+      "id": "pe_zanmu_1",
+      "chain": "zanmu",
+      "stage": 1,
+      "npc": "日白残无",
+      "title": "无声棋局的第一手",
+      "scenes": [
+        "地狱"
+      ],
+      "keywords": [
+        "棋局",
+        "因果",
+        "谋略",
+        "苦茶"
+      ],
+      "description": "日白残无在静室摆下一盘只落了三子的棋，微笑着邀你试着落下一手。",
+      "hooks": [
+        "顺着她的棋势落子",
+        "直接追问她的盘算"
+      ],
+      "activity_id": "chireiden_archive"
+    },
+    {
+      "id": "pe_zanmu_2",
+      "chain": "zanmu",
+      "stage": 2,
+      "npc": "日白残无",
+      "title": "破戒僧的旧茶碗",
+      "scenes": [
+        "地狱",
+        "命莲寺"
+      ],
+      "keywords": [
+        "茶碗",
+        "旧事",
+        "佛法",
+        "地狱"
+      ],
+      "description": "残无擦拭着一只带裂纹的旧茶碗，淡淡谈起当年涉足人间与地狱的分岔口。",
+      "hooks": [
+        "静听她的往事",
+        "与她辩论善恶界线"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_hisami_1",
+      "chain": "hisami",
+      "stage": 1,
+      "npc": "豫母都日狭美",
+      "title": "黄泉花径的向导",
+      "scenes": [
+        "地狱"
+      ],
+      "keywords": [
+        "黄泉",
+        "引路",
+        "花",
+        "礼数"
+      ],
+      "description": "豫母都日狭美笑吟吟地提着灯笼在岔路口迎候，热情提议带你走最省力的捷径。",
+      "hooks": [
+        "接受她的热心引路",
+        "边走边打听地狱近况"
+      ],
+      "activity_id": "flower_tending"
+    },
+    {
+      "id": "pe_hisami_2",
+      "chain": "hisami",
+      "stage": 2,
+      "npc": "豫母都日狭美",
+      "title": "为残无大人寻花",
+      "scenes": [
+        "地狱",
+        "太阳花田"
+      ],
+      "keywords": [
+        "鲜花",
+        "敬仰",
+        "残无",
+        "采摘"
+      ],
+      "description": "日狭美希望为残无大人挑一束既不落俗套又耐得住地底气息的花枝。",
+      "hooks": [
+        "陪她辨认耐阴花种",
+        "请教花田的养护诀窍"
+      ],
+      "activity_id": "flower_tending"
+    },
+    {
+      "id": "pe_chiyari_1",
+      "chain": "chiyari",
+      "stage": 1,
+      "npc": "天火人血枪",
+      "title": "旧血池畔的秘密藏品",
+      "scenes": [
+        "地狱"
+      ],
+      "keywords": [
+        "血池",
+        "藏品",
+        "地底",
+        "闲聊"
+      ],
+      "description": "天火人血枪正清点自己从地底暗流捞起的古怪玩意，见你靠近倒也不避讳。",
+      "hooks": [
+        "帮她辨认古怪器物",
+        "拿地上小物与她交换"
+      ],
+      "activity_id": "chireiden_archive"
+    },
+    {
+      "id": "pe_chiyari_2",
+      "chain": "chiyari",
+      "stage": 2,
+      "npc": "天火人血枪",
+      "title": "刚欲同盟的暗语",
+      "scenes": [
+        "地狱",
+        "地灵殿"
+      ],
+      "keywords": [
+        "刚欲",
+        "暗语",
+        "情报",
+        "地底"
+      ],
+      "description": "血枪在廊柱阴影里向你招手，愿意透露一条刚欲同盟与地底势力交错的风声。",
+      "hooks": [
+        "交换彼此掌握的线索",
+        "约定日后互不拆台"
+      ],
+      "activity_id": "chireiden_archive"
+    },
+    {
+      "id": "pe_sonbit_1",
+      "chain": "sonbit",
+      "stage": 1,
+      "npc": "三头慧之子",
+      "title": "劲牙组外围巡哨",
+      "scenes": [
+        "地狱",
+        "妖怪之山"
+      ],
+      "keywords": [
+        "巡哨",
+        "劲牙组",
+        "领地",
+        "信用"
+      ],
+      "description": "三头慧之子正警惕地巡查交界哨线，怀疑有可疑分子混进了地盘。",
+      "hooks": [
+        "亮明来意协助排查",
+        "陪她核对山道足迹"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_sonbit_2",
+      "chain": "sonbit",
+      "stage": 2,
+      "npc": "三头慧之子",
+      "title": "硬派守卫的宵夜",
+      "scenes": [
+        "地狱",
+        "人间之里"
+      ],
+      "keywords": [
+        "宵夜",
+        "义气",
+        "信任",
+        "烤肉"
+      ],
+      "description": "确认你讲信用后，慧之子卸下戒心，邀你在换班间隙一起吃顿热乎饭。",
+      "hooks": [
+        "共进热腾腾的宵夜",
+        "听她聊早鬼老大的趣事"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_tobiko_1",
+      "chain": "tobiko",
+      "stage": 1,
+      "npc": "孙美天",
+      "title": "齐天大圣式切磋",
+      "scenes": [
+        "地狱",
+        "妖怪之山"
+      ],
+      "keywords": [
+        "如意棒",
+        "比武",
+        "豪爽",
+        "大圣"
+      ],
+      "description": "孙美天挥着如意棒哈哈大笑，非要拉你试一试她新练成的腾云棒法。",
+      "hooks": [
+        "接下痛快的切磋",
+        "替她点评招式破绽"
+      ],
+      "activity_id": "nether_garden"
+    },
+    {
+      "id": "pe_tobiko_2",
+      "chain": "tobiko",
+      "stage": 2,
+      "npc": "孙美天",
+      "title": "山果与豪杰宴",
+      "scenes": [
+        "地狱",
+        "人间之里"
+      ],
+      "keywords": [
+        "山果",
+        "义气",
+        "豪杰",
+        "畅饮"
+      ],
+      "description": "美天抱来一大筐香甜野果，拍着胸脯要和你结个不拘小节的江湖交情。",
+      "hooks": [
+        "一起分食野果畅谈",
+        "听她吹嘘地底冒险"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_sunny_1",
+      "chain": "sunny",
+      "stage": 1,
+      "npc": "桑尼·米尔克",
+      "title": "日光折射大作战",
+      "scenes": [
+        "魔法之森",
+        "博丽神社"
+      ],
+      "keywords": [
+        "三妖精",
+        "恶作剧",
+        "日光",
+        "点心"
+      ],
+      "description": "桑尼躲在树梢后面冲你挤眉弄眼，正筹划一场让神社众人摸不着头脑的光学恶作剧。",
+      "hooks": [
+        "帮她把恶作剧改成无害小魔术",
+        "悄悄提醒她别被灵梦抓包"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_sunny_2",
+      "chain": "sunny",
+      "stage": 2,
+      "npc": "桑尼·米尔克",
+      "title": "大树树洞下午茶",
+      "scenes": [
+        "魔法之森",
+        "博丽神社"
+      ],
+      "keywords": [
+        "树洞",
+        "茶点",
+        "领袖",
+        "三妖精"
+      ],
+      "description": "桑尼自豪地邀请你参观三妖精布置得热热闹闹的树洞客厅，端出珍藏的甜点。",
+      "hooks": [
+        "夸奖树洞布置并品尝点心",
+        "陪她规划下一次森林探险"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_luna_c_1",
+      "chain": "luna_c",
+      "stage": 1,
+      "npc": "露娜·切云德",
+      "title": "无声林间的手冲咖啡",
+      "scenes": [
+        "魔法之森"
+      ],
+      "keywords": [
+        "消音",
+        "咖啡",
+        "读书",
+        "安静"
+      ],
+      "description": "露娜悄悄消去了周围虫鸣鸟叫，正专心研磨刚换来的咖啡豆，却差点被树根绊倒。",
+      "hooks": [
+        "扶稳咖啡壶陪她品尝",
+        "借她一本安静耐读的书"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_luna_c_2",
+      "chain": "luna_c",
+      "stage": 2,
+      "npc": "露娜·切云德",
+      "title": "月光读书记",
+      "scenes": [
+        "魔法之森",
+        "雾雨魔法店"
+      ],
+      "keywords": [
+        "月光",
+        "书签",
+        "摘抄",
+        "宁静"
+      ],
+      "description": "露娜把收集的奇闻趣事抄在小本子上，想请你替她补全一页外界生活见闻。",
+      "hooks": [
+        "讲一段外界的宁静日常",
+        "和她一起制作压花书签"
+      ],
+      "activity_id": "research"
+    },
+    {
+      "id": "pe_star_1",
+      "chain": "star",
+      "stage": 1,
+      "npc": "斯塔·萨菲娅",
+      "title": "星光雷达寻宝记",
+      "scenes": [
+        "魔法之森"
+      ],
+      "keywords": [
+        "感知",
+        "寻宝",
+        "放哨",
+        "星光"
+      ],
+      "description": "斯塔闭眼感知林间微弱动静，笑眯眯地表示发现了一处藏着发光矿石的树洞。",
+      "hooks": [
+        "跟随她的感知去寻宝",
+        "测试她敏锐的警戒范围"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_star_2",
+      "chain": "star",
+      "stage": 2,
+      "npc": "斯塔·萨菲娅",
+      "title": "三妖精的善后军师",
+      "scenes": [
+        "魔法之森",
+        "博丽神社"
+      ],
+      "keywords": [
+        "善后",
+        "点子",
+        "配合",
+        "机灵"
+      ],
+      "description": "桑尼和露娜又弄乱了神社庭院，斯塔正盘算着如何体面收场还能顺手讨杯茶喝。",
+      "hooks": [
+        "帮她一起麻利收拾残局",
+        "与她商量更巧妙的赔礼方案"
+      ],
+      "activity_id": "shrine_work"
+    },
+    {
+      "id": "pe_seiran_1",
+      "chain": "seiran",
+      "stage": 1,
+      "npc": "清兰",
+      "title": "清兰团子铺试吃会",
+      "scenes": [
+        "人间之里",
+        "月之都"
+      ],
+      "keywords": [
+        "团子",
+        "摆摊",
+        "月兔",
+        "试吃"
+      ],
+      "description": "清兰推着热气腾腾的团子车吆喝着新口味，却苦恼于地上客人口味偏好拿捏不准。",
+      "hooks": [
+        "当她的首位试吃评委",
+        "帮她招呼路过的人里食客"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_seiran_2",
+      "chain": "seiran",
+      "stage": 2,
+      "npc": "清兰",
+      "title": "旧军帽与新围裙",
+      "scenes": [
+        "人间之里",
+        "永远亭"
+      ],
+      "keywords": [
+        "往事",
+        "围裙",
+        "自在",
+        "月兔"
+      ],
+      "description": "收摊后的清兰擦拭着木杵，难得敞开心扉聊起离开调查部队后在地上定居的心情。",
+      "hooks": [
+        "陪她收拾摊位听往事",
+        "约定下次去永远亭串门"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_ringo_1",
+      "chain": "ringo",
+      "stage": 1,
+      "npc": "铃瑚",
+      "title": "桂花团子情报站",
+      "scenes": [
+        "人间之里",
+        "月之都"
+      ],
+      "keywords": [
+        "团子",
+        "情报",
+        "悠闲",
+        "桂花"
+      ],
+      "description": "铃瑚一边嚼着团子一边记账，声称每一串卖出都能换来半条人里最新八卦。",
+      "hooks": [
+        "买两串团子换条靠谱线索",
+        "帮她调配新的桂花糖浆"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_ringo_2",
+      "chain": "ringo",
+      "stage": 2,
+      "npc": "铃瑚",
+      "title": "月兔姐妹的团子对决",
+      "scenes": [
+        "人间之里"
+      ],
+      "keywords": [
+        "对决",
+        "清兰",
+        "手艺",
+        "热闹"
+      ],
+      "description": "铃瑚和清兰约好在人里集市摆擂台比拼新团子，拉你来做最公正的试吃裁判。",
+      "hooks": [
+        "认真品评两家的独门风味",
+        "提议推出姐妹联名拼盘"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_shion_1",
+      "chain": "shion",
+      "stage": 1,
+      "npc": "依神紫苑",
+      "title": "怕连累人的角落晚餐",
+      "scenes": [
+        "人间之里",
+        "博丽神社"
+      ],
+      "keywords": [
+        "贫乏神",
+        "便当",
+        "善意",
+        "温暖"
+      ],
+      "description": "依神紫苑缩在墙角小声叹气，生怕自己身上的霉运会波及好心递来饭团的旅人。",
+      "hooks": [
+        "毫不介意地分她一半热饭",
+        "陪她在檐下避风聊聊天"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_shion_2",
+      "chain": "shion",
+      "stage": 2,
+      "npc": "依神紫苑",
+      "title": "不被霉运吹散的小确幸",
+      "scenes": [
+        "人间之里",
+        "博丽神社"
+      ],
+      "keywords": [
+        "御守",
+        "姐妹",
+        "笑容",
+        "心意"
+      ],
+      "description": "紫苑笨拙地缝好一枚朴素布袋想回赠给你，红着脸希望这次不要带来坏运气。",
+      "hooks": [
+        "郑重收下这份心意",
+        "夸奖她亲手缝制的针脚"
+      ],
+      "activity_id": "shrine_work"
+    },
+    {
+      "id": "pe_joon_1",
+      "chain": "joon",
+      "stage": 1,
+      "npc": "依神女苑",
+      "title": "挥金如土的集市巡游",
+      "scenes": [
+        "人间之里",
+        "虹龙洞集市"
+      ],
+      "keywords": [
+        "挥霍",
+        "集市",
+        "眼光",
+        "炫耀"
+      ],
+      "description": "依神女苑扬着下巴在摊位间挑挑拣拣，非要向你展示什么才叫真正的流行品味。",
+      "hooks": [
+        "陪她挑一件真材实料的好物",
+        "见招拆招保住自己的钱包"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_joon_2",
+      "chain": "joon",
+      "stage": 2,
+      "npc": "依神女苑",
+      "title": "嘴硬妹妹的暗中照料",
+      "scenes": [
+        "人间之里",
+        "命莲寺"
+      ],
+      "keywords": [
+        "姐妹",
+        "紫苑",
+        "护短",
+        "礼物"
+      ],
+      "description": "女苑别别扭扭地托你把一份精致点心转交给紫苑，还再三叮嘱绝不能说是她买的。",
+      "hooks": [
+        "替她悄悄把心意送到",
+        "笑着打趣她其实很在意姐姐"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_eika_1",
+      "chain": "eika",
+      "stage": 1,
+      "npc": "戎璎花",
+      "title": "三途河畔垒石锦标赛",
+      "scenes": [
+        "虹龙洞集市",
+        "地狱"
+      ],
+      "keywords": [
+        "垒石",
+        "比赛",
+        "平衡",
+        "河畔"
+      ],
+      "description": "戎璎花兴高采烈地举起几枚光滑鹅卵石，邀请你挑战她新创下的十一层石塔纪录。",
+      "hooks": [
+        "屏气凝神陪她垒出高塔",
+        "替她挑出最平整的底座石"
+      ],
+      "activity_id": "fishing"
+    },
+    {
+      "id": "pe_eika_2",
+      "chain": "eika",
+      "stage": 2,
+      "npc": "戎璎花",
+      "title": "不倒石塔的约定",
+      "scenes": [
+        "虹龙洞集市",
+        "雾之湖"
+      ],
+      "keywords": [
+        "石塔",
+        "约定",
+        "欢笑",
+        "河畔"
+      ],
+      "description": "微风吹过水面，璎花想找一处风景明媚的浅滩，和你合力垒起一座象征友谊的石塔。",
+      "hooks": [
+        "一起在湖畔挑选彩石",
+        "在石塔下留下一句小小心愿"
+      ],
+      "activity_id": "fishing"
+    },
+    {
+      "id": "pe_uma_1",
+      "chain": "uma",
+      "stage": 1,
+      "npc": "牛崎润美",
+      "title": "急件鲜货大派送",
+      "scenes": [
+        "虹龙洞集市",
+        "人间之里"
+      ],
+      "keywords": [
+        "送货",
+        "渔获",
+        "石婴",
+        "热心"
+      ],
+      "description": "牛崎润美挑着两筐刚上岸的河鲜急着交货，怀里的石婴却沉甸甸地拖慢了脚程。",
+      "hooks": [
+        "帮她分担一筐鲜货送往人里",
+        "替她照看摊位顺便招揽买家"
+      ],
+      "activity_id": "fishing"
+    },
+    {
+      "id": "pe_uma_2",
+      "chain": "uma",
+      "stage": 2,
+      "npc": "牛崎润美",
+      "title": "河畔鱼汤的犒劳",
+      "scenes": [
+        "虹龙洞集市",
+        "雾之湖"
+      ],
+      "keywords": [
+        "鱼汤",
+        "质朴",
+        "感谢",
+        "鲜货"
+      ],
+      "description": "忙完一天送货活计的润美架起大锅熬了鲜美的河鱼汤，大嗓门招呼你一定要喝两大碗。",
+      "hooks": [
+        "痛快喝汤夸赞她的手艺",
+        "向她打听三途河的奇闻"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_kutaka_1",
+      "chain": "kutaka",
+      "stage": 1,
+      "npc": "庭渡久侘歌",
+      "title": "彼岸关口的例行查验",
+      "scenes": [
+        "虹龙洞集市",
+        "地狱"
+      ],
+      "keywords": [
+        "关口",
+        "指路",
+        "审查",
+        "守卫"
+      ],
+      "description": "庭渡久侘歌正认真核对来往旅人的通行册，见有迷途灵魂不知所措便连忙上前安抚。",
+      "hooks": [
+        "协助她安抚迷路的旅者",
+        "请教地狱与彼岸的通行规矩"
+      ],
+      "activity_id": "herbs"
+    },
+    {
+      "id": "pe_kutaka_2",
+      "chain": "kutaka",
+      "stage": 2,
+      "npc": "庭渡久侘歌",
+      "title": "润喉草药茶的休息片刻",
+      "scenes": [
+        "虹龙洞集市",
+        "永远亭"
+      ],
+      "keywords": [
+        "草药茶",
+        "润喉",
+        "温柔",
+        "换班"
+      ],
+      "description": "值守一整天的久侘歌嗓子微哑，正打算寻几味温和润喉的草药泡茶歇息。",
+      "hooks": [
+        "陪她采配润喉草药",
+        "在关口外安静陪她喝茶"
+      ],
+      "activity_id": "herbs"
+    },
+    {
+      "id": "pe_keiki_1",
+      "chain": "keiki",
+      "stage": 1,
+      "npc": "埴安神袿姬",
+      "title": "灵长园陶土工坊",
+      "scenes": [
+        "畜生界"
+      ],
+      "keywords": [
+        "埴轮",
+        "造形",
+        "手作",
+        "陶土"
+      ],
+      "description": "埴安神袿姬兴致勃勃地转动陶轮，邀请你一起尝试捏制一枚带有守护寓意的迷你埴轮。",
+      "hooks": [
+        "跟着她的手法亲手塑形",
+        "分享地上工艺品的巧思"
+      ],
+      "activity_id": "doll"
+    },
+    {
+      "id": "pe_keiki_2",
+      "chain": "keiki",
+      "stage": 2,
+      "npc": "埴安神袿姬",
+      "title": "为旅人塑就的护符像",
+      "scenes": [
+        "畜生界",
+        "魔法之森"
+      ],
+      "keywords": [
+        "雕像",
+        "艺术",
+        "庇护",
+        "灵感"
+      ],
+      "description": "袿姬想采集幻想乡地上的自然色彩作釉料，为你烧制一件独一无二的小型纪念陶偶。",
+      "hooks": [
+        "帮她收集天然花叶颜料",
+        "欣赏她落款完成的成品"
+      ],
+      "activity_id": "doll"
+    },
+    {
+      "id": "pe_mayumi_1",
+      "chain": "mayumi",
+      "stage": 1,
+      "npc": "杖刀偶磨弓",
+      "title": "埴轮兵团晨间演武",
+      "scenes": [
+        "畜生界"
+      ],
+      "keywords": [
+        "演武",
+        "兵团",
+        "剑术",
+        "忠诚"
+      ],
+      "description": "杖刀偶磨弓正在校场操练埴轮队列，见你步履沉稳便抱拳邀你试演几招阵法。",
+      "hooks": [
+        "入阵与她切磋剑技",
+        "帮她检视埴轮防具磨损"
+      ],
+      "activity_id": "nether_garden"
+    },
+    {
+      "id": "pe_mayumi_2",
+      "chain": "mayumi",
+      "stage": 2,
+      "npc": "杖刀偶磨弓",
+      "title": "卸甲后的茶席问礼",
+      "scenes": [
+        "畜生界",
+        "白玉楼"
+      ],
+      "keywords": [
+        "茶席",
+        "武官",
+        "放松",
+        "袿姬"
+      ],
+      "description": "难得遵照袿姬嘱咐休假的磨弓却不知该如何消遣，正拘谨地端着茶杯发呆。",
+      "hooks": [
+        "教她如何惬意消磨闲暇",
+        "陪她散步欣赏庭院风景"
+      ],
+      "activity_id": "nether_garden"
+    },
+    {
+      "id": "pe_kagerou_1",
+      "chain": "kagerou",
+      "stage": 1,
+      "npc": "今泉影狼",
+      "title": "满月前夜的茶会礼仪",
+      "scenes": [
+        "人间之里",
+        "永远亭"
+      ],
+      "keywords": [
+        "满月",
+        "礼仪",
+        "梳毛",
+        "竹林"
+      ],
+      "description": "今泉影狼一丝不苟地整理着衣裙与发梢，苦恼于满月将至前该如何在人里优雅采买。",
+      "hooks": [
+        "陪她体面采购日用茶点",
+        "称赞她优雅得体的仪态"
+      ],
+      "activity_id": "herbs"
+    },
+    {
+      "id": "pe_kagerou_2",
+      "chain": "kagerou",
+      "stage": 2,
+      "npc": "今泉影狼",
+      "title": "竹林微风中的草根小聚",
+      "scenes": [
+        "人间之里",
+        "雾之湖"
+      ],
+      "keywords": [
+        "草根",
+        "朋友",
+        "夜话",
+        "湖畔"
+      ],
+      "description": "新月之夜无须担心失控，影狼邀你在静谧水畔小坐，聊起草根妖怪之间互帮互助的日常。",
+      "hooks": [
+        "带一壶温茶赴约夜话",
+        "约定下次一起拜访赤蛮奇"
+      ],
+      "activity_id": "fishing"
+    },
+    {
+      "id": "pe_sekibanki_1",
+      "chain": "sekibanki",
+      "stage": 1,
+      "npc": "赤蛮奇",
+      "title": "夜巷里的斗篷暗影",
+      "scenes": [
+        "人间之里"
+      ],
+      "keywords": [
+        "斗篷",
+        "人里",
+        "飞头",
+        "夜巷"
+      ],
+      "description": "赤蛮奇拉高披风领口快步穿过夜巷，似乎正暗中留意着一名鬼鬼祟祟的可疑人物。",
+      "hooks": [
+        "默契配合她拦住对方",
+        "假装路人替她自然打掩护"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_sekibanki_2",
+      "chain": "sekibanki",
+      "stage": 2,
+      "npc": "赤蛮奇",
+      "title": "熟人限定的热荞麦面",
+      "scenes": [
+        "人间之里"
+      ],
+      "keywords": [
+        "义气",
+        "热面",
+        "熟络",
+        "斗篷"
+      ],
+      "description": "卸下戒备的赤蛮奇在深夜小摊多点了一碗热面，别过头丢下一句「顺手请你的」。",
+      "hooks": [
+        "笑着坐下同吃热面",
+        "聊起她在人里立足的门道"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_mamizou_1",
+      "chain": "mamizou",
+      "stage": 1,
+      "npc": "二岩猯藏",
+      "title": "烟斗里的化形谜题",
+      "scenes": [
+        "人间之里",
+        "命莲寺"
+      ],
+      "keywords": [
+        "化形",
+        "烟斗",
+        "狸猫",
+        "眼力"
+      ],
+      "description": "二岩猯藏吐出一口青烟，把三件一模一样的茶器摆在桌上，考你能否看出哪件是狸猫变的。",
+      "hooks": [
+        "细察细节识破化形破绽",
+        "顺势和老身讨教人里局势"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_mamizou_2",
+      "chain": "mamizou",
+      "stage": 2,
+      "npc": "二岩猯藏",
+      "title": "佐渡长者的夜间酒局",
+      "scenes": [
+        "人间之里",
+        "命莲寺"
+      ],
+      "keywords": [
+        "酒局",
+        "指点",
+        "月夜",
+        "老身"
+      ],
+      "description": "月色正好，猯藏提着酒壶邀你对酌，难得正色点评幻想乡各方势力的微妙平衡。",
+      "hooks": [
+        "虚心听取她的长者建言",
+        "以茶代酒与她痛快夜谈"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_nue_1",
+      "chain": "nue",
+      "stage": 1,
+      "npc": "封兽鵺",
+      "title": "正体不明的走廊怪谈",
+      "scenes": [
+        "命莲寺"
+      ],
+      "keywords": [
+        "正体不明",
+        "恶作剧",
+        "怪谈",
+        "试胆"
+      ],
+      "description": "命莲寺长廊尽头飘过一团捉摸不透的光影，暗处传来封兽鵺憋不住的狡黠偷笑。",
+      "hooks": [
+        "淡定拆穿她的小恶作剧",
+        "反过来陪她编一则新怪谈"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_nue_2",
+      "chain": "nue",
+      "stage": 2,
+      "npc": "封兽鵺",
+      "title": "檐下不为人知的真心",
+      "scenes": [
+        "命莲寺",
+        "人间之里"
+      ],
+      "keywords": [
+        "情义",
+        "屋檐",
+        "自由",
+        "约定"
+      ],
+      "description": "坐在钟楼屋脊上的鵺收起调侃，轻声问起你是否真的不害怕「看不清真身」的存在。",
+      "hooks": [
+        "坦率回应她无需伪装",
+        "递给她一袋刚买的热点心"
+      ],
+      "activity_id": "temple_meditation"
+    },
+    {
+      "id": "pe_tojiko_1",
+      "chain": "tojiko",
+      "stage": 1,
+      "npc": "苏我屠自古",
+      "title": "扑灭布都的失火现场",
+      "scenes": [
+        "神灵庙"
+      ],
+      "keywords": [
+        "雷光",
+        "布都",
+        "灭火",
+        "吐槽"
+      ],
+      "description": "神灵庙偏殿又冒起黑烟，苏我屠自古周身劈啪作响地数落着惹祸的布都。",
+      "hooks": [
+        "赶紧帮她一起收拾火场",
+        "顺着她的话一起调侃布都"
+      ],
+      "activity_id": "mausoleum_debate"
+    },
+    {
+      "id": "pe_tojiko_2",
+      "chain": "tojiko",
+      "stage": 2,
+      "npc": "苏我屠自古",
+      "title": "雷雨前的静心茶叙",
+      "scenes": [
+        "神灵庙",
+        "人间之里"
+      ],
+      "keywords": [
+        "茶叙",
+        "神子",
+        "旧怨",
+        "干脆"
+      ],
+      "description": "难得清闲的屠自古递来一盏温茶，直爽地聊起陪伴太子大人重临现世的心境。",
+      "hooks": [
+        "与她坦诚畅谈处世之道",
+        "陪她巡视神灵庙暮色"
+      ],
+      "activity_id": "mausoleum_debate"
+    },
+    {
+      "id": "pe_raiko_1",
+      "chain": "raiko",
+      "stage": 1,
+      "npc": "堀川雷鼓",
+      "title": "巷口即兴和太鼓秀",
+      "scenes": [
+        "人间之里",
+        "魔法之森"
+      ],
+      "keywords": [
+        "太鼓",
+        "节拍",
+        "音乐",
+        "付丧神"
+      ],
+      "description": "堀川雷鼓在广场架起鼓阵即兴演练新节奏，引得路过的付丧神与居民纷纷驻足打拍子。",
+      "hooks": [
+        "跟着她的鼓点合奏一段",
+        "帮她调试新换上的鼓面"
+      ],
+      "activity_id": "doll"
+    },
+    {
+      "id": "pe_raiko_2",
+      "chain": "raiko",
+      "stage": 2,
+      "npc": "堀川雷鼓",
+      "title": "自由鼓手的后台之约",
+      "scenes": [
+        "人间之里"
+      ],
+      "keywords": [
+        "自由",
+        "魔力",
+        "鼓点",
+        "演出"
+      ],
+      "description": "演出谢幕后的雷鼓擦着汗递来一瓶凉茶，聊起带领同伴自立门户的畅快与担当。",
+      "hooks": [
+        "敬佩她的洒脱并共饮",
+        "约定下场演出再做嘉宾"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_sanny_1",
+      "chain": "sanny",
+      "stage": 1,
+      "npc": "姬虫百百世",
+      "title": "虹龙洞深坑运矿赛",
+      "scenes": [
+        "妖怪之山",
+        "虹龙洞集市"
+      ],
+      "keywords": [
+        "龙珠",
+        "采矿",
+        "豪迈",
+        "力气"
+      ],
+      "description": "姬虫百百世扛着铁镐走出矿道，豪爽地邀请你帮忙分拣刚挖出的灵光龙珠原石。",
+      "hooks": [
+        "一起麻利分拣龙珠原石",
+        "向她打听洞窟深处的传闻"
+      ],
+      "activity_id": "forest_forage"
+    },
+    {
+      "id": "pe_sanny_2",
+      "chain": "sanny",
+      "stage": 2,
+      "npc": "姬虫百百世",
+      "title": "收工后的山间大餐",
+      "scenes": [
+        "妖怪之山",
+        "人间之里"
+      ],
+      "keywords": [
+        "大餐",
+        "交情",
+        "爽直",
+        "犒劳"
+      ],
+      "description": "结束繁重采矿后，百百世痛快地拍着桌子请你共进丰盛山珍，笑称交你这个朋友值了。",
+      "hooks": [
+        "大快朵颐畅聊山中趣闻",
+        "送她一份称手的补给物资"
+      ],
+      "activity_id": "cooking"
+    },
+    {
+      "id": "pe_tenma_1",
+      "chain": "tenma",
+      "stage": 1,
+      "npc": "菅牧典",
+      "title": "集市暗流里的甜言试探",
+      "scenes": [
+        "虹龙洞集市",
+        "妖怪之山"
+      ],
+      "keywords": [
+        "管狐",
+        "试探",
+        "能力卡",
+        "账目"
+      ],
+      "description": "菅牧典笑盈盈地靠过来，话里藏针地打听你对大天狗新规与能力卡行情的真实看法。",
+      "hooks": [
+        "滴水不漏地与她过招",
+        "反客为主套出一条行情风声"
+      ],
+      "activity_id": "moriya_ritual"
+    },
+    {
+      "id": "pe_tenma_2",
+      "chain": "tenma",
+      "stage": 2,
+      "npc": "菅牧典",
+      "title": "顺水推舟的默契交易",
+      "scenes": [
+        "虹龙洞集市"
+      ],
+      "keywords": [
+        "合作",
+        "默契",
+        "狐笑",
+        "交易"
+      ],
+      "description": "见你既敏锐又不失分寸，典难得收起几分试探，递来一张只有熟客才拿得到的集市内部消息签。",
+      "hooks": [
+        "爽快接下互利合作",
+        "提醒她合作必须守信"
+      ],
+      "activity_id": "moriya_ritual"
+    },
+    {
+      "id": "pe_sagume_1",
+      "chain": "sagume",
+      "stage": 1,
+      "npc": "稀神探女",
+      "title": "无言对弈的月都回廊",
+      "scenes": [
+        "月之都"
+      ],
+      "keywords": [
+        "沉默",
+        "逆转",
+        "月都",
+        "克制"
+      ],
+      "description": "稀神探女在回廊下静立不语，只以茶盏与手势示意你留意月面天象的微妙变化。",
+      "hooks": [
+        "会意她的无声提醒",
+        "以简短问句避开言灵反噬"
+      ],
+      "activity_id": "research"
+    },
+    {
+      "id": "pe_sagume_2",
+      "chain": "sagume",
+      "stage": 2,
+      "npc": "稀神探女",
+      "title": "落笔于纸的片刻坦诚",
+      "scenes": [
+        "月之都",
+        "梦境世界"
+      ],
+      "keywords": [
+        "笔谈",
+        "孤寂",
+        "信任",
+        "月华"
+      ],
+      "description": "因顾忌言灵之力，探女取来素笺与墨笔，安静写下几行只愿给你看的心绪。",
+      "hooks": [
+        "同样以纸笔真诚回信",
+        "陪她在月色下静坐片刻"
+      ],
+      "activity_id": "research"
+    },
+    {
+      "id": "pe_aunn_1",
+      "chain": "aunn",
+      "stage": 1,
+      "npc": "高丽野阿吽",
+      "title": "神社看家大巡逻",
+      "scenes": [
+        "博丽神社",
+        "人间之里"
+      ],
+      "keywords": [
+        "狛犬",
+        "看家",
+        "巡逻",
+        "元气"
+      ],
+      "description": "高丽野阿吽精神抖擞地在鸟居下踱步，坚持要把神社四周每一块石阶都仔细巡查一遍。",
+      "hooks": [
+        "陪她绕神社巡逻一圈",
+        "夸奖她是最可靠的守护神兽"
+      ],
+      "activity_id": "shrine_work"
+    },
+    {
+      "id": "pe_aunn_2",
+      "chain": "aunn",
+      "stage": 2,
+      "npc": "高丽野阿吽",
+      "title": "献给参拜者的好运御守",
+      "scenes": [
+        "博丽神社"
+      ],
+      "keywords": [
+        "御守",
+        "祝福",
+        "神社",
+        "忠诚"
+      ],
+      "description": "阿吽满眼期待地捧着两枚新祈福的木牌，想亲手为你挑一枚最能护佑旅途平安的御守。",
+      "hooks": [
+        "开心地接受她的祝福",
+        "请她一起在檐下吃茶点"
+      ],
+      "activity_id": "shrine_work"
     }
   ],
   "ambient_events": [

@@ -16,8 +16,9 @@ BUNDLED_NPC_BACKFILL_FIELDS = (
     "speech_style",
     "story_hook",
     "initial_attitude",
+    "sample_lines",
 )
-BUNDLED_NPC_BACKFILL_VERSION = 4
+BUNDLED_NPC_BACKFILL_VERSION = 5
 
 
 def _patch_fields(record, fields):
@@ -130,7 +131,7 @@ def _apply_bundled_npc_backfill(installed: dict, bundled: dict) -> bool:
             if not src_val:
                 continue
             dst_val = dst_profile.get(field)
-            if dst_val is None or (isinstance(dst_val, str) and not dst_val.strip()):
+            if dst_val is None or (isinstance(dst_val, str) and not dst_val.strip()) or (isinstance(dst_val, list) and not dst_val):
                 dst_profile[field] = copy.deepcopy(src_val)
                 changed = True
         if source.get("avatar_url") and not str(record.get("avatar_url") or "").strip():

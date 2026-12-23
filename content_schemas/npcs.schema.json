@@ -19,7 +19,11 @@
             "required": ["identity", "description"],
             "properties": {
               "identity": {"type": "string", "minLength": 1},
-              "description": {"type": "string", "minLength": 1}
+              "description": {"type": "string", "minLength": 1},
+              "sample_lines": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1}
+              }
             }
           },
           "location_id": {"type": "string", "minLength": 1},

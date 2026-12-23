@@ -8,7 +8,93 @@ from backend.services.relationship_policy_service import mature_context_allowed
 from backend.services.world_info_service import build_world_info_context
 from backend.services.history_context_service import format_history_for_ai  # noqa: F401
 from backend.services.npc_attribution_service import format_current_npc_snapshot, npc_label
-from backend.services.npc_identity_service import resolve_npc
+from backend.services.npc_identity_service import canonical_npc_name, resolve_npc
+
+SAMPLE_LINES_MAX_FOCUS_NPCS = 2
+SAMPLE_LINES_MAX_PER_NPC = 2
+SAMPLE_LINES_MAX_CHARS_PER_NPC = 96
+SAMPLE_LINES_MAX_TOTAL_CHARS = 180
+
+
+def _clip_sample_lines(
+    raw_lines,
+    *,
+    max_lines: int = SAMPLE_LINES_MAX_PER_NPC,
+    max_chars: int = SAMPLE_LINES_MAX_CHARS_PER_NPC,
+) -> List[str]:
+    if not isinstance(raw_lines, list | tuple):
+        return []
+    selected: List[str] = []
+    used = 0
+    for item in raw_lines:
+        if len(selected) >= max_lines:
+            break
+        text = str(item or "").strip()
+        if not text:
+            continue
+        sep = 3 if selected else 0
+        available = max_chars - used - sep
+        if available < 10:
+            break
+        if len(text) > available:
+            text = text[: available - 1].rstrip("，、； ") + "…"
+        selected.append(text)
+        used += len(text) + sep
+    return selected
+
+
+def select_focus_sample_lines(
+    npcs: List[Dict],
+    *,
+    focus_names=None,
+    max_npcs: int = SAMPLE_LINES_MAX_FOCUS_NPCS,
+    max_lines_per_npc: int = SAMPLE_LINES_MAX_PER_NPC,
+    max_chars_per_npc: int = SAMPLE_LINES_MAX_CHARS_PER_NPC,
+    max_total_chars: int = SAMPLE_LINES_MAX_TOTAL_CHARS,
+) -> Dict[str, List[str]]:
+    """Select <=2 concise voice-anchor sample lines (<80 tokens/NPC) ONLY for focus NPCs."""
+    if not npcs or max_npcs <= 0 or max_lines_per_npc <= 0 or max_total_chars <= 0:
+        return {}
+    resolved_list = []
+    for raw in npcs:
+        if not isinstance(raw, dict):
+            continue
+        npc = resolve_npc(raw.get("id") or raw.get("name")) or raw
+        name = canonical_npc_name(npc.get("name") or raw.get("name") or "")
+        if not name:
+            continue
+        raw_profile = raw.get("profile") if isinstance(raw.get("profile"), dict) else {}
+        res_profile = npc.get("profile") if isinstance(npc.get("profile"), dict) else {}
+        lines = raw_profile.get("sample_lines") or res_profile.get("sample_lines") or []
+        resolved_list.append((name, lines))
+
+    if focus_names is not None:
+        ordered_focus = []
+        for item in focus_names:
+            cname = canonical_npc_name(str(item or "").strip())
+            if cname and cname not in ordered_focus:
+                ordered_focus.append(cname)
+        if not ordered_focus:
+            return {}
+        by_name = {name: lines for name, lines in resolved_list}
+        candidates = [(name, by_name[name]) for name in ordered_focus if name in by_name]
+    else:
+        candidates = resolved_list
+
+    chosen: Dict[str, List[str]] = {}
+    total_used = 0
+    for name, raw_lines in candidates:
+        if len(chosen) >= max_npcs or name in chosen:
+            continue
+        remaining = max_total_chars - total_used
+        if remaining < 12:
+            break
+        npc_budget = min(max_chars_per_npc, remaining)
+        clipped = _clip_sample_lines(raw_lines, max_lines=max_lines_per_npc, max_chars=npc_budget)
+        if clipped:
+            chosen[name] = clipped
+            total_used += sum(len(line) for line in clipped) + max(0, len(clipped) - 1) * 3
+    return chosen
 
 
 def format_player_state_for_ai(character: Dict) -> str:
@@ -85,14 +171,21 @@ def format_locations_for_ai(locations_dir: Path) -> str:
     )
 
 
-def format_npcs_for_ai(npcs: List[Dict], character: Optional[Dict] = None) -> str:
+def format_npcs_for_ai(
+    npcs: List[Dict],
+    character: Optional[Dict] = None,
+    *,
+    focus_names=None,
+) -> str:
     if not npcs:
         return "（没有其他人在场）"
 
+    focus_samples = select_focus_sample_lines(npcs, focus_names=focus_names)
     lines = []
-    for npc in npcs:
-        npc = resolve_npc(npc.get("id") or npc.get("name")) or npc
+    for raw_npc in npcs:
+        npc = resolve_npc(raw_npc.get("id") or raw_npc.get("name")) or raw_npc
         profile = npc.get("profile", {})
+        canon_name = canonical_npc_name(npc.get("name") or raw_npc.get("name") or "")
         lines.append(f"- {npc_label(npc.get('name'), npc.get('id'))}：{profile.get('identity', '普通人')}")
         if character is not None:
             lines.append(format_current_npc_snapshot(character, npc.get('name'), npc.get('id')))
@@ -112,6 +205,10 @@ def format_npcs_for_ai(npcs: List[Dict], character: Optional[Dict] = None) -> st
         for field, label in field_labels:
             if profile.get(field):
                 lines.append(f"  {label}：{profile[field]}")
+        sample_anchor = focus_samples.get(canon_name)
+        if sample_anchor:
+            quoted = " / ".join(f"「{line}」" for line in sample_anchor)
+            lines.append(f"  示范口吻：{quoted}")
         if (
             profile.get("romance_adult_hook")
             and character

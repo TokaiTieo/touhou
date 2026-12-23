@@ -468,8 +468,11 @@ def get_season_and_weather(character: Dict) -> Dict[str, Any]:
 
     weather = season["weathers"][seed % len(season["weathers"])]
     if inc_status == "active":
+        esc_weather = str(incident.get("escalation_weather") or "").strip()
         mapped = INCIDENT_WEATHER_MAP.get(inc_id)
-        if mapped:
+        if esc_weather and esc_weather in WEATHER_META:
+            weather = esc_weather
+        elif mapped:
             # Always trigger chapter signature weather on escalation >= 1 or 50% of active days;
             # Chapter 4 phantom_spring_echo ("反季樱花异变") reliably alternates spring snow ("寒雪") / cherry snow.
             if int(incident.get("escalation_level", 0) or 0) >= 1 or seed % 2 == 0:

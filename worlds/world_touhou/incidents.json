@@ -10,18 +10,103 @@
       "task_description": "调查裂隙来源，并用交涉、符卡或其他自由方式让结界恢复稳定。",
       "rumor": "博丽神社附近出现了不规则的结界波纹。",
       "base_hours": 72,
-      "related_locations": ["博丽神社", "人间之里", "魔法之森"],
-      "related_npcs": ["博丽灵梦", "雾雨魔理沙", "八云紫"],
+      "related_locations": [
+        "博丽神社",
+        "人间之里",
+        "魔法之森"
+      ],
+      "related_npcs": [
+        "博丽灵梦",
+        "雾雨魔理沙",
+        "八云紫"
+      ],
       "resolution_summary": "大结界的裂隙已经稳定。",
       "resolution_paths": {
-        "negotiation": {"title": "共同修复", "summary": "你说服相关人物共同分担结界压力，以合作结束了裂隙异变。"},
-        "spellcard": {"title": "弹幕压制", "summary": "你以符卡击散失控灵力，再由巫女完成最后的稳定。"},
-        "ritual": {"title": "结界仪式", "summary": "你通过仪式重新编织裂隙边缘，让大结界恢复连续。"},
-        "investigation": {"title": "追根溯源", "summary": "你找出裂隙形成的真正原因，从源头消除了异常。"},
-        "freeform": {"title": "自由解决", "summary": "你以不受既定路线约束的方式稳定了大结界。"}
+        "negotiation": {
+          "title": "共同修复",
+          "summary": "你说服相关人物共同分担结界压力，以合作结束了裂隙异变。"
+        },
+        "spellcard": {
+          "title": "弹幕压制",
+          "summary": "你以符卡击散失控灵力，再由巫女完成最后的稳定。"
+        },
+        "ritual": {
+          "title": "结界仪式",
+          "summary": "你通过仪式重新编织裂隙边缘，让大结界恢复连续。"
+        },
+        "investigation": {
+          "title": "追根溯源",
+          "summary": "你找出裂隙形成的真正原因，从源头消除了异常。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你以不受既定路线约束的方式稳定了大结界。"
+        }
       },
-      "aftermaths": ["博丽神社开始整理异变记录，新的传闻也在幻想乡各处缓慢聚集。"],
-      "rewards": {"灵力": 10, "结界共鸣": 10, "弹幕熟练度": 5, "异变污染": -15}
+      "aftermaths": [
+        "博丽神社开始整理异变记录，新的传闻也在幻想乡各处缓慢聚集。"
+      ],
+      "rewards": {
+        "灵力": 10,
+        "结界共鸣": 10,
+        "弹幕熟练度": 5,
+        "异变污染": -15
+      },
+      "clues": [
+        {
+          "id": "touhou_rift_clue_1",
+          "title": "反复退件的双向门牌",
+          "scene": "人间之里",
+          "npc": "博丽灵梦",
+          "summary": "人里门缝夹着两次退件的家书，门牌随刻钟翻出『外』与『里』，表明大结界褶皱让去路与回路重叠在同一扇门上。",
+          "keywords": [
+            "退件",
+            "门牌",
+            "结界",
+            "裂隙",
+            "博丽"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "touhou_rift_clue_2",
+          "title": "先行折返的双重影子",
+          "scene": "魔法之森",
+          "npc": "雾雨魔理沙",
+          "summary": "魔理沙在林间实测发现，朝裂隙探出的扫帚尚未收回，回程的影子却已抢先折返，证实时空折痕正在拉伸。",
+          "keywords": [
+            "影子",
+            "扫帚",
+            "魔理沙",
+            "折返",
+            "魔法之森"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "touhou_rift_clue_3",
+          "title": "大结界缝合节点",
+          "scene": "博丽神社",
+          "npc": "八云紫",
+          "summary": "结合人里与魔法之森的波纹频率，可锁定博丽神社境内的核心缝隙：强行封堵会截断来路，唯有校准两侧边界才能彻底抚平。",
+          "keywords": [
+            "缝隙",
+            "校准",
+            "节点",
+            "八云紫",
+            "大结界"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "绯想天异象",
+        "atmosphere": "天幕泛起绯红与苍白交错的裂纹波纹，远方钟声与外界车马杂音若隐若现地穿过空气。",
+        "sender": "博丽灵梦",
+        "letter_title": "灵梦的紧急御札来信：结界褶皱正在扩大",
+        "letter_body": "鸟居下的灵力波纹已经压不住了，连赛钱箱边都飘进了外界的尘土。不管你打算用符卡、仪式还是找紫商量，若方便的话尽快来博丽神社一趟，我们得在裂口彻底撕开前收尾。"
+      }
     },
     {
       "id": "scarlet_mist_echo",
@@ -31,18 +116,103 @@
       "task_description": "红雾并未封锁道路。你可以从湖畔、红魔馆或其他任意方向调查其来源。",
       "rumor": "雾之湖在午夜泛起带有旧日气息的淡红薄雾。",
       "base_hours": 96,
-      "related_locations": ["雾之湖", "红魔馆", "博丽神社"],
-      "related_npcs": ["蕾米莉亚", "十六夜咲夜", "帕秋莉"],
+      "related_locations": [
+        "雾之湖",
+        "红魔馆",
+        "博丽神社"
+      ],
+      "related_npcs": [
+        "蕾米莉亚",
+        "十六夜咲夜",
+        "帕秋莉"
+      ],
       "resolution_summary": "红雾残响已经消散。",
       "resolution_paths": {
-        "negotiation": {"title": "馆内协定", "summary": "你让红魔馆与湖畔居民达成处置红雾的临时协定。"},
-        "spellcard": {"title": "红雾符卡战", "summary": "你在红雾中完成符卡对决，击碎了维持残响的魔力核心。"},
-        "ritual": {"title": "雾湖净化", "summary": "你借湖水与月光完成净化，令红雾失去依附。"},
-        "investigation": {"title": "魔法溯源", "summary": "你从魔法痕迹中找到了残响源头并将其解除。"},
-        "freeform": {"title": "自由解决", "summary": "你用自己的方法让红雾重新成为普通的湖雾。"}
+        "negotiation": {
+          "title": "馆内协定",
+          "summary": "你让红魔馆与湖畔居民达成处置红雾的临时协定。"
+        },
+        "spellcard": {
+          "title": "红雾符卡战",
+          "summary": "你在红雾中完成符卡对决，击碎了维持残响的魔力核心。"
+        },
+        "ritual": {
+          "title": "雾湖净化",
+          "summary": "你借湖水与月光完成净化，令红雾失去依附。"
+        },
+        "investigation": {
+          "title": "魔法溯源",
+          "summary": "你从魔法痕迹中找到了残响源头并将其解除。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你用自己的方法让红雾重新成为普通的湖雾。"
+        }
       },
-      "aftermaths": ["红魔馆对你的态度出现变化，雾之湖周边也流传起新的版本。"],
-      "rewards": {"灵力": 8, "结界共鸣": 6, "弹幕熟练度": 7, "异变污染": -10}
+      "aftermaths": [
+        "红魔馆对你的态度出现变化，雾之湖周边也流传起新的版本。"
+      ],
+      "rewards": {
+        "灵力": 8,
+        "结界共鸣": 6,
+        "弹幕熟练度": 7,
+        "异变污染": -10
+      },
+      "clues": [
+        {
+          "id": "scarlet_mist_echo_clue_1",
+          "title": "湖畔潮湿的钟绳记录",
+          "scene": "雾之湖",
+          "npc": "十六夜咲夜",
+          "summary": "雾之湖浮标的记时纸显示第二声午夜钟响出现在红雾沾湿窗纸之后，证明红雾本身在滞留并重放声音。",
+          "keywords": [
+            "钟声",
+            "红雾",
+            "雾之湖",
+            "记时",
+            "咲夜"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "scarlet_mist_echo_clue_2",
+          "title": "回声模仿的舞会请柬",
+          "scene": "红魔馆",
+          "npc": "蕾米莉亚",
+          "summary": "红魔馆邀请簿少了一页，蕾米莉亚拆信时窗外红雾竟模仿她的腔调复述邀约，将路人不断卷入昨日午夜。",
+          "keywords": [
+            "请柬",
+            "邀请簿",
+            "蕾米莉亚",
+            "回声",
+            "红魔馆"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "scarlet_mist_echo_clue_3",
+          "title": "窗扣背面的传声魔力核",
+          "scene": "红魔馆",
+          "npc": "帕秋莉",
+          "summary": "帕秋莉核算魔力残响后确认，维持淡红薄雾循环的是一枚吸附在湖雾与馆窗之间的旧日传声咒核。",
+          "keywords": [
+            "传声",
+            "魔力核心",
+            "帕秋莉",
+            "窗扣",
+            "净化"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "浓雾",
+        "atmosphere": "淡红色厚雾自雾之湖面翻涌而起，连白昼阳光也被滤成微暗的绛红，湖畔回荡着滞后的午夜钟鸣。",
+        "sender": "十六夜咲夜",
+        "letter_title": "咲夜的银封急信：红雾回声已逼近馆外",
+        "letter_body": "致尊敬的旅人：湖面上的红雾回声开始吞没整点钟声，大小姐虽仍从容饮茶，但帕秋莉大人的呼吸已受影响。无论您打算借谈判、净化还是符卡破核，请务必留意雾之湖与红魔馆的动向。"
+      }
     },
     {
       "id": "eternal_night_fragment",
@@ -52,45 +222,1059 @@
       "task_description": "月光出现不连续的停滞。可自由寻找永远亭、慧音、妹红或任何可能的知情者。",
       "rumor": "迷途竹林上空的一段月光似乎停止了流动。",
       "base_hours": 120,
-      "related_locations": ["永远亭", "人间之里", "博丽神社"],
-      "related_npcs": ["八意永琳", "蓬莱山辉夜", "上白泽慧音", "藤原妹红"],
+      "related_locations": [
+        "永远亭",
+        "人间之里",
+        "博丽神社"
+      ],
+      "related_npcs": [
+        "八意永琳",
+        "蓬莱山辉夜",
+        "上白泽慧音",
+        "藤原妹红"
+      ],
       "resolution_summary": "停滞的月光重新开始流动。",
       "resolution_paths": {
-        "negotiation": {"title": "竹林停战", "summary": "你促成知情者交换线索，共同解除永夜碎片。"},
-        "spellcard": {"title": "破夜之战", "summary": "你以符卡贯穿停滞月光，使碎片无法继续维持永夜。"},
-        "ritual": {"title": "月光校准", "summary": "你完成月光与地上时间的校准仪式，修复了断裂的夜晚。"},
-        "investigation": {"title": "历史还原", "summary": "你还原永夜碎片的来历，并切断它与当前时间的联系。"},
-        "freeform": {"title": "自由解决", "summary": "你以自己的选择让竹林重新迎来连续的月光。"}
+        "negotiation": {
+          "title": "竹林停战",
+          "summary": "你促成知情者交换线索，共同解除永夜碎片。"
+        },
+        "spellcard": {
+          "title": "破夜之战",
+          "summary": "你以符卡贯穿停滞月光，使碎片无法继续维持永夜。"
+        },
+        "ritual": {
+          "title": "月光校准",
+          "summary": "你完成月光与地上时间的校准仪式，修复了断裂的夜晚。"
+        },
+        "investigation": {
+          "title": "历史还原",
+          "summary": "你还原永夜碎片的来历，并切断它与当前时间的联系。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你以自己的选择让竹林重新迎来连续的月光。"
+        }
       },
-      "aftermaths": ["竹林中的时间恢复正常，但永远亭与人间之里都记住了你的介入。"],
-      "rewards": {"灵力": 12, "结界共鸣": 8, "弹幕熟练度": 6, "异变污染": -12}
+      "aftermaths": [
+        "竹林中的时间恢复正常，但永远亭与人间之里都记住了你的介入。"
+      ],
+      "rewards": {
+        "灵力": 12,
+        "结界共鸣": 8,
+        "弹幕熟练度": 6,
+        "异变污染": -12
+      },
+      "clues": [
+        {
+          "id": "eternal_night_fragment_clue_1",
+          "title": "永远亭药袋交接单",
+          "scene": "永远亭",
+          "npc": "上白泽慧音",
+          "summary": "竹林药铺的三只纸袋里混进了记着天亮时辰的交接单，导致一段本该流逝的夜色被封存了下来。",
+          "keywords": [
+            "药袋",
+            "交接单",
+            "慧音",
+            "竹林",
+            "永远亭"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "eternal_night_fragment_clue_2",
+          "title": "首尾相叠的天光口袋",
+          "scene": "人间之里",
+          "npc": "八意永琳",
+          "summary": "永琳查验更夫的三只天光袋，发现黄昏与拂晓被错误地叠压在一起，把满月夹死在竹梢之上。",
+          "keywords": [
+            "月光",
+            "天光",
+            "永琳",
+            "停滞",
+            "永夜"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "eternal_night_fragment_clue_3",
+          "title": "竹林月轮校准点",
+          "scene": "永远亭",
+          "npc": "藤原妹红",
+          "summary": "妹红在竹林深处标出了月光停滞最浓的林间空地：只要让轮班守夜或校准仪式重新接通朝霞，碎片便会自行消融。",
+          "keywords": [
+            "妹红",
+            "辉夜",
+            "校准",
+            "碎片",
+            "朝霞"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "永夜满月",
+        "atmosphere": "一轮苍白满月钉死在迷途竹林天顶，云层凝滞不动，草叶上的夜露竟久久不散。",
+        "sender": "八意永琳",
+        "letter_title": "永琳的竹笺急报：竹林夜色即将彻底凝结",
+        "letter_body": "旅人，迷途竹林上空的永夜碎片已波及人里边缘，连早课的钟声都迟迟无法唤醒天光。我已在永远亭备好校准药材，若你已有眉目，不妨前来与慧音或妹红会合。"
+      }
     },
     {
-      "id":"phantom_spring_echo","title":"反季樱花异变","completion_task_id":"main_phantom_spring_01","task_name":"追查幻想乡的反季樱花","task_description":"樱花在多个地点同时开放。可自由询问冥界、人里或任何了解季节的人。","rumor":"不属于当前季节的花瓣越过生死边界飘进幻想乡。","base_hours":108,"related_locations":["白玉楼","人间之里","博丽神社"],"related_npcs":["西行寺幽幽子","魂魄妖梦","博丽灵梦"],"resolution_summary":"错位的樱花回到了应有的季节。","resolution_paths":{"negotiation":{"title":"生死协定","summary":"你让冥界与地上共同梳理越界花瓣。"},"spellcard":{"title":"花吹雪对决","summary":"你以符卡击散牵引季节的灵力。"},"ritual":{"title":"送春仪式","summary":"你将错位春意送回原本时间。"},"investigation":{"title":"季节溯源","summary":"你找到花瓣越界的源头。"},"freeform":{"title":"自由解决","summary":"你用自己的方法让季节重新连续。"}},"aftermaths":["白玉楼保留了一册本次花期记录。"],"rewards":{"灵力":8,"结界共鸣":8,"调查熟练度":5,"异变污染":-10}
+      "id": "phantom_spring_echo",
+      "title": "反季樱花异变",
+      "completion_task_id": "main_phantom_spring_01",
+      "task_name": "追查幻想乡的反季樱花",
+      "task_description": "樱花在多个地点同时开放。可自由询问冥界、人里或任何了解季节的人。",
+      "rumor": "不属于当前季节的花瓣越过生死边界飘进幻想乡。",
+      "base_hours": 108,
+      "related_locations": [
+        "白玉楼",
+        "人间之里",
+        "博丽神社"
+      ],
+      "related_npcs": [
+        "西行寺幽幽子",
+        "魂魄妖梦",
+        "博丽灵梦"
+      ],
+      "resolution_summary": "错位的樱花回到了应有的季节。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "生死协定",
+          "summary": "你让冥界与地上共同梳理越界花瓣。"
+        },
+        "spellcard": {
+          "title": "花吹雪对决",
+          "summary": "你以符卡击散牵引季节的灵力。"
+        },
+        "ritual": {
+          "title": "送春仪式",
+          "summary": "你将错位春意送回原本时间。"
+        },
+        "investigation": {
+          "title": "季节溯源",
+          "summary": "你找到花瓣越界的源头。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你用自己的方法让季节重新连续。"
+        }
+      },
+      "aftermaths": [
+        "白玉楼保留了一册本次花期记录。"
+      ],
+      "rewards": {
+        "灵力": 8,
+        "结界共鸣": 8,
+        "调查熟练度": 5,
+        "异变污染": -10
+      },
+      "clues": [
+        {
+          "id": "phantom_spring_echo_clue_1",
+          "title": "映出花影的铜镜与祈愿绳",
+          "scene": "人间之里",
+          "npc": "魂魄妖梦",
+          "summary": "妖梦试验证实，不照亡灵的铜镜却映出越界樱花，每当有人系上写着『想见你』的祈愿绳，便有反季花瓣飘落。",
+          "keywords": [
+            "铜镜",
+            "祈愿绳",
+            "妖梦",
+            "樱花",
+            "思念"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "phantom_spring_echo_clue_2",
+          "title": "反复誊抄的『再会』便条",
+          "scene": "白玉楼",
+          "npc": "西行寺幽幽子",
+          "summary": "幽幽子发现樱饼空盘旁的『再会』便条每被誊抄一次，西行妖枝头便借出多余春意，令同一份思念化作漫天花雪。",
+          "keywords": [
+            "幽幽子",
+            "便条",
+            "再会",
+            "白玉楼",
+            "春意"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "phantom_spring_echo_clue_3",
+          "title": "生死边界的季节脉络",
+          "scene": "白玉楼",
+          "npc": "博丽灵梦",
+          "summary": "越界花瓣并非恶灵作祟，而是生死边界对思念愿望的重复投递；理顺投递次序或以送春仪式收束便能归位季节。",
+          "keywords": [
+            "生死边界",
+            "季节",
+            "送春",
+            "脉络",
+            "花瓣"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "寒雪",
+        "atmosphere": "反季樱瓣与细碎春雪同时在幻想乡飘落，寒意与花香交织，令生死边界的雾气愈发低沉。",
+        "sender": "魂魄妖梦",
+        "letter_title": "妖梦的剑笺来信：白玉楼花雨已越过石阶",
+        "letter_body": "阁下安好：白玉楼的樱花与春雪同时倾泻而下，幽幽子大人虽仍微笑赏花，但人里的季节秩序已快被冲乱。若您有暇，请务必来白玉楼或博丽神社共商归位之法！"
+      }
     },
     {
-      "id":"moriya_faith_storm","title":"信仰风暴异变","completion_task_id":"main_faith_storm_01","task_name":"平息妖怪之山的信仰风暴","task_description":"异常风暴让愿望化为杂乱奇迹。可从守矢、天狗、河童或自选方向调查。","rumor":"妖怪之山上空出现会回应人心愿望的雷云。","base_hours":120,"related_locations":["守矢神社","妖怪之山","人间之里"],"related_npcs":["东风谷早苗","八坂神奈子","洩矢诹访子","射命丸文"],"resolution_summary":"失控奇迹重新化为普通风雨。","resolution_paths":{"negotiation":{"title":"信仰分流","summary":"你协调各方引导混乱愿望。"},"spellcard":{"title":"风神弹幕","summary":"你在雷云中切断风暴核心。"},"ritual":{"title":"御柱镇风","summary":"你重新固定信仰流向。"},"investigation":{"title":"愿望追踪","summary":"你辨认出第一份异常愿望。"},"freeform":{"title":"自由解决","summary":"你让山风恢复平静。"}},"aftermaths":["山中的新闻与神社记录给出不同评价。"],"rewards":{"灵力":10,"结界共鸣":7,"交涉熟练度":6,"异变污染":-10}
+      "id": "moriya_faith_storm",
+      "title": "信仰风暴异变",
+      "completion_task_id": "main_faith_storm_01",
+      "task_name": "平息妖怪之山的信仰风暴",
+      "task_description": "异常风暴让愿望化为杂乱奇迹。可从守矢、天狗、河童或自选方向调查。",
+      "rumor": "妖怪之山上空出现会回应人心愿望的雷云。",
+      "base_hours": 120,
+      "related_locations": [
+        "守矢神社",
+        "妖怪之山",
+        "人间之里"
+      ],
+      "related_npcs": [
+        "东风谷早苗",
+        "八坂神奈子",
+        "洩矢诹访子",
+        "射命丸文"
+      ],
+      "resolution_summary": "失控奇迹重新化为普通风雨。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "信仰分流",
+          "summary": "你协调各方引导混乱愿望。"
+        },
+        "spellcard": {
+          "title": "风神弹幕",
+          "summary": "你在雷云中切断风暴核心。"
+        },
+        "ritual": {
+          "title": "御柱镇风",
+          "summary": "你重新固定信仰流向。"
+        },
+        "investigation": {
+          "title": "愿望追踪",
+          "summary": "你辨认出第一份异常愿望。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你让山风恢复平静。"
+        }
+      },
+      "aftermaths": [
+        "山中的新闻与神社记录给出不同评价。"
+      ],
+      "rewards": {
+        "灵力": 10,
+        "结界共鸣": 7,
+        "交涉熟练度": 6,
+        "异变污染": -10
+      },
+      "clues": [
+        {
+          "id": "moriya_faith_storm_clue_1",
+          "title": "正反两面的祈愿绘马",
+          "scene": "守矢神社",
+          "npc": "射命丸文",
+          "summary": "文文拍到的连拍照片证实，雷云把同一块正反写着『下雨』与『放晴』的绘马误判为反复无常的祈愿，引发骤风乱象。",
+          "keywords": [
+            "绘马",
+            "照片",
+            "射命丸文",
+            "雷云",
+            "守矢"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "moriya_faith_storm_clue_2",
+          "title": "并入同铃的传声管线",
+          "scene": "妖怪之山",
+          "npc": "东风谷早苗",
+          "summary": "早苗排查山腰河童传声管时发现，稻田与晒场的祈愿管线被误接进同一枚风铃，令相反愿望在山顶剧烈对撞。",
+          "keywords": [
+            "传声管",
+            "风铃",
+            "早苗",
+            "河童",
+            "信仰"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "moriya_faith_storm_clue_3",
+          "title": "御柱分流与风暴眼坐标",
+          "scene": "守矢神社",
+          "npc": "八坂神奈子",
+          "summary": "神奈子与诹访子确认，只要将早晚祈愿分流、重新校准御柱风向，或直接斩断雷云风暴眼，杂乱奇迹便会平息。",
+          "keywords": [
+            "御柱",
+            "神奈子",
+            "诹访子",
+            "风暴",
+            "分流"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "信仰骤风",
+        "atmosphere": "妖怪之山云层翻滚作响，夹杂细碎神光的骤风顺山谷直灌人间之里，檐下绘马疯狂翻转。",
+        "sender": "东风谷早苗",
+        "letter_title": "早苗的急信：山顶信仰雷云快压不住了！",
+        "letter_body": "大事不好了！妖怪之山上空的愿望雷云越来越厚，晒衣场和稻田同时刮起了相反方向的妖风。神奈子大人和诹访子大人正在稳住御柱，若方便的话请尽快上山帮我们一把！"
+      }
     },
     {
-      "id":"underground_false_sun","title":"地底伪日异变","completion_task_id":"main_false_sun_01","task_name":"确认旧地狱上空的第二太阳","task_description":"地底出现不稳定光球。可直接前往地灵殿，也可从地上观察影响。","rumor":"旧地狱的夜空升起一颗不该存在的微型太阳。","base_hours":132,"related_locations":["地灵殿","地狱","博丽神社"],"related_npcs":["古明地觉","火焰猫燐","灵乌路空"],"resolution_summary":"地底伪日已经熄灭。","resolution_paths":{"negotiation":{"title":"地灵殿协作","summary":"你让地底成员共同执行安全停炉。"},"spellcard":{"title":"核热制御战","summary":"你以符卡削去失控能量。"},"ritual":{"title":"地火封炉","summary":"你重新封合地火边界。"},"investigation":{"title":"控制棒校准","summary":"你校正了错误能量指令。"},"freeform":{"title":"自由解决","summary":"你安置了第二太阳。"}},"aftermaths":["地底居民开始讨论你的处理方式。"],"rewards":{"灵力":14,"生存熟练度":6,"弹幕熟练度":6,"异变污染":-14}
+      "id": "underground_false_sun",
+      "title": "地底伪日异变",
+      "completion_task_id": "main_false_sun_01",
+      "task_name": "确认旧地狱上空的第二太阳",
+      "task_description": "地底出现不稳定光球。可直接前往地灵殿，也可从地上观察影响。",
+      "rumor": "旧地狱的夜空升起一颗不该存在的微型太阳。",
+      "base_hours": 132,
+      "related_locations": [
+        "地灵殿",
+        "地狱",
+        "博丽神社"
+      ],
+      "related_npcs": [
+        "古明地觉",
+        "火焰猫燐",
+        "灵乌路空"
+      ],
+      "resolution_summary": "地底伪日已经熄灭。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "地灵殿协作",
+          "summary": "你让地底成员共同执行安全停炉。"
+        },
+        "spellcard": {
+          "title": "核热制御战",
+          "summary": "你以符卡削去失控能量。"
+        },
+        "ritual": {
+          "title": "地火封炉",
+          "summary": "你重新封合地火边界。"
+        },
+        "investigation": {
+          "title": "控制棒校准",
+          "summary": "你校正了错误能量指令。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你安置了第二太阳。"
+        }
+      },
+      "aftermaths": [
+        "地底居民开始讨论你的处理方式。"
+      ],
+      "rewards": {
+        "灵力": 14,
+        "生存熟练度": 6,
+        "弹幕熟练度": 6,
+        "异变污染": -14
+      },
+      "clues": [
+        {
+          "id": "underground_false_sun_clue_1",
+          "title": "炉灰埋没的感应轨道",
+          "scene": "地狱",
+          "npc": "火焰猫燐",
+          "summary": "阿燐的猫车车辙揭示，落灰掩埋了轨道下的感应板，每次夜班推车经过都在无意间将炉心压入过热档。",
+          "keywords": [
+            "猫车",
+            "炉灰",
+            "阿燐",
+            "火焰猫燐",
+            "轨道"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "underground_false_sun_clue_2",
+          "title": "首尾颠倒的交班铃与印章",
+          "scene": "地灵殿",
+          "npc": "灵乌路空",
+          "summary": "阿空对照交班表发现『熄炉』与『加炭』共用了同一声交班铃，导致控制棒同时收到相反指令并卡在低位。",
+          "keywords": [
+            "交班表",
+            "阿空",
+            "灵乌路空",
+            "控制棒",
+            "核热"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "underground_false_sun_clue_3",
+          "title": "地灵殿安全停炉方案",
+          "scene": "地灵殿",
+          "npc": "古明地觉",
+          "summary": "觉读取炉房众人的记忆后整理出零刻线校准法：更换夜班暗号并归零控制杆，即可令第二太阳温和回落炉膛。",
+          "keywords": [
+            "古明地觉",
+            "停炉",
+            "零刻线",
+            "伪日",
+            "地灵殿"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "地热赤雾",
+        "atmosphere": "灼热赤雾自地底裂隙蒸腾而出，空气干热发烫，旧地狱上空的微型太阳低悬如炽白火轮。",
+        "sender": "古明地觉",
+        "letter_title": "古明地觉的静默来信：地底伪日已近过热临界",
+        "letter_body": "致地上的访客：灼热地狱迹的微型太阳又下沉了数尺，阿燐与阿空正竭力降温，但控制杆仍卡在低位。你不必勉强，但若愿伸出援手，地灵殿的大门此刻正为你敞开。"
+      }
     },
     {
-      "id":"dream_leak","title":"清醒梦泄漏异变","completion_task_id":"main_dream_leak_01","task_name":"分辨正在渗入现实的梦境","task_description":"梦境片段在各地显现。可进入梦境，也可留在现实调查异常者。","rumor":"有人醒来后发现梦中的物品仍留在手中。","base_hours":144,"related_locations":["梦境世界","人间之里","月之都"],"related_npcs":["哆来咪·苏伊特","宇佐见堇子","铃仙"],"resolution_summary":"现实与梦境重新分层。","resolution_paths":{"negotiation":{"title":"梦境共识","summary":"做梦者主动放下维持泄漏的愿望。"},"spellcard":{"title":"梦魂弹幕","summary":"你击散了固化意象。"},"ritual":{"title":"醒梦仪式","summary":"你建立稳定的醒来路径。"},"investigation":{"title":"梦主追踪","summary":"你找到最初把梦带入现实的人。"},"freeform":{"title":"自由解决","summary":"你自行恢复现实与梦的边界。"}},"aftermaths":["梦中约定仍成为当事人的真实记忆。"],"rewards":{"灵力":9,"调查熟练度":8,"交涉熟练度":5,"异变污染":-12}
+      "id": "dream_leak",
+      "title": "清醒梦泄漏异变",
+      "completion_task_id": "main_dream_leak_01",
+      "task_name": "分辨正在渗入现实的梦境",
+      "task_description": "梦境片段在各地显现。可进入梦境，也可留在现实调查异常者。",
+      "rumor": "有人醒来后发现梦中的物品仍留在手中。",
+      "base_hours": 144,
+      "related_locations": [
+        "梦境世界",
+        "人间之里",
+        "月之都"
+      ],
+      "related_npcs": [
+        "哆来咪·苏伊特",
+        "宇佐见堇子",
+        "铃仙"
+      ],
+      "resolution_summary": "现实与梦境重新分层。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "梦境共识",
+          "summary": "做梦者主动放下维持泄漏的愿望。"
+        },
+        "spellcard": {
+          "title": "梦魂弹幕",
+          "summary": "你击散了固化意象。"
+        },
+        "ritual": {
+          "title": "醒梦仪式",
+          "summary": "你建立稳定的醒来路径。"
+        },
+        "investigation": {
+          "title": "梦主追踪",
+          "summary": "你找到最初把梦带入现实的人。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你自行恢复现实与梦的边界。"
+        }
+      },
+      "aftermaths": [
+        "梦中约定仍成为当事人的真实记忆。"
+      ],
+      "rewards": {
+        "灵力": 9,
+        "调查熟练度": 8,
+        "交涉熟练度": 5,
+        "异变污染": -12
+      },
+      "clues": [
+        {
+          "id": "dream_leak_clue_1",
+          "title": "复制随身物件的梦境枕套",
+          "scene": "梦境世界",
+          "npc": "宇佐见堇子",
+          "summary": "堇子对比星星、圆月、兔子三只枕套的领物清单，发现入梦时随身物件被当成失物反复复制带回现实。",
+          "keywords": [
+            "枕套",
+            "眼镜",
+            "堇子",
+            "梦境",
+            "复制"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "dream_leak_clue_2",
+          "title": "过早响起的梦境寄存闹钟",
+          "scene": "月之都",
+          "npc": "哆来咪·苏伊特",
+          "summary": "哆来咪检查悬空三格抽屉时查明，顶层闹钟提前震响打断了编号核对，令梦境寄存处向醒来者胡乱发放实体影本。",
+          "keywords": [
+            "哆来咪",
+            "抽屉",
+            "闹钟",
+            "梦球",
+            "羽毛"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "dream_leak_clue_3",
+          "title": "醒梦羽与现实分层锚点",
+          "scene": "人间之里",
+          "npc": "铃仙",
+          "summary": "铃仙记录了人里受波及者的波长波动：唯有让梦主清醒确认真正遗失之物，或以醒梦羽重写寄存清单，才能重划梦与现实的边界。",
+          "keywords": [
+            "铃仙",
+            "醒梦",
+            "清单",
+            "现实",
+            "分层"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "浓雾",
+        "atmosphere": "如梦似幻的乳白雾霭漫过街巷，路人的影子偶尔浮现出昨晚梦中的奇异器物轮廓。",
+        "sender": "哆来咪·苏伊特",
+        "letter_title": "哆来咪的梦笺急电：梦境寄存处即将溢出",
+        "letter_body": "日安，清醒着的旅人：梦境与现实之间的夹层越来越薄，再这样下去人里半数枕头明天都会吐出不该存在的旧物。若方便，请来梦境世界或人里帮我钉好最后的醒梦清单。"
+      }
     },
     {
-      "id":"hope_mask_resonance","title":"希望面共鸣异变","completion_task_id":"main_hope_mask_01","task_name":"寻找扩散情绪的希望之面回声","task_description":"人里的情绪突然同步。可询问秦心、宗教势力或直接观察群众。","rumor":"人间之里的笑与哭开始像潮水一样同时出现。","base_hours":96,"related_locations":["人间之里","命莲寺","神灵庙"],"related_npcs":["秦心","圣白莲","丰聪耳神子"],"resolution_summary":"众人重新拥有自己的感受。","resolution_paths":{"negotiation":{"title":"情绪剧场","summary":"当事人通过演出说出真实感受。"},"spellcard":{"title":"面灵气对决","summary":"你打破复制情绪的波纹。"},"ritual":{"title":"六十六面归位","summary":"面具回到各自位置。"},"investigation":{"title":"希望回声","summary":"你辨认出共鸣路径。"},"freeform":{"title":"自由解决","summary":"你让集体情绪恢复独立。"}},"aftermaths":["秦心记住了你面对情绪时的选择。"],"rewards":{"交涉熟练度":8,"结界共鸣":6,"灵力":6,"异变污染":-8}
+      "id": "hope_mask_resonance",
+      "title": "希望面共鸣异变",
+      "completion_task_id": "main_hope_mask_01",
+      "task_name": "寻找扩散情绪的希望之面回声",
+      "task_description": "人里的情绪突然同步。可询问秦心、宗教势力或直接观察群众。",
+      "rumor": "人间之里的笑与哭开始像潮水一样同时出现。",
+      "base_hours": 96,
+      "related_locations": [
+        "人间之里",
+        "命莲寺",
+        "神灵庙"
+      ],
+      "related_npcs": [
+        "秦心",
+        "圣白莲",
+        "丰聪耳神子"
+      ],
+      "resolution_summary": "众人重新拥有自己的感受。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "情绪剧场",
+          "summary": "当事人通过演出说出真实感受。"
+        },
+        "spellcard": {
+          "title": "面灵气对决",
+          "summary": "你打破复制情绪的波纹。"
+        },
+        "ritual": {
+          "title": "六十六面归位",
+          "summary": "面具回到各自位置。"
+        },
+        "investigation": {
+          "title": "希望回声",
+          "summary": "你辨认出共鸣路径。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你让集体情绪恢复独立。"
+        }
+      },
+      "aftermaths": [
+        "秦心记住了你面对情绪时的选择。"
+      ],
+      "rewards": {
+        "交涉熟练度": 8,
+        "结界共鸣": 6,
+        "灵力": 6,
+        "异变污染": -8
+      },
+      "clues": [
+        {
+          "id": "hope_mask_resonance_clue_1",
+          "title": "抢拍的拍子木与隔音孩童",
+          "scene": "命莲寺",
+          "npc": "秦心",
+          "summary": "秦心收起借来的拍子木后，台下观众立刻恢复各自悲喜；捂住耳朵的孩子未受影响，证明情绪同步由声波拍板触发。",
+          "keywords": [
+            "拍子木",
+            "秦心",
+            "面具",
+            "掌声",
+            "情绪"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "hope_mask_resonance_clue_2",
+          "title": "背面印有笑脸的戏票暗号",
+          "scene": "神灵庙",
+          "npc": "圣白莲",
+          "summary": "白莲让观众互换座位与戏票后证实，真正诱导群体同步表情的是正票背面暗藏的共鸣笑脸印记。",
+          "keywords": [
+            "戏票",
+            "笑脸",
+            "圣白莲",
+            "命莲寺",
+            "神灵庙"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "hope_mask_resonance_clue_3",
+          "title": "舞台背后的回响簧片",
+          "scene": "人间之里",
+          "npc": "丰聪耳神子",
+          "summary": "神子听辨全街心声后指出，舞台背后藏着一枚放大共鸣的簧片；撤去机关或演一场无提示的自由剧目即可解围。",
+          "keywords": [
+            "神子",
+            "簧片",
+            "希望之面",
+            "剧场",
+            "共鸣"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "绯想天异象",
+        "atmosphere": "人里上空浮起如戏台幕布般的绯色霞光，街头巷尾的欢笑与叹息几乎在同一拍齐声起伏。",
+        "sender": "秦心",
+        "letter_title": "秦心的面具便笺：大家的表情快连成一片了",
+        "letter_body": "……此刻应是「焦急」之面。人间之里的情绪波纹越来越强，连我的六十六张面具都在不停震颤。我不想让大家失去属于自己的心情，请有空时来人里或命莲寺帮我查清源头。"
+      }
     },
     {
-      "id":"market_ownership","title":"无主之物异变","completion_task_id":"main_market_ownership_01","task_name":"处理失去所有权的能力卡","task_description":"物品与主人之间的联系正在消失。可交易、归还、调查或提出新规则。","rumor":"虹龙洞集市的能力卡开始忘记自己的主人。","base_hours":108,"related_locations":["虹龙洞集市","妖怪之山","人间之里"],"related_npcs":["天弓千亦","姬虫百百世","饭纲丸龙"],"resolution_summary":"物品与持有者的关系重新得到承认。","resolution_paths":{"negotiation":{"title":"公开交易","summary":"你主持了公开透明的重新确认交易。"},"spellcard":{"title":"市场弹幕","summary":"你赢得决定归属的符卡较量。"},"ritual":{"title":"所有权见证","summary":"交换成为重新连接的仪式。"},"investigation":{"title":"首张无主卡","summary":"你追查到第一张异常卡牌。"},"freeform":{"title":"自由解决","summary":"你实行自己的归属方案。"}},"aftermaths":["玩家声望会影响后续交易信任。"],"rewards":{"交涉熟练度":7,"调查熟练度":5,"灵力":8,"异变污染":-8}
+      "id": "market_ownership",
+      "title": "无主之物异变",
+      "completion_task_id": "main_market_ownership_01",
+      "task_name": "处理失去所有权的能力卡",
+      "task_description": "物品与主人之间的联系正在消失。可交易、归还、调查或提出新规则。",
+      "rumor": "虹龙洞集市的能力卡开始忘记自己的主人。",
+      "base_hours": 108,
+      "related_locations": [
+        "虹龙洞集市",
+        "妖怪之山",
+        "人间之里"
+      ],
+      "related_npcs": [
+        "天弓千亦",
+        "姬虫百百世",
+        "饭纲丸龙"
+      ],
+      "resolution_summary": "物品与持有者的关系重新得到承认。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "公开交易",
+          "summary": "你主持了公开透明的重新确认交易。"
+        },
+        "spellcard": {
+          "title": "市场弹幕",
+          "summary": "你赢得决定归属的符卡较量。"
+        },
+        "ritual": {
+          "title": "所有权见证",
+          "summary": "交换成为重新连接的仪式。"
+        },
+        "investigation": {
+          "title": "首张无主卡",
+          "summary": "你追查到第一张异常卡牌。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你实行自己的归属方案。"
+        }
+      },
+      "aftermaths": [
+        "玩家声望会影响后续交易信任。"
+      ],
+      "rewards": {
+        "交涉熟练度": 7,
+        "调查熟练度": 5,
+        "灵力": 8,
+        "异变污染": -8
+      },
+      "clues": [
+        {
+          "id": "market_ownership_clue_1",
+          "title": "盖住买主姓名的红印收据",
+          "scene": "虹龙洞集市",
+          "npc": "饭纲丸龙",
+          "summary": "饭纲丸龙用放大镜查验发现，收摊时的『售出』红章正好盖住了买主姓名，令能力卡再也无法辨认旧主。",
+          "keywords": [
+            "收据",
+            "红印",
+            "饭纲丸龙",
+            "能力卡",
+            "虹龙洞"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "market_ownership_clue_2",
+          "title": "缺少右半边的记账算盘",
+          "scene": "妖怪之山",
+          "npc": "天弓千亦",
+          "summary": "千亦指出集市算盘记录交易双方的右半边被拆走，导致卡片只记得『被卖出』却忘记了『卖给谁』。",
+          "keywords": [
+            "算盘",
+            "天弓千亦",
+            "所有权",
+            "交易",
+            "集市"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "market_ownership_clue_3",
+          "title": "首张无主卡的双向签契",
+          "scene": "虹龙洞集市",
+          "npc": "姬虫百百世",
+          "summary": "百百世在矿口截住了到处索要收据的首张无主卡：只要补齐买卖双方对签或公开见证交换，集市秩序就会重立。",
+          "keywords": [
+            "无主卡",
+            "对签",
+            "百百世",
+            "见证",
+            "归属"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "樱吹雪",
+        "atmosphere": "失主的灵光卡片如纷飞纸瓣在山风里盘旋，集市摊位上的奇物纷纷脱离货架四处游走。",
+        "sender": "天弓千亦",
+        "letter_title": "千亦的集市急帖：无主能力卡正在四散",
+        "letter_body": "致懂得交易之道的旅人：虹龙洞集市的所有权羁绊已脆弱到极点，再拖延下去，连摊主自己都快认不出摊上的宝物了。请方便时来集市协助重立公正的对签契约。"
+      }
     },
     {
-      "id":"animal_spirit_crossing","title":"动物灵越界异变","completion_task_id":"main_animal_crossing_01","task_name":"厘清进入幻想乡的动物灵队伍","task_description":"多个组织同时来到地上。玩家可与任何一方合作、对抗或保持独立。","rumor":"成群动物灵沿不稳定通道进入幻想乡。","base_hours":144,"related_locations":["畜生界","地狱","人间之里"],"related_npcs":["吉吊八千慧","骊驹早鬼","埴安神袿姬"],"resolution_summary":"越界队伍停止扩张。","resolution_paths":{"negotiation":{"title":"三方停火","summary":"竞争组织暂时承认共同边界。"},"spellcard":{"title":"组织首领战","summary":"连续符卡迫使各方停止推进。"},"ritual":{"title":"灵道重绘","summary":"你重新标记世界通道。"},"investigation":{"title":"目标真相","summary":"你查明动物灵真正目标。"},"freeform":{"title":"自由解决","summary":"你不依附组织解决问题。"}},"aftermaths":["各组织根据你的选择形成长期评价。"],"rewards":{"生存熟练度":7,"交涉熟练度":7,"弹幕熟练度":5,"异变污染":-12}
+      "id": "animal_spirit_crossing",
+      "title": "动物灵越界异变",
+      "completion_task_id": "main_animal_crossing_01",
+      "task_name": "厘清进入幻想乡的动物灵队伍",
+      "task_description": "多个组织同时来到地上。玩家可与任何一方合作、对抗或保持独立。",
+      "rumor": "成群动物灵沿不稳定通道进入幻想乡。",
+      "base_hours": 144,
+      "related_locations": [
+        "畜生界",
+        "地狱",
+        "人间之里"
+      ],
+      "related_npcs": [
+        "吉吊八千慧",
+        "骊驹早鬼",
+        "埴安神袿姬"
+      ],
+      "resolution_summary": "越界队伍停止扩张。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "三方停火",
+          "summary": "竞争组织暂时承认共同边界。"
+        },
+        "spellcard": {
+          "title": "组织首领战",
+          "summary": "连续符卡迫使各方停止推进。"
+        },
+        "ritual": {
+          "title": "灵道重绘",
+          "summary": "你重新标记世界通道。"
+        },
+        "investigation": {
+          "title": "目标真相",
+          "summary": "你查明动物灵真正目标。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你不依附组织解决问题。"
+        }
+      },
+      "aftermaths": [
+        "各组织根据你的选择形成长期评价。"
+      ],
+      "rewards": {
+        "生存熟练度": 7,
+        "交涉熟练度": 7,
+        "弹幕熟练度": 5,
+        "异变污染": -12
+      },
+      "clues": [
+        {
+          "id": "animal_spirit_crossing_clue_1",
+          "title": "埋在兽蹄下的折断白旗",
+          "scene": "地狱",
+          "npc": "吉吊八千慧",
+          "summary": "八千慧核对过桥战报后发现，停战白旗在第一队出发前就已倒下，后续队伍全是在盲目追逐送旗人。",
+          "keywords": [
+            "白旗",
+            "八千慧",
+            "战报",
+            "鬼杰组",
+            "动物灵"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "animal_spirit_crossing_clue_2",
+          "title": "闸口反转的指向路标",
+          "scene": "畜生界",
+          "npc": "骊驹早鬼",
+          "summary": "早鬼作证第一队出闸后路标箭头被人调转回内侧，导致三支越界队伍兜圈追着自己的尾巴越滚越大。",
+          "keywords": [
+            "路标",
+            "闸口",
+            "早鬼",
+            "劲牙组",
+            "畜生界"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "animal_spirit_crossing_clue_3",
+          "title": "三方停火与归途河岸线",
+          "scene": "畜生界",
+          "npc": "埴安神袿姬",
+          "summary": "袿姬沿反向小脚印描出了安全归途：同时向鬼杰、劲牙与灵长园亮明误会，或重绘通道标记即可止住越界潮。",
+          "keywords": [
+            "袿姬",
+            "停火",
+            "通道",
+            "归途",
+            "三方"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "地热赤雾",
+        "atmosphere": "夹杂着兽吼与灵压的赤雾自通道口涌入地上，各组织巡逻队的脚步声正逼近人间之里边界。",
+        "sender": "吉吊八千慧",
+        "letter_title": "八千慧的礼笺急信：越界队伍即将正面冲突",
+        "letter_body": "失礼了，旅人。畜生界与地狱交界处的动物灵队伍已失控加速，早鬼与灵长园都在厉兵秣马。若阁下愿居中斡旋或亲手重绘灵道，鬼杰组愿先按兵不动等候佳音。"
+      }
     },
     {
-      "id":"backdoor_stage","title":"后户舞台异变","completion_task_id":"main_backdoor_stage_01","task_name":"辨认遍布幻想乡的错误后门","task_description":"任何地点都可能出现后门。可进入后户、观察规律或询问秘神。","rumor":"普通房门后会短暂出现完全不同的风景。","base_hours":132,"related_locations":["后户之国","博丽神社","妖怪之山"],"related_npcs":["摩多罗隐岐奈","尔子田里乃","丁礼田舞"],"resolution_summary":"错误后门停止扩散。","resolution_paths":{"negotiation":{"title":"秘神问答","summary":"你明确了试炼边界。"},"spellcard":{"title":"后户试炼","summary":"你在换景舞台完成符卡试炼。"},"ritual":{"title":"门扉归位","summary":"错误后门重获正确背面。"},"investigation":{"title":"舞台追踪","summary":"你找到后门扩散规律。"},"freeform":{"title":"自由解决","summary":"你把舞台改写成自己的答案。"}},"aftermaths":["隐岐奈记住你如何面对试探。"],"rewards":{"结界共鸣":12,"调查熟练度":7,"生存熟练度":5,"异变污染":-10}
+      "id": "backdoor_stage",
+      "title": "后户舞台异变",
+      "completion_task_id": "main_backdoor_stage_01",
+      "task_name": "辨认遍布幻想乡的错误后门",
+      "task_description": "任何地点都可能出现后门。可进入后户、观察规律或询问秘神。",
+      "rumor": "普通房门后会短暂出现完全不同的风景。",
+      "base_hours": 132,
+      "related_locations": [
+        "后户之国",
+        "博丽神社",
+        "妖怪之山"
+      ],
+      "related_npcs": [
+        "摩多罗隐岐奈",
+        "尔子田里乃",
+        "丁礼田舞"
+      ],
+      "resolution_summary": "错误后门停止扩散。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "秘神问答",
+          "summary": "你明确了试炼边界。"
+        },
+        "spellcard": {
+          "title": "后户试炼",
+          "summary": "你在换景舞台完成符卡试炼。"
+        },
+        "ritual": {
+          "title": "门扉归位",
+          "summary": "错误后门重获正确背面。"
+        },
+        "investigation": {
+          "title": "舞台追踪",
+          "summary": "你找到后门扩散规律。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你把舞台改写成自己的答案。"
+        }
+      },
+      "aftermaths": [
+        "隐岐奈记住你如何面对试探。"
+      ],
+      "rewards": {
+        "结界共鸣": 12,
+        "调查熟练度": 7,
+        "生存熟练度": 5,
+        "异变污染": -10
+      },
+      "clues": [
+        {
+          "id": "backdoor_stage_clue_1",
+          "title": "留在门内的替身舞影",
+          "scene": "博丽神社",
+          "npc": "尔子田里乃",
+          "summary": "里乃抱着茗荷穿过神社东门后影子仍留在门内重演舞步，证明门扉正因残留节拍不断自动换景。",
+          "keywords": [
+            "影子",
+            "里乃",
+            "茗荷",
+            "后门",
+            "舞步"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "backdoor_stage_clue_2",
+          "title": "被调换吊牌的三只门环",
+          "scene": "妖怪之山",
+          "npc": "丁礼田舞",
+          "summary": "丁礼田舞透露原本用于提醒候场的银色换景铃被错装到民居门扉上，每逢有人回家整座舞台便跟着旋转。",
+          "keywords": [
+            "门环",
+            "丁礼田舞",
+            "换景",
+            "后台",
+            "舞台"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "backdoor_stage_clue_3",
+          "title": "秘神后户的谢幕暗号",
+          "scene": "后户之国",
+          "npc": "摩多罗隐岐奈",
+          "summary": "隐岐奈默许了破局之法：定下全场统一的谢幕时刻或亲手替每扇门贴回原本的门背地址，错误后门便会悉数闭合。",
+          "keywords": [
+            "隐岐奈",
+            "后户之国",
+            "谢幕",
+            "门背",
+            "试炼"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "绯想天异象",
+        "atmosphere": "无数虚幻木门在屋檐与树干背后若隐若现，一阵微风掠过便透出完全陌生的山川与后台灯火。",
+        "sender": "摩多罗隐岐奈",
+        "letter_title": "秘神隐岐奈的鎏金请柬：后户舞台临近高潮",
+        "letter_body": "哈哈哈，有趣的旅人，遍布幻想乡的错位后门就快连成一整座不落幕的剧场了。里乃与舞已备好最后一曲，你若想亲手改写谢幕的台本，随时推开离你最近的那扇门来见我吧。"
+      }
     },
     {
-      "id":"four_season_bloom","title":"四季同花异变","completion_task_id":"main_four_season_01","task_name":"调查太阳花田的四季同开","task_description":"不同季节的花同时开放。可赏花、采样、询问幽香或从别处追查。","rumor":"太阳花田同时出现春樱、夏葵、秋桔梗与冬梅。","base_hours":120,"related_locations":["太阳花田","魔法之森","后户之国"],"related_npcs":["风见幽香","摩多罗隐岐奈","琪露诺"],"resolution_summary":"花朵各自回到合适节律。","resolution_paths":{"negotiation":{"title":"花田约定","summary":"相关力量尊重每种花的节律。"},"spellcard":{"title":"四季花弹幕","summary":"你在不伤花朵的前提下完成裁定。"},"ritual":{"title":"季节轮转","summary":"四种花组成完整轮转。"},"investigation":{"title":"花期记录","summary":"你查明季节重叠源头。"},"freeform":{"title":"自由解决","summary":"你保全花田并恢复四季。"}},"aftermaths":["幽香会依据你是否珍惜花朵形成印象。"],"rewards":{"生存熟练度":6,"调查熟练度":6,"灵力":8,"异变污染":-10}
+      "id": "four_season_bloom",
+      "title": "四季同花异变",
+      "completion_task_id": "main_four_season_01",
+      "task_name": "调查太阳花田的四季同开",
+      "task_description": "不同季节的花同时开放。可赏花、采样、询问幽香或从别处追查。",
+      "rumor": "太阳花田同时出现春樱、夏葵、秋桔梗与冬梅。",
+      "base_hours": 120,
+      "related_locations": [
+        "太阳花田",
+        "魔法之森",
+        "后户之国"
+      ],
+      "related_npcs": [
+        "风见幽香",
+        "摩多罗隐岐奈",
+        "琪露诺"
+      ],
+      "resolution_summary": "花朵各自回到合适节律。",
+      "resolution_paths": {
+        "negotiation": {
+          "title": "花田约定",
+          "summary": "相关力量尊重每种花的节律。"
+        },
+        "spellcard": {
+          "title": "四季花弹幕",
+          "summary": "你在不伤花朵的前提下完成裁定。"
+        },
+        "ritual": {
+          "title": "季节轮转",
+          "summary": "四种花组成完整轮转。"
+        },
+        "investigation": {
+          "title": "花期记录",
+          "summary": "你查明季节重叠源头。"
+        },
+        "freeform": {
+          "title": "自由解决",
+          "summary": "你保全花田并恢复四季。"
+        }
+      },
+      "aftermaths": [
+        "幽香会依据你是否珍惜花朵形成印象。"
+      ],
+      "rewards": {
+        "生存熟练度": 6,
+        "调查熟练度": 6,
+        "灵力": 8,
+        "异变污染": -10
+      },
+      "clues": [
+        {
+          "id": "four_season_bloom_clue_1",
+          "title": "十二行全印今日的花期表",
+          "scene": "太阳花田",
+          "npc": "风见幽香",
+          "summary": "幽香发现试印的花期表把十二个月全印成了『今天』，只要遮去某一行日期，对应的冬梅便立刻合拢入眠。",
+          "keywords": [
+            "花期表",
+            "风见幽香",
+            "太阳花田",
+            "梅花",
+            "四季"
+          ],
+          "press_milestone": "inspect"
+        },
+        {
+          "id": "four_season_bloom_clue_2",
+          "title": "被日期冻结的冰书签",
+          "scene": "魔法之森",
+          "npc": "琪露诺",
+          "summary": "琪露诺用无字白纸裹住夹报冰书签时冰尖立刻化水，证实是重复盖印的日期铅字把整片花田的时间钉死在同一天。",
+          "keywords": [
+            "书签",
+            "琪露诺",
+            "日期",
+            "融化",
+            "魔法之森"
+          ],
+          "press_milestone": "interview"
+        },
+        {
+          "id": "four_season_bloom_clue_3",
+          "title": "四季轮转的留白约定",
+          "scene": "后户之国",
+          "npc": "摩多罗隐岐奈",
+          "summary": "追溯日期铅字背后藏着的四季魔力可知，只要撤去统一花期命令、让春樱夏葵秋桔梗冬梅各回节律，花田便能安然如故。",
+          "keywords": [
+            "四季轮转",
+            "隐岐奈",
+            "铅字",
+            "节律",
+            "留白"
+          ],
+          "press_milestone": "prove"
+        }
+      ],
+      "escalation_beat": {
+        "threshold": 80,
+        "weather": "樱吹雪",
+        "atmosphere": "春樱、夏葵、秋桔梗与冬梅在炽烈灵光中同时绽放，漫天花瓣裹着寒暑交替的奇风掠过太阳花田。",
+        "sender": "风见幽香",
+        "letter_title": "风见幽香的花瓣来信：花朵们快撑不住这错乱节律了",
+        "letter_body": "呵呵，旅人，原本我并不讨厌花朵盛开，但让四季的花在同一天耗尽生机可太不体面了。我正留在太阳花田照看它们，若你查清了是谁卡住了日期，不妨来与我谈谈。"
+      }
     }
   ]
 }
