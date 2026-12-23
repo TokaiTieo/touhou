@@ -27,6 +27,16 @@ avatars_dir = BASE_DIR / "avatars"
 _ALLOWED_BGM_EXTS = (".mp3", ".ogg", ".wav", ".flac", ".m4a")
 _MAX_BGM_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB hard cap per local BGM track
 _SAFE_BGM_NAME_RE = re.compile(r"^[\w\u4e00-\u9fff\u3040-\u30ff\u3400-\u4dbf .()\-]{1,100}$")
+_WINDOWS_RESERVED_BGM_STEMS = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
 _WEBP_FALLBACK_EXTS = (".png", ".jpg", ".jpeg")
 
 
@@ -43,7 +53,7 @@ def _bgm_url_for(filename: str) -> str:
 
 
 def _validate_bgm_filename(raw_name: str) -> str:
-    """Strictly validate a single BGM filename; reject traversal, null bytes, and disallowed extensions."""
+    """Strictly validate a single BGM filename; reject traversal, null bytes, Windows reserved names, and disallowed extensions."""
     name = str(raw_name or "").strip()
     if not name or "\x00" in name or "/" in name or "\\" in name:
         raise HTTPException(status_code=400, detail="音频文件名无效")
@@ -61,12 +71,15 @@ def _validate_bgm_filename(raw_name: str) -> str:
     stem = path_obj.stem.strip()
     if not stem or stem.startswith(".") or not _SAFE_BGM_NAME_RE.match(stem):
         raise HTTPException(status_code=400, detail="音频文件名包含不支持的特殊字符")
+    base_stem = stem.split(".")[0].rstrip(" ").upper()
+    if stem.upper() in _WINDOWS_RESERVED_BGM_STEMS or base_stem in _WINDOWS_RESERVED_BGM_STEMS:
+        raise HTTPException(status_code=400, detail="音频文件名不能使用系统保留设备名")
     return f"{stem}{suffix}"
 
 
 def _scan_bgm_items() -> tuple[dict[str, str], list[dict]]:
     tracks: dict[str, str] = {}
-    items_by_slug: dict[str, dict] = {}
+    items_by_name: dict[str, dict] = {}
     user_dir = (DATA_DIR / "bgm").resolve()
     # DATA_DIR/bgm overrides bundled BASE_DIR/bgm
     for directory in reversed(_bgm_search_dirs()):
@@ -81,7 +94,7 @@ def _scan_bgm_items() -> tuple[dict[str, str], list[dict]]:
                 except OSError:
                     size_bytes = 0
                 tracks[path.stem] = url
-                items_by_slug[path.stem] = {
+                items_by_name[path.name.lower()] = {
                     "slug": path.stem,
                     "filename": path.name,
                     "url": url,
@@ -89,7 +102,10 @@ def _scan_bgm_items() -> tuple[dict[str, str], list[dict]]:
                     "size_bytes": size_bytes,
                     "deletable": is_user_dir,
                 }
-    items = sorted(items_by_slug.values(), key=lambda entry: (entry["source"] != "user", entry["slug"].lower()))
+    items = sorted(
+        items_by_name.values(),
+        key=lambda entry: (entry["source"] != "user", entry["filename"].lower()),
+    )
     return tracks, items
 
 

@@ -147,6 +147,15 @@ export const SettingsDialog = defineComponent({
         function onAmbientToggle() { setAmbientEnabled(ambientEnabled.value); }
         function onAmbientVolume() { setAmbientVolume(ambientVolume.value); }
 
+        function safeDecodeLabel(url) {
+            const raw = String(url || '').split('/').pop() || String(url || '');
+            try {
+                return decodeURIComponent(raw);
+            } catch (_) {
+                return raw;
+            }
+        }
+
         const bgmBindingEntries = computed(() =>
             Object.entries(audioState.sceneBindings || {}).map(([sceneKey, url]) => {
                 const matched = (audioState.bgmItems || []).find(item => item.url === url);
@@ -154,7 +163,7 @@ export const SettingsDialog = defineComponent({
                     sceneKey,
                     sceneLabel: sceneKey === GLOBAL_BGM_BINDING_KEY ? '全局默认' : sceneKey,
                     url,
-                    trackLabel: matched ? matched.filename : decodeURIComponent(String(url).split('/').pop() || url)
+                    trackLabel: matched ? matched.filename : safeDecodeLabel(url)
                 };
             })
         );
@@ -168,7 +177,7 @@ export const SettingsDialog = defineComponent({
             if (currentBound && !list.some(item => item.url === currentBound)) {
                 list.push({
                     url: currentBound,
-                    label: `${decodeURIComponent(currentBound.split('/').pop() || currentBound)} (已绑定)`
+                    label: `${safeDecodeLabel(currentBound)} (已绑定)`
                 });
             }
             return list;

@@ -93,24 +93,24 @@ const SCENE_BGM_MAP = {
 export const CANONICAL_BGM_SCENES = Object.freeze([
     '博丽神社',
     '人间之里',
-    '命莲寺',
-    '神灵庙',
-    '雾之湖',
     '红魔馆',
+    '雾雨魔法店',
     '魔法之森',
-    '迷途竹林',
     '永远亭',
-    '太阳花田',
-    '妖怪之山',
-    '守矢神社',
     '白玉楼',
+    '守矢神社',
     '地灵殿',
-    '辉针城',
-    '梦境世界',
+    '雾之湖',
+    '命莲寺',
+    '妖怪之山',
     '月之都',
     '地狱',
+    '太阳花田',
+    '神灵庙',
     '后户之国',
-    '畜生界'
+    '畜生界',
+    '虹龙洞集市',
+    '梦境世界'
 ]);
 
 const AMBIENT_PROFILES = Object.freeze({
@@ -281,6 +281,7 @@ export const audioState = reactive({
 let audioCtx = null;
 let bgmAudio = null;
 let previewAudio = null;
+let pausedBgmForPreview = false;
 let lastBgmScene = '';
 let lastBgmIsDuel = false;
 const missingBgmUrls = new Set();
@@ -290,22 +291,37 @@ let ambientSignature = '';
 let ambientNodes = [];
 const ambientTimers = new Set();
 let gestureUnlockArmed = false;
+let gestureUnlockHandler = null;
+
+function clampUnitVolume(value, fallback = 0.25) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(1, n));
+}
 
 function hasUserGestureUnlockedContext() {
     return Boolean(audioCtx && audioCtx.state === 'running');
+}
+
+function disarmGestureUnlock() {
+    if (typeof window !== 'undefined' && gestureUnlockHandler) {
+        window.removeEventListener('pointerdown', gestureUnlockHandler);
+        window.removeEventListener('keydown', gestureUnlockHandler);
+    }
+    gestureUnlockHandler = null;
+    gestureUnlockArmed = false;
 }
 
 function armGestureUnlock() {
     if (gestureUnlockArmed || typeof window === 'undefined') return;
     gestureUnlockArmed = true;
     const onGesture = () => {
-        gestureUnlockArmed = false;
-        window.removeEventListener('pointerdown', onGesture);
-        window.removeEventListener('keydown', onGesture);
+        disarmGestureUnlock();
         if (!audioState.muted && audioState.ambientEnabled && audioState.ambientScene) {
             startAmbientEngine(true);
         }
     };
+    gestureUnlockHandler = onGesture;
     window.addEventListener('pointerdown', onGesture, { once: true, passive: true });
     window.addEventListener('keydown', onGesture, { once: true, passive: true });
 }
@@ -660,6 +676,7 @@ export function setAmbientEnabled(enabled) {
     if (next && !audioState.muted) {
         startAmbientEngine(true);
     } else {
+        disarmGestureUnlock();
         stopAmbient();
     }
     return next;
@@ -786,7 +803,7 @@ export function clearSceneBgmBinding(sceneKey) {
     return setSceneBgmBinding(sceneKey, '');
 }
 
-export function stopBgmPreview() {
+export function stopBgmPreview({ resumeBgm = true } = {}) {
     if (previewAudio) {
         try {
             previewAudio.pause();
@@ -797,6 +814,24 @@ export function stopBgmPreview() {
         previewAudio = null;
     }
     audioState.bgmPreviewUrl = '';
+    const shouldResume = Boolean(
+        resumeBgm
+        && pausedBgmForPreview
+        && bgmAudio
+        && audioState.currentTrack
+        && !audioState.muted
+        && (lastBgmScene || lastBgmIsDuel)
+    );
+    pausedBgmForPreview = false;
+    if (shouldResume) {
+        try {
+            bgmAudio.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
+            bgmAudio.muted = false;
+            bgmAudio.play().catch(() => {});
+        } catch (_) {
+            // Ignore autoplay resume errors
+        }
+    }
     applyAmbientMasterGain();
 }
 
@@ -810,14 +845,19 @@ export function previewBgmTrack(url) {
         stopBgmPreview();
         return false;
     }
-    stopBgmPreview();
+    const hadPausedBgm = pausedBgmForPreview;
+    stopBgmPreview({ resumeBgm: false });
     if (bgmAudio && !bgmAudio.paused) {
         try { bgmAudio.pause(); } catch (_) {}
+        pausedBgmForPreview = true;
+    } else if (hadPausedBgm && bgmAudio) {
+        pausedBgmForPreview = true;
     }
     try {
         const player = new Audio(cleanUrl);
         player.loop = false;
-        player.volume = Math.max(0.05, Math.min(1, Number(audioState.bgmVolume ?? 0.25) || 0.25));
+        player.muted = Boolean(audioState.muted);
+        player.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
         player.addEventListener('ended', () => {
             if (previewAudio === player) stopBgmPreview();
         }, { once: true });
@@ -857,14 +897,19 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
             bgmAudio.pause();
             bgmAudio = null;
         }
+        pausedBgmForPreview = false;
         audioState.currentTrack = '';
         applyAmbientMasterGain();
         return;
     }
     if (audioState.currentTrack === url && bgmAudio) {
-        bgmAudio.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
+        bgmAudio.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
         if (bgmAudio.paused) {
-            bgmAudio.play().catch(() => {});
+            if (!previewAudio) {
+                bgmAudio.play().catch(() => {});
+            } else {
+                pausedBgmForPreview = true;
+            }
         }
         applyAmbientMasterGain();
         return;
@@ -874,9 +919,10 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
             bgmAudio.pause();
             bgmAudio = null;
         }
+        pausedBgmForPreview = false;
         const player = new Audio(url);
         player.loop = true;
-        player.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
+        player.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
         player.addEventListener('error', () => {
             missingBgmUrls.add(url);
             if (bgmAudio === player) bgmAudio = null;
@@ -885,9 +931,13 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
         }, { once: true });
         bgmAudio = player;
         audioState.currentTrack = url;
-        player.play().catch(() => {
-            // Autoplay blocked — fail silently and let ambient cover
-        });
+        if (!previewAudio) {
+            player.play().catch(() => {
+                // Autoplay blocked — fail silently and let ambient cover
+            });
+        } else {
+            pausedBgmForPreview = true;
+        }
         applyAmbientMasterGain();
     } catch (_) {
         missingBgmUrls.add(url);
@@ -896,11 +946,11 @@ export async function syncSceneBgm(scene = '', isDuel = false) {
 }
 
 export function setBgmVolume(value) {
-    const v = Math.max(0, Math.min(1, Number(value)));
+    const v = clampUnitVolume(value, NaN);
     if (!Number.isFinite(v)) return audioState.bgmVolume;
     audioState.bgmVolume = v;
     if (bgmAudio) bgmAudio.volume = v;
-    if (previewAudio) previewAudio.volume = Math.max(0.05, v);
+    if (previewAudio) previewAudio.volume = v;
     try {
         localStorage.setItem(BGM_VOL_KEY, String(v));
     } catch (_) {
@@ -923,7 +973,8 @@ export function setSfxVolume(value) {
 }
 
 export function teardownSceneAudio() {
-    stopBgmPreview();
+    disarmGestureUnlock();
+    stopBgmPreview({ resumeBgm: false });
     stopAmbient();
     if (bgmAudio) {
         try {
@@ -933,7 +984,12 @@ export function teardownSceneAudio() {
         }
         bgmAudio = null;
     }
+    pausedBgmForPreview = false;
     audioState.currentTrack = '';
+    audioState.ambientScene = '';
+    audioState.ambientWeather = '';
+    audioState.ambientPeriod = 'day';
+    audioState.ambientProfileLabel = audioState.ambientEnabled ? '未启用' : '已关闭';
     lastBgmScene = '';
     lastBgmIsDuel = false;
 }
@@ -946,18 +1002,23 @@ export function toggleMute() {
         // Ignore storage quota errors
     }
     if (audioState.muted) {
+        disarmGestureUnlock();
         if (bgmAudio) bgmAudio.pause();
-        stopBgmPreview();
+        stopBgmPreview({ resumeBgm: false });
         stopAmbient();
     } else if (!audioState.muted) {
         playSfx('chime');
+        if (previewAudio) {
+            previewAudio.muted = false;
+            previewAudio.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
+        }
         if (lastBgmScene || lastBgmIsDuel) {
             syncSceneBgm(lastBgmScene, lastBgmIsDuel);
         } else if (bgmAudio) {
-            bgmAudio.volume = Math.max(0, Math.min(1, Number(audioState.bgmVolume ?? 0.25)));
+            bgmAudio.volume = clampUnitVolume(audioState.bgmVolume, 0.25);
             bgmAudio.play().catch(() => {});
         }
-        if (audioState.ambientEnabled) {
+        if (audioState.ambientEnabled && audioState.ambientScene) {
             startAmbientEngine(true);
         }
     }

@@ -11,10 +11,12 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 
@@ -80,16 +82,23 @@ class StageA3BgmApiSecurityTests(unittest.TestCase):
                 self.assertEqual(up_payload["item"]["source"], "user")
                 self.assertTrue((user_root / "bgm" / "shrine_breeze.wav").is_file())
 
-                # Upload CJK filename and verify URL encoding + serving
+                # Upload CJK filename and verify URL encoding + serving + delete round-trip
+                cjk_name = "博丽神社夜风.flac"
                 up_cjk = self.client.post(
                     "/api/bgm/upload",
-                    params={"filename": "博丽神社夜风.flac"},
+                    params={"filename": cjk_name},
                     headers=_auth_headers({"Content-Type": "audio/flac"}),
                     content=b"fLaC-mock-audio-bytes",
                 )
                 self.assertEqual(up_cjk.status_code, 200, up_cjk.text)
                 cjk_url = up_cjk.json()["tracks"]["博丽神社夜风"]
-                self.assertTrue(cjk_url.startswith("/bgm/"))
+                self.assertEqual(cjk_url, f"/bgm/{quote(cjk_name, safe='')}")
+                served_cjk = self.client.get(cjk_url)
+                self.assertEqual(served_cjk.status_code, 200)
+                self.assertEqual(served_cjk.content, b"fLaC-mock-audio-bytes")
+                del_cjk = self.client.delete(f"/api/bgm/{quote(cjk_name, safe='')}", headers=_auth_headers())
+                self.assertEqual(del_cjk.status_code, 200, del_cjk.text)
+                self.assertFalse((user_root / "bgm" / cjk_name).exists())
 
                 # Served audio file matches uploaded bytes
                 served = self.client.get("/bgm/shrine_breeze.wav")
@@ -101,6 +110,67 @@ class StageA3BgmApiSecurityTests(unittest.TestCase):
                 self.assertEqual(del_res.status_code, 200, del_res.text)
                 self.assertNotIn("shrine_breeze", del_res.json()["tracks"])
                 self.assertFalse((user_root / "bgm" / "shrine_breeze.wav").exists())
+
+    def test_bgm_same_stem_multi_extension_and_windows_reserved_names(self):
+        with tempfile.TemporaryDirectory() as user_tmp, tempfile.TemporaryDirectory() as bundled_tmp:
+            user_root = Path(user_tmp)
+            bundled_root = Path(bundled_tmp)
+            with mock.patch.object(system_routes, "DATA_DIR", user_root), mock.patch.object(
+                system_routes, "BASE_DIR", bundled_root
+            ):
+                # Reject Windows reserved device names regardless of casing or extension
+                for reserved in (
+                    "CON.mp3",
+                    "nul.wav",
+                    "PRN.ogg",
+                    "aux.flac",
+                    "COM1.ogg",
+                    "com9.m4a",
+                    "LPT1.mp3",
+                    "lpt9.wav",
+                    "con.mix.mp3",
+                ):
+                    resp = self.client.post(
+                        "/api/bgm/upload",
+                        params={"filename": reserved},
+                        headers=_auth_headers(),
+                        content=b"ID3reserved",
+                    )
+                    self.assertEqual(resp.status_code, 400, f"Expected 400 for reserved name {reserved!r}")
+
+                # Same-stem multi-extension uploads must both appear in items and return non-null item
+                up_mp3 = self.client.post(
+                    "/api/bgm/upload?filename=demo.mp3",
+                    headers=_auth_headers({"Content-Type": "audio/mpeg"}),
+                    content=b"ID3-demo-mp3",
+                )
+                self.assertEqual(up_mp3.status_code, 200, up_mp3.text)
+                self.assertIsNotNone(up_mp3.json()["item"])
+                self.assertEqual(up_mp3.json()["item"]["filename"], "demo.mp3")
+
+                up_wav = self.client.post(
+                    "/api/bgm/upload?filename=demo.wav",
+                    headers=_auth_headers({"Content-Type": "audio/wav"}),
+                    content=b"RIFF-demo-wav",
+                )
+                self.assertEqual(up_wav.status_code, 200, up_wav.text)
+                self.assertIsNotNone(up_wav.json()["item"])
+                self.assertEqual(up_wav.json()["item"]["filename"], "demo.wav")
+
+                # Upload extension sorting before existing .mp3/.wav (.flac) also returns non-null item
+                up_flac = self.client.post(
+                    "/api/bgm/upload?filename=demo.flac",
+                    headers=_auth_headers({"Content-Type": "audio/flac"}),
+                    content=b"fLaC-demo-flac",
+                )
+                self.assertEqual(up_flac.status_code, 200, up_flac.text)
+                self.assertIsNotNone(up_flac.json()["item"])
+                self.assertEqual(up_flac.json()["item"]["filename"], "demo.flac")
+
+                manifest = self.client.get("/api/bgm/manifest", headers=_auth_headers()).json()
+                filenames = {item["filename"] for item in manifest["items"]}
+                self.assertEqual(filenames, {"demo.flac", "demo.mp3", "demo.wav"})
+                self.assertIn("demo", manifest["tracks"])
 
     def test_bgm_upload_and_delete_reject_invalid_extensions_traversal_and_oversize(self):
         with tempfile.TemporaryDirectory() as user_tmp:
@@ -203,6 +273,41 @@ class StageA3ReleaseMetadataAndFrontendInvariantsTests(unittest.TestCase):
         self.assertIn('data-testid="audio-bgm-manager"', settings_js)
         self.assertIn('data-testid="ambient-profile-indicator"', settings_js)
         self.assertIn('data-testid="bgm-binding-panel"', settings_js)
+        self.assertIn("disarmGestureUnlock()", audio_js)
+        self.assertIn("safeDecodeLabel(", settings_js)
+
+    def test_canonical_bgm_scenes_match_location_base_json_exactly(self):
+        loc_data = json.loads(
+            (REPO_ROOT / "worlds" / "world_touhou" / "locations" / "location_base.json").read_text(encoding="utf-8")
+        )
+        expected_locations = [entry["name"] for entry in loc_data["locations"]]
+        self.assertEqual(len(expected_locations), 20)
+
+        audio_js = (REPO_ROOT / "js" / "ghost" / "ui" / "audio.js").read_text(encoding="utf-8")
+        match = re.search(
+            r"export const CANONICAL_BGM_SCENES\s*=\s*Object\.freeze\(\s*\[(.*?)\]\s*\);",
+            audio_js,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match, "CANONICAL_BGM_SCENES array not found in audio.js")
+        actual_locations = re.findall(r"'([^']+)'", match.group(1))
+        self.assertEqual(len(actual_locations), 20)
+        self.assertEqual(len(set(actual_locations)), 20)
+        self.assertEqual(set(actual_locations), set(expected_locations))
+
+        # Every canonical location must also exist in SCENE_BGM_MAP and SCENE_AMBIENT_PROFILE_MAP
+        bgm_map_match = re.search(r"const SCENE_BGM_MAP\s*=\s*\{(.*?)\};", audio_js, re.DOTALL)
+        ambient_map_match = re.search(
+            r"const SCENE_AMBIENT_PROFILE_MAP\s*=\s*Object\.freeze\(\s*\{(.*?)\}\s*\);",
+            audio_js,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(bgm_map_match)
+        self.assertIsNotNone(ambient_map_match)
+        bgm_keys = set(re.findall(r"'([^']+)'\s*:", bgm_map_match.group(1)))
+        ambient_keys = set(re.findall(r"'([^']+)'\s*:", ambient_map_match.group(1)))
+        self.assertTrue(set(expected_locations).issubset(bgm_keys), f"Missing from SCENE_BGM_MAP: {set(expected_locations) - bgm_keys}")
+        self.assertTrue(set(expected_locations).issubset(ambient_keys), f"Missing from SCENE_AMBIENT_PROFILE_MAP: {set(expected_locations) - ambient_keys}")
 
 
 if __name__ == "__main__":

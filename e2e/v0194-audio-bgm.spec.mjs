@@ -151,3 +151,132 @@ test('Settings Tab 3 ambient & BGM controls fit mobile viewport cleanly in light
 
     expect(pageErrors).toEqual([]);
 });
+
+test('Settings Tab 3 handles malformed binding URLs, canonical scene list, preview mute/0-vol/resume, and clean exit teardown', async ({ page }) => {
+    const pageErrors = [];
+    page.on('pageerror', err => pageErrors.push(err.message));
+
+    await createAndEnterCharacter(page, 'E2E健壮性旅人');
+
+    // Seed malformed percent-encoding in localStorage before reload -> must not crash SettingsDialog
+    await page.evaluate(() => {
+        localStorage.setItem('touhou_bgm_scene_bindings', JSON.stringify({
+            '雾雨魔法店': '/bgm/%E0%A4%A.mp3'
+        }));
+    });
+    await page.reload();
+    await expect(page.locator('.th-game')).toBeVisible();
+
+    await page.getByRole('button', { name: '游戏设置', exact: true }).click();
+    const dialog = page.locator('.vue-settings-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('tab', { name: '界面与无障碍' }).click();
+
+    // Malformed URL renders safely without throwing URIError, and canonical locations 雾雨魔法店 & 虹龙洞集市 exist
+    await expect(dialog.getByTestId('bgm-active-bindings')).toContainText('雾雨魔法店');
+    await expect(dialog.getByTestId('bgm-active-bindings')).toContainText('%E0%A4%A.mp3');
+    const sceneOptions = await dialog.locator('#vueBgmBindScene option').allTextContents();
+    expect(sceneOptions).toContain('雾雨魔法店');
+    expect(sceneOptions).toContain('虹龙洞集市');
+    expect(sceneOptions).not.toContain('迷途竹林');
+    expect(sceneOptions).not.toContain('辉针城');
+
+    // Verify preview respects mute and 0 volume, and resumes paused scene BGM on stop
+    const previewChecks = await page.evaluate(async () => {
+        const audio = await import('/js/ghost/ui/audio.js');
+        const created = [];
+        const OrigAudio = window.Audio;
+        window.Audio = class MockAudio {
+            constructor(src) {
+                this.src = src;
+                this.loop = false;
+                this.muted = false;
+                this.volume = 1;
+                this.paused = true;
+                this.currentTime = 0;
+                this.playCalls = 0;
+                this.pauseCalls = 0;
+                created.push(this);
+            }
+            addEventListener() {}
+            play() {
+                this.paused = false;
+                this.playCalls += 1;
+                return Promise.resolve();
+            }
+            pause() {
+                this.paused = true;
+                this.pauseCalls += 1;
+            }
+        };
+        try {
+            // Setup active scene BGM via global binding
+            audio.audioState.muted = false;
+            audio.setBgmVolume(0);
+            audio.setSceneBgmBinding('__global__', '/bgm/scene_mock.wav');
+            await audio.syncSceneBgm('博丽神社', false);
+            const scenePlayer = created[created.length - 1];
+
+            // Preview at volume 0 must stay at 0 (not floored to 0.25/0.05) and pause scene BGM
+            audio.previewBgmTrack('/bgm/preview_mock.wav');
+            const previewVolZero = created[created.length - 1];
+            const zeroVolResult = {
+                previewVolume: previewVolZero.volume,
+                previewMuted: previewVolZero.muted,
+                scenePausedDuringPreview: scenePlayer.paused
+            };
+
+            // Stop preview must resume paused scene BGM when unmuted
+            audio.stopBgmPreview();
+            const resumedAfterStop = !scenePlayer.paused;
+
+            // Preview while muted must set muted = true
+            audio.toggleMute();
+            audio.previewBgmTrack('/bgm/preview_muted.wav');
+            const mutedPreview = created[created.length - 1];
+            const mutedPreviewFlag = mutedPreview.muted;
+            audio.stopBgmPreview();
+            audio.toggleMute();
+
+            // Clean up binding & teardown
+            audio.clearSceneBgmBinding('__global__');
+            audio.teardownSceneAudio();
+            const afterTeardown = {
+                ambientScene: audio.audioState.ambientScene,
+                ambientActive: audio.audioState.ambientActive,
+                currentTrack: audio.audioState.currentTrack
+            };
+            return { zeroVolResult, resumedAfterStop, mutedPreviewFlag, afterTeardown };
+        } finally {
+            window.Audio = OrigAudio;
+        }
+    });
+
+    expect(previewChecks.zeroVolResult.previewVolume).toBe(0);
+    expect(previewChecks.zeroVolResult.previewMuted).toBe(false);
+    expect(previewChecks.zeroVolResult.scenePausedDuringPreview).toBe(true);
+    expect(previewChecks.resumedAfterStop).toBe(true);
+    expect(previewChecks.mutedPreviewFlag).toBe(true);
+    expect(previewChecks.afterTeardown).toEqual({
+        ambientScene: '',
+        ambientActive: false,
+        currentTrack: ''
+    });
+
+    // Return to Title Screen -> GameScreen unmount calls teardownSceneAudio(), clearing ambientScene & disarming gesture unlock
+    await dialog.getByRole('button', { name: '完成' }).click();
+    await page.locator('.th-menu-trigger').click();
+    await page.getByRole('menuitem', { name: '返回异变记录' }).click();
+    await expect(page.locator('.vue-character-selection')).toBeVisible();
+    await page.locator('.vue-character-selection').click();
+    await page.keyboard.press('Tab');
+    const titleAudioState = await page.evaluate(async () => {
+        const audio = await import('/js/ghost/ui/audio.js');
+        return {
+            ambientScene: audio.audioState.ambientScene,
+            ambientActive: audio.audioState.ambientActive
+        };
+    });
+    expect(titleAudioState).toEqual({ ambientScene: '', ambientActive: false });
+    expect(pageErrors).toEqual([]);
+});
