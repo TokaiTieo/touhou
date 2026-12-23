@@ -121,7 +121,10 @@ export default defineComponent({
                 if (character.incident_state) state.currentSession.incidentState = character.incident_state;
                 state.currentSession.time = character.time || state.currentSession.time;
                 state.currentSession.playerState = character.player_state || state.currentSession.playerState;
-                state.currentSession.relationshipsMap = character.relationships_map || state.currentSession.relationshipsMap;
+                state.updateRelationships(
+                    character.relationships_map || state.currentSession.relationshipsMap,
+                    character.relationship_progress || null
+                );
                 await refreshNPCList();
                 await refreshTasksPanel();
             } catch (reason) {
@@ -155,7 +158,12 @@ export default defineComponent({
                 if (character.time) state.currentSession.time = character.time;
                 if (character.player_state) state.currentSession.playerState = character.player_state;
                 if (character.inventory_state) state.currentSession.inventoryState = character.inventory_state;
-                if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+                if (character.relationships_map || character.relationship_progress) {
+                    state.updateRelationships(
+                        character.relationships_map || state.currentSession.relationshipsMap,
+                        character.relationship_progress || null
+                    );
+                }
                 if (character.season_weather) state.currentSession.seasonWeather = character.season_weather;
                 if ('active_festival' in character) state.currentSession.activeFestival = character.active_festival || null;
                 if (res.onboarding) state.currentSession.onboarding = res.onboarding;

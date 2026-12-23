@@ -53,6 +53,8 @@ def character_state(character):
             "relationship_dimensions": character.get("relationship_dimensions") or {},
         }
         result["relationship_progress"] = ensure_relationship_progress(normalized_view)
+        if "relationships_map" in result:
+            result["relationships_map"] = normalized_view["relationships_map"]
     result.update(response_version=1, history_total=history_count(character))
     result.update(_derived_hud_fields(character))
     return result

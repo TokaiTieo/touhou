@@ -152,7 +152,7 @@ export async function openRelationshipsPanel() {
         const result = await loadRelationships(state.currentSession.characterId);
         relationships = result.relationships || {};
         history = result.history || [];
-        state.updateRelationships(relationships);
+        state.updateRelationships(relationships, result.progress || null);
     } catch (error) {
         console.warn('加载缘分录失败:', error);
     }

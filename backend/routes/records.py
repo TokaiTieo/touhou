@@ -466,9 +466,12 @@ async def inventory_action(request: InventoryActionRequest):
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         from backend.services.life_simulation_service import suggested_activity
+        from backend.services.relationship_service import ensure_relationship_progress
         return {"status": "ok", "result": result, "inventory": character.get("inventory_state", {}),
                 "local_activity": suggested_activity(character),
-                "relationships": character.get("relationships_map", {}), "player_state": character.get("player_state", {})}
+                "relationships": character.get("relationships_map", {}),
+                "relationship_progress": ensure_relationship_progress(character),
+                "player_state": character.get("player_state", {})}
     return await execute_character_command(request.character_id, request.operation_id,
         request.model_dump(exclude={"operation_id"}), change)
 

@@ -22,6 +22,7 @@ from backend.services.context_budget_service import STATIC_PREFIX_SECTIONS, budg
 from backend.services.game_rules import preview_turn_ruling
 from backend.services.turn_resolution_service import apply_turn_resolution
 from backend.services.incident_service import ensure_incident_state, sync_incident_from_tasks
+from backend.services.inventory_rules import has_free_slot, is_keepsake_item, used_slots
 from backend.services.kites import meeting as kites_meeting
 from backend.services.kites.stories import INVITES as KITE_INVITES
 from backend.services.lantern import journey as lantern_journey
@@ -682,6 +683,43 @@ class StageA1OfflineMemoryAndKeepsakesTests(unittest.TestCase):
         self.assertTrue(after_diag["static_prefix_pinned"])
         self.assertEqual(before_alloc["world_setting"], after_alloc["world_setting"])
 
+    def test_commemorative_keepsakes_exempt_from_30_slot_capacity(self):
+        character = _make_character()
+        items = character["inventory_state"]["items"]
+        for idx in range(29):
+            items.append({"name": f"常规道具{idx}", "quantity": 1, "category": "道具"})
+
+        keepsake_specs = [
+            ("keepsake:press:edition", "《明日勘误》铅字特刊", "press"),
+            ("keepsake:lantern:relay", "接力纸灯", "lantern"),
+            ("keepsake:lantern:bell", "雾湖小铃", "lantern"),
+            ("keepsake:lantern:ink", "渡口墨笺", "lantern"),
+            ("keepsake:soundwalk:recording", "采音留声片", "soundwalk"),
+            ("keepsake:soundwalk:ensemble", "五区合奏谱", "soundwalk"),
+            ("keepsake:outings:walk", "同游明信片", "outings"),
+            ("keepsake:outings:afterword", "后记书签", "outings"),
+            ("keepsake:kites:duel", "纸鸢胜绩线轴", "kites"),
+            ("keepsake:kites:peace", "停云谈和线轴", "kites"),
+            ("keepsake:kites:deliver", "传线回执风筝", "kites"),
+        ]
+        for kid, name, sub in keepsake_specs:
+            self.assertTrue(award_offline_keepsake(
+                character, keepsake_id=kid, name=name, description="纪念信物", subsystem=sub,
+            ))
+
+        self.assertEqual(len(items), 40)
+        self.assertTrue(is_keepsake_item({"category": "纪念信物", "name": "旧信物"}))
+        self.assertTrue(is_keepsake_item({"keepsake_id": "keepsake:test", "name": "新信物"}))
+        self.assertFalse(is_keepsake_item({"category": "道具", "name": "常规道具0"}))
+        self.assertEqual(used_slots(character["inventory_state"]), 29)
+        self.assertTrue(has_free_slot(character))
+
+        # Adding a 30th regular item fills regular capacity; keepsakes still don't overflow it
+        items.append({"name": "常规道具29", "quantity": 1, "category": "道具"})
+        self.assertEqual(used_slots(character["inventory_state"]), 30)
+        self.assertFalse(has_free_slot(character))
+        self.assertTrue(has_free_slot(character, released=1))
+
 
 class StageA1DuelAllyHudTests(unittest.TestCase):
     def test_eligible_ally_serialization_stale_clearing_and_assist_resolution(self):
@@ -800,10 +838,22 @@ class StageA1TopRelationshipStageTests(unittest.TestCase):
             migrate_save_schema(save)
             migrated = save
             self.assertEqual(migrated["save_version"], 14)
+
+            # Read-only character_state on un-normalized save also upgrades both maps consistently
+            readonly_view = character_state(copy.deepcopy(migrated))
+            self.assertEqual(readonly_view["relationship_progress"]["博丽灵梦"]["stage"], "挚友")
+            self.assertEqual(readonly_view["relationship_progress"]["博丽灵梦"]["attitude"], "挚友(共同退治异变)")
+            self.assertEqual(readonly_view["relationships_map"]["博丽灵梦"], "挚友(共同退治异变)")
+            self.assertEqual(readonly_view["relationships_map"]["雾雨魔理沙"], "亲密(借阅魔导书)")
+
             ensure_relationship_progress(migrated)
             self.assertEqual(migrated["relationship_progress"]["博丽灵梦"]["stage"], "挚友")
+            self.assertEqual(migrated["relationship_progress"]["博丽灵梦"]["attitude"], "挚友(共同退治异变)")
+            self.assertEqual(migrated["relationships_map"]["博丽灵梦"], "挚友(共同退治异变)")
             self.assertTrue(migrated["relationship_progress"]["博丽灵梦"]["high_bond_unlocked"])
             self.assertEqual(migrated["relationship_progress"]["雾雨魔理沙"]["stage"], "亲密")
+            self.assertEqual(migrated["relationship_progress"]["雾雨魔理沙"]["attitude"], "亲密(借阅魔导书)")
+            self.assertEqual(migrated["relationships_map"]["雾雨魔理沙"], "亲密(借阅魔导书)")
 
             # Read-only character_state & bond summary also resolve seamlessly
             view = character_state(migrated)
@@ -812,6 +862,81 @@ class StageA1TopRelationshipStageTests(unittest.TestCase):
             self.assertEqual(bond["stage"], "挚友")
             self.assertTrue(bond["high_bond_unlocked"])
             self.assertEqual(bond["high_bond_badge"], "莫逆之交")
+
+    def test_legacy_upgrade_preserves_confirmed_romance_and_parenthetical_reasons(self):
+        character = _make_character()
+        character["relationships_map"] = {
+            "博丽灵梦": "亲密（月夜檐下并肩）",
+            "雾雨魔理沙": "亲密",
+            "十六夜咲夜": "恋人(从挚友告白确认)",
+            "帕秋莉": "伴侣(图书馆相伴)",
+            "魂魄妖梦": "道侣(同修剑意)",
+            "蕾米莉亚": "亲密(红魔馆夜宴)",
+        }
+        character["relationship_progress"] = {
+            "博丽灵梦": {"score": 90, "stage": "亲密", "attitude": "亲密（月夜檐下并肩）"},
+            "雾雨魔理沙": {"score": 88, "stage": "", "attitude": "亲密"},
+            "十六夜咲夜": {"score": 94, "stage": "恋人", "attitude": "恋人(从挚友告白确认)"},
+            "帕秋莉": {"score": 96, "stage": "伴侣", "attitude": "伴侣(图书馆相伴)"},
+            "魂魄妖梦": {"score": 93, "stage": "道侣", "attitude": "道侣(同修剑意)"},
+            "蕾米莉亚": {"score": 87, "stage": "亲密", "attitude": "亲密(红魔馆夜宴)"},
+        }
+        character["relationship_dimensions"] = {
+            "十六夜咲夜": {"status": "lover", "familiarity": 94},
+            "帕秋莉": {"status": "partner", "familiarity": 96},
+        }
+        ensure_relationship_progress(character)
+
+        self.assertEqual(character["relationship_progress"]["博丽灵梦"]["stage"], "挚友")
+        self.assertEqual(character["relationship_progress"]["博丽灵梦"]["attitude"], "挚友（月夜檐下并肩）")
+        self.assertEqual(character["relationships_map"]["博丽灵梦"], "挚友（月夜檐下并肩）")
+
+        self.assertEqual(character["relationship_progress"]["雾雨魔理沙"]["stage"], "挚友")
+        self.assertEqual(character["relationship_progress"]["雾雨魔理沙"]["attitude"], "挚友")
+        self.assertEqual(character["relationships_map"]["雾雨魔理沙"], "挚友")
+
+        # Confirmed romance and 70-87 remain untouched
+        self.assertEqual(character["relationship_progress"]["十六夜咲夜"]["stage"], "恋人")
+        self.assertEqual(character["relationships_map"]["十六夜咲夜"], "恋人(从挚友告白确认)")
+        self.assertEqual(character["relationship_progress"]["帕秋莉"]["stage"], "伴侣")
+        self.assertEqual(character["relationships_map"]["帕秋莉"], "伴侣(图书馆相伴)")
+        self.assertEqual(character["relationship_progress"]["魂魄妖梦"]["stage"], "道侣")
+        self.assertEqual(character["relationships_map"]["魂魄妖梦"], "道侣(同修剑意)")
+        self.assertEqual(character["relationship_progress"]["蕾米莉亚"]["stage"], "亲密")
+        self.assertEqual(character["relationships_map"]["蕾米莉亚"], "亲密(红魔馆夜宴)")
+
+    def test_audit_fixes_frontend_sync_ring_tone_keepsake_ui_and_dark_contrast(self):
+        # Defect #1: live relationshipProgress passed at chat, dialogue, dialog-actions, and records.py
+        chat_js = (PROJECT_ROOT / "js" / "ghost" / "modules" / "chat.js").read_text(encoding="utf-8")
+        dialogue_js = (PROJECT_ROOT / "js" / "ghost" / "modules" / "dialogue.js").read_text(encoding="utf-8")
+        dialog_actions_js = (PROJECT_ROOT / "js" / "vue" / "dialog-actions.js").read_text(encoding="utf-8")
+        records_py = (PROJECT_ROOT / "backend" / "routes" / "records.py").read_text(encoding="utf-8")
+        self.assertIn("state.updateRelationships(relationshipData.relationships || {}, relationshipData.progress || null)", chat_js)
+        self.assertIn("state.updateRelationships(relationshipData.relationships || {}, relationshipData.progress || null)", dialogue_js)
+        self.assertIn("state.updateRelationships(relationships, result.progress || null)", dialog_actions_js)
+        self.assertIn('"relationship_progress": ensure_relationship_progress(character)', records_py)
+
+        # Defect #2: confirmed romance stages checked BEFORE free-text 挚友/莫逆 in relationshipRingTone
+        game_screen_js = (PROJECT_ROOT / "js" / "vue" / "game-screen.js").read_text(encoding="utf-8")
+        ring_start = game_screen_js.index("function relationshipRingTone")
+        ring_end = game_screen_js.index("function resolveSpeakerAvatar", ring_start)
+        ring_fn = game_screen_js[ring_start:ring_end]
+        romance_idx = ring_fn.index("stage === '恋人' || stage === '伴侣' || stage === '道侣'")
+        apex_idx = ring_fn.index("return 'is-bond-apex'")
+        self.assertLess(romance_idx, apex_idx)
+
+        # Defect #3: UI inventory counter excludes commemorative keepsakes
+        game_dialogs_js = (PROJECT_ROOT / "js" / "vue" / "game-dialogs.js").read_text(encoding="utf-8")
+        self.assertIn("regularInventoryUsed", game_dialogs_js)
+        self.assertIn("keepsakeCount", game_dialogs_js)
+        self.assertIn("不占格", game_dialogs_js)
+
+        # Defect #5: night-mode WCAG AA contrast overrides for both badges
+        css_text = (PROJECT_ROOT / "css" / "vue-game.css").read_text(encoding="utf-8")
+        self.assertIn('[data-theme="dark"] .th-duel-tags .th-duel-ally-badge.is-ally', css_text)
+        self.assertIn('[data-theme="dark"] .th-high-bond-badge', css_text)
+        self.assertIn("body:not(.light-theme) .th-duel-tags .th-duel-ally-badge.is-ally", css_text)
+        self.assertIn("body:not(.light-theme) .th-high-bond-badge", css_text)
 
 
 if __name__ == "__main__":

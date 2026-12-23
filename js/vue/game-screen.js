@@ -54,11 +54,15 @@ function dangerTone(danger = '') {
 }
 
 function relationshipRingTone(speaker) {
-    const rel = String(state.currentSession.relationshipsMap?.[speaker] || '');
-    const stage = String(state.currentSession.relationshipProgress?.[speaker]?.stage || '');
+    const rel = String(state.currentSession.relationshipsMap?.[speaker] || '').trim();
+    const stage = String(state.currentSession.relationshipProgress?.[speaker]?.stage || '').trim();
     const combined = `${rel} ${stage}`;
-    if (combined.includes('挚友') || combined.includes('莫逆')) return 'is-bond-apex';
-    if (combined.includes('恋人') || combined.includes('伴侣') || combined.includes('亲密') || combined.includes('倾心')) return 'is-bond-deep';
+    if (
+        stage === '恋人' || stage === '伴侣' || stage === '道侣' ||
+        /^(?:恋人|伴侣|道侣|热恋|深爱)/.test(rel)
+    ) return 'is-bond-deep';
+    if (stage === '挚友' || /^(?:挚友|莫逆)/.test(rel) || combined.includes('挚友') || combined.includes('莫逆')) return 'is-bond-apex';
+    if (combined.includes('恋人') || combined.includes('伴侣') || combined.includes('道侣') || combined.includes('亲密') || combined.includes('倾心')) return 'is-bond-deep';
     if (combined.includes('友善') || combined.includes('友好') || combined.includes('信赖')) return 'is-bond-warm';
     if (combined.includes('警惕') || combined.includes('戒备') || combined.includes('敌对')) return 'is-bond-tense';
     return 'is-bond-neutral';

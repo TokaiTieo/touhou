@@ -176,7 +176,12 @@ export async function switchScene(newScene, options = {}) {
         state.syncSceneActions(character);
         state.currentSession.currentScene = newScene;
         if (character.unlocked_locations) state.currentSession.unlockedLocations = character.unlocked_locations;
-        if (character.relationships_map) state.currentSession.relationshipsMap = character.relationships_map;
+        if (character.relationships_map || character.relationship_progress) {
+            state.updateRelationships(
+                character.relationships_map || state.currentSession.relationshipsMap,
+                character.relationship_progress || null
+            );
+        }
         saveGhostSessionToStorage();
         if (character.time) state.currentSession.time = character.time;
         if (character.player_state) state.currentSession.playerState = character.player_state;

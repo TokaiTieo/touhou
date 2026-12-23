@@ -461,6 +461,9 @@ export const ProducerConsole = defineComponent({
                 if (result?.relationships) {
                     state.currentSession.relationshipsMap = result.relationships;
                 }
+                if (result?.relationship_progress) {
+                    state.currentSession.relationshipProgress = result.relationship_progress;
+                }
                 renderCharacterInfo();
             }, '关系已改写');
         }

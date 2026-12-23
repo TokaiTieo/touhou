@@ -464,7 +464,7 @@ export async function callAIForDialogue(action, speech, isGreeting = false, isCo
         if (data.relationship_update) {
             try {
                 const relationshipData = await loadRelationships(state.currentSession.characterId);
-                state.updateRelationships(relationshipData.relationships || {});
+                state.updateRelationships(relationshipData.relationships || {}, relationshipData.progress || null);
             } catch (err) {
                 console.warn('刷新关系失败:', err);
             }

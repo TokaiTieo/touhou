@@ -1408,6 +1408,12 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     color: #214e73;
     font-weight: 600;
 }
+body:not(.light-theme) .th-duel-tags .th-duel-ally-badge.is-ally,
+[data-theme="dark"] .th-duel-tags .th-duel-ally-badge.is-ally {
+    background: rgba(88, 158, 214, 0.24);
+    border-color: rgba(159, 208, 245, 0.55);
+    color: #9fd0f5;
+}
 .th-duel-tags .th-duel-ally-badge.is-used {
     opacity: 0.72;
 }
@@ -1445,6 +1451,12 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     border: 1px solid rgba(200, 138, 43, 0.55);
     background: rgba(200, 138, 43, 0.14);
     color: #8a560b;
+}
+body:not(.light-theme) .th-high-bond-badge,
+[data-theme="dark"] .th-high-bond-badge {
+    border-color: rgba(245, 198, 120, 0.55);
+    background: rgba(245, 198, 120, 0.18);
+    color: #f5c678;
 }
 .th-high-bond-note {
     display: block;

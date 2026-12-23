@@ -83,6 +83,9 @@ export const DetailDialog = defineComponent({
         const customNpcBusy = ref(false);
         const inventoryCapacity = appUi.modalPayload?.inventoryCapacity ?? 30;
         const inventoryItems = ref([...(appUi.modalPayload?.inventoryItems || [])]);
+        const isKeepsakeItem = item => Boolean(item && (item.category === '纪念信物' || item.keepsake_id));
+        const regularInventoryUsed = computed(() => inventoryItems.value.filter(item => !isKeepsakeItem(item)).length);
+        const keepsakeCount = computed(() => inventoryItems.value.filter(isKeepsakeItem).length);
         const equippedItems = ref([...(appUi.modalPayload?.equippedItems || [])]);
         const inventoryBusy = ref('');
         const inventoryMessage = ref('');
@@ -233,7 +236,10 @@ export const DetailDialog = defineComponent({
                 inventoryItems.value = result.inventory?.items || [];
                 equippedItems.value = result.inventory?.equipped || [];
                 state.currentSession.playerState = result.player_state || state.currentSession.playerState;
-                state.currentSession.relationshipsMap = result.relationships || state.currentSession.relationshipsMap;
+                state.updateRelationships(
+                    result.relationships || state.currentSession.relationshipsMap,
+                    result.relationship_progress || null
+                );
                 inventoryMessage.value = result.result?.message || '行囊已更新';
             } catch (error) {
                 inventoryMessage.value = error.message || '行囊操作失败';
@@ -244,9 +250,9 @@ export const DetailDialog = defineComponent({
         return {
             activeTab, allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
             customNpcBusy, customNpcMessage, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
-            giftTarget, inventoryBusy, inventoryItems, inventoryCapacity, inventoryMessage, itemAction, journalTabs, learnedSpellcards, loadoutBusy,
+            giftTarget, inventoryBusy, inventoryItems, inventoryCapacity, inventoryMessage, itemAction, journalTabs, keepsakeCount, learnedSpellcards, loadoutBusy,
             loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack,
-            promiseAction, promiseBusy, promiseMessage, promisesLedger, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
+            promiseAction, promiseBusy, promiseMessage, promisesLedger, regularInventoryUsed, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
     },
     template: `
@@ -285,7 +291,7 @@ export const DetailDialog = defineComponent({
                         </template>
                     </dl>
                     <section v-if="detail.inventoryEditor && (!detail.tabbedJournal || activeTab === 'inventory')" class="inventory-action-editor">
-                        <div class="spellcard-loadout-heading"><strong>行囊操作</strong><span>已用 {{ inventoryItems.length }} / {{ inventoryCapacity }} 格 · 同名叠放</span></div>
+                        <div class="spellcard-loadout-heading"><strong>行囊操作</strong><span>已用 {{ regularInventoryUsed }} / {{ inventoryCapacity }} 格<template v-if="keepsakeCount"> · 信物 {{ keepsakeCount }}（不占格）</template> · 同名叠放</span></div>
                         <div v-if="detail.giftTargets?.length" class="inventory-gift-target">
                             <label for="inventoryGiftTarget">赠送对象</label>
                             <select id="inventoryGiftTarget" v-model="giftTarget"><option v-for="name in detail.giftTargets" :key="name">{{ name }}</option></select>

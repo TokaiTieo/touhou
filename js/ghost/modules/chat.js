@@ -341,7 +341,7 @@ export async function callAIAndRespond(userInput, userMsg = null) {
         if (response.relationship_update) {
             try {
                 const relationshipData = await loadRelationships(state.currentSession.characterId);
-                state.updateRelationships(relationshipData.relationships || {});
+                state.updateRelationships(relationshipData.relationships || {}, relationshipData.progress || null);
                 pulseRelationshipsButton();
             } catch (relationshipErr) {
                 console.warn('刷新缘分录失败:', relationshipErr);

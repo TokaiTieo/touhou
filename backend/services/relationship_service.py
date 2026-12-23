@@ -69,10 +69,10 @@ def _stage_for_score(score: float) -> str:
 
 def high_bond_payoff(stage: str, score: float) -> Dict:
     """Return high-bond badge and unlockable narrative note for top-tier bonds."""
-    unlocked = float(score or 0) >= TOP_BOND_THRESHOLD or stage in (TOP_BOND_STAGE, "恋人", "伴侣")
+    unlocked = float(score or 0) >= TOP_BOND_THRESHOLD or stage in (TOP_BOND_STAGE, "恋人", "伴侣", "道侣")
     if not unlocked:
         return {"unlocked": False, "stage": stage, "badge": "", "note": ""}
-    if stage == "伴侣":
+    if stage in ("伴侣", "道侣"):
         badge = "一生相伴"
         note = "已缔结长久相伴之约：在日常同游、心事吐露与危机协战中彼此无条件托付。"
     elif stage == "恋人":
@@ -82,6 +82,16 @@ def high_bond_payoff(stage: str, score: float) -> Dict:
         badge = "莫逆之交"
         note = "已达幻想乡最高普通羁绊「挚友」：会主动吐露平日不对外人道的心事与隐秘传闻，并在符卡对决与异变调查中倾力相助。"
     return {"unlocked": True, "stage": stage, "badge": badge, "note": note}
+
+
+def _upgrade_leading_intimate_prefix(text: str) -> str:
+    raw = str(text or "")
+    stripped = raw.strip()
+    if stripped == "亲密":
+        return TOP_BOND_STAGE
+    if stripped.startswith(("亲密(", "亲密（", "亲密 ", "亲密-", "亲密：", "亲密:")):
+        return f"{TOP_BOND_STAGE}{stripped[2:]}"
+    return raw
 
 
 def _apply_high_bond_metadata(entry: Dict, stage: str, score: float) -> Dict:
@@ -100,7 +110,8 @@ def _apply_high_bond_metadata(entry: Dict, stage: str, score: float) -> Dict:
 def ensure_relationship_progress(character: Dict) -> Dict:
     progress = character.setdefault("relationship_progress", {})
     dims_map = character.get("relationship_dimensions") or {}
-    for name, attitude in (character.get("relationships_map", {}) or {}).items():
+    rel_map = character.get("relationships_map")
+    for name, attitude in (rel_map or {}).items():
         if name not in progress:
             score, stage = _progress_for_attitude(attitude)
             entry = {
@@ -116,14 +127,22 @@ def ensure_relationship_progress(character: Dict) -> Dict:
         dims = dims_map.get(name) if isinstance(dims_map, dict) else None
         status = dims.get("status") if isinstance(dims, dict) else "unconfirmed"
         stage = str(entry.get("stage") or "")
+        entry_att = str(entry.get("attitude") or "").strip()
+        map_att = str(rel_map.get(name) or "").strip() if isinstance(rel_map, dict) else ""
+        is_confirmed_romance = (
+            status in ("lover", "partner", "legacy_confirmed")
+            or stage in ("恋人", "伴侣", "道侣")
+            or entry_att.startswith(("恋人", "伴侣", "道侣"))
+            or map_att.startswith(("恋人", "伴侣", "道侣"))
+        )
         # Backward-compat for V8-V14 saves where >=88 was previously stored as duplicate "亲密"
-        if (
-            score >= TOP_BOND_THRESHOLD
-            and status not in ("lover", "partner", "legacy_confirmed")
-            and stage in ("", "亲密")
-        ):
+        if score >= TOP_BOND_THRESHOLD and not is_confirmed_romance and stage in ("", "亲密"):
             stage = TOP_BOND_STAGE
             entry["stage"] = stage
+            if entry_att:
+                entry["attitude"] = _upgrade_leading_intimate_prefix(entry_att)
+            if isinstance(rel_map, dict) and name in rel_map and map_att:
+                rel_map[name] = _upgrade_leading_intimate_prefix(map_att)
         _apply_high_bond_metadata(entry, stage or _stage_for_score(score), score)
     return progress
 
