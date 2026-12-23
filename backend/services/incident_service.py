@@ -279,8 +279,12 @@ def sync_incident_clues_from_press(
     press_page: Optional[Dict] = None,
 ) -> list:
     """Share structured clue progress with 《明日勘误》 without duplicating state."""
-    if not isinstance(incident, dict):
+    if not isinstance(incident, dict) or incident.get("status") != "active":
         return []
+    if isinstance(press_page, dict):
+        page_key = str(press_page.get("key") or "").strip()
+        if page_key and page_key != str(incident.get("id") or ""):
+            return []
     definition = _definition(incident.get("id"))
     milestones = set()
     if press_page is None:
@@ -311,6 +315,8 @@ def _fire_escalation_beat_if_due(
     result: Optional[Dict] = None,
 ) -> Optional[Dict[str, Any]]:
     """Idempotently fire the 80% countdown escalation beat at most once per incident cycle."""
+    if not isinstance(incident, dict) or incident.get("status") != "active" or incident.get("peace_mode"):
+        return None
     beat = definition.get("escalation_beat")
     if not isinstance(beat, dict):
         return None
@@ -356,22 +362,23 @@ def _fire_escalation_beat_if_due(
     if len(receipts) > 60:
         character["incident_escalation_receipts"] = receipts[-60:]
 
-    open_events = character.setdefault("open_events", [])
-    if isinstance(open_events, list) and not any(
-        isinstance(ev, dict) and ev.get("id") == receipt_key for ev in open_events
-    ):
-        open_events.append({
+    from backend.services.npc_memory_service import record_open_event
+
+    letter_scene = (incident.get("related_locations") or ["博丽神社"])[0]
+    record_open_event(
+        character,
+        {
             "id": receipt_key,
             "type": "来信与邀约",
             "title": letter_title,
             "npc_name": sender,
-            "scene": (incident.get("related_locations") or ["博丽神社"])[0],
+            "scene": letter_scene,
             "description": f"{atmosphere} {letter_body}".strip(),
+            "hooks": [],
             "source": "incident_escalation_beat",
-            "created_at": dispatch["dispatched_at"],
-        })
-        if len(open_events) > 24:
-            character["open_events"] = open_events[-24:]
+        },
+        letter_scene,
+    )
 
     if result is not None:
         esc = result.setdefault("incident_escalation", {
@@ -601,6 +608,7 @@ def sync_incident_from_tasks(
             "stage": "aftermath",
             "investigation_progress": 100,
             "threat_progress": 100,
+            "escalation_weather": "",
             "resolved_at": datetime.now().isoformat(),
             "resolution_summary": _definition(incident.get("id")).get(
                 "resolution_summary",
@@ -1007,7 +1015,7 @@ def advance_incident_state(
             "note": incident["escalation_note"],
         }
 
-    _fire_escalation_beat_if_due(character, incident, definition, threat, result)
-
     sync_incident_from_tasks(character, tasks_data or {}, result)
+    if _fire_escalation_beat_if_due(character, incident, definition, threat, result) is not None and result is not None:
+        result["incident_state"] = dict(incident)
     return incident

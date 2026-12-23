@@ -467,7 +467,7 @@ def get_season_and_weather(character: Dict) -> Dict[str, Any]:
     seed = int(hashlib.sha256(f"{day}:{season['id']}:{inc_id}".encode()).hexdigest()[:8], 16)
 
     weather = season["weathers"][seed % len(season["weathers"])]
-    if inc_status == "active":
+    if inc_status == "active" and not incident.get("peace_mode"):
         esc_weather = str(incident.get("escalation_weather") or "").strip()
         mapped = INCIDENT_WEATHER_MAP.get(inc_id)
         if esc_weather and esc_weather in WEATHER_META:
