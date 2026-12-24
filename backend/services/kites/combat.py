@@ -1,6 +1,11 @@
 """Explicit tactics for the existing spellcard engine. There is only one live duel."""
 
-from backend.services.game_rules import _active_duel_for, _eligible_assist_ally, preview_turn_ruling
+from backend.services.game_rules import (
+    _active_duel_for,
+    _duel_assist_usage,
+    _resolve_eligible_assist_ally,
+    preview_turn_ruling,
+)
 from backend.services.kites.stories import INVITES
 from backend.services.progression_service import SPELLCARD_TRAITS, spellcard_trait_for
 from backend.utils.numbers import safe_int
@@ -34,18 +39,33 @@ def cards(character):
 def tactics(character, present):
     duel = _active_duel_for(character) or {}
     keys = ["read_pattern", "graze"]
+    ally_info = None
+    assist_remaining = 0
+    assist_limit = 1
     if duel:
         third = safe_int(duel.get("phase"), 0) >= 2
         if third:
             keys.insert(0, "final")
         keys.append("switch_card")
-        ally = _eligible_assist_ally(character, present, duel.get("opponent"))
-        if ally and not duel.get("ally_assist_used"):
+        ally_info = _resolve_eligible_assist_ally(character, present, duel.get("opponent"))
+        count, assist_limit = _duel_assist_usage(duel, ally_info)
+        assist_remaining = max(0, assist_limit - count)
+        if ally_info and assist_remaining > 0:
             keys.append("ally_assist")
         if third:
             keys.append("peace")
         keys.append("leave")
-    return [{"id": key, "label": ACTIONS[key][0], "detail": ACTIONS[key][1]} for key in keys]
+    items = []
+    for key in keys:
+        if key == "ally_assist" and ally_info and int(ally_info.get("multiplier") or 0) >= 2:
+            items.append({
+                "id": key,
+                "label": f"挚爱援护 ({assist_remaining}/{assist_limit})",
+                "detail": f"请挚爱「{ally_info['name']}」施展双倍援护（剩余 {assist_remaining}/{assist_limit} 次）",
+            })
+        else:
+            items.append({"id": key, "label": ACTIONS[key][0], "detail": ACTIONS[key][1]})
+    return items
 
 
 def prepare(character, present, actor, move, card):

@@ -2,9 +2,11 @@ import { computed, defineComponent, nextTick, ref, watch } from '../vendor/vue.e
 import {
     addNPC,
     getLocationByName,
+    loadCharacterJournal,
     manageCustomNpc,
     manageCustomSpellcard,
     managePromises,
+    performLifeCommand,
     setBondTrack,
     systemHelper,
     validateCharacter,
@@ -178,6 +180,48 @@ export const DetailDialog = defineComponent({
                 promiseBusy.value = false;
             }
         }
+        async function refreshJournalBonds(id, character) {
+            if (character?.relationships_map || character?.relationship_progress) {
+                state.updateRelationships(
+                    character.relationships_map || state.currentSession.relationshipsMap,
+                    character.relationship_progress || null
+                );
+            }
+            const refreshed = await loadCharacterJournal(id).catch(() => null);
+            if (refreshed?.bond_tracks) {
+                bondTracks.value = { ...refreshed.bond_tracks };
+            }
+        }
+        async function proposeVow(npcName) {
+            if (!npcName) return;
+            bondBusy.value = npcName;
+            bondMessage.value = '';
+            try {
+                const id = state.currentSession.characterId;
+                const res = await performLifeCommand(id, { command: 'propose_vow', target: npcName });
+                await refreshJournalBonds(id, res?.character);
+                bondMessage.value = res?.message || `已向${npcName}许下「终极誓约」`;
+            } catch (error) {
+                bondMessage.value = error.message || '暂时无法提出终极誓约';
+            } finally {
+                bondBusy.value = '';
+            }
+        }
+        async function respondVow(npcName, proposalId, choice) {
+            if (!npcName || !proposalId) return;
+            bondBusy.value = npcName;
+            bondMessage.value = '';
+            try {
+                const id = state.currentSession.characterId;
+                const res = await performLifeCommand(id, { command: 'relationship', target: proposalId, choice });
+                await refreshJournalBonds(id, res?.character);
+                bondMessage.value = res?.message || `已回应${npcName}的终极誓约`;
+            } catch (error) {
+                bondMessage.value = error.message || '回应终极誓约失败';
+            } finally {
+                bondBusy.value = '';
+            }
+        }
         async function pickBondTrack(npcName, archetype) {
             if (!npcName || !archetype) return;
             bondBusy.value = npcName;
@@ -251,8 +295,8 @@ export const DetailDialog = defineComponent({
             activeTab, allSpellcardChoices, bondBusy, bondMessage, bondTracks, cardWorkshopBusy, closeAppModal, createSpellcard,
             customNpcBusy, customNpcMessage, customNpcs, customSpellcards, deleteCustomNpc, detail, dialogRef, equippedItems, exportCustomNpcs,
             giftTarget, inventoryBusy, inventoryItems, inventoryCapacity, inventoryMessage, itemAction, journalTabs, keepsakeCount, learnedSpellcards, loadoutBusy,
-            loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack,
-            promiseAction, promiseBusy, promiseMessage, promisesLedger, regularInventoryUsed, removeSpellcard, rows, saveLoadout, selectedSpellcards, toggleSpellcard
+            loadoutMessage, newCardDesc, newCardName, newCardTrait, newPromiseNpc, newPromiseText, onTabKeydown, pickBondTrack, proposeVow,
+            promiseAction, promiseBusy, promiseMessage, promisesLedger, regularInventoryUsed, removeSpellcard, respondVow, rows, saveLoadout, selectedSpellcards, toggleSpellcard
         };
     },
     template: `
@@ -372,14 +416,25 @@ export const DetailDialog = defineComponent({
                             <div v-for="(info, npcName) in bondTracks" :key="npcName">
                                 <span>
                                     <strong>{{ npcName }}</strong>
-                                    <span v-if="info.high_bond_unlocked && info.high_bond_badge" class="th-high-bond-badge" :title="info.high_bond_note || ''">{{ info.stage || '挚友' }} · {{ info.high_bond_badge }}</span>
+                                    <span v-if="info.high_bond_unlocked && info.high_bond_badge" class="th-high-bond-badge"
+                                          :class="{ 'is-ultimate': info.stage === '挚爱' || info.bond_tier_label === 'ultimate' || info.bond_multiplier >= 2 }"
+                                          :title="info.high_bond_note || ''">{{ info.stage || '挚友' }} · {{ info.high_bond_badge }}</span>
                                     <small>好感 {{ info.score }} · {{ info.title || '未定向' }}</small>
+                                    <small v-if="info.bond_bonus_summary" class="th-bond-bonus-summary">{{ info.bond_bonus_summary }}</small>
                                     <small v-if="info.high_bond_unlocked && info.high_bond_note" class="th-high-bond-note">{{ info.high_bond_note }}</small>
                                 </span>
-                                <span v-if="info.can_choose_track" class="th-bond-btns">
-                                    <button v-for="opt in [{id:'confidant',label:'知己'},{id:'danmaku_rival',label:'宿敌'},{id:'faction_ally',label:'盟友'},{id:'romance',label:'恋心'}]"
-                                        :key="opt.id" type="button" :class="{ 'is-selected': info.bond_archetype === opt.id }"
-                                        :disabled="bondBusy === npcName" @click="pickBondTrack(npcName, opt.id)">{{ opt.label }}</button>
+                                <span v-if="info.can_choose_track || info.can_propose_vow || info.pending_vow_id" class="th-bond-btns">
+                                    <template v-if="info.can_choose_track">
+                                        <button v-for="opt in [{id:'confidant',label:'知己'},{id:'danmaku_rival',label:'宿敌'},{id:'faction_ally',label:'盟友'},{id:'romance',label:'恋心'}]"
+                                            :key="opt.id" type="button" :class="{ 'is-selected': info.bond_archetype === opt.id }"
+                                            :disabled="bondBusy === npcName" @click="pickBondTrack(npcName, opt.id)">{{ opt.label }}</button>
+                                    </template>
+                                    <button v-if="info.pending_vow_id" type="button" class="th-vow-btn"
+                                            :disabled="bondBusy === npcName" @click="respondVow(npcName, info.pending_vow_id, 'accept')">确认缔结挚爱</button>
+                                    <button v-if="info.pending_vow_id" type="button"
+                                            :disabled="bondBusy === npcName" @click="respondVow(npcName, info.pending_vow_id, 'decline')">暂缓誓约</button>
+                                    <button v-else-if="info.can_propose_vow" type="button" class="th-vow-btn"
+                                            :disabled="bondBusy === npcName" @click="proposeVow(npcName)">许下终极誓约</button>
                                 </span>
                             </div>
                         </div>

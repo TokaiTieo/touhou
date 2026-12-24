@@ -345,6 +345,7 @@ def sync_character_to_codex(character: Dict, *, data_dir: Path = None) -> Dict[s
                     changed = True
 
         # Relationship milestones
+        rel_progress = character.get("relationship_progress") or {}
         for npc_name, dims in (character.get("relationship_dimensions") or {}).items():
             if not isinstance(dims, dict) or npc_name in custom_names:
                 continue
@@ -353,6 +354,12 @@ def sync_character_to_codex(character: Dict, *, data_dir: Path = None) -> Dict[s
                 tracks = codex["bond_milestones"].setdefault(npc_name, [])
                 if track not in tracks:
                     tracks.append(track)
+                    changed = True
+            prog = rel_progress.get(npc_name) if isinstance(rel_progress, dict) else None
+            if dims.get("status") == "beloved" or (isinstance(prog, dict) and prog.get("stage") == "挚爱"):
+                tracks = codex["bond_milestones"].setdefault(npc_name, [])
+                if "top_bond:挚爱" not in tracks:
+                    tracks.append("top_bond:挚爱")
                     changed = True
 
         # Endings (from unlocked_endings, final chapter resolution, peace mode)

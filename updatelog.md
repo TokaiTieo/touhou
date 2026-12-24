@@ -2,8 +2,10 @@
 
 ## 2026-12-23
 
-### v0.19.4（零素材场景与天象环境音、本地 BGM 管理与场景绑定、全员 94/94 设定补完与离线-AI 记忆闭环）
+### v0.19.4（究极羁绊「挚爱」与 1x/2x 玩法加成、零素材场景与天象环境音、本地 BGM 管理、全员 94/94 设定补完与离线-AI 记忆闭环）
 
+- **究极羁绊「挚爱」与「终极誓约」解锁链路**　在 `backend/services/relationship_service.py`、`relationship_dynamics_service.py`、`life_simulation_service.py` 与 `backend/routes/records.py`（新增 `propose_vow` 指令）中实现位于 `>=88`「挚友」之上的究极羁绊阶段「挚爱」：严格坚守未确认不自动恋爱边界（高好感绝不跳过确认），需先确立「伴侣」（或旧档已确认「道侣」）且好感 `>=96`、恋爱边界未关闭、心情及冷却满足条件，经由显式「终极誓约」（`kind="vow"`）并获接受（界面或明确文本回应）后晋升 `status="beloved"`、`bond_tier=3`、`stage="挚爱"`，写入幂等图鉴里程碑 `top_bond:挚爱`（`codex_service.py`）与动态叙事提示 `【究极羁绊·挚爱（此生挚爱·双倍羁绊）】`（零静态 KV 前缀改动），同时保持 `save_schema: 14`、`content_schema: 8` 及 V8–V14 旧档平滑兼容（`save_migrations.py`、`character_view_service.py`）。
+- **统一 1x（「挚友」）/ 2x（「挚爱」）四大核心玩法加成与界面表现**　以 `bond_tier_multiplier()` / `resolve_bond_bonuses()` 作为唯一数值真源，为「挚友」及 `>=88` 已确认「恋人/伴侣/道侣」提供 `1x` 加成、为「挚爱」提供精准 `2x` 加成（取最优不重复叠加，掉分或关系关闭自动平滑回落）：① 符卡盟友援护（`game_rules.py`、`kites/combat.py`、`kites/meeting.py`）优先「挚爱」，中段优势 `10.0` vs `16.0`、终符加成 `+8.0` vs `+16.0`、中段疲劳 `2` vs `1`、败北零受伤，且援护次数提升至 `2` 次/场（同步维护 `ally_assist_count`/`ally_assist_limit` 与向后兼容 `ally_assist_used`）；② 休憩恢复疲劳 `-25` vs `-32`（基线 `-18`）；③ 结界共鸣回升 `+3` vs `+6`/回合；④ 异变调查协同 `+4%` vs `+8%`（`incident_service.py`、`turn_resolution_service.py`）。前端在 `game-screen.js`、`game-dialogs.js`、`life-panel.js`、`kite-dialog.js` 与 `css/vue-game.css` 中补齐 `.is-bond-ultimate` 头像双环、`.th-high-bond-badge.is-ultimate` 昼夜 WCAG AA 徽标、1x/2x 加成摘要、「终极誓约」缔结按钮及 `2/2`「挚爱援护」对决 HUD，并配齐回归测试与实时 Playwright E2E 校验。
 - **零素材 Web Audio 场景与天象环境音**　在 `js/ghost/ui/audio.js` 内置纯程序合成的 20 地点环境声景（神社山风与风铃、竹林清风、红魔馆壁炉与钟摆、人间之里微风与远钟、雾之湖林涛、冥界梵音、深谷地鸣），叠加雨/雪/雾/夜色实时调制；严格遵守浏览器自动播放策略（手势延迟解锁、无头环境静默降级、场景切换/静音/退回标题零节点与定时器泄漏），并在 `localStorage` 独立保存环境音开关与音量。
 - **设置中心 Tab 3 本地 BGM 管理与场景绑定**　在 `js/vue/settings-dialog.js` 与 `css/app.css` 的「界面与无障碍」标签页新增「场景环境音与本地 BGM」面板，对接 `/api/bgm/manifest`（并新增严格白名单 `.mp3/.ogg/.wav/.flac/.m4a`、路径隔离、25 MB 流式上限与原子写入的 `POST /api/bgm/upload` 与 `DELETE /api/bgm/{filename}` 接口），支持曲库刷新、试听/停止、用户曲目上传删除及按场景/全局默认的持久绑定（未绑定或曲目不可用时自动无缝回退至环境音），兼顾昼夜模式 WCAG AA 对比度与移动端布局。
 - **v0.19.4 正式发布元数据同步**　同步更新 `version.json`、`package.json`、`package-lock.json`、`README.md`、`玩前必读.txt`、`CHANGELOG.md` 与 `updatelog.md` 至 `v0.19.4`，严格保持 `save_schema: 14`、`content_schema: 8` 及 V8–V14 存档向后兼容。

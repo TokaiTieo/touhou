@@ -48,7 +48,7 @@ def apply_turn_resolution(
         publish_unlock=publish_unlock,
     )
     apply_progression_updates(character, result, scene, performed_text(action_text))
-    advance_incident_state(character, result, action_text, tasks_data, rule_preview)
+    advance_incident_state(character, result, action_text, tasks_data, rule_preview, scene_npcs=scene_npcs or [])
     advance_campaign_state(character, result, action_text, tasks_data)
     update_story_director(
         character,

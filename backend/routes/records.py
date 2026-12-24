@@ -133,7 +133,7 @@ class OnboardingRequest(CommandRequest):
 
 class LifeCommandRequest(CommandRequest):
     character_id: str
-    command: Literal["activity", "event", "relationship", "appointment", "appointment_update"]
+    command: Literal["activity", "event", "relationship", "propose_vow", "appointment", "appointment_update"]
     target: str = Field(default="", max_length=200)
     choice: str = Field(default="", max_length=40)
     day: int = Field(default=1, ge=1, le=1000000)
@@ -409,7 +409,7 @@ async def life_command(request: LifeCommandRequest):
     from backend.services.life_simulation_service import (
         life_view, life_content, change_event, create_appointment, update_appointment, record_experience, sync_event_task,
     )
-    from backend.services.relationship_dynamics_service import respond_relationship
+    from backend.services.relationship_dynamics_service import initiate_vow_proposal, respond_relationship
     from backend.services.turn_resolution_service import apply_turn_resolution
     from backend.services.npc_identity_service import npc_registry
     from backend.services.npc_schedule_service import place_scheduled_npcs
@@ -442,8 +442,14 @@ async def life_command(request: LifeCommandRequest):
                 sync_event_task(event, tasks)
             elif request.command == "relationship":
                 proposal = respond_relationship(character, request.target, request.choice)
-                message = f"已回应{proposal['npc_name']}的心意"
+                if proposal.get("kind") == "vow" and request.choice == "accept":
+                    message = f"你与{proposal['npc_name']}缔结「终极誓约」，正式结为「挚爱」！"
+                else:
+                    message = f"已回应{proposal['npc_name']}的心意"
                 record_experience(character, proposal["id"] + ":response", message, [proposal["npc_name"]], scene, request.choice, bond=False)
+            elif request.command == "propose_vow":
+                proposal = initiate_vow_proposal(character, request.target)
+                message = f"已向{proposal['npc_name']}许下「终极誓约」，等待对方回应"
             elif request.command == "appointment":
                 create_appointment(character, request.target, request.day, request.hour, request.scene)
                 message = "已送出邀约，等待对方回应"

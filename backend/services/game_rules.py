@@ -250,22 +250,104 @@ def _is_hard_mode(character: Optional[Dict]) -> bool:
     return bool(campaign.get("hard_mode") or incident.get("hard_mode"))
 
 
-def _eligible_assist_ally(character: Optional[Dict], scene_npcs: List[Dict], opponent_name: str) -> Optional[str]:
+def _resolve_eligible_assist_ally(
+    character: Optional[Dict], scene_npcs: List[Dict], opponent_name: str
+) -> Optional[Dict[str, Any]]:
     if not isinstance(character, dict):
         return None
+    from backend.services.relationship_service import resolve_bond_bonuses
+
     dynamics = character.get("relationship_dimensions") or {}
     if not isinstance(dynamics, dict):
-        return None
+        dynamics = {}
+    best: Optional[Dict[str, Any]] = None
+    best_rank = -1.0
     for npc in scene_npcs or []:
         name = str(npc.get("name") or "").strip() if isinstance(npc, dict) else ""
         if not name or name == opponent_name:
             continue
-        state = dynamics.get(name)
-        if not isinstance(state, dict):
+        bonuses = resolve_bond_bonuses(character, name)
+        mult = int(bonuses.get("multiplier") or 0)
+        if mult >= 2:
+            candidate = {
+                "name": name,
+                "multiplier": 2,
+                "stage": str(bonuses.get("stage") or "挚爱"),
+                "limit": int(bonuses["duel_assist_limit"]),
+                "midphase_margin": float(bonuses["duel_midphase_margin"]),
+                "finale_bonus": float(bonuses["duel_finale_bonus"]),
+                "fatigue_cost": int(bonuses["duel_fatigue_cost"]),
+                "defeat_injury": int(bonuses["duel_defeat_injury"]),
+            }
+            rank = 3.0
+        elif mult == 1:
+            candidate = {
+                "name": name,
+                "multiplier": 1,
+                "stage": str(bonuses.get("stage") or "挚友"),
+                "limit": int(bonuses["duel_assist_limit"]),
+                "midphase_margin": float(bonuses["duel_midphase_margin"]),
+                "finale_bonus": float(bonuses["duel_finale_bonus"]),
+                "fatigue_cost": int(bonuses["duel_fatigue_cost"]),
+                "defeat_injury": int(bonuses["duel_defeat_injury"]),
+            }
+            rank = 2.0
+        else:
+            state = dynamics.get(name)
+            if isinstance(state, dict) and state.get("bond_archetype") in ("faction_ally", "confidant") and int(_number(state.get("bond_tier"), 0)) >= 1:
+                candidate = {
+                    "name": name,
+                    "multiplier": 1,
+                    "stage": str(bonuses.get("stage") or ""),
+                    "limit": 1,
+                    "midphase_margin": 10.0,
+                    "finale_bonus": 8.0,
+                    "fatigue_cost": 2,
+                    "defeat_injury": 0,
+                }
+                rank = 1.0
+            else:
+                continue
+        if rank > best_rank:
+            best = candidate
+            best_rank = rank
+    return best
+
+
+def _eligible_assist_ally(character: Optional[Dict], scene_npcs: List[Dict], opponent_name: str) -> Optional[str]:
+    resolved = _resolve_eligible_assist_ally(character, scene_npcs, opponent_name)
+    return resolved["name"] if resolved else None
+
+
+def _best_present_bond(character: Optional[Dict], scene_npcs: List[Dict]) -> Optional[Dict[str, Any]]:
+    if not isinstance(character, dict):
+        return None
+    from backend.services.relationship_service import resolve_bond_bonuses
+
+    best: Optional[Dict[str, Any]] = None
+    best_mult = 0
+    for npc in scene_npcs or []:
+        name = str(npc.get("name") or "").strip() if isinstance(npc, dict) else ""
+        if not name:
             continue
-        if state.get("bond_archetype") in ("faction_ally", "confidant") and int(_number(state.get("bond_tier"), 0)) >= 1:
-            return name
-    return None
+        bonuses = resolve_bond_bonuses(character, name)
+        mult = int(bonuses.get("multiplier") or 0)
+        if mult > best_mult:
+            best = {"name": name, **bonuses}
+            best_mult = mult
+    return best
+
+
+def _duel_assist_usage(active_duel: Optional[Dict], ally_info: Optional[Dict[str, Any]]) -> tuple[int, int]:
+    duel = active_duel if isinstance(active_duel, dict) else {}
+    limit = int(ally_info["limit"]) if ally_info else 1
+    if "ally_assist_limit" in duel:
+        limit = max(limit, int(_number(duel.get("ally_assist_limit"), 1)))
+    if "ally_assist_count" in duel:
+        count = max(0, int(_number(duel.get("ally_assist_count"), 0)))
+    else:
+        count = limit if duel.get("ally_assist_used") else 0
+    return count, limit
 
 
 def _present_bond_tracks(character: Optional[Dict], scene_npcs: List[Dict]) -> Dict[str, List[str]]:
@@ -665,9 +747,14 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     current_phase = int((active_duel or {}).get("phase", 0))
     prev_intent = (active_duel or {}).get("enemy_intent") if isinstance((active_duel or {}).get("enemy_intent"), dict) else None
     countered_intent = bool(prev_intent and prev_intent.get("recommended_tactic") == tactic)
-    eligible_ally = _eligible_assist_ally(character, scene_npcs or [], opponent_name)
-    ally_assist_used = bool((active_duel or {}).get("ally_assist_used"))
-    ally_assist_active = bool(tactic == "ally_assist" and eligible_ally and not ally_assist_used)
+    ally_info = _resolve_eligible_assist_ally(character, scene_npcs or [], opponent_name)
+    eligible_ally = ally_info["name"] if ally_info else None
+    ally_multiplier = int(ally_info["multiplier"]) if ally_info else 0
+    ally_stage = str(ally_info["stage"]) if ally_info else ""
+    ally_assist_count, ally_assist_limit = _duel_assist_usage(active_duel, ally_info)
+    ally_assist_active = bool(tactic == "ally_assist" and eligible_ally and ally_assist_count < ally_assist_limit)
+    next_assist_count = ally_assist_count + (1 if ally_assist_active else 0)
+    next_assist_used = bool(next_assist_count >= ally_assist_limit)
 
     is_tactical_midphase = (
         tactic in ("declare", "graze", "read_pattern", "switch_card", "ally_assist")
@@ -688,27 +775,45 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
             "read_pattern": "沉着识破对手弹幕轨道与间隙，锁定后续破绽",
             "switch_card": f"果断切卡变阵为「{spell_name}」，打乱对手已有的适应节奏",
             "ally_assist": (
-                f"在场盟友「{eligible_ally}」果断施展弹幕援护，为你化解压力并打乱对手适应节奏"
+                (
+                    f"挚爱「{eligible_ally}」倾力施展双倍弹幕援护，以无间默契瓦解对手适应并大幅压制攻势"
+                    if ally_multiplier >= 2
+                    else f"在场盟友「{eligible_ally}」果断施展弹幕援护，为你化解压力并打乱对手适应节奏"
+                )
                 if ally_assist_active
                 else "尝试呼应场边同伴协同压制弹幕节奏"
             ),
         }[tactic]
         counter_note = f"（完美反制了对手的「{prev_intent['label']}」，积累反制优势！）" if countered_intent else ""
+        if ally_assist_active and ally_info:
+            midphase_margin = float(ally_info["midphase_margin"])
+        elif countered_intent:
+            midphase_margin = 10.0
+        else:
+            midphase_margin = 4.0
+        assist_fatigue_cost = int(ally_info["fatigue_cost"]) if (ally_assist_active and ally_info) else 3
         return {
             "is_battle": True,
             "opponent": opponent_name,
             "outcome": "对决进行中",
             "cost_level": "low",
             "spellcard_name": spell_name,
-            "score_margin": 10.0 if (countered_intent or ally_assist_active) else 4.0,
+            "score_margin": midphase_margin,
             "tactic": tactic,
             "duel_phase": next_phase,
             "duel_continues": True,
             "observed_pattern": bool((active_duel or {}).get("observed_pattern") or intent.prepared),
             "adaptation_reset": bool((active_duel or {}).get("adaptation_reset") or tactic == "switch_card" or ally_assist_active),
-            "ally_assist_used": bool(ally_assist_used or ally_assist_active),
+            "ally_assist_used": next_assist_used,
+            "ally_assist_count": next_assist_count,
+            "ally_assist_limit": ally_assist_limit,
             "assist_ally": eligible_ally if ally_assist_active else None,
-            "eligible_ally": None if (ally_assist_used or ally_assist_active) else eligible_ally,
+            "assist_ally_multiplier": ally_multiplier if ally_assist_active else 0,
+            "assist_ally_stage": ally_stage if ally_assist_active else "",
+            "assist_fatigue_cost": assist_fatigue_cost,
+            "eligible_ally": None if next_assist_used else eligible_ally,
+            "eligible_ally_multiplier": 0 if next_assist_used else ally_multiplier,
+            "eligible_ally_stage": "" if next_assist_used else ally_stage,
             "countered_intent": countered_intent,
             "enemy_intent": next_intent,
             "instruction": (
@@ -785,8 +890,8 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     if active_duel is not None:
         if tactic == "switch_card":
             tactic_finale_bonus += 4.0
-        elif tactic == "ally_assist" and ally_assist_active:
-            tactic_finale_bonus += 8.0
+        elif tactic == "ally_assist" and ally_assist_active and ally_info:
+            tactic_finale_bonus += float(ally_info["finale_bonus"])
         elif tactic == "final":
             has_setup = sum(
                 1
@@ -864,7 +969,15 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
     trait_note = f"（触发熟练特性：{'、'.join(active_traits)}）" if active_traits else ""
     counter_note = f"（成功反制对手「{prev_intent['label']}」）" if countered_intent else ""
     burst_note = f"（终符爆裂消耗前期铺垫，爆发 +{final_burst_bonus:.0f} 并无视对手适应！）" if final_burst_triggered else ""
-    assist_note = f"（在场盟友「{eligible_ally}」协力援护，瓦解对手适应并分担伤势）" if ally_assist_active else ""
+    assist_note = (
+        (
+            f"（挚爱「{eligible_ally}」倾力双倍援护，瓦解对手适应并分担全部伤势）"
+            if ally_multiplier >= 2
+            else f"（在场盟友「{eligible_ally}」协力援护，瓦解对手适应并分担伤势）"
+        )
+        if ally_assist_active
+        else ""
+    )
     overdraft_note = "（灵力透支导致弹幕密度下滑）" if overdraft else ""
     return {
         "is_battle": True,
@@ -881,8 +994,12 @@ def preview_turn_ruling(character: Dict, action_text: str, scene_npcs=None, npc_
         "adaptation_reset": adaptation_reset,
         "final_burst_triggered": final_burst_triggered,
         "final_burst_bonus": round(final_burst_bonus, 1),
-        "ally_assist_used": bool(ally_assist_used or ally_assist_active),
+        "ally_assist_used": next_assist_used,
+        "ally_assist_count": next_assist_count,
+        "ally_assist_limit": ally_assist_limit,
         "assist_ally": eligible_ally if ally_assist_active else None,
+        "assist_ally_multiplier": ally_multiplier if ally_assist_active else 0,
+        "assist_ally_stage": ally_stage if ally_assist_active else "",
         "countered_intent": countered_intent,
         "counter_bonus": round(counter_bonus, 1),
         "card_trait": card_trait,
@@ -998,25 +1115,51 @@ def resolve_turn_rules(
     survival_reduction = min(0.5, _number(state.get("生存熟练度"), 0) / 200)
     pollution_extra_fatigue = 2 if (not character.get("gm_mode") and _number(state.get("异变污染"), 0) >= 40) else 0
     bond_tracks_present = _present_bond_tracks(character, scene_npcs or [])
+    best_present_bond = _best_present_bond(character, scene_npcs or [])
+    best_bond_mult = int(best_present_bond["multiplier"]) if best_present_bond else 0
     if any(word in text for word in REST_WORDS):
         time_cost = max(time_cost, 0.5)
-        rest_fatigue = -25 if bond_tracks_present["confidant"] else -18
+        if best_bond_mult >= 2:
+            rest_fatigue = int(best_present_bond["rest_fatigue_total"])
+        elif best_bond_mult == 1 or bond_tracks_present["confidant"]:
+            rest_fatigue = -25
+        else:
+            rest_fatigue = -18
         add("疲劳", rest_fatigue)
         add("受伤", -8)
         add("灵力", 8, 999999)
         if not character.get("gm_mode") and _number(state.get("异变污染"), 0) > 0:
             add("异变污染", -2)
-        if bond_tracks_present["confidant"]:
+        if best_bond_mult >= 2:
+            result.setdefault("bond_perk_notes", []).append(
+                f"挚爱「{best_present_bond['name']}」倾心照料，休憩疲劳额外双倍恢复（共 -32）。"
+            )
+        elif bond_tracks_present["confidant"]:
             result.setdefault("bond_perk_notes", []).append(
                 f"知己「{bond_tracks_present['confidant'][0]}」同席品茶，疲劳额外多恢复 40% 并分享了坊间线索。"
             )
+        elif best_bond_mult == 1:
+            result.setdefault("bond_perk_notes", []).append(
+                f"{best_present_bond['stage']}「{best_present_bond['name']}」同席相伴，休憩疲劳额外恢复（共 -25）。"
+            )
     elif not result.get("activity_resolution"):
         add("疲劳", max(1, round(time_cost * 2.5 * (1 - survival_reduction))) + pollution_extra_fatigue)
-    if bond_tracks_present["romance"] and not character.get("gm_mode"):
-        add("结界共鸣", 3, STAT_SOFT_CAP + 20.0)
-        result.setdefault("bond_perk_notes", []).append(
-            f"恋心羁绊「{bond_tracks_present['romance'][0]}」相伴左右，结界共鸣自然回升。"
-        )
+    if not character.get("gm_mode"):
+        if best_bond_mult >= 2:
+            add("结界共鸣", int(best_present_bond["resonance_per_turn"]), STAT_SOFT_CAP + 20.0)
+            result.setdefault("bond_perk_notes", []).append(
+                f"挚爱「{best_present_bond['name']}」相伴左右，结界共鸣双倍回升（+6）。"
+            )
+        elif best_bond_mult == 1 or bond_tracks_present["romance"]:
+            add("结界共鸣", 3, STAT_SOFT_CAP + 20.0)
+            partner_name = (
+                bond_tracks_present["romance"][0]
+                if bond_tracks_present["romance"]
+                else best_present_bond["name"]
+            )
+            result.setdefault("bond_perk_notes", []).append(
+                f"羁绊「{partner_name}」相伴左右，结界共鸣自然回升。"
+            )
     if any(word in text for word in TRAVEL_WORDS):
         add("疲劳", max(0, round(4 * (1 - survival_reduction)) - effects.get("travel_reduction", 0)))
 
@@ -1056,6 +1199,8 @@ def resolve_turn_rules(
                 "switch_count": 0,
                 "adaptation_reset": False,
                 "ally_assist_used": False,
+                "ally_assist_count": 0,
+                "ally_assist_limit": int(ruling.get("ally_assist_limit", 1) or 1),
                 "tactics_used": [],
                 "status": "active",
             })
@@ -1072,21 +1217,43 @@ def resolve_turn_rules(
                 duel_state["switch_count"] = int(duel_state.get("switch_count", 0)) + 1
                 duel_state["adaptation_reset"] = True
             elif tactic == "ally_assist" and ruling.get("assist_ally"):
-                duel_state["ally_assist_used"] = True
                 duel_state["assist_ally"] = ruling["assist_ally"]
+                duel_state["assist_ally_multiplier"] = int(ruling.get("assist_ally_multiplier") or 1)
+                duel_state["assist_ally_stage"] = str(ruling.get("assist_ally_stage") or "")
                 duel_state["adaptation_reset"] = True
-            if duel_state.get("ally_assist_used"):
+            assist_limit = max(
+                int(_number(duel_state.get("ally_assist_limit"), 1)),
+                int(_number(ruling.get("ally_assist_limit"), 1)),
+            )
+            assist_count = int(_number(
+                ruling.get("ally_assist_count"),
+                int(_number(duel_state.get("ally_assist_count"), 1 if duel_state.get("ally_assist_used") else 0))
+                + (1 if (tactic == "ally_assist" and ruling.get("assist_ally")) else 0),
+            ))
+            duel_state["ally_assist_limit"] = assist_limit
+            duel_state["ally_assist_count"] = assist_count
+            duel_state["ally_assist_used"] = bool(assist_count >= assist_limit)
+            if duel_state["ally_assist_used"]:
                 duel_state["eligible_ally"] = None
+                duel_state["eligible_ally_multiplier"] = 0
+                duel_state["eligible_ally_stage"] = ""
             elif "eligible_ally" in ruling:
                 duel_state["eligible_ally"] = ruling.get("eligible_ally")
+                duel_state["eligible_ally_multiplier"] = int(ruling.get("eligible_ally_multiplier") or 0)
+                duel_state["eligible_ally_stage"] = str(ruling.get("eligible_ally_stage") or "")
             if ruling.get("countered_intent"):
                 duel_state["counter_bonus"] = round(float(_number(duel_state.get("counter_bonus"), 0)) + 6.0, 1)
             if isinstance(ruling.get("enemy_intent"), dict):
                 duel_state["enemy_intent"] = dict(ruling["enemy_intent"])
             duel_state.setdefault("tactics_used", []).append(tactic)
             character["active_duel"] = duel_state
+            mid_fatigue_cost = int(
+                ruling.get("assist_fatigue_cost")
+                if ruling.get("assist_fatigue_cost") is not None
+                else (2 if ruling.get("assist_ally") else 3)
+            )
             if not character.get("gm_mode"):
-                add("疲劳", 2 if ruling.get("assist_ally") else 3)
+                add("疲劳", mid_fatigue_cost)
                 if tactic != "graze":
                     add("灵力", -2, STAT_SOFT_CAP)
                 award_skill("弹幕熟练度", 6)
@@ -1103,12 +1270,18 @@ def resolve_turn_rules(
                 "graze_stacks": duel_state["graze_stacks"],
                 "adaptation_reset": duel_state["adaptation_reset"],
                 "ally_assist_used": bool(duel_state.get("ally_assist_used")),
+                "ally_assist_count": duel_state["ally_assist_count"],
+                "ally_assist_limit": duel_state["ally_assist_limit"],
                 "assist_ally": ruling.get("assist_ally"),
+                "assist_ally_multiplier": int(ruling.get("assist_ally_multiplier") or 0),
+                "assist_ally_stage": str(ruling.get("assist_ally_stage") or ""),
                 "eligible_ally": duel_state.get("eligible_ally"),
+                "eligible_ally_multiplier": int(duel_state.get("eligible_ally_multiplier") or 0),
+                "eligible_ally_stage": str(duel_state.get("eligible_ally_stage") or ""),
                 "countered_intent": bool(ruling.get("countered_intent")),
                 "enemy_intent": duel_state.get("enemy_intent"),
                 "summary": existing.get("summary") or ruling.get("instruction", ""),
-                "cost": {"level": "low", "灵力": 4 if tactic == "graze" else -2, "疲劳": 2 if ruling.get("assist_ally") else 3, "受伤": 0},
+                "cost": {"level": "low", "灵力": 4 if tactic == "graze" else -2, "疲劳": mid_fatigue_cost, "受伤": 0},
                 "metrics": metrics,
                 "rule_source": "deterministic_v2",
             }
@@ -1153,6 +1326,11 @@ def resolve_turn_rules(
                 "final_burst_bonus": float(ruling.get("final_burst_bonus") or 0.0),
                 "adaptation_reset": bool(ruling.get("adaptation_reset")),
                 "assist_ally": ruling.get("assist_ally"),
+                "assist_ally_multiplier": int(ruling.get("assist_ally_multiplier") or 0),
+                "assist_ally_stage": str(ruling.get("assist_ally_stage") or ""),
+                "ally_assist_used": bool(ruling.get("ally_assist_used")),
+                "ally_assist_count": int(ruling.get("ally_assist_count") or 0),
+                "ally_assist_limit": int(ruling.get("ally_assist_limit") or 1),
                 "hard_mode": bool(ruling.get("hard_mode")),
                 "summary": existing.get("summary") or ruling.get("instruction", ""),
                 "cost": {

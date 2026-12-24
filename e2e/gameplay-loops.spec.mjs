@@ -160,3 +160,193 @@ test('duel HUD exposes eligible_ally badge and accessible one-click assist actio
     await expect(hud.locator('.th-duel-ally-badge.is-used')).toHaveText('援护已用 · 雾雨魔理沙');
     expect(errors).toEqual([]);
 });
+
+test('ultimate 挚爱 bond tier renders portrait ring, 2/2 duel HUD, and completes vow proposal flow', async ({ page }) => {
+    const errors = [];
+    const consoleErrors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', msg => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    const { token } = await createAndEnterCharacter(page, 'E2E挚爱誓约旅人');
+    const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { 'X-Touhou-Token': token } : {})
+    };
+
+    // 1. Verify .is-bond-ultimate portrait ring + 2/2 -> 1/2 -> used 挚爱 duel HUD
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { appUi } = await import('/js/vue/app-store.js');
+        const { gameUi, refreshGameUi } = await import('/js/vue/game-ui.js');
+        appUi.aiConfigured = true;
+        gameUi.inputDisabled = false;
+        state.updateRelationships(
+            {
+                ...(state.currentSession.relationshipsMap || {}),
+                '博丽灵梦': '挚爱(缔结终极誓约，此生相守)',
+                '雾雨魔理沙': '挚友(莫逆之交)'
+            },
+            {
+                ...(state.currentSession.relationshipProgress || {}),
+                '博丽灵梦': { score: 98, stage: '挚爱', high_bond_unlocked: true, high_bond_badge: '此生挚爱', high_bond_tier: 'ultimate', high_bond_multiplier: 2 },
+                '雾雨魔理沙': { score: 90, stage: '挚友', high_bond_unlocked: true, high_bond_badge: '莫逆之交', high_bond_tier: 'top', high_bond_multiplier: 1 }
+            }
+        );
+        const inlineAvatar = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="32" height="32"%3E%3Ccircle cx="16" cy="16" r="14" fill="%23b8255f"/%3E%3C/svg%3E';
+        state.npcAvatarMap = {
+            ...(state.npcAvatarMap || {}),
+            '博丽灵梦': inlineAvatar,
+            '雾雨魔理沙': inlineAvatar
+        };
+        state.chatHistory.push(
+            { message_id: 'e2e_zhiai_msg_1', speaker: '博丽灵梦', content: '只要有你在身边，博丽神社的茶香就格外安宁。', scene: '博丽神社' },
+            { message_id: 'e2e_zhiai_msg_2', speaker: '雾雨魔理沙', content: '哈哈，这种时候就交给老搭档吧！', scene: '博丽神社' }
+        );
+        state.currentSession.activeDuel = {
+            status: 'active',
+            opponent: '蕾米莉亚·斯卡蕾特',
+            spellcard_name: '灵符「梦想封印」',
+            phase: 1,
+            max_phases: 3,
+            observed_pattern: true,
+            graze_stacks: 1,
+            adaptation_reset: false,
+            eligible_ally: '博丽灵梦',
+            eligible_ally_multiplier: 2,
+            eligible_ally_stage: '挚爱',
+            ally_assist_count: 0,
+            ally_assist_limit: 2,
+            ally_assist_used: false,
+            assist_ally: null,
+        };
+        refreshGameUi();
+    });
+
+    await expect(page.locator('.th-stage-portrait.is-bond-ultimate')).toHaveCount(1);
+    await expect(page.locator('.th-stage-portrait.is-bond-apex')).toHaveCount(1);
+
+    const hud = page.locator('.th-duel-hud');
+    await expect(hud.locator('.th-duel-ally-badge.is-ally.is-ultimate')).toHaveText('挚爱可援护 · 博丽灵梦 (2/2)');
+    const assistBtn = hud.locator('.th-duel-assist.is-ultimate');
+    await expect(assistBtn).toHaveText('挚爱援护 · 博丽灵梦 (2/2)');
+    await assistBtn.click();
+    await expect(page.locator('.th-composer textarea').nth(0)).toHaveValue(/呼唤在场的博丽灵梦施展盟友援护/);
+
+    // Simulate 1st assist consumed -> still available (1/2)
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { refreshGameUi } = await import('/js/vue/game-ui.js');
+        state.currentSession.activeDuel = {
+            ...state.currentSession.activeDuel,
+            phase: 2,
+            ally_assist_count: 1,
+            ally_assist_limit: 2,
+            ally_assist_used: false,
+            assist_ally: '博丽灵梦',
+        };
+        refreshGameUi();
+    });
+    await expect(hud.locator('.th-duel-ally-badge.is-ally.is-ultimate')).toHaveText('挚爱可援护 · 博丽灵梦 (1/2)');
+    await expect(hud.locator('.th-duel-assist.is-ultimate')).toBeEnabled();
+
+    // Simulate 2nd assist consumed -> exhausted (2/2)
+    await page.evaluate(async () => {
+        const { state } = await import('/js/ghost/core/state.js');
+        const { refreshGameUi } = await import('/js/vue/game-ui.js');
+        state.currentSession.activeDuel = {
+            ...state.currentSession.activeDuel,
+            eligible_ally: null,
+            eligible_ally_multiplier: 0,
+            ally_assist_count: 2,
+            ally_assist_limit: 2,
+            ally_assist_used: true,
+            assist_ally: '博丽灵梦',
+        };
+        refreshGameUi();
+    });
+    await expect(hud.locator('.th-duel-assist')).toHaveCount(0);
+    await expect(hud.locator('.th-duel-ally-badge.is-used')).toHaveText('援护已用 · 博丽灵梦 (2/2)');
+
+    // 2. Real backend-backed vow proposal flow via imported V14 partner save + Journal Bonds tab
+    const imported = await page.evaluate(async ({ reqHeaders }) => {
+        const res = await fetch('/api/ghost/import_character', {
+            method: 'POST',
+            headers: reqHeaders,
+            body: JSON.stringify({
+                character_data: {
+                    save_version: 14,
+                    profile: {
+                        name: 'E2E誓约导入旅人',
+                        gender: '女',
+                        identity: '幻想乡异界旅人',
+                        age: 22,
+                        appearance: '黑色斗篷',
+                        personality: '温柔坚定',
+                        background: '与魔理沙同行许久',
+                        starting_location: '博丽神社'
+                    },
+                    status: { current_scene: '博丽神社', is_dead: false },
+                    time: { current_day: 6, current_hour: 12, chapter_time_remaining: 60 },
+                    relationships_map: { '雾雨魔理沙': '伴侣(长久相伴)' },
+                    relationship_progress: {
+                        '雾雨魔理沙': { score: 97, stage: '伴侣', attitude: '伴侣(长久相伴)' }
+                    },
+                    relationship_dimensions: {
+                        '雾雨魔理沙': {
+                            npc_name: '雾雨魔理沙',
+                            familiarity: 97,
+                            trust: 12,
+                            closeness: 12,
+                            romantic_interest: 80,
+                            mood: 10,
+                            shared_events: 6,
+                            status: 'partner',
+                            bond_archetype: 'romance',
+                            bond_tier: 2,
+                            last_proposal_hour: 130
+                        }
+                    },
+                    relationship_boundaries: { '雾雨魔理沙': { romance: 'open' } },
+                    relationship_proposals: []
+                }
+            })
+        });
+        return { status: res.status, body: await res.json() };
+    }, { reqHeaders: headers });
+    expect(imported.status).toBe(200);
+    expect(imported.body.character_id).toBeTruthy();
+
+    await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+    });
+    await page.goto('/');
+    await page.locator('.character-card').filter({ hasText: 'E2E誓约导入旅人' }).getByRole('button', { name: '继续异变' }).click();
+    await expect(page.locator('.th-game')).toBeVisible();
+
+    // Open Player Journal -> Bonds tab -> propose vow -> accept vow -> verify .th-high-bond-badge.is-ultimate
+    await page.locator('.th-side-tabs').getByRole('button', { name: '状态' }).click();
+    await page.getByRole('button', { name: '完整档案' }).click();
+    const dialog = page.locator('.detail-record-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('tab', { name: '羁绊、约定与纪要' }).click();
+
+    const proposeBtn = dialog.getByRole('button', { name: '许下终极誓约' });
+    await expect(proposeBtn).toBeVisible();
+    await proposeBtn.click();
+
+    const confirmBtn = dialog.getByRole('button', { name: '确认缔结挚爱' });
+    await expect(confirmBtn).toBeVisible();
+    await confirmBtn.click();
+
+    const ultimateBadge = dialog.locator('.th-high-bond-badge.is-ultimate');
+    await expect(ultimateBadge).toBeVisible();
+    await expect(ultimateBadge).toContainText('挚爱 · 此生挚爱');
+    await expect(dialog.locator('.th-bond-bonus-summary').first()).toContainText('2x');
+
+    expect(errors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+});
+

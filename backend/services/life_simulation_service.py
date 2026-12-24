@@ -352,6 +352,25 @@ def life_view(character):
     active_fest = active_festival_for_day(today)
     full_moon = is_full_moon_day(today)
     currency = float((character.get("inventory_state") or {}).get("currency", 0) or 0)
+    from backend.services.relationship_dynamics_service import can_propose_vow
+    from backend.services.relationship_service import ensure_relationship_progress
+
+    progress_map = ensure_relationship_progress(character)
+    vow_candidates = []
+    seen_candidates = set()
+    for npc_name in list(progress_map.keys()) + list((character.get("relationship_dimensions") or {}).keys()):
+        if not npc_name or npc_name in seen_candidates:
+            continue
+        seen_candidates.add(npc_name)
+        ok, _ = can_propose_vow(character, npc_name, check_cooldown=True)
+        if ok:
+            prog = progress_map.get(npc_name) or {}
+            vow_candidates.append({
+                "npc_name": npc_name,
+                "score": int(float(prog.get("score", 0) or 0)),
+                "stage": str(prog.get("stage") or "伴侣"),
+                "title": "终极誓约",
+            })
     return {"scene": scene, "day": today, "hour": now % 24,
             "currency": int(currency) if currency.is_integer() else round(currency, 2),
             "active_festival": active_fest,
@@ -365,6 +384,7 @@ def life_view(character):
                         for key, entries in state["diaries"].items() if any(entry.get("shared_with_player") for entry in entries)},
             "known_preferences": deepcopy(state["known_preferences"]),
             "proposals": [deepcopy(item) for item in character.get("relationship_proposals", []) if item.get("status") == "pending"],
+            "vow_candidates": vow_candidates,
             "relationships": deepcopy(character.get("relationship_dimensions", {}))}
 
 

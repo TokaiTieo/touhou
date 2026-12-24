@@ -884,6 +884,7 @@ def advance_incident_state(
     action_text: str,
     tasks_data: Optional[Dict] = None,
     battle_ruling: Optional[Dict] = None,
+    scene_npcs: Optional[list] = None,
 ) -> Dict[str, Any]:
     """Advance investigation, cumulative route weights, and base_hours threat escalation."""
     incident = ensure_incident_state(character, tasks_data)
@@ -923,7 +924,36 @@ def advance_incident_state(
     if any(word in text for word in INVESTIGATION_WORDS):
         skill = _number(state.get("调查熟练度"), 0)
         investigation_gain += 6 + min(6, skill / 20)
+        from backend.services.relationship_service import resolve_bond_bonuses
+
+        best_bond_bonus = 0
+        best_bond_name = ""
+        best_bond_stage = ""
+        if scene_npcs is not None:
+            candidate_names = [
+                str(npc.get("name") if isinstance(npc, dict) else npc).strip()
+                for npc in scene_npcs
+                if (isinstance(npc, dict) and npc.get("name")) or (isinstance(npc, str) and npc.strip())
+            ]
+        else:
+            candidate_names = list(
+                dict.fromkeys(
+                    list((character.get("relationship_progress") or {}).keys())
+                    + list((character.get("relationship_dimensions") or {}).keys())
+                )
+            )
+        for cand_name in candidate_names:
+            bonuses = resolve_bond_bonuses(character, cand_name)
+            inv_bonus = int(bonuses.get("investigation_bonus") or 0)
+            if inv_bonus > best_bond_bonus:
+                best_bond_bonus = inv_bonus
+                best_bond_name = cand_name
+                best_bond_stage = str(bonuses.get("stage") or "")
+
         # G-P1-2 faction_ally bond perk: +4 investigation progress when a faction ally is active
+        # Unified with 1x (+4%) / 2x (+8%) top/ultimate bond bonuses without double-stacking.
+        faction_bonus = 0
+        faction_ally_name = ""
         dynamics = character.get("relationship_dimensions") or {}
         if isinstance(dynamics, dict):
             allies = [
@@ -931,10 +961,29 @@ def advance_incident_state(
                 if isinstance(dyn, dict) and dyn.get("bond_archetype") == "faction_ally" and int(_number(dyn.get("bond_tier"), 0)) >= 1
             ]
             if allies:
-                investigation_gain += 4
+                faction_bonus = 4
+                faction_ally_name = allies[0]
+
+        if best_bond_bonus >= 8:
+            investigation_gain += best_bond_bonus
+            result.setdefault("bond_perk_notes", []).append(
+                f"挚爱「{best_bond_name}」与你心意相通并肩查案，异变调查度双倍额外 +{best_bond_bonus}%。"
+            )
+        elif best_bond_bonus >= 4 and best_bond_bonus >= faction_bonus:
+            investigation_gain += best_bond_bonus
+            if faction_ally_name and best_bond_name == faction_ally_name:
                 result.setdefault("bond_perk_notes", []).append(
-                    f"势力盟友「{allies[0]}」暗中调动情报网支援调查，异变调查度额外 +4%。"
+                    f"势力盟友「{faction_ally_name}」暗中调动情报网支援调查，异变调查度额外 +4%。"
                 )
+            else:
+                result.setdefault("bond_perk_notes", []).append(
+                    f"{best_bond_stage or '挚友'}「{best_bond_name}」并肩协查线索，异变调查度额外 +{best_bond_bonus}%。"
+                )
+        elif faction_bonus > 0:
+            investigation_gain += faction_bonus
+            result.setdefault("bond_perk_notes", []).append(
+                f"势力盟友「{faction_ally_name}」暗中调动情报网支援调查，异变调查度额外 +4%。"
+            )
     for update in result.get("task_updates") or []:
         if isinstance(update, dict) and update.get("action") in ("add", "update", "complete"):
             investigation_gain += 4

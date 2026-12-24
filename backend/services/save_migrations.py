@@ -236,7 +236,11 @@ def migrate_save_schema(character: Dict) -> bool:
             progress = rel_progress.get(name) if isinstance(rel_progress.get(name), dict) else {}
             dimensions = relationship_dimensions(character, name)
             label = str(progress.get("stage", "")) + str(rel_map.get(name, ""))
-            if any(word in label for word in ("恋人", "伴侣", "热恋", "深爱")):
+            if "挚爱" in label:
+                dimensions["status"] = "beloved"
+                dimensions["bond_archetype"] = "romance"
+                dimensions["bond_tier"] = 3
+            elif any(word in label for word in ("恋人", "伴侣", "道侣", "热恋", "深爱")):
                 dimensions["status"] = "legacy_confirmed"
         for event in _ensure_list(character, "open_events"):
             if isinstance(event, dict):

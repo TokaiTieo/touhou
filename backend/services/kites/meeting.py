@@ -5,7 +5,7 @@ from datetime import datetime
 
 from backend.services.character_fields_service import sync_derived_player_status
 from backend.services.conversation_archive_service import ensure_message_metadata
-from backend.services.game_rules import _active_duel_for, _eligible_assist_ally
+from backend.services.game_rules import _active_duel_for, _duel_assist_usage, _resolve_eligible_assist_ally
 from backend.services.kites import album, combat
 from backend.services.kites.stories import INVITES
 from backend.services.npc_identity_service import npc_registry
@@ -77,9 +77,16 @@ def view(character):
     if block or risk:
         options = [item for item in options if item["id"] == "leave"]
     prep = character.get("duel_preparation") or {}
+    ally_info = _resolve_eligible_assist_ally(character, present, actor) if duel else None
+    assist_count, assist_limit = _duel_assist_usage(duel, ally_info) if duel else (0, 1)
     return {
         "current": here, "people": people, "spool": album.shelf(saved), "epilogues": album.epilogues(saved),
-        "active": duel or None, "ally": _eligible_assist_ally(character, present, actor) if duel else None,
+        "active": duel or None,
+        "ally": ally_info["name"] if ally_info else None,
+        "ally_multiplier": int(ally_info["multiplier"]) if ally_info else 0,
+        "ally_stage": str(ally_info["stage"]) if ally_info else "",
+        "ally_assist_count": assist_count,
+        "ally_assist_limit": assist_limit,
         "minutes": round(HOURS * 60), "blocked": block, "risk": risk, "options": options, "cards": combat.cards(character),
         "prepared": bool(prep.get("observed_pattern") and safe_int(prep.get("turns_left")) > 0),
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),

@@ -1144,6 +1144,15 @@ body:not(.light-theme) .th-scene-heading h1 { text-shadow: none; }
     object-fit: cover;
     display: block;
 }
+.th-stage-portrait.is-bond-ultimate {
+    border-color: #b8255f;
+    box-shadow: 0 0 0 2px rgba(212, 160, 56, 0.6), 0 0 10px rgba(184, 37, 95, 0.38);
+}
+body:not(.light-theme) .th-stage-portrait.is-bond-ultimate,
+[data-theme="dark"] .th-stage-portrait.is-bond-ultimate {
+    border-color: #f472b6;
+    box-shadow: 0 0 0 2px rgba(245, 198, 120, 0.68), 0 0 12px rgba(244, 114, 182, 0.45);
+}
 .th-stage-portrait.is-bond-apex { border-color: #c88a2b; box-shadow: 0 0 0 2px rgba(200, 138, 43, 0.32); }
 .th-stage-portrait.is-bond-deep { border-color: #d1496f; box-shadow: 0 0 0 2px rgba(209, 73, 111, 0.25); }
 .th-stage-portrait.is-bond-warm { border-color: #4f8b6c; }
@@ -1414,6 +1423,18 @@ body:not(.light-theme) .th-duel-tags .th-duel-ally-badge.is-ally,
     border-color: rgba(159, 208, 245, 0.55);
     color: #9fd0f5;
 }
+.th-duel-tags .th-duel-ally-badge.is-ally.is-ultimate {
+    background: linear-gradient(135deg, rgba(184, 37, 95, 0.16), rgba(212, 160, 56, 0.2));
+    border-color: rgba(184, 37, 95, 0.68);
+    color: #7c133b;
+    font-weight: 700;
+}
+body:not(.light-theme) .th-duel-tags .th-duel-ally-badge.is-ally.is-ultimate,
+[data-theme="dark"] .th-duel-tags .th-duel-ally-badge.is-ally.is-ultimate {
+    background: linear-gradient(135deg, rgba(225, 79, 134, 0.3), rgba(245, 198, 120, 0.22));
+    border-color: rgba(247, 179, 206, 0.72);
+    color: #ffd6e7;
+}
 .th-duel-tags .th-duel-ally-badge.is-used {
     opacity: 0.72;
 }
@@ -1431,6 +1452,17 @@ body:not(.light-theme) .th-duel-tags .th-duel-ally-badge.is-ally,
 }
 .th-duel-assist:hover:not(:disabled) {
     background: linear-gradient(135deg, rgba(62, 117, 159, 0.34), rgba(79, 139, 108, 0.28));
+}
+.th-duel-assist.is-ultimate {
+    border-color: rgba(184, 37, 95, 0.78);
+    background: linear-gradient(135deg, rgba(184, 37, 95, 0.18), rgba(212, 160, 56, 0.22));
+    color: #7c133b;
+}
+body:not(.light-theme) .th-duel-assist.is-ultimate,
+[data-theme="dark"] .th-duel-assist.is-ultimate {
+    border-color: rgba(247, 179, 206, 0.78);
+    background: linear-gradient(135deg, rgba(225, 79, 134, 0.32), rgba(245, 198, 120, 0.24));
+    color: #ffd6e7;
 }
 .th-duel-assist:focus-visible {
     outline: 2px solid #3e759f;
@@ -1457,6 +1489,39 @@ body:not(.light-theme) .th-high-bond-badge,
     border-color: rgba(245, 198, 120, 0.55);
     background: rgba(245, 198, 120, 0.18);
     color: #f5c678;
+}
+.th-high-bond-badge.is-ultimate {
+    border-color: rgba(184, 37, 95, 0.72);
+    background: linear-gradient(135deg, rgba(184, 37, 95, 0.15), rgba(212, 160, 56, 0.2));
+    color: #7c133b;
+}
+body:not(.light-theme) .th-high-bond-badge.is-ultimate,
+[data-theme="dark"] .th-high-bond-badge.is-ultimate {
+    border-color: rgba(247, 179, 206, 0.74);
+    background: linear-gradient(135deg, rgba(225, 79, 134, 0.3), rgba(245, 198, 120, 0.22));
+    color: #ffd6e7;
+}
+.th-bond-bonus-summary {
+    display: block;
+    margin-top: 2px;
+    font-weight: 600;
+    color: var(--ink-muted, var(--ink));
+}
+.th-vow-btn {
+    border-color: rgba(184, 37, 95, 0.72) !important;
+    background: linear-gradient(135deg, rgba(184, 37, 95, 0.16), rgba(212, 160, 56, 0.2)) !important;
+    color: #7c133b !important;
+    font-weight: 700;
+}
+body:not(.light-theme) .th-vow-btn,
+[data-theme="dark"] .th-vow-btn {
+    border-color: rgba(247, 179, 206, 0.78) !important;
+    background: linear-gradient(135deg, rgba(225, 79, 134, 0.32), rgba(245, 198, 120, 0.24)) !important;
+    color: #ffd6e7 !important;
+}
+.th-life-list li.is-vow-proposal {
+    border-color: rgba(184, 37, 95, 0.45);
+    background: linear-gradient(135deg, rgba(184, 37, 95, 0.08), rgba(212, 160, 56, 0.08));
 }
 .th-high-bond-note {
     display: block;

@@ -84,7 +84,8 @@ export const KiteDialog = defineComponent({
                                         <span v-if="duel.graze_stacks">擦弹 ×{{ duel.graze_stacks }}</span>
                                         <span v-if="duel.adaptation_reset">已破适应</span>
                                         <span v-if="duel.counter_bonus">反制 +{{ duel.counter_bonus }}</span>
-                                        <span v-if="duel.ally_assist_used">援护已用</span>
+                                        <span v-if="duel.ally_assist_limit > 1 && !duel.ally_assist_used">挚爱援护 {{ Math.max(0, (duel.ally_assist_limit || 2) - (duel.ally_assist_count || 0)) }}/{{ duel.ally_assist_limit }}</span>
+                                        <span v-else-if="duel.ally_assist_used">援护已用</span>
                                     </div>
                                     <p v-if="result?.entry" class="kt-brief">{{ result.entry.content.split('\\n').at(-1) }}</p>
                                 </div>

@@ -51,6 +51,7 @@ def character_state(character):
             "relationship_progress": result.get("relationship_progress") or {},
             "relationships_map": result.get("relationships_map") or {},
             "relationship_dimensions": character.get("relationship_dimensions") or {},
+            "relationship_boundaries": character.get("relationship_boundaries") or {},
         }
         result["relationship_progress"] = ensure_relationship_progress(normalized_view)
         if "relationships_map" in result:

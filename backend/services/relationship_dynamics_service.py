@@ -64,7 +64,8 @@ BOND_ARCHETYPES = {
         "label": "恋心相许",
         "tier1_title": "心意相通",
         "tier2_title": "一生相伴",
-        "perk": "专属私密邀约、告白与长久相伴剧情",
+        "tier3_title": "此生挚爱",
+        "perk": "专属私密邀约、告白、长久相伴与终极挚爱誓约剧情",
     },
 }
 
@@ -97,11 +98,11 @@ def set_bond_archetype(character, npc_name, archetype):
     boundary = character.setdefault("relationship_boundaries", {}).setdefault(name, {})
     if archetype == "romance" and boundary.get("romance") == "closed":
         raise ValueError(f"你此前已与{name}约定保持非恋爱关系；如需发展知己/切磋/盟友关系可直接选择其他路线")
-    tier = 2 if score >= 75 else 1
+    tier = 3 if (archetype == "romance" and state.get("status") == "beloved" and score >= 96) else (2 if score >= 75 else 1)
     state["bond_archetype"] = archetype
     state["bond_tier"] = tier
     info = BOND_ARCHETYPES[archetype]
-    title = info["tier2_title"] if tier >= 2 else info["tier1_title"]
+    title = info.get("tier3_title", info["tier2_title"]) if tier >= 3 else (info["tier2_title"] if tier >= 2 else info["tier1_title"])
     if archetype != "romance" and state.get("status") == "unconfirmed":
         state["status"] = archetype
     try:
@@ -120,41 +121,160 @@ def set_bond_archetype(character, npc_name, archetype):
     }
 
 
+def _is_confirmed_partner_for_vow(character, name, state, progress) -> bool:
+    status = str(state.get("status") or "unconfirmed")
+    if status == "partner":
+        return True
+    if status == "legacy_confirmed":
+        stage = str((progress or {}).get("stage") or "")
+        map_att = str((character.get("relationships_map") or {}).get(name) or "").strip()
+        return stage in ("伴侣", "道侣") or map_att.startswith(("伴侣", "道侣"))
+    return False
+
+
+def can_propose_vow(character, npc_name, *, check_cooldown: bool = True):
+    """Return (eligible: bool, reason: str) for proposing the ultimate 挚爱 vow (kind='vow')."""
+    from backend.services.relationship_service import (
+        ULTIMATE_BOND_THRESHOLD,
+        ensure_relationship_progress,
+    )
+
+    name = canonical_npc_name(npc_name)
+    state = relationship_dimensions(character, name)
+    progress = ensure_relationship_progress(character).get(name, {})
+    boundary = character.get("relationship_boundaries", {}).get(name, {}) or {}
+    hour = absolute_hour(character)
+    score = max(
+        float(progress.get("score", 0) or 0),
+        float(state.get("familiarity", 0) or 0),
+    )
+
+    if state.get("status") == "beloved" and score >= ULTIMATE_BOND_THRESHOLD and boundary.get("romance") != "closed":
+        return False, f"已与{name}缔结「挚爱」终极誓约"
+    if boundary.get("romance") == "closed":
+        return False, f"你此前已与{name}约定保持非恋爱关系"
+    if not _is_confirmed_partner_for_vow(character, name, state, progress):
+        return False, f"需先与{name}确立「伴侣」关系，方可许下「终极誓约」"
+    if score < ULTIMATE_BOND_THRESHOLD:
+        return False, f"与{name}的好感需达到 {ULTIMATE_BOND_THRESHOLD} 才可许下「终极誓约」（当前 {int(score)}）"
+    if state.get("mood", 0) < -5:
+        return False, f"{name}此刻情绪低落，暂不适合提出终极誓约"
+    if check_cooldown and float(boundary.get("cooldown_until_hour", -1)) >= hour:
+        return False, "对方仍在冷静期中，请稍后再提出终极誓约"
+    proposals = character.get("relationship_proposals", [])
+    if any(item.get("npc_name") == name and item.get("status") == "pending" for item in proposals):
+        return False, f"与{name}尚有待回应的心意，请先完成回应"
+    return True, ""
+
+
+def initiate_vow_proposal(character, npc_name):
+    """Explicitly create a pending kind='vow' proposal for an eligible >=96 confirmed partner."""
+    name = canonical_npc_name(npc_name)
+    eligible, reason = can_propose_vow(character, name, check_cooldown=True)
+    if not eligible:
+        raise ValueError(reason)
+    hour = absolute_hour(character)
+    state = relationship_dimensions(character, name)
+    style = traits_for(name)["style"]
+    proposals = character.setdefault("relationship_proposals", [])
+    seed = f"{character.get('character_id')}|{name}|{hour}|vow|player"
+    proposal = {
+        **npc_identity(name),
+        "id": "rel_" + hashlib.sha256(seed.encode()).hexdigest()[:16],
+        "kind": "vow",
+        "style": style,
+        "status": "pending",
+        "hour": hour,
+        "initiated_by": "player",
+        "title": "终极誓约",
+        "description": f"你向{name}许下跨越幻想乡岁月的终极誓约——愿与彼此结为独一无二的「挚爱」，生死与共、永不相负。",
+    }
+    proposals.append(proposal)
+    character["relationship_proposals"] = proposals[-60:]
+    state["last_proposal_hour"] = hour
+    return proposal
+
+
 def get_bond_summary(character, npc_name):
     from backend.services.relationship_service import (
+        ULTIMATE_BOND_STAGE,
+        ULTIMATE_BOND_THRESHOLD,
         _stage_for_score,
         ensure_relationship_progress,
         high_bond_payoff,
+        resolve_bond_bonuses,
     )
 
     name = canonical_npc_name(npc_name)
     progress = ensure_relationship_progress(character).get(name, {})
     state = relationship_dimensions(character, name)
+    boundary = character.get("relationship_boundaries", {}).get(name, {}) or {}
+    romance_closed = boundary.get("romance") == "closed"
     score = max(
         float(progress.get("score", 0) or 0),
         float(state.get("familiarity", 0) or 0),
     )
     stage = str(progress.get("stage") or _stage_for_score(score))
-    if state.get("status") in ("lover", "partner", "legacy_confirmed"):
-        stage = "伴侣" if state.get("status") == "partner" else ("恋人" if state.get("status") == "lover" else (stage or "恋人"))
-    payoff = high_bond_payoff(stage, score)
+    status = str(state.get("status") or "unconfirmed")
+    if not romance_closed:
+        if status == "beloved":
+            stage = ULTIMATE_BOND_STAGE if score >= ULTIMATE_BOND_THRESHOLD else ("伴侣" if score >= 70 else _stage_for_score(score))
+        elif status == "partner":
+            stage = "伴侣"
+        elif status == "lover":
+            stage = "恋人"
+        elif status == "legacy_confirmed":
+            stage = stage or "恋人"
+            if stage == ULTIMATE_BOND_STAGE and score < ULTIMATE_BOND_THRESHOLD:
+                stage = "伴侣" if score >= 70 else _stage_for_score(score)
+    elif stage in ("恋人", "伴侣", "道侣", ULTIMATE_BOND_STAGE):
+        stage = _stage_for_score(score)
+    payoff = high_bond_payoff(stage, score, status="" if romance_closed else status)
+    bonuses = resolve_bond_bonuses(character, name)
     archetype = str(state.get("bond_archetype") or "")
-    tier = (2 if score >= 75 else 1) if (archetype and score >= 45) else int(state.get("bond_tier") or 0)
-    if archetype and tier != state.get("bond_tier"):
-        state["bond_tier"] = tier
+    if not romance_closed and status == "beloved" and score >= ULTIMATE_BOND_THRESHOLD:
+        archetype = "romance"
+        tier = 3
+        state["bond_archetype"] = "romance"
+        state["bond_tier"] = 3
+    else:
+        tier = (2 if score >= 75 else 1) if (archetype and score >= 45) else int(state.get("bond_tier") or 0)
+        if archetype and tier != state.get("bond_tier"):
+            state["bond_tier"] = tier
     info = BOND_ARCHETYPES.get(archetype)
+    title = (
+        (info.get("tier3_title", info["tier2_title"]) if tier >= 3 else (info["tier2_title"] if tier >= 2 else info["tier1_title"]))
+        if info
+        else ""
+    )
+    vow_ok, vow_reason = can_propose_vow(character, name, check_cooldown=True)
+    pending_vow = next(
+        (
+            item
+            for item in character.get("relationship_proposals", [])
+            if item.get("npc_name") == name and item.get("status") == "pending" and item.get("kind") == "vow"
+        ),
+        None,
+    )
     return {
         "npc_name": name,
         "score": int(score),
         "stage": stage,
+        "status": status,
         "bond_archetype": archetype,
         "bond_tier": tier,
-        "title": (info["tier2_title"] if tier >= 2 else info["tier1_title"]) if info else "",
+        "title": title,
         "perk": info["perk"] if info else "",
         "can_choose_track": score >= 45 or bool(character.get("gm_mode")),
         "high_bond_unlocked": payoff["unlocked"],
         "high_bond_badge": payoff["badge"],
         "high_bond_note": payoff["note"],
+        "bond_tier_label": bonuses["tier"],
+        "bond_multiplier": bonuses["multiplier"],
+        "bond_bonus_summary": bonuses["summary"],
+        "can_propose_vow": vow_ok,
+        "vow_block_reason": "" if (vow_ok or pending_vow) else vow_reason,
+        "pending_vow_id": pending_vow["id"] if pending_vow else "",
     }
 
 
@@ -220,7 +340,12 @@ def propose_relationship(character, names):
         if score < threshold:
             continue
         state["romantic_interest"] = max(state["romantic_interest"], min(100, score - 20))
-        if state["status"] in ("lover", "partner"):
+        progress = character.get("relationship_progress", {}).get(name, {})
+        if state["status"] == "beloved":
+            kind = "invitation"
+        elif _is_confirmed_partner_for_vow(character, name, state, progress) and score >= 96:
+            kind = "vow"
+        elif state["status"] in ("lover", "partner"):
             kind = "deepen" if state["shared_events"] >= 3 and state["closeness"] >= 8 else "invitation"
         elif state["shared_events"] >= (2 if style == "主动" else 3) and state["trust"] >= 6:
             kind = "confession"
@@ -237,9 +362,16 @@ def propose_relationship(character, names):
             description = f"{name}认真地向你表达了超出朋友的心意，希望知道你是否愿意交往。"
         elif kind == "deepen":
             description = f"{name}与你商量今后更长久的相伴，等待你的回应。"
+        elif kind == "vow":
+            description = f"{name}凝视着你的双眼，轻声许下跨越幻想乡岁月的终极誓约——愿与你结为彼此唯一的「挚爱」，生死与共、永不相负。"
         proposal = {**npc_identity(name), "id": "rel_" + hashlib.sha256(seed.encode()).hexdigest()[:16],
                     "kind": kind, "style": style, "status": "pending", "hour": hour,
-                    "title": {"invitation": "想和你单独相处", "confession": "想认真说出的心意", "deepen": "关于今后的约定"}[kind],
+                    "title": {
+                        "invitation": "想和你单独相处",
+                        "confession": "想认真说出的心意",
+                        "deepen": "关于今后的约定",
+                        "vow": "终极誓约",
+                    }[kind],
                     "description": description}
         proposals.append(proposal)
         character["relationship_proposals"] = proposals[-60:]
@@ -256,9 +388,29 @@ def respond_relationship(character, proposal_id, choice):
         raise ValueError("这份心意已经回应或不在当前时间线")
     name = proposal.get("npc_storage_key") or proposal["npc_name"]
     state = relationship_dimensions(character, name)
+    boundary = character.setdefault("relationship_boundaries", {}).setdefault(name, {})
+    if choice == "accept" and proposal.get("kind") == "vow":
+        from backend.services.relationship_service import (
+            ULTIMATE_BOND_STAGE,
+            ULTIMATE_BOND_THRESHOLD,
+            _apply_high_bond_metadata,
+            ensure_relationship_progress,
+        )
+
+        progress_entry = ensure_relationship_progress(character).get(name, {})
+        current_score = max(
+            float(progress_entry.get("score", 0) or 0),
+            float(state.get("familiarity", 0) or 0),
+        )
+        if boundary.get("romance") == "closed":
+            raise ValueError(f"你此前已与{name}约定保持非恋爱关系，无法缔结终极誓约")
+        if not (_is_confirmed_partner_for_vow(character, name, state, progress_entry) or state.get("status") == "beloved"):
+            raise ValueError(f"需先与{name}确立「伴侣」关系，方可缔结「终极誓约」")
+        if current_score < ULTIMATE_BOND_THRESHOLD:
+            raise ValueError(f"与{name}的好感需保持在 {ULTIMATE_BOND_THRESHOLD} 以上才可缔结「挚爱」誓约")
+
     proposal["status"] = {"accept": "accepted", "decline": "declined", "friendship": "friendship"}[choice]
     proposal["responded_hour"] = absolute_hour(character)
-    boundary = character.setdefault("relationship_boundaries", {}).setdefault(name, {})
     if choice == "accept":
         record_shared_experience(character, name, proposal_id, "relationship_response")
         score = max(
@@ -278,14 +430,66 @@ def respond_relationship(character, proposal_id, choice):
             except Exception as exc:
                 from backend.utils.runtime_diagnostics import record_suppressed_error
                 record_suppressed_error("relationship_dynamics.codex_invite", exc)
+        elif proposal["kind"] == "vow":
+            from backend.services.relationship_service import (
+                ULTIMATE_BOND_STAGE,
+                ULTIMATE_BOND_THRESHOLD,
+                _absolute_hour,
+                _apply_high_bond_metadata,
+                _history_sort_key,
+                build_relationship_string,
+            )
+            from datetime import datetime
+
+            final_score = max(score, float(ULTIMATE_BOND_THRESHOLD))
+            state["status"] = "beloved"
+            state["bond_archetype"] = "romance"
+            state["bond_tier"] = 3
+            state["familiarity"] = min(100, final_score)
+            boundary.update(romance="open", last_signal="consent")
+            attitude = f"{ULTIMATE_BOND_STAGE}(缔结终极誓约，此生相守)"
+            character.setdefault("relationships_map", {})[name] = attitude
+            prog_entry = character.setdefault("relationship_progress", {}).setdefault(name, {})
+            prog_entry.update(
+                score=final_score,
+                stage=ULTIMATE_BOND_STAGE,
+                attitude=attitude,
+                reason="缔结终极誓约，此生相守",
+            )
+            _apply_high_bond_metadata(prog_entry, ULTIMATE_BOND_STAGE, final_score, status="beloved")
+            history = character.setdefault("relationships_history", [])
+            time_info = character.get("time") or {}
+            day = max(1, int(float(time_info.get("current_day", 1) or 1)))
+            cur_hour = time_info.get("current_hour", 0)
+            history.append({
+                "day": day,
+                "hour": cur_hour,
+                "absolute_hour": _absolute_hour(character, current_hour=cur_hour, day=day),
+                "content": build_relationship_string(character["relationships_map"]),
+                "timestamp": datetime.now().isoformat(),
+            })
+            character["relationships_history"] = sorted(
+                history, key=_history_sort_key, reverse=True
+            )[:20]
+            try:
+                from backend.services.codex_service import record_bond_milestone
+                record_bond_milestone(name, f"top_bond:{ULTIMATE_BOND_STAGE}", character=character)
+                record_bond_milestone(name, "romance:beloved", character=character)
+            except Exception as exc:
+                from backend.utils.runtime_diagnostics import record_suppressed_error
+                record_suppressed_error("relationship_dynamics.codex_beloved", exc)
         elif proposal["kind"] in ("confession", "deepen"):
+            from backend.services.relationship_service import _apply_high_bond_metadata
+
             state["status"] = "partner" if proposal["kind"] == "deepen" else "lover"
             state["bond_archetype"] = "romance"
             state["bond_tier"] = max(int(state.get("bond_tier") or 0), 2 if proposal["kind"] == "deepen" else computed_tier)
             boundary.update(romance="open", last_signal="consent")
             label = "伴侣" if state["status"] == "partner" else "恋人"
             character.setdefault("relationships_map", {})[name] = label
-            character.setdefault("relationship_progress", {}).setdefault(name, {}).update(stage=label, attitude=label)
+            prog_entry = character.setdefault("relationship_progress", {}).setdefault(name, {})
+            prog_entry.update(stage=label, attitude=label)
+            _apply_high_bond_metadata(prog_entry, label, score, status=state["status"])
             try:
                 from backend.services.codex_service import record_bond_milestone
                 record_bond_milestone(name, "romance:" + state["status"], character=character)
@@ -313,14 +517,21 @@ def relationship_context(character, names):
     for name in dict.fromkeys(filter(None, names)):
         state = relationship_dimensions(character, name)
         prog = progress_map.get(name, {}) if isinstance(progress_map, dict) else {}
+        boundary = (character.get("relationship_boundaries") or {}).get(name) or {}
+        romance_closed = isinstance(boundary, dict) and boundary.get("romance") == "closed"
         score = max(float(prog.get("score", 0) or 0), float(state.get("familiarity", 0) or 0))
         stage = str(prog.get("stage") or _stage_for_score(score))
         bond_label = BOND_ARCHETYPES.get(state.get("bond_archetype") or "", {}).get("label", "未定向")
         lines.append(f"{name} [NPC ID: {state['npc_id'] or '未登记'}]：关系阶段={stage}；性格表达={traits_for(name)['style']}；"
                      f"熟悉={state['familiarity']}，信任={state['trust']}，亲近={state['closeness']}，"
                      f"恋爱意愿={state['romantic_interest']}，当前心情={state['mood']}；确认状态={state['status']}；羁绊路线={bond_label}")
-        payoff = high_bond_payoff(stage, score)
-        if payoff["unlocked"] and score >= TOP_BOND_THRESHOLD:
+        payoff = high_bond_payoff(stage, score, status="" if romance_closed else str(state.get("status") or ""))
+        if payoff["tier"] == "ultimate":
+            lines.append(
+                f"【究极羁绊·挚爱（此生挚爱·双倍羁绊）】{name}已与你缔结跨越岁月的终极誓约（好感 {int(score)}）："
+                f"彼此是幻想乡中独一无二的挚爱，在日常同游、心事吐露、符卡双倍援护与异变协查中展露毫无保留的深情与默契。"
+            )
+        elif payoff["unlocked"] and score >= TOP_BOND_THRESHOLD:
             lines.append(
                 f"【最高羁绊·{stage}（{payoff['badge']}）】{name}与你已是幻想乡中难得的{stage}（好感 {int(score)}）："
                 f"可自然分享平日不对外人道的心事与隐秘传闻、在危急时主动援手；未确认恋爱前仍须严守恋爱边界。"
@@ -346,9 +557,9 @@ def respond_from_text(character, text, npc_name):
         return None
     if re.search(r"只做朋友|保持朋友|普通朋友", text):
         choice = "friendship"
-    elif re.search(r"暂不接受|不接受|拒绝.*(?:邀约|告白)|还没准备好", text):
+    elif re.search(r"暂不接受|不接受|拒绝.*(?:邀约|告白|誓约)|还没准备好", text):
         choice = "decline"
-    elif re.search(r"我也喜欢你|接受(?:你|这份|这次|这场)?(?:的)?(?:邀约|邀请|告白|心意)|我愿意(?:和你|与你|成为|做你)", text):
+    elif re.search(r"我也喜欢你|接受(?:你|这份|这次|这场)?(?:的)?(?:邀约|邀请|告白|心意|誓约)|我愿意(?:和你|与你|成为|做你|许下|缔结)|结为挚爱|此生挚爱", text):
         choice = "accept"
     else:
         return None

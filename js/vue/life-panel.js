@@ -254,10 +254,22 @@ export default defineComponent({
                     <div class="th-life-actions"><button type="button" :disabled="disabled" @click="respondAgent(item.id, 'accept')">接受</button><button type="button" :disabled="disabled" @click="respondAgent(item.id, 'reject')">婉拒</button></div>
                 </li></ul>
                 <p v-if="!data.proposals.length && !(agent?.pending?.length)" class="th-empty">尚无待回应的心意</p>
-                <ul class="th-life-list"><li v-for="proposal in data.proposals" :key="proposal.id">
+                <ul class="th-life-list"><li v-for="proposal in data.proposals" :key="proposal.id" :class="{ 'is-vow-proposal': proposal.kind === 'vow' }">
                     <strong>{{ proposal.npc_name }} · {{ softenPublicText(proposal.title) }}</strong><p>{{ softenPublicText(proposal.description) }}</p>
-                    <div class="th-life-actions"><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'accept'})">接受</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'decline'})">暂不接受</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'friendship'})">保持朋友</button></div>
+                    <div class="th-life-actions"><button type="button" :class="{ 'th-vow-btn': proposal.kind === 'vow' }" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'accept'})">{{ proposal.kind === 'vow' ? '确认缔结挚爱' : '接受' }}</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'decline'})">暂不接受</button><button type="button" :disabled="disabled" @click="command({command:'relationship',target:proposal.id,choice:'friendship'})">保持朋友</button></div>
                 </li></ul>
+                <template v-if="data.vow_candidates?.length">
+                    <h4>终极誓约</h4>
+                    <ul class="th-life-list">
+                        <li v-for="cand in data.vow_candidates" :key="'vow:' + cand.npc_name" class="is-vow-proposal">
+                            <strong>{{ cand.npc_name }} · 终极誓约可缔结</strong>
+                            <small>好感 {{ cand.score }} · 已确立「{{ cand.stage }}」关系，可许下终极誓约结为「挚爱」（双倍羁绊加成）</small>
+                            <div class="th-life-actions">
+                                <button type="button" class="th-vow-btn" :disabled="disabled" @click="command({command:'propose_vow',target:cand.npc_name})">向 {{ cand.npc_name }} 许下终极誓约</button>
+                            </div>
+                        </li>
+                    </ul>
+                </template>
                 <h3>日历与约定</h3>
                 <ul class="th-life-list"><li v-for="festival in data.festivals" :key="festival.id"><strong>第{{ festival.day }}天 · {{ festival.title }}</strong><small>{{ festival.scene }}</small></li></ul>
                 <form class="th-life-form" @submit.prevent="appoint">

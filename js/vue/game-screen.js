@@ -57,6 +57,7 @@ function relationshipRingTone(speaker) {
     const rel = String(state.currentSession.relationshipsMap?.[speaker] || '').trim();
     const stage = String(state.currentSession.relationshipProgress?.[speaker]?.stage || '').trim();
     const combined = `${rel} ${stage}`;
+    if (stage === '挚爱' || /^挚爱/.test(rel) || combined.includes('挚爱')) return 'is-bond-ultimate';
     if (
         stage === '恋人' || stage === '伴侣' || stage === '道侣' ||
         /^(?:恋人|伴侣|道侣|热恋|深爱)/.test(rel)
@@ -121,6 +122,10 @@ function buildSuggestions() {
             { label: '收手', mark: '止', panel: 'kites', request: { leave: true }, title: '确认是否停战撤离' }
         ];
         const opponent = duel.opponent || npc?.name || '对手';
+        const assistLimit = Math.max(1, Number(duel.ally_assist_limit || 1));
+        const assistCount = Number(duel.ally_assist_count ?? (duel.ally_assist_used ? assistLimit : 0));
+        const assistRemaining = Math.max(0, assistLimit - assistCount);
+        const isUltimateAlly = Number(duel.eligible_ally_multiplier || 0) >= 2 || duel.eligible_ally_stage === '挚爱';
         return [
             {
                 label: '擦弹逼近',
@@ -148,9 +153,11 @@ function buildSuggestions() {
                     : `放缓弹幕密度与${opponent}边打边谈，按符卡规则寻求体面和解`,
                 speech: duel.phase >= 2 ? '这一击就是终符——接招吧！' : '差不多点到为止，不如坐下来谈谈？'
             },
-            ...(duel.eligible_ally && !duel.ally_assist_used ? [{
-                label: `盟友援护·${duel.eligible_ally}`,
-                mark: '援',
+            ...(duel.eligible_ally && assistRemaining > 0 ? [{
+                label: isUltimateAlly
+                    ? `挚爱援护·${duel.eligible_ally} (${assistRemaining}/${assistLimit})`
+                    : `盟友援护·${duel.eligible_ally}`,
+                mark: isUltimateAlly ? '挚' : '援',
                 action: `呼唤在场的${duel.eligible_ally}施展盟友援护，协同打乱${opponent}的适应节奏`,
                 speech: `${duel.eligible_ally}，助我一臂之力！`
             }] : [])
@@ -1011,10 +1018,22 @@ export const GameScreen = defineComponent({
             const d = state.currentSession.activeDuel;
             return d && d.status === 'active' ? d : null;
         });
+        const allyAssistLimit = computed(() => Math.max(1, Number(activeDuel.value?.ally_assist_limit || 1)));
+        const allyAssistCount = computed(() => {
+            const d = activeDuel.value;
+            if (!d) return 0;
+            return Number(d.ally_assist_count ?? (d.ally_assist_used ? allyAssistLimit.value : 0));
+        });
+        const allyAssistRemaining = computed(() => Math.max(0, allyAssistLimit.value - allyAssistCount.value));
         const eligibleAlly = computed(() => {
             const d = activeDuel.value;
-            if (!d || d.ally_assist_used) return '';
+            if (!d || allyAssistRemaining.value <= 0) return '';
             return String(d.eligible_ally || '').trim();
+        });
+        const eligibleAllyUltimate = computed(() => {
+            const d = activeDuel.value;
+            if (!d) return false;
+            return Number(d.eligible_ally_multiplier || 0) >= 2 || d.eligible_ally_stage === '挚爱';
         });
         const duelAssistBusy = ref(false);
         const spellcardLoadout = computed(() => Array.isArray(state.currentSession.spellcardLoadout) ? state.currentSession.spellcardLoadout : []);
@@ -1347,7 +1366,12 @@ export const GameScreen = defineComponent({
                     `${ally}，助我一臂之力！`
                 );
                 playSfx('spellcard');
-                showToast(`已填入「${ally}」盟友援护行动`, 1800);
+                showToast(
+                    eligibleAllyUltimate.value
+                        ? `已填入挚爱「${ally}」双倍援护行动`
+                        : `已填入「${ally}」盟友援护行动`,
+                    1800
+                );
             } finally {
                 window.setTimeout(() => { duelAssistBusy.value = false; }, 220);
             }
@@ -1479,7 +1503,7 @@ export const GameScreen = defineComponent({
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
 
         return {
-            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, duelAssistBusy, earlier, earlierLoading, eligibleAlly, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, allyAssistCount, allyAssistLimit, allyAssistRemaining, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, duelAssistBusy, earlier, earlierLoading, eligibleAlly, eligibleAllyUltimate, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1553,10 +1577,10 @@ export const GameScreen = defineComponent({
                         <span v-if="activeDuel.observed_pattern" class="is-ready">已识破弹道</span>
                         <span v-if="activeDuel.graze_stacks">擦弹 ×{{ activeDuel.graze_stacks }}</span>
                         <span v-if="activeDuel.adaptation_reset">已破对手适应</span>
-                        <span v-if="eligibleAlly" class="th-duel-ally-badge is-ally">盟友可援护 · {{ eligibleAlly }}</span>
-                        <span v-else-if="activeDuel.ally_assist_used" class="th-duel-ally-badge is-used">援护已用{{ activeDuel.assist_ally ? ' · ' + activeDuel.assist_ally : '' }}</span>
-                        <button v-if="eligibleAlly" type="button" class="th-duel-assist" :disabled="duelAssistBusy || gameUi.inputDisabled"
-                                :aria-label="'呼唤盟友' + eligibleAlly + '援护'" @click="triggerAllyAssist">盟友援护 · {{ eligibleAlly }}</button>
+                        <span v-if="eligibleAlly" class="th-duel-ally-badge is-ally" :class="{ 'is-ultimate': eligibleAllyUltimate }">{{ eligibleAllyUltimate ? '挚爱可援护' : '盟友可援护' }} · {{ eligibleAlly }}{{ allyAssistLimit > 1 ? ' (' + allyAssistRemaining + '/' + allyAssistLimit + ')' : '' }}</span>
+                        <span v-else-if="activeDuel.ally_assist_used" class="th-duel-ally-badge is-used">援护已用{{ activeDuel.assist_ally ? ' · ' + activeDuel.assist_ally : '' }}{{ allyAssistLimit > 1 ? ' (' + allyAssistCount + '/' + allyAssistLimit + ')' : '' }}</span>
+                        <button v-if="eligibleAlly" type="button" class="th-duel-assist" :class="{ 'is-ultimate': eligibleAllyUltimate }" :disabled="duelAssistBusy || gameUi.inputDisabled"
+                                :aria-label="(eligibleAllyUltimate ? '呼唤挚爱' : '呼唤盟友') + eligibleAlly + '援护'" @click="triggerAllyAssist">{{ eligibleAllyUltimate ? '挚爱援护' : '盟友援护' }} · {{ eligibleAlly }}{{ allyAssistLimit > 1 ? ' (' + allyAssistRemaining + '/' + allyAssistLimit + ')' : '' }}</button>
                         <button type="button" class="th-duel-retreat kt-resume" @click="openAppModal('kites')">看战术</button>
                         <button type="button" class="th-duel-retreat" @click="retreatFromDuel">停战撤离</button>
                     </div>
