@@ -419,6 +419,7 @@ export const DetailDialog = defineComponent({
                                     <span v-if="info.high_bond_unlocked && info.high_bond_badge" class="th-high-bond-badge"
                                           :class="{ 'is-ultimate': info.stage === '挚爱' || info.bond_tier_label === 'ultimate' || info.bond_multiplier >= 2 }"
                                           :title="info.high_bond_note || ''">{{ info.stage || '挚友' }} · {{ info.high_bond_badge }}</span>
+                                    <span v-if="info.affinity_locked" class="th-bond-lock-pill" title="已缔结终极誓约，好感只增不减">好感锁定不降</span>
                                     <small>好感 {{ info.score }} · {{ info.title || '未定向' }}</small>
                                     <small v-if="info.bond_bonus_summary" class="th-bond-bonus-summary">{{ info.bond_bonus_summary }}</small>
                                     <small v-if="info.high_bond_unlocked && info.high_bond_note" class="th-high-bond-note">{{ info.high_bond_note }}</small>

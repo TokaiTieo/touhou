@@ -282,6 +282,7 @@ test('ultimate 挚爱 bond tier renders portrait ring, 2/2 duel HUD, and complet
             body: JSON.stringify({
                 character_data: {
                     save_version: 14,
+                    gm_mode: true,
                     profile: {
                         name: 'E2E誓约导入旅人',
                         gender: '女',
@@ -349,7 +350,31 @@ test('ultimate 挚爱 bond tier renders portrait ring, 2/2 duel HUD, and complet
     const ultimateBadge = dialog.locator('.th-high-bond-badge.is-ultimate');
     await expect(ultimateBadge).toBeVisible();
     await expect(ultimateBadge).toContainText('挚爱 · 此生挚爱');
+    await expect(dialog.locator('.th-bond-lock-pill')).toBeVisible();
+    await expect(dialog.locator('.th-bond-lock-pill')).toHaveText('好感锁定不降');
     await expect(dialog.locator('.th-bond-bonus-summary').first()).toContainText('2x');
+    await expect(dialog.locator('.th-bond-bonus-summary').first()).toContainText('好感锁定不降');
+
+    // Verify live backend enforces no-decay on active 挚爱 even under hostile relationship update
+    const charId = imported.body.character_id;
+    const lockedRes = await page.evaluate(async ({ reqHeaders, cid }) => {
+        const res = await fetch('/api/ghost/producer_console/set_relationship', {
+            method: 'POST',
+            headers: reqHeaders,
+            body: JSON.stringify({
+                character_id: cid,
+                npc_name: '雾雨魔理沙',
+                attitude: '冷淡',
+                reason: 'E2E验证挚爱不降好感'
+            })
+        });
+        return { status: res.status, body: await res.json() };
+    }, { reqHeaders: headers, cid: charId });
+    expect(lockedRes.status).toBe(200);
+    expect(lockedRes.body.relationship_progress['雾雨魔理沙'].stage).toBe('挚爱');
+    expect(lockedRes.body.relationship_progress['雾雨魔理沙'].score).toBeGreaterThanOrEqual(97);
+    expect(lockedRes.body.relationship_progress['雾雨魔理沙'].high_bond_affinity_locked).toBe(true);
+    expect(lockedRes.body.relationships['雾雨魔理沙'].startsWith('挚爱(')).toBe(true);
 
     expect(errors).toEqual([]);
     expect(consoleErrors).toEqual([]);

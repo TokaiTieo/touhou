@@ -263,7 +263,7 @@ export default defineComponent({
                     <ul class="th-life-list">
                         <li v-for="cand in data.vow_candidates" :key="'vow:' + cand.npc_name" class="is-vow-proposal">
                             <strong>{{ cand.npc_name }} · 终极誓约可缔结</strong>
-                            <small>好感 {{ cand.score }} · 已确立「{{ cand.stage }}」关系，可许下终极誓约结为「挚爱」（双倍羁绊加成）</small>
+                            <small>好感 {{ cand.score }} · 已确立「{{ cand.stage }}」关系，可许下终极誓约结为「挚爱」（双倍羁绊加成 · 好感锁定不降）</small>
                             <div class="th-life-actions">
                                 <button type="button" class="th-vow-btn" :disabled="disabled" @click="command({command:'propose_vow',target:cand.npc_name})">向 {{ cand.npc_name }} 许下终极誓约</button>
                             </div>

@@ -64,6 +64,8 @@ def mature_context_allowed(character: Dict, npc_name: str, npc_profile: Dict = N
 
 
 def observe_relationship_boundaries(character: Dict, npc_name: str, interaction_text: str) -> Dict:
+    from backend.services.relationship_service import is_beloved_locked
+
     text = str(interaction_text or "")
     boundaries = character.setdefault("relationship_boundaries", {})
     boundary = boundaries.setdefault(npc_name, {
@@ -73,6 +75,13 @@ def observe_relationship_boundaries(character: Dict, npc_name: str, interaction_
     })
     relationship_context = any(word in text for word in RELATIONSHIP_WORDS + MATURE_CUES)
     if relationship_context and any(word in text for word in REFUSAL_WORDS):
+        if is_beloved_locked(character, npc_name):
+            # Active 挚爱 only exits romance via explicit player-initiated breakup (choice="friendship"),
+            # never silently from incidental chat phrasing; still honor mature-content boundaries.
+            if any(word in text for word in MATURE_CUES):
+                boundary["mature"] = "closed"
+                boundary["updated_at"] = datetime.now().isoformat()
+            return boundary
         boundary["romance"] = "closed"
         boundary["mature"] = "closed"
         boundary["cooldown_until_hour"] = _absolute_hour(character) + 24
@@ -94,10 +103,35 @@ def relationship_update_policy(
     requested_score: float,
     interaction_text: str,
 ) -> Dict:
+    from backend.services.relationship_service import beloved_score_floor, is_beloved_locked
+
     boundary = character.setdefault("relationship_boundaries", {}).get(npc_name, {})
     text = str(interaction_text or "")
+    beloved_locked = is_beloved_locked(character, npc_name)
+    floor = max(float(old_score or 0), beloved_score_floor(character, npc_name)) if beloved_locked else None
+    if floor is not None:
+        floor = min(100.0, floor)
     if character.get("gm_mode"):
+        if beloved_locked and floor is not None and requested_score < floor:
+            return {"score": floor, "clamped": True, "reason": "beloved_affinity_locked", "affinity_locked": True}
         return {"score": requested_score, "clamped": False, "reason": "producer_override"}
+    if beloved_locked and floor is not None:
+        if requested_score <= floor:
+            return {
+                "score": floor,
+                "clamped": requested_score < floor,
+                "reason": "beloved_affinity_locked" if requested_score < floor else "accepted",
+                "affinity_locked": True,
+            }
+        explicit = any(word in text for word in CONSENT_WORDS + ("承诺", "告白"))
+        maximum_gain = 18 if explicit else 12
+        score = min(100.0, requested_score, floor + maximum_gain)
+        return {
+            "score": score,
+            "clamped": score != requested_score,
+            "reason": "paced_progression" if score != requested_score else "accepted",
+            "affinity_locked": True,
+        }
     if boundary.get("last_signal") == "refusal" and _number(boundary.get("cooldown_until_hour"), 0) >= _absolute_hour(character):
         is_explicit_refusal_turn = any(word in text for word in REFUSAL_WORDS)
         # A high model-suggested score is not evidence of a romantic advance.

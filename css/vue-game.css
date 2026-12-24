@@ -1501,6 +1501,24 @@ body:not(.light-theme) .th-high-bond-badge.is-ultimate,
     background: linear-gradient(135deg, rgba(225, 79, 134, 0.3), rgba(245, 198, 120, 0.22));
     color: #ffd6e7;
 }
+.th-bond-lock-pill {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    border: 1px solid rgba(154, 42, 86, 0.48);
+    background: rgba(184, 37, 95, 0.09);
+    color: #7c133b;
+}
+body:not(.light-theme) .th-bond-lock-pill,
+[data-theme="dark"] .th-bond-lock-pill {
+    border-color: rgba(247, 179, 206, 0.62);
+    background: rgba(225, 79, 134, 0.22);
+    color: #ffe0ed;
+}
 .th-bond-bonus-summary {
     display: block;
     margin-top: 2px;

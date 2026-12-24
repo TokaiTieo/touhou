@@ -85,15 +85,16 @@ def high_bond_payoff(stage: str, score: float, status: str = "") -> Dict:
             "stage": ULTIMATE_BOND_STAGE,
             "tier": "ultimate",
             "multiplier": 2,
+            "affinity_locked": True,
             "badge": "此生挚爱",
             "note": (
-                "已缔结终极誓约「挚爱」（双倍羁绊 2x）：符卡对决每场可援护 2 次（中段 +12 / 终符 +16 / 疲劳 1）、"
+                "已缔结终极誓约「挚爱」（双倍羁绊 2x · 好感锁定不降）：好感度只增不减；符卡对决每场可援护 2 次（中段 +12 / 终符 +16 / 疲劳 1）、"
                 "休憩疲劳恢复提升至 -32、同场每回合 +6 结界共鸣、异变调查额外 +8%。"
             ),
         }
     unlocked = numeric_score >= TOP_BOND_THRESHOLD or stage in (TOP_BOND_STAGE, "恋人", "伴侣", "道侣")
     if not unlocked:
-        return {"unlocked": False, "stage": stage, "tier": "none", "multiplier": 0, "badge": "", "note": ""}
+        return {"unlocked": False, "stage": stage, "tier": "none", "multiplier": 0, "affinity_locked": False, "badge": "", "note": ""}
     mult = 1 if numeric_score >= TOP_BOND_THRESHOLD else 0
     if stage in ("伴侣", "道侣"):
         badge = "一生相伴"
@@ -121,6 +122,7 @@ def high_bond_payoff(stage: str, score: float, status: str = "") -> Dict:
         "stage": stage,
         "tier": "top" if mult >= 1 else "romance",
         "multiplier": mult,
+        "affinity_locked": False,
         "badge": badge,
         "note": note,
     }
@@ -216,6 +218,23 @@ def _npc_bond_snapshot(character: Dict, npc_name: str) -> Dict:
     }
 
 
+def is_beloved_locked(character: Dict, npc_name: str) -> bool:
+    """Return True when the NPC is in active 挚爱 and their affinity score cannot decay."""
+    if not isinstance(character, dict) or not npc_name:
+        return False
+    return bool(_npc_bond_snapshot(character, npc_name)["is_beloved"])
+
+
+def beloved_score_floor(character: Dict, npc_name: str) -> float:
+    """Return the non-decaying score floor for an active 挚爱 NPC, or -100.0 otherwise."""
+    if not isinstance(character, dict) or not npc_name:
+        return -100.0
+    snap = _npc_bond_snapshot(character, npc_name)
+    if not snap["is_beloved"]:
+        return -100.0
+    return min(100.0, max(float(snap["score"] or 0), float(ULTIMATE_BOND_THRESHOLD)))
+
+
 def bond_tier_multiplier(character: Dict, npc_name: str) -> int:
     """Unified bond gameplay multiplier: 2 for confirmed 挚爱 (>=96), 1 for 挚友 or >=88 confirmed romance, else 0."""
     if not isinstance(character, dict) or not npc_name:
@@ -242,7 +261,7 @@ def resolve_bond_bonuses(character: Dict, npc_name: str) -> Dict:
     mult = bond_tier_multiplier(character, npc_name) if (isinstance(character, dict) and npc_name) else 0
     if mult >= 2:
         tier = "ultimate"
-        summary = "双倍羁绊（2x）：对决援护×2（+12中段/+16终符/疲劳1）、休憩-32疲劳、每回合+6共鸣、调查+8%"
+        summary = "双倍羁绊（2x · 好感锁定不降）：对决援护×2（+12中段/+16终符/疲劳1）、休憩-32疲劳、每回合+6共鸣、调查+8%"
     elif mult == 1:
         tier = "top"
         summary = "顶阶羁绊（1x）：对决援护×1（+6中段/+8终符/疲劳2）、休憩-25疲劳、每回合+3共鸣、调查+4%"
@@ -256,6 +275,7 @@ def resolve_bond_bonuses(character: Dict, npc_name: str) -> Dict:
         "status": snap["status"],
         "tier": tier,
         "multiplier": mult,
+        "affinity_locked": mult >= 2,
         "duel_assist_eligible": mult >= 1,
         "duel_assist_limit": 2 if mult >= 2 else (1 if mult == 1 else 0),
         "duel_midphase_margin": 16.0 if mult >= 2 else (10.0 if mult == 1 else 4.0),
@@ -288,21 +308,28 @@ def _apply_high_bond_metadata(entry: Dict, stage: str, score: float, status: str
         entry["high_bond_note"] = payoff["note"]
         entry["high_bond_tier"] = payoff["tier"]
         entry["high_bond_multiplier"] = payoff["multiplier"]
+        entry["high_bond_affinity_locked"] = bool(payoff.get("affinity_locked"))
     else:
         entry.pop("high_bond_unlocked", None)
         entry.pop("high_bond_badge", None)
         entry.pop("high_bond_note", None)
         entry.pop("high_bond_tier", None)
         entry.pop("high_bond_multiplier", None)
+        entry.pop("high_bond_affinity_locked", None)
     return payoff
 
 
 def _rewrite_leading_stage_prefix(attitude: str, target_stage: str) -> str:
-    """Rewrite a stale leading romance/ultimate prefix to target_stage while preserving parenthetical notes."""
+    """Rewrite a stale leading stage prefix to target_stage while preserving parenthetical notes."""
     text = str(attitude or "").strip()
     if not text or not target_stage or text.startswith(target_stage):
         return text
-    for prefix in ("挚爱", "道侣", "伴侣", "恋人", "热恋", "深爱"):
+    for prefix in (
+        "挚爱", "道侣", "伴侣", "恋人", "热恋", "深爱",
+        "挚友", "莫逆", "生死之交", "亲密", "信赖", "崇拜", "信任",
+        "友好", "友善", "熟悉", "相识", "中立", "冷淡", "疏离", "警惕",
+        "轻视", "蔑视", "厌恶", "敌对", "仇恨", "死敌", "不共戴天",
+    ):
         if text.startswith(prefix):
             rest = text[len(prefix):]
             if not rest or rest[0] in ("(", "（", " ", ":", "：", "·", "-"):
@@ -333,11 +360,33 @@ def ensure_relationship_progress(character: Dict) -> Dict:
         dims = dims_map.get(name) if isinstance(dims_map, dict) else None
         has_dims = isinstance(dims, dict) and bool(dims)
         status = str(dims.get("status") or "unconfirmed") if has_dims else "unconfirmed"
+        fam_score = float(dims.get("familiarity", 0) or 0) if has_dims else 0.0
         boundary = boundaries.get(name) if isinstance(boundaries, dict) else None
         romance_closed = isinstance(boundary, dict) and boundary.get("romance") == "closed"
         stage = str(entry.get("stage") or "")
         entry_att = str(entry.get("attitude") or "").strip()
         map_att = str(rel_map.get(name) or "").strip() if isinstance(rel_map, dict) else ""
+        has_ultimate_text = (
+            stage == ULTIMATE_BOND_STAGE
+            or entry_att.startswith(ULTIMATE_BOND_STAGE)
+            or map_att.startswith(ULTIMATE_BOND_STAGE)
+        )
+        has_ultimate_marker = (
+            status == "beloved"
+            or ((status == "legacy_confirmed" or not has_dims) and has_ultimate_text)
+        )
+        is_active_beloved = bool(
+            not romance_closed
+            and has_ultimate_marker
+            and max(score, fam_score) >= ULTIMATE_BOND_THRESHOLD
+        )
+        if is_active_beloved:
+            locked_score = min(100.0, max(score, fam_score, float(ULTIMATE_BOND_THRESHOLD)))
+            if score < locked_score:
+                score = locked_score
+                entry["score"] = locked_score
+            if has_dims and fam_score < locked_score:
+                dims["familiarity"] = locked_score
         has_romance_text = (
             stage in CONFIRMED_ROMANCE_STAGES
             or entry_att.startswith(CONFIRMED_ROMANCE_STAGES)
@@ -363,7 +412,15 @@ def ensure_relationship_progress(character: Dict) -> Dict:
 
         effective_stage = stage or _stage_for_score(score)
         needs_prefix_sync = False
-        if (romance_closed or (has_dims and status not in CONFIRMED_ROMANCE_STATUSES)) and (
+        if is_active_beloved:
+            if (
+                effective_stage != ULTIMATE_BOND_STAGE
+                or (entry_att and not entry_att.startswith(ULTIMATE_BOND_STAGE))
+                or (map_att and not map_att.startswith(ULTIMATE_BOND_STAGE))
+            ):
+                effective_stage = ULTIMATE_BOND_STAGE
+                needs_prefix_sync = True
+        elif (romance_closed or (has_dims and status not in CONFIRMED_ROMANCE_STATUSES)) and (
             effective_stage in CONFIRMED_ROMANCE_STAGES
             or entry_att.startswith(CONFIRMED_ROMANCE_STAGES)
             or map_att.startswith(CONFIRMED_ROMANCE_STAGES)
@@ -475,23 +532,33 @@ def update_relationships(
             continue
         requested_score, requested_stage = _progress_for_attitude(attitude)
         old_progress = progress.get(name, {})
-        old_score = old_progress.get("score", 0)
+        old_score = float(old_progress.get("score", 0) or 0)
+        pre_snap = _npc_bond_snapshot(character, name)
+        beloved_active = bool(pre_snap["is_beloved"])
+        old_effective_score = max(old_score, float(pre_snap["score"] or 0)) if beloved_active else old_score
+        beloved_floor = min(100.0, max(old_effective_score, float(ULTIMATE_BOND_THRESHOLD))) if beloved_active else None
         policy = relationship_update_policy(
-            character, name, old_score, requested_score, interaction_text
+            character, name, old_effective_score, requested_score, interaction_text
         )
-        score = policy["score"]
-        if score > old_score and not character.get("gm_mode"):
+        score = float(policy["score"])
+        if score > old_effective_score and not character.get("gm_mode"):
             negotiation = float((character.get("player_state") or {}).get("交涉熟练度", 0) or 0)
             bonus_mult = 1.0 + min(0.5, int(negotiation // 25) * 0.1)
             if bonus_mult > 1.0:
-                boosted = round(old_score + (score - old_score) * bonus_mult, 2)
+                boosted = round(old_effective_score + (score - old_effective_score) * bonus_mult, 2)
                 score = min(policy.get("gain_ceiling", 100), boosted)
+        beloved_drop_prevented = False
+        if beloved_active and beloved_floor is not None:
+            if score < beloved_floor or requested_score < beloved_floor or policy.get("reason") == "beloved_affinity_locked":
+                score = max(score, beloved_floor)
+                beloved_drop_prevented = score == beloved_floor and requested_score < beloved_floor
+            score = min(100.0, max(score, beloved_floor))
         stage = _stage_for_score(score)
         from backend.services.relationship_dynamics_service import relationship_dimensions
         dimensions = relationship_dimensions(character, name)
         boundary = (character.get("relationship_boundaries") or {}).get(name) or {}
         romance_closed = isinstance(boundary, dict) and boundary.get("romance") == "closed"
-        if confirmation_override and character.get("gm_mode") and requested_stage == "恋人":
+        if confirmation_override and character.get("gm_mode") and requested_stage == "恋人" and not beloved_active:
             if str(attitude or "").strip().startswith(("伴侣", "道侣")):
                 dimensions["status"] = "partner"
                 dimensions["bond_archetype"] = "romance"
@@ -502,17 +569,21 @@ def update_relationships(
             dimensions["status"] = "beloved"
             dimensions["bond_archetype"] = "romance"
             dimensions["bond_tier"] = 3
-        dimensions["familiarity"] = max(0, min(100, score))
-        if not romance_closed and dimensions["status"] == "beloved":
-            stage = ULTIMATE_BOND_STAGE if score >= ULTIMATE_BOND_THRESHOLD else ("伴侣" if score >= 70 else _stage_for_score(score))
-        elif not romance_closed and dimensions["status"] in ("lover", "partner", "legacy_confirmed"):
-            if dimensions["status"] == "legacy_confirmed":
-                prior_stage = old_progress.get("stage") or "恋人"
-                stage = ("伴侣" if score >= 70 else _stage_for_score(score)) if (
-                    prior_stage == ULTIMATE_BOND_STAGE and score < ULTIMATE_BOND_THRESHOLD
-                ) else prior_stage
-            else:
-                stage = "伴侣" if dimensions["status"] == "partner" else "恋人"
+        if beloved_active and not romance_closed:
+            dimensions["familiarity"] = min(100.0, max(float(dimensions.get("familiarity", 0) or 0), score))
+            stage = ULTIMATE_BOND_STAGE
+        else:
+            dimensions["familiarity"] = max(0, min(100, score))
+            if not romance_closed and dimensions["status"] == "beloved":
+                stage = ULTIMATE_BOND_STAGE if score >= ULTIMATE_BOND_THRESHOLD else ("伴侣" if score >= 70 else _stage_for_score(score))
+            elif not romance_closed and dimensions["status"] in ("lover", "partner", "legacy_confirmed"):
+                if dimensions["status"] == "legacy_confirmed":
+                    prior_stage = old_progress.get("stage") or "恋人"
+                    stage = ("伴侣" if score >= 70 else _stage_for_score(score)) if (
+                        prior_stage == ULTIMATE_BOND_STAGE and score < ULTIMATE_BOND_THRESHOLD
+                    ) else prior_stage
+                else:
+                    stage = "伴侣" if dimensions["status"] == "partner" else "恋人"
         reason = _extract_reason(attitude)
         effective_attitude = attitude
         status_now = str(dimensions.get("status") or "unconfirmed")
@@ -529,14 +600,23 @@ def update_relationships(
             or (status_now != "beloved" and not legacy_was_beloved)
             or score < ULTIMATE_BOND_THRESHOLD
         )
-        if policy["clamped"] or unauthorized_romance or unauthorized_ultimate:
+        if beloved_active and not romance_closed:
+            if not str(attitude or "").strip().startswith(ULTIMATE_BOND_STAGE):
+                if beloved_drop_prevented:
+                    effective_attitude = f"{ULTIMATE_BOND_STAGE}({reason}；终极誓约好感锁定不降)"
+                else:
+                    effective_attitude = f"{ULTIMATE_BOND_STAGE}({reason})"
+        elif policy["clamped"] or unauthorized_romance or unauthorized_ultimate:
             effective_attitude = f"{stage}({reason}；关系按既有经历逐步发展)"
         rel_map[name] = effective_attitude
+        effective_clamped = bool(policy["clamped"] or beloved_drop_prevented)
+        effective_pacing_reason = "beloved_affinity_locked" if beloved_drop_prevented else policy["reason"]
+        effective_delta = round(score - old_effective_score, 4)
         progress_entry = {
             "score": score, "stage": stage, "attitude": effective_attitude,
             "reason": reason, "updated_at": datetime.now().isoformat(),
             "requested_stage": requested_stage,
-            "pacing_reason": policy["reason"],
+            "pacing_reason": effective_pacing_reason,
         }
         payoff = _apply_high_bond_metadata(progress_entry, stage, score, status="" if romance_closed else status_now)
         progress[name] = progress_entry
@@ -556,12 +636,14 @@ def update_relationships(
         accepted[name] = {
             "attitude": effective_attitude,
             "score": score,
+            "delta": effective_delta,
             "stage": stage,
             "requested_stage": requested_stage,
-            "clamped": policy["clamped"],
-            "pacing_reason": policy["reason"],
+            "clamped": effective_clamped,
+            "pacing_reason": effective_pacing_reason,
             "high_bond_unlocked": payoff["unlocked"],
             "high_bond_badge": payoff["badge"],
+            "affinity_locked": bool(payoff.get("affinity_locked")),
         }
 
     full_content = build_relationship_string(rel_map)
@@ -595,37 +677,52 @@ def apply_relationship_delta(
     current = progress.get(npc_name, {})
     old_score = float(current.get("score", 0) or 0)
     old_stage = str(current.get("stage") or "")
-    new_score = max(-100, min(100, old_score + float(delta or 0)))
-    if new_score > old_score and not character.get("gm_mode"):
+    pre_snap = _npc_bond_snapshot(character, npc_name)
+    beloved_active = bool(pre_snap["is_beloved"])
+    old_effective_score = max(old_score, float(pre_snap["score"] or 0)) if beloved_active else old_score
+    new_score = max(-100, min(100, old_effective_score + float(delta or 0)))
+    if new_score > old_effective_score and not character.get("gm_mode"):
         # Server-authored gifts, shared errands and festival rewards are
         # ordinary friendly gestures, never a request to lift a boundary.
-        policy = relationship_update_policy(character, npc_name, old_score, new_score, "")
+        policy = relationship_update_policy(character, npc_name, old_effective_score, new_score, "")
         new_score = min(new_score, policy.get("gain_ceiling", 100))
+    beloved_drop_prevented = False
+    if beloved_active:
+        beloved_floor = min(100.0, max(old_effective_score, float(ULTIMATE_BOND_THRESHOLD)))
+        if new_score < beloved_floor:
+            new_score = beloved_floor
+            beloved_drop_prevented = True
+        new_score = min(100.0, max(new_score, beloved_floor))
     stage = _stage_for_score(new_score)
     from backend.services.relationship_dynamics_service import relationship_dimensions
     dimensions = relationship_dimensions(character, npc_name)
     boundary = (character.get("relationship_boundaries") or {}).get(npc_name) or {}
     romance_closed = isinstance(boundary, dict) and boundary.get("romance") == "closed"
-    dimensions["familiarity"] = max(0, new_score)
-    if not romance_closed and dimensions["status"] == "beloved":
-        stage = ULTIMATE_BOND_STAGE if new_score >= ULTIMATE_BOND_THRESHOLD else ("伴侣" if new_score >= 70 else _stage_for_score(new_score))
-    elif not romance_closed and dimensions["status"] in ("lover", "partner", "legacy_confirmed"):
-        if dimensions["status"] == "legacy_confirmed":
-            prior_stage = current.get("stage") or "恋人"
-            stage = ("伴侣" if new_score >= 70 else _stage_for_score(new_score)) if (
-                prior_stage == ULTIMATE_BOND_STAGE and new_score < ULTIMATE_BOND_THRESHOLD
-            ) else prior_stage
-        else:
-            stage = "伴侣" if dimensions["status"] == "partner" else "恋人"
+    if beloved_active and not romance_closed:
+        dimensions["familiarity"] = min(100.0, max(float(dimensions.get("familiarity", 0) or 0), new_score))
+        stage = ULTIMATE_BOND_STAGE
+    else:
+        dimensions["familiarity"] = max(0, new_score)
+        if not romance_closed and dimensions["status"] == "beloved":
+            stage = ULTIMATE_BOND_STAGE if new_score >= ULTIMATE_BOND_THRESHOLD else ("伴侣" if new_score >= 70 else _stage_for_score(new_score))
+        elif not romance_closed and dimensions["status"] in ("lover", "partner", "legacy_confirmed"):
+            if dimensions["status"] == "legacy_confirmed":
+                prior_stage = current.get("stage") or "恋人"
+                stage = ("伴侣" if new_score >= 70 else _stage_for_score(new_score)) if (
+                    prior_stage == ULTIMATE_BOND_STAGE and new_score < ULTIMATE_BOND_THRESHOLD
+                ) else prior_stage
+            else:
+                stage = "伴侣" if dimensions["status"] == "partner" else "恋人"
     attitude = f"{stage}({reason})"
     character["relationships_map"][npc_name] = attitude
+    effective_delta = round(new_score - old_effective_score, 4)
     progress_entry = {
         "score": new_score,
         "stage": stage,
         "attitude": attitude,
         "reason": reason,
         "updated_at": datetime.now().isoformat(),
-        "pacing_reason": "deterministic_local_action",
+        "pacing_reason": "beloved_affinity_locked" if beloved_drop_prevented else "deterministic_local_action",
     }
     payoff = _apply_high_bond_metadata(progress_entry, stage, new_score, status="" if romance_closed else dimensions["status"])
     progress[npc_name] = progress_entry
@@ -656,7 +753,13 @@ def apply_relationship_delta(
     character["relationships_history"] = sorted(
         history, key=_history_sort_key, reverse=True
     )[:20]
-    return {"npc_name": npc_name, "delta": new_score - old_score, "score": new_score, "stage": stage}
+    return {
+        "npc_name": npc_name,
+        "delta": effective_delta,
+        "score": new_score,
+        "stage": stage,
+        "affinity_locked": bool(payoff.get("affinity_locked")),
+    }
 
 
 def rollback_relationships_to_hour(character: Dict, target_hour: int, target_day: int = None):

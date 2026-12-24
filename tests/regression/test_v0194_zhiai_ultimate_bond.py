@@ -44,6 +44,7 @@ from backend.services.incident_service import advance_incident_state, ensure_inc
 from backend.services.kites import combat as kite_combat
 from backend.services.life_simulation_service import life_view
 from backend.services.relationship_dynamics_service import (
+    adjust_relationship_dimensions,
     can_propose_vow,
     get_bond_summary,
     initiate_vow_proposal,
@@ -54,11 +55,17 @@ from backend.services.relationship_dynamics_service import (
     respond_relationship,
     set_bond_archetype,
 )
+from backend.services.relationship_policy_service import (
+    observe_relationship_boundaries,
+    relationship_update_policy,
+)
 from backend.services.relationship_service import (
     apply_relationship_delta,
+    beloved_score_floor,
     bond_tier_multiplier,
     ensure_relationship_progress,
     high_bond_payoff,
+    is_beloved_locked,
     resolve_bond_bonuses,
     update_relationships,
 )
@@ -235,30 +242,41 @@ class TestZhiaiUnlockRule(unittest.TestCase):
         char = _make_character("zhiai_downgrade")
         _set_bond_state(char, "十六夜咲夜", score=98, status="beloved", stage="挚爱", archetype="romance", tier=3)
         self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 2)
+        self.assertTrue(is_beloved_locked(char, "十六夜咲夜"))
 
-        # Drop score below 96 (to 92): gracefully steps down to 1x '伴侣'
-        apply_relationship_delta(char, "十六夜咲夜", -6, "产生误会")
+        # Active 挚爱 locks affinity against negative deltas (score stays 98, delta == 0, stage stays 挚爱)
+        blocked = apply_relationship_delta(char, "十六夜咲夜", -6, "产生误会")
+        self.assertEqual(blocked["delta"], 0.0)
+        self.assertEqual(blocked["score"], 98.0)
+        self.assertEqual(blocked["stage"], "挚爱")
+        self.assertTrue(blocked["affinity_locked"])
         prog = ensure_relationship_progress(char)["十六夜咲夜"]
-        self.assertEqual(prog["score"], 92.0)
-        self.assertEqual(prog["stage"], "伴侣")
-        self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 1)
-
-        # Recover back to 96+: restores 2x '挚爱'
-        apply_relationship_delta(char, "十六夜咲夜", 5, "重归于好")
-        prog_up = ensure_relationship_progress(char)["十六夜咲夜"]
-        self.assertEqual(prog_up["stage"], "挚爱")
+        self.assertEqual(prog["score"], 98.0)
+        self.assertEqual(prog["stage"], "挚爱")
         self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 2)
 
-        # Close romance boundary -> steps down to non-romance '挚友' (1x at 97) and rewrites stale 挚爱 prefix
+        # Positive delta still applies and ratchets up the no-decay floor (98 -> 100)
+        raised = apply_relationship_delta(char, "十六夜咲夜", 5, "重归于好")
+        self.assertEqual(raised["score"], 100.0)
+        self.assertEqual(raised["delta"], 2.0)
+        self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 2)
+
+        # Close romance boundary -> exits 挚爱, steps down to non-romance '挚友' (1x), rewrites stale 挚爱 prefix, and restores decay
         char["relationship_boundaries"]["十六夜咲夜"] = {"romance": "closed"}
         prog_closed = ensure_relationship_progress(char)["十六夜咲夜"]
         self.assertEqual(prog_closed["stage"], "挚友")
         self.assertTrue(prog_closed["attitude"].startswith("挚友"))
         self.assertTrue(char["relationships_map"]["十六夜咲夜"].startswith("挚友"))
+        self.assertFalse(is_beloved_locked(char, "十六夜咲夜"))
         self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 1)
         bonuses = resolve_bond_bonuses(char, "十六夜咲夜")
         self.assertEqual(bonuses["multiplier"], 1)
         self.assertEqual(bonuses["duel_assist_limit"], 1)
+        self.assertFalse(bonuses["affinity_locked"])
+
+        after_drop = apply_relationship_delta(char, "十六夜咲夜", -10, "解除誓约后的疏离")
+        self.assertEqual(after_drop["score"], 90.0)
+        self.assertEqual(after_drop["delta"], -10.0)
 
     def test_p1_raw_llm_zhiai_cannot_bypass_vow_for_non_romance_lover_or_partner(self):
         # Case 1A: Non-romance tracks (confidant, danmaku_rival, faction_ally) at score >= 96
@@ -608,10 +626,16 @@ class TestZhiaiPromptCodexAndMigrations(unittest.TestCase):
         self.assertTrue(payoff["unlocked"])
         self.assertEqual(payoff["tier"], "ultimate")
         self.assertEqual(payoff["multiplier"], 2)
+        self.assertTrue(payoff["affinity_locked"])
         self.assertEqual(payoff["badge"], "此生挚爱")
+        self.assertIn("好感锁定不降", payoff["note"])
+
+        summary = get_bond_summary(char, "博丽灵梦")
+        self.assertTrue(summary["affinity_locked"])
+        self.assertIn("好感锁定不降", summary["bond_bonus_summary"])
 
         ctx = relationship_context(char, ["博丽灵梦"])
-        self.assertIn("【究极羁绊·挚爱（此生挚爱·双倍羁绊）】", ctx)
+        self.assertIn("【究极羁绊·挚爱（此生挚爱·双倍羁绊·好感锁定不降）】", ctx)
 
         # Codex milestone idempotency
         codex = sync_character_to_codex(char)
@@ -658,6 +682,206 @@ class TestZhiaiPromptCodexAndMigrations(unittest.TestCase):
         view = character_state(migrated)
         self.assertEqual(view["relationship_progress"]["博丽灵梦"]["stage"], "挚爱")
         self.assertEqual(view["relationship_progress"]["博丽灵梦"]["high_bond_multiplier"], 2)
+        self.assertTrue(view["relationship_progress"]["博丽灵梦"]["high_bond_affinity_locked"])
+
+
+class TestZhiaiNoDecayRule(unittest.TestCase):
+    def test_negative_delta_and_legacy_zhiai_never_decay(self):
+        # Active beloved NPC at 97
+        char = _make_character("nodecay_delta")
+        _set_bond_state(char, "博丽灵梦", score=97, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        res = apply_relationship_delta(char, "博丽灵梦", -25, "巨大误会")
+        self.assertEqual(res["score"], 97.0)
+        self.assertEqual(res["delta"], 0.0)
+        self.assertEqual(res["stage"], "挚爱")
+        self.assertTrue(res["affinity_locked"])
+        self.assertEqual(char["relationship_progress"]["博丽灵梦"]["pacing_reason"], "beloved_affinity_locked")
+        self.assertEqual(char["relationship_dimensions"]["博丽灵梦"]["familiarity"], 97.0)
+        self.assertTrue(char["relationships_map"]["博丽灵梦"].startswith("挚爱("))
+        self.assertEqual(bond_tier_multiplier(char, "博丽灵梦"), 2)
+
+        # Normalized legacy V12 "挚爱" save also locks affinity against decay
+        legacy = {
+            "character_id": "nodecay_legacy_v12",
+            "save_version": 12,
+            "profile": {"name": "旧档旅人", "identity": "外来者"},
+            "status": {"current_scene": "博丽神社", "is_dead": False},
+            "time": {"current_day": 4, "current_hour": 10},
+            "relationships_map": {"雾雨魔理沙": "挚爱(旧档誓约)"},
+            "relationship_progress": {
+                "雾雨魔理沙": {"score": 96, "stage": "挚爱", "attitude": "挚爱(旧档誓约)"},
+            },
+        }
+        migrate_save_schema(legacy)
+        ensure_character_fields(legacy)
+        res_legacy = apply_relationship_delta(legacy, "雾雨魔理沙", -15, "争吵")
+        self.assertEqual(res_legacy["score"], 96.0)
+        self.assertEqual(res_legacy["delta"], 0.0)
+        self.assertEqual(res_legacy["stage"], "挚爱")
+        self.assertTrue(res_legacy["affinity_locked"])
+        self.assertEqual(bond_tier_multiplier(legacy, "雾雨魔理沙"), 2)
+
+    def test_hostile_and_lower_stage_llm_updates_preserve_zhiai_and_report_zero_delta(self):
+        char = _make_character("nodecay_llm")
+        _set_bond_state(char, "博丽灵梦", score=97, status="beloved", stage="挚爱", archetype="romance", tier=3)
+
+        # Incidental refusal phrasing in normal chat must not silently close active 挚爱 romance
+        observe_relationship_boundaries(char, "博丽灵梦", "停下，不要在别人面前谈恋爱的事")
+        self.assertNotEqual(char["relationship_boundaries"]["博丽灵梦"].get("romance"), "closed")
+        self.assertTrue(is_beloved_locked(char, "博丽灵梦"))
+
+        # Declining a routine invitation sets cooldown + refusal signal, but must not drop 挚爱 score
+        relationship_dimensions(char, "博丽灵梦")["last_proposal_hour"] = -999
+        inv = propose_relationship(char, ["博丽灵梦"])
+        self.assertIsNotNone(inv)
+        respond_relationship(char, inv["id"], "decline")
+        pol = relationship_update_policy(char, "博丽灵梦", 97.0, 20.0, "不要靠近我，停下")
+        self.assertEqual(pol["score"], 97.0)
+        self.assertEqual(pol["reason"], "beloved_affinity_locked")
+
+        for raw_update in (
+            "博丽灵梦:冷淡(闹了点小别扭)",
+            "博丽灵梦:厌恶(一时气话)",
+            "博丽灵梦:仇恨(剧烈争吵)",
+            "博丽灵梦:挚友(想退回朋友)",
+            "博丽灵梦:恋人(略微降温)",
+        ):
+            accepted = update_relationships(char, raw_update, 14, interaction_text="产生争执")
+            self.assertEqual(accepted["博丽灵梦"]["score"], 97.0)
+            self.assertEqual(accepted["博丽灵梦"]["delta"], 0.0)
+            self.assertEqual(accepted["博丽灵梦"]["stage"], "挚爱")
+            self.assertTrue(accepted["博丽灵梦"]["affinity_locked"])
+            self.assertEqual(accepted["博丽灵梦"]["pacing_reason"], "beloved_affinity_locked")
+            self.assertEqual(relationship_dimensions(char, "博丽灵梦")["status"], "beloved")
+            self.assertEqual(relationship_dimensions(char, "博丽灵梦")["familiarity"], 97.0)
+            self.assertTrue(char["relationships_map"]["博丽灵梦"].startswith("挚爱("))
+            self.assertEqual(bond_tier_multiplier(char, "博丽灵梦"), 2)
+
+        # Even GM update_relationships downward respects no-decay lock while active 挚爱
+        char["gm_mode"] = True
+        gm_res = update_relationships(char, "博丽灵梦:冷淡(测试降分)", 15, confirmation_override=True)
+        self.assertEqual(gm_res["博丽灵梦"]["score"], 97.0)
+        self.assertEqual(gm_res["博丽灵梦"]["delta"], 0.0)
+        self.assertEqual(gm_res["博丽灵梦"]["stage"], "挚爱")
+
+    def test_negative_dimension_deltas_clamped_for_zhiai(self):
+        char = _make_character("nodecay_dims")
+        _set_bond_state(char, "十六夜咲夜", score=98, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        dims = relationship_dimensions(char, "十六夜咲夜")
+        dims["trust"] = 40.0
+        dims["closeness"] = 45.0
+        dims["romantic_interest"] = 90.0
+
+        out = adjust_relationship_dimensions(
+            char,
+            "十六夜咲夜",
+            {"familiarity": -15, "trust": -10, "closeness": -8, "romantic_interest": -20},
+        )
+        self.assertTrue(out["affinity_locked"])
+        self.assertEqual(out["deltas"]["familiarity"], 0.0)
+        self.assertEqual(out["deltas"]["trust"], 0.0)
+        self.assertEqual(out["deltas"]["closeness"], 0.0)
+        self.assertEqual(out["deltas"]["romantic_interest"], 0.0)
+        self.assertEqual(dims["familiarity"], 98.0)
+        self.assertEqual(char["relationship_progress"]["十六夜咲夜"]["score"], 98.0)
+        self.assertEqual(char["relationship_progress"]["十六夜咲夜"]["stage"], "挚爱")
+
+        # Direct low familiarity tampering is also healed back to locked floor on ensure_relationship_progress
+        dims["familiarity"] = 80.0
+        prog = ensure_relationship_progress(char)["十六夜咲夜"]
+        self.assertEqual(prog["score"], 98.0)
+        self.assertEqual(dims["familiarity"], 98.0)
+        self.assertEqual(prog["stage"], "挚爱")
+
+    def test_positive_floor_ratchets_up_96_to_98_to_100(self):
+        char = _make_character("nodecay_ratchet")
+        _set_bond_state(char, "博丽灵梦", score=96, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        self.assertEqual(beloved_score_floor(char, "博丽灵梦"), 96.0)
+
+        # Positive increase 96 -> 98 raises floor to 98
+        up1 = apply_relationship_delta(char, "博丽灵梦", 2, "共赏神社夜樱")
+        self.assertEqual(up1["score"], 98.0)
+        self.assertEqual(up1["delta"], 2.0)
+        self.assertEqual(beloved_score_floor(char, "博丽灵梦"), 98.0)
+
+        # Drop attempt from 98 -> 97 is blocked at 98 (delta == 0)
+        blocked1 = apply_relationship_delta(char, "博丽灵梦", -1, "拌嘴")
+        self.assertEqual(blocked1["score"], 98.0)
+        self.assertEqual(blocked1["delta"], 0.0)
+
+        # LLM "挚爱(...)" (nominal score 96) also cannot drag 98 back down to 96
+        llm_keep = update_relationships(char, "博丽灵梦:挚爱(清晨一同泡茶)", 14)
+        self.assertEqual(llm_keep["博丽灵梦"]["score"], 98.0)
+        self.assertEqual(llm_keep["博丽灵梦"]["delta"], 0.0)
+        self.assertEqual(llm_keep["博丽灵梦"]["attitude"], "挚爱(清晨一同泡茶)")
+
+        # Further increase 98 -> 100 caps cleanly at 100 and locks floor at 100
+        up2 = apply_relationship_delta(char, "博丽灵梦", 5, "携手守望幻想乡")
+        self.assertEqual(up2["score"], 100.0)
+        self.assertEqual(up2["delta"], 2.0)
+        self.assertEqual(beloved_score_floor(char, "博丽灵梦"), 100.0)
+
+        blocked2 = apply_relationship_delta(char, "博丽灵梦", -30, "严重分歧")
+        self.assertEqual(blocked2["score"], 100.0)
+        self.assertEqual(blocked2["delta"], 0.0)
+
+    def test_other_tiers_still_allow_normal_affinity_decay(self):
+        cases = (
+            ("雾雨魔理沙", 92, "unconfirmed", "挚友", ""),
+            ("帕秋莉", 92, "lover", "恋人", "romance"),
+            ("十六夜咲夜", 95, "partner", "伴侣", "romance"),
+        )
+        for npc_name, start_score, status, stage, archetype in cases:
+            char = _make_character(f"decay_{status}")
+            _set_bond_state(
+                char,
+                npc_name,
+                score=start_score,
+                status=status,
+                stage=stage,
+                archetype=archetype,
+                tier=2 if archetype else 0,
+            )
+            self.assertFalse(is_beloved_locked(char, npc_name))
+
+            res = apply_relationship_delta(char, npc_name, -8, "误会产生隔阂")
+            self.assertEqual(res["score"], float(start_score - 8))
+            self.assertEqual(res["delta"], -8.0)
+            self.assertFalse(res["affinity_locked"])
+
+            llm_drop = update_relationships(char, f"{npc_name}:冷淡(继续冷战)", 15)
+            self.assertLess(llm_drop[npc_name]["score"], float(start_score - 8))
+            self.assertLess(llm_drop[npc_name]["delta"], 0.0)
+
+            dim_before = relationship_dimensions(char, npc_name)["familiarity"]
+            dim_out = adjust_relationship_dimensions(char, npc_name, {"familiarity": -5})
+            self.assertFalse(dim_out["affinity_locked"])
+            self.assertLess(relationship_dimensions(char, npc_name)["familiarity"], dim_before)
+
+    def test_explicit_friendship_breakup_exits_zhiai_and_restores_normal_decay(self):
+        char = _make_character("nodecay_breakup")
+        _set_bond_state(char, "博丽灵梦", score=98, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        relationship_dimensions(char, "博丽灵梦")["last_proposal_hour"] = -999
+        prop = propose_relationship(char, ["博丽灵梦"])
+        self.assertIsNotNone(prop)
+
+        respond_relationship(char, prop["id"], "friendship")
+        self.assertFalse(is_beloved_locked(char, "博丽灵梦"))
+        self.assertEqual(char["relationship_boundaries"]["博丽灵梦"]["romance"], "closed")
+        self.assertEqual(char["relationship_progress"]["博丽灵梦"]["stage"], "挚友")
+        self.assertTrue(char["relationships_map"]["博丽灵梦"].startswith("挚友("))
+        self.assertFalse(get_bond_summary(char, "博丽灵梦")["affinity_locked"])
+        self.assertEqual(bond_tier_multiplier(char, "博丽灵梦"), 1)
+
+        # Normal decay is restored immediately after breakup
+        drop_delta = apply_relationship_delta(char, "博丽灵梦", -12, "退回普通朋友后的疏远")
+        self.assertEqual(drop_delta["score"], 86.0)
+        self.assertEqual(drop_delta["delta"], -12.0)
+        self.assertFalse(drop_delta["affinity_locked"])
+
+        drop_llm = update_relationships(char, "博丽灵梦:冷淡(渐行渐远)", 20)
+        self.assertLess(drop_llm["博丽灵梦"]["score"], 86.0)
+        self.assertLess(drop_llm["博丽灵梦"]["delta"], 0.0)
 
 
 if __name__ == "__main__":

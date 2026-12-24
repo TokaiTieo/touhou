@@ -71,6 +71,8 @@ BOND_ARCHETYPES = {
 
 
 def relationship_dimensions(character, name):
+    from backend.services.relationship_service import beloved_score_floor, is_beloved_locked
+
     name = canonical_npc_name(name)
     state = character.setdefault("relationship_dimensions", {}).setdefault(name, {})
     score = character.get("relationship_progress", {}).get(name, {}).get("score", 0)
@@ -80,7 +82,62 @@ def relationship_dimensions(character, name):
                 "shared_events": 0, "receipts": [], "last_proposal_hour": -999}
     for key, value in defaults.items():
         state.setdefault(key, value)
+    if is_beloved_locked(character, name):
+        floor = beloved_score_floor(character, name)
+        if float(state.get("familiarity", 0) or 0) < floor:
+            state["familiarity"] = floor
     return state
+
+
+def adjust_relationship_dimensions(character, npc_name, deltas):
+    """Apply numeric dimension deltas with no-decay protection for active 挚爱 NPCs."""
+    from backend.services.relationship_service import (
+        ULTIMATE_BOND_STAGE,
+        beloved_score_floor,
+        ensure_relationship_progress,
+        is_beloved_locked,
+    )
+
+    name = canonical_npc_name(npc_name)
+    state = relationship_dimensions(character, name)
+    beloved_locked = is_beloved_locked(character, name)
+    floor = beloved_score_floor(character, name) if beloved_locked else None
+    effective_deltas = {}
+    for key, raw_delta in (deltas or {}).items():
+        delta = float(raw_delta or 0)
+        if key == "mood":
+            old_val = float(state.get("mood", 0) or 0)
+            new_val = max(-20.0, min(20.0, old_val + delta))
+            state["mood"] = new_val
+            effective_deltas[key] = round(new_val - old_val, 4)
+            continue
+        if key not in ("familiarity", "trust", "closeness", "romantic_interest"):
+            continue
+        old_val = float(state.get(key, 0) or 0)
+        new_val = max(0.0, min(100.0, old_val + delta))
+        if beloved_locked:
+            min_floor = max(old_val, floor) if (key == "familiarity" and floor is not None) else old_val
+            if new_val < min_floor:
+                new_val = min(100.0, min_floor)
+        state[key] = new_val
+        effective_deltas[key] = round(new_val - old_val, 4)
+        if key == "familiarity":
+            progress = ensure_relationship_progress(character)
+            entry = progress.get(name)
+            if isinstance(entry, dict):
+                old_score = float(entry.get("score", 0) or 0)
+                if beloved_locked:
+                    entry["score"] = min(100.0, max(old_score, new_val, floor or 0.0))
+                    entry["stage"] = ULTIMATE_BOND_STAGE
+                elif new_val != old_score:
+                    entry["score"] = new_val
+                ensure_relationship_progress(character)
+    return {
+        "npc_name": name,
+        "deltas": effective_deltas,
+        "dimensions": state,
+        "affinity_locked": beloved_locked,
+    }
 
 
 def set_bond_archetype(character, npc_name, archetype):
@@ -269,6 +326,7 @@ def get_bond_summary(character, npc_name):
         "high_bond_unlocked": payoff["unlocked"],
         "high_bond_badge": payoff["badge"],
         "high_bond_note": payoff["note"],
+        "affinity_locked": bool(payoff.get("affinity_locked")),
         "bond_tier_label": bonuses["tier"],
         "bond_multiplier": bonuses["multiplier"],
         "bond_bonus_summary": bonuses["summary"],
@@ -481,25 +539,29 @@ def respond_relationship(character, proposal_id, choice):
         elif proposal["kind"] in ("confession", "deepen"):
             from backend.services.relationship_service import _apply_high_bond_metadata
 
-            state["status"] = "partner" if proposal["kind"] == "deepen" else "lover"
-            state["bond_archetype"] = "romance"
-            state["bond_tier"] = max(int(state.get("bond_tier") or 0), 2 if proposal["kind"] == "deepen" else computed_tier)
-            boundary.update(romance="open", last_signal="consent")
-            label = "伴侣" if state["status"] == "partner" else "恋人"
-            character.setdefault("relationships_map", {})[name] = label
-            prog_entry = character.setdefault("relationship_progress", {}).setdefault(name, {})
-            prog_entry.update(stage=label, attitude=label)
-            _apply_high_bond_metadata(prog_entry, label, score, status=state["status"])
-            try:
-                from backend.services.codex_service import record_bond_milestone
-                record_bond_milestone(name, "romance:" + state["status"], character=character)
-            except Exception as exc:
-                from backend.utils.runtime_diagnostics import record_suppressed_error
-                record_suppressed_error("relationship_dynamics.codex_romance", exc)
+            if state.get("status") != "beloved":
+                state["status"] = "partner" if proposal["kind"] == "deepen" else "lover"
+                state["bond_archetype"] = "romance"
+                state["bond_tier"] = max(int(state.get("bond_tier") or 0), 2 if proposal["kind"] == "deepen" else computed_tier)
+                boundary.update(romance="open", last_signal="consent")
+                label = "伴侣" if state["status"] == "partner" else "恋人"
+                character.setdefault("relationships_map", {})[name] = label
+                prog_entry = character.setdefault("relationship_progress", {}).setdefault(name, {})
+                prog_entry.update(stage=label, attitude=label)
+                _apply_high_bond_metadata(prog_entry, label, score, status=state["status"])
+                try:
+                    from backend.services.codex_service import record_bond_milestone
+                    record_bond_milestone(name, "romance:" + state["status"], character=character)
+                except Exception as exc:
+                    from backend.utils.runtime_diagnostics import record_suppressed_error
+                    record_suppressed_error("relationship_dynamics.codex_romance", exc)
     else:
         boundary.update(cooldown_until_hour=absolute_hour(character) + 24, last_signal="refusal")
         if choice == "friendship":
             boundary["romance"] = "closed"
+            if state.get("status") == "beloved":
+                state["status"] = "unconfirmed"
+                state["bond_tier"] = min(int(state.get("bond_tier") or 0), 2)
             from backend.services.relationship_service import ensure_relationship_progress
             ensure_relationship_progress(character)
     # Accepting a date/relationship is never consent to a different intimate act.
@@ -530,8 +592,8 @@ def relationship_context(character, names):
         payoff = high_bond_payoff(stage, score, status="" if romance_closed else str(state.get("status") or ""))
         if payoff["tier"] == "ultimate":
             lines.append(
-                f"【究极羁绊·挚爱（此生挚爱·双倍羁绊）】{name}已与你缔结跨越岁月的终极誓约（好感 {int(score)}）："
-                f"彼此是幻想乡中独一无二的挚爱，在日常同游、心事吐露、符卡双倍援护与异变协查中展露毫无保留的深情与默契。"
+                f"【究极羁绊·挚爱（此生挚爱·双倍羁绊·好感锁定不降）】{name}已与你缔结跨越岁月的终极誓约（好感 {int(score)}，好感只增不减）："
+                f"彼此是幻想乡中独一无二的挚爱，不会因小摩擦或误会而疏离减好感，在日常同游、心事吐露、符卡双倍援护与异变协查中展露毫无保留的深情与默契。"
             )
         elif payoff["unlocked"] and score >= TOP_BOND_THRESHOLD:
             lines.append(
