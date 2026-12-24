@@ -500,6 +500,8 @@ def respond_relationship(character, proposal_id, choice):
         boundary.update(cooldown_until_hour=absolute_hour(character) + 24, last_signal="refusal")
         if choice == "friendship":
             boundary["romance"] = "closed"
+            from backend.services.relationship_service import ensure_relationship_progress
+            ensure_relationship_progress(character)
     # Accepting a date/relationship is never consent to a different intimate act.
     return proposal
 

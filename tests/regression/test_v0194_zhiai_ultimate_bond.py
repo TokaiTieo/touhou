@@ -249,14 +249,152 @@ class TestZhiaiUnlockRule(unittest.TestCase):
         self.assertEqual(prog_up["stage"], "挚爱")
         self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 2)
 
-        # Close romance boundary -> steps down to non-romance '挚友' (1x at 97)
+        # Close romance boundary -> steps down to non-romance '挚友' (1x at 97) and rewrites stale 挚爱 prefix
         char["relationship_boundaries"]["十六夜咲夜"] = {"romance": "closed"}
         prog_closed = ensure_relationship_progress(char)["十六夜咲夜"]
         self.assertEqual(prog_closed["stage"], "挚友")
+        self.assertTrue(prog_closed["attitude"].startswith("挚友"))
+        self.assertTrue(char["relationships_map"]["十六夜咲夜"].startswith("挚友"))
         self.assertEqual(bond_tier_multiplier(char, "十六夜咲夜"), 1)
         bonuses = resolve_bond_bonuses(char, "十六夜咲夜")
         self.assertEqual(bonuses["multiplier"], 1)
         self.assertEqual(bonuses["duel_assist_limit"], 1)
+
+    def test_p1_raw_llm_zhiai_cannot_bypass_vow_for_non_romance_lover_or_partner(self):
+        # Case 1A: Non-romance tracks (confidant, danmaku_rival, faction_ally) at score >= 96
+        for track, npc_name in (
+            ("confidant", "雾雨魔理沙"),
+            ("danmaku_rival", "琪露诺"),
+            ("faction_ally", "射命丸文"),
+        ):
+            char = _make_character(f"p1_{track}")
+            _set_bond_state(char, npc_name, score=96, status="unconfirmed", stage="挚友")
+            set_bond_archetype(char, npc_name, track)
+            update_relationships(
+                char,
+                f"{npc_name}:挚爱(一起看星星)",
+                12,
+                interaction_text="我喜欢和你一起喝茶",
+            )
+            self.assertEqual(relationship_dimensions(char, npc_name)["status"], track)
+            self.assertEqual(ensure_relationship_progress(char)[npc_name]["stage"], "挚友")
+            self.assertTrue(char["relationships_map"][npc_name].startswith("挚友("))
+            self.assertFalse(char["relationships_map"][npc_name].startswith("挚爱"))
+            self.assertEqual(bond_tier_multiplier(char, npc_name), 1)
+
+            # Raw LLM "恋人(...)" is also clamped for non-romance tracks
+            update_relationships(
+                char,
+                f"{npc_name}:恋人(月下告白)",
+                13,
+                interaction_text="我喜欢你",
+            )
+            self.assertTrue(char["relationships_map"][npc_name].startswith("挚友("))
+            self.assertEqual(bond_tier_multiplier(char, npc_name), 1)
+
+        # Case 1B: Confirmed partner at score >= 96 WITHOUT vow (normal & GM without confirmation_override)
+        for gm_flag in (False, True):
+            char_p = _make_character(f"p1_partner_gm_{int(gm_flag)}")
+            char_p["gm_mode"] = gm_flag
+            _set_bond_state(char_p, "博丽灵梦", score=96, status="partner", stage="伴侣", archetype="romance", tier=2)
+            update_relationships(
+                char_p,
+                "博丽灵梦:挚爱(永远在一起)",
+                12,
+                interaction_text="我喜欢你",
+            )
+            self.assertEqual(relationship_dimensions(char_p, "博丽灵梦")["status"], "partner")
+            self.assertEqual(ensure_relationship_progress(char_p)["博丽灵梦"]["stage"], "伴侣")
+            self.assertTrue(char_p["relationships_map"]["博丽灵梦"].startswith("伴侣("))
+            self.assertFalse(char_p["relationships_map"]["博丽灵梦"].startswith("挚爱"))
+            self.assertEqual(bond_tier_multiplier(char_p, "博丽灵梦"), 1)
+
+        # Case 1C: Confirmed lover at score >= 96 WITHOUT partner/vow
+        char_l = _make_character("p1_lover")
+        _set_bond_state(char_l, "十六夜咲夜", score=96, status="lover", stage="恋人", archetype="romance", tier=2)
+        update_relationships(
+            char_l,
+            "十六夜咲夜:挚爱(誓言)",
+            12,
+            interaction_text="我喜欢你",
+        )
+        self.assertEqual(relationship_dimensions(char_l, "十六夜咲夜")["status"], "lover")
+        self.assertEqual(ensure_relationship_progress(char_l)["十六夜咲夜"]["stage"], "恋人")
+        self.assertTrue(char_l["relationships_map"]["十六夜咲夜"].startswith("恋人("))
+        self.assertFalse(char_l["relationships_map"]["十六夜咲夜"].startswith("挚爱"))
+        self.assertEqual(bond_tier_multiplier(char_l, "十六夜咲夜"), 1)
+
+    def test_p2_friendship_closure_and_score_drop_sync_stale_zhiai_attitude(self):
+        # Case 2A: beloved accepts routine invitation -> chooses "friendship" ("保持朋友")
+        char_f = _make_character("p2_friendship")
+        _set_bond_state(char_f, "博丽灵梦", score=98, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        relationship_dimensions(char_f, "博丽灵梦")["last_proposal_hour"] = -999
+        prop = propose_relationship(char_f, ["博丽灵梦"])
+        self.assertIsNotNone(prop)
+        self.assertEqual(prop["kind"], "invitation")
+
+        respond_relationship(char_f, prop["id"], "friendship")
+        prog_f = char_f["relationship_progress"]["博丽灵梦"]
+        self.assertEqual(prog_f["stage"], "挚友")
+        self.assertTrue(prog_f["attitude"].startswith("挚友("))
+        self.assertTrue(char_f["relationships_map"]["博丽灵梦"].startswith("挚友("))
+        self.assertFalse(char_f["relationships_map"]["博丽灵梦"].startswith("挚爱"))
+        self.assertEqual(bond_tier_multiplier(char_f, "博丽灵梦"), 1)
+
+        # Case 2B: beloved save whose score dropped to 90 (< 96) heals stale 挚爱 prefix on ensure_relationship_progress
+        char_d = _make_character("p2_score_drop")
+        _set_bond_state(char_d, "雾雨魔理沙", score=98, status="beloved", stage="挚爱", archetype="romance", tier=3)
+        char_d["relationship_progress"]["雾雨魔理沙"]["score"] = 90.0
+        char_d["relationship_dimensions"]["雾雨魔理沙"]["familiarity"] = 90.0
+        prog_d = ensure_relationship_progress(char_d)["雾雨魔理沙"]
+        self.assertEqual(prog_d["stage"], "伴侣")
+        self.assertTrue(prog_d["attitude"].startswith("伴侣("))
+        self.assertTrue(char_d["relationships_map"]["雾雨魔理沙"].startswith("伴侣("))
+        self.assertEqual(bond_tier_multiplier(char_d, "雾雨魔理沙"), 1)
+
+    def test_p3_codex_top_bond_zhiai_recorded_when_entering_from_above_88(self):
+        import tempfile
+        from pathlib import Path
+        from backend import world_manager
+        from backend.services.codex_service import load_codex
+
+        orig_worlds_dir = world_manager.WORLDS_DIR
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            world_manager.WORLDS_DIR = Path(tmp_dir)
+            try:
+                # Path 1: GM confirmation_override promoting 92 -> 96+ "挚爱" via update_relationships
+                char_gm = _make_character("p3_gm_override")
+                char_gm["gm_mode"] = True
+                _set_bond_state(char_gm, "博丽灵梦", score=92, status="partner", stage="伴侣", archetype="romance", tier=2)
+                update_relationships(
+                    char_gm,
+                    "博丽灵梦:挚爱(制作人直通誓约)",
+                    12,
+                    confirmation_override=True,
+                )
+                codex_1 = load_codex()
+                self.assertIn("top_bond:挚爱", codex_1.get("bond_milestones", {}).get("博丽灵梦", []))
+                # Re-running must stay idempotent
+                update_relationships(
+                    char_gm,
+                    "博丽灵梦:挚爱(再次确认誓约)",
+                    13,
+                    confirmation_override=True,
+                )
+                codex_1b = load_codex()
+                self.assertEqual(codex_1b["bond_milestones"]["博丽灵梦"].count("top_bond:挚爱"), 1)
+
+                # Path 2: beloved NPC recovering from score 92 -> 97 via apply_relationship_delta
+                char_rec = _make_character("p3_delta_recover")
+                _set_bond_state(char_rec, "十六夜咲夜", score=92, status="beloved", stage="伴侣", archetype="romance", tier=3)
+                apply_relationship_delta(char_rec, "十六夜咲夜", 5, "重温终极誓约")
+                codex_2 = load_codex()
+                self.assertIn("top_bond:挚爱", codex_2.get("bond_milestones", {}).get("十六夜咲夜", []))
+                apply_relationship_delta(char_rec, "十六夜咲夜", 1, "持续相守")
+                codex_2b = load_codex()
+                self.assertEqual(codex_2b["bond_milestones"]["十六夜咲夜"].count("top_bond:挚爱"), 1)
+            finally:
+                world_manager.WORLDS_DIR = orig_worlds_dir
 
 
 class TestZhiai1x2xGameplayBonuses(unittest.TestCase):

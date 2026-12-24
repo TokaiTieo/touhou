@@ -186,23 +186,27 @@ test('ultimate 挚爱 bond tier renders portrait ring, 2/2 duel HUD, and complet
             {
                 ...(state.currentSession.relationshipsMap || {}),
                 '博丽灵梦': '挚爱(缔结终极誓约，此生相守)',
-                '雾雨魔理沙': '挚友(莫逆之交)'
+                '雾雨魔理沙': '挚友(聊起各自的挚爱之物)',
+                '十六夜咲夜': '挚爱(旧档残留文本)'
             },
             {
                 ...(state.currentSession.relationshipProgress || {}),
                 '博丽灵梦': { score: 98, stage: '挚爱', high_bond_unlocked: true, high_bond_badge: '此生挚爱', high_bond_tier: 'ultimate', high_bond_multiplier: 2 },
-                '雾雨魔理沙': { score: 90, stage: '挚友', high_bond_unlocked: true, high_bond_badge: '莫逆之交', high_bond_tier: 'top', high_bond_multiplier: 1 }
+                '雾雨魔理沙': { score: 90, stage: '挚友', high_bond_unlocked: true, high_bond_badge: '莫逆之交', high_bond_tier: 'top', high_bond_multiplier: 1 },
+                '十六夜咲夜': { score: 91, stage: '伴侣', high_bond_unlocked: true, high_bond_badge: '一生相伴', high_bond_tier: 'top', high_bond_multiplier: 1 }
             }
         );
         const inlineAvatar = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="32" height="32"%3E%3Ccircle cx="16" cy="16" r="14" fill="%23b8255f"/%3E%3C/svg%3E';
         state.npcAvatarMap = {
             ...(state.npcAvatarMap || {}),
             '博丽灵梦': inlineAvatar,
-            '雾雨魔理沙': inlineAvatar
+            '雾雨魔理沙': inlineAvatar,
+            '十六夜咲夜': inlineAvatar
         };
         state.chatHistory.push(
             { message_id: 'e2e_zhiai_msg_1', speaker: '博丽灵梦', content: '只要有你在身边，博丽神社的茶香就格外安宁。', scene: '博丽神社' },
-            { message_id: 'e2e_zhiai_msg_2', speaker: '雾雨魔理沙', content: '哈哈，这种时候就交给老搭档吧！', scene: '博丽神社' }
+            { message_id: 'e2e_zhiai_msg_2', speaker: '雾雨魔理沙', content: '哈哈，这种时候就交给老搭档吧！', scene: '博丽神社' },
+            { message_id: 'e2e_zhiai_msg_3', speaker: '十六夜咲夜', content: '红茶已经泡好了，请慢用。', scene: '博丽神社' }
         );
         state.currentSession.activeDuel = {
             status: 'active',
@@ -226,6 +230,7 @@ test('ultimate 挚爱 bond tier renders portrait ring, 2/2 duel HUD, and complet
 
     await expect(page.locator('.th-stage-portrait.is-bond-ultimate')).toHaveCount(1);
     await expect(page.locator('.th-stage-portrait.is-bond-apex')).toHaveCount(1);
+    await expect(page.locator('.th-stage-portrait.is-bond-deep')).toHaveCount(1);
 
     const hud = page.locator('.th-duel-hud');
     await expect(hud.locator('.th-duel-ally-badge.is-ally.is-ultimate')).toHaveText('挚爱可援护 · 博丽灵梦 (2/2)');
