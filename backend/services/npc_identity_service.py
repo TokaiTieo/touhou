@@ -138,6 +138,15 @@ def _record_key(identity, registry):
     return key if key in records else names.get(aliases.get(identity, identity))
 
 
+def memory_owner_fields(names):
+    """Resolve a migration batch against one catalog, without exporting cached records."""
+    registry = _registry_data()
+    return {
+        name: {"owner_npc_id": _record_key(name, registry), "owner_npc_name": registry[2].get(name, name)}
+        for name in set(names)
+    }
+
+
 def resolve_npc(identity):
     registry = _registry_data()
     key = _record_key(identity, registry)

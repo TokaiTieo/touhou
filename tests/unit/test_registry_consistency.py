@@ -36,3 +36,41 @@ class RegistryConsistencyTests(unittest.TestCase):
                 self.assertEqual(value["npc_identity_archive"]["open_events"], source["open_events"])
         self.assertEqual(lookups.call_count, 2)
         self.assertEqual(original, (before, after))
+
+    def test_complete_memory_has_no_registry_work_and_legacy_buckets_share_one_lookup(self):
+        from backend.services.npc_memory_service import upgrade_npc_memory_metadata
+
+        def catalog(tag):
+            return identity._parse_registry_document({
+                "npcs": [{"id": "bell-" + tag, "name": tag}],
+                "aliases": {"小铃": tag},
+                "id_aliases": {"bell-old": "bell-" + tag},
+            })
+
+        preserved = {"owner_npc_id": "witness", "owner_npc_name": "旧名", "summary": "小铃的旧事"}
+        raw = {"npc_memories": {"小铃": [*({"summary": str(n)} for n in range(120)), preserved],
+                                "路人": [{"summary": "路上"}]},
+               "npc_memory_layers": {"bell-old": {"today": [{"owner_npc_name": "当时的称呼"}]}},
+               "npc_memory_archive": {"小铃": [{"summary": "纸条", "archive_identity": "saved"}]}}
+        snapshots = [catalog("晨铃"), catalog("暮铃")]
+        before = copy.deepcopy(snapshots)
+        with patch.object(identity, "_registry_data", side_effect=snapshots) as lookups:
+            for tag in ("晨铃", "暮铃"):
+                value = copy.deepcopy(raw)
+                self.assertTrue(upgrade_npc_memory_metadata(value))
+                notes = value["npc_memories"]["小铃"]
+                self.assertTrue(all(n["owner_npc_name"] == tag for n in notes[:-1]))
+                self.assertTrue(all(n["owner_npc_id"] == "bell-" + tag for n in notes[:-1]))
+                self.assertEqual(notes[-1], {**notes[-1], **preserved})
+                stranger = value["npc_memories"]["路人"][0]
+                self.assertIsNone(stranger["owner_npc_id"])
+                self.assertEqual(stranger["owner_npc_name"], "路人")
+                layer = value["npc_memory_layers"]["bell-old"]["today"][0]
+                self.assertEqual((layer["owner_npc_id"], layer["owner_npc_name"]), ("bell-" + tag, "当时的称呼"))
+                archived = value["npc_memory_archive"]["小铃"][0]
+                self.assertEqual((archived["archive_identity"], archived["owner_npc_name"]), ("saved", tag))
+                done = copy.deepcopy(value)
+                self.assertFalse(upgrade_npc_memory_metadata(value))
+                self.assertEqual(value, done)
+        self.assertEqual(lookups.call_count, 2)
+        self.assertEqual(snapshots, before)

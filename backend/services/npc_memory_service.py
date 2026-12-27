@@ -10,7 +10,7 @@ from typing import Dict, List
 
 from backend.services.history_context_service import content_in_history_window, history_window_signatures
 from backend.services.memory_retrieval import is_emotional_pivot_memory, rank_memories
-from backend.services.npc_identity_service import canonical_npc_name
+from backend.services.npc_identity_service import canonical_npc_name, memory_owner_fields
 from backend.services.npc_attribution_service import interaction_targets, npc_identity, npc_label
 
 AUTO_MEMORY_QUOTE_PREFIX = re.compile(r"^玩家向.+?表达的行动/话语（不证明结果已发生）：")
@@ -67,6 +67,7 @@ def upgrade_npc_memory_metadata(character: Dict) -> bool:
     for name, layers in (layer_mapping if isinstance(layer_mapping, dict) else {}).items():
         if isinstance(layers, dict):
             buckets.extend((name, items) for items in layers.values())
+    owners = None
     for name, items in buckets:
         if not isinstance(items, list):
             continue
@@ -83,10 +84,12 @@ def upgrade_npc_memory_metadata(character: Dict) -> bool:
                 "truth_status": "accepted",
                 "fact_key": None,
                 "superseded_by": None,
-                "owner_npc_id": npc_identity(name)["npc_id"],
-                "owner_npc_name": canonical_npc_name(name),
                 "attribution_status": "legacy_unverified",
             }
+            if "owner_npc_id" not in item or "owner_npc_name" not in item:
+                if owners is None:
+                    owners = memory_owner_fields(owner for owner, _ in buckets)
+                defaults.update(owners[name])
             for key, value in defaults.items():
                 if key not in item:
                     item[key] = value
