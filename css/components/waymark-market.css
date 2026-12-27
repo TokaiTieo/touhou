@@ -34,7 +34,7 @@
     font-size:.96rem; line-height:1.8;
 }
 .wm-print small { color:var(--lt-seal); font-weight:600; letter-spacing:.08em; }
-.wm-print .wm-voice { display:flex; gap:.85rem; margin:1rem 0; clear:both; }
+.wm-print .wm-voice { display:flex; align-items:flex-start; gap:.85rem; margin:1rem 0; clear:both; }
 .wm-print .wm-voice + .wm-voice { margin-left:10%; }
 .wm-voice strong { color:var(--lt-green); }
 .wm-voice blockquote { font:500 1.08rem/1.75 var(--font-display); }

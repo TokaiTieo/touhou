@@ -1,0 +1,60 @@
+/* A second forecast shares the same map and departure button. */
+.at-inkline.wind path + path { stroke: #157363; }
+.at-inkline.shade path + path { stroke: #5f4788; }
+.at-painting .at-pin b.at-hint { background: #165649; color: #fff2d5; }
+.at-way:empty { display: none; }
+.at-way:empty + * { margin-top: 0; }
+.at-way {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    font-size: .87rem;
+    line-height: 1.55;
+}
+.at-fork { display: grid; gap: 6px; }
+.at-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.at-shell .at-options button {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    align-content: start;
+    padding: 8px;
+    border: 1px solid var(--lt-crease);
+    border-radius: 5px;
+    background: var(--lt-paper);
+    color: inherit;
+    font-size: .77rem;
+    text-align: left;
+    line-height: 1.55;
+}
+.at-options button strong { color: inherit; font-size: .98rem; }
+.at-options button[aria-pressed=true] { border-color: var(--lt-green); color: var(--lt-green); background: var(--lt-wash); box-shadow: inset 0 0 0 1px; }
+.at-options button[aria-pressed=true] strong::before { content: '✓ '; font-family: system-ui, sans-serif; }
+.at-options button:hover { border-color: var(--lt-green); }
+.at-route-why { color: var(--lt-dim); font-size: .81rem; }
+.at-route-why b { color: var(--lt-seal); }
+.at-shell .at-way .at-ink { padding-left: 10px; border-left: 3px solid var(--lt-green); color: var(--lt-green); }
+.at-shell :is(.at-way-go, .at-way-tag) {
+    background: var(--lt-wash);
+    font-size: .87rem;
+    line-height: 1.55;
+    min-height: 40px;
+    padding: 8px 12px;
+    color: var(--lt-green);
+    text-align: left;
+    white-space: normal;
+    border: 1px solid var(--lt-crease);
+    border-radius: 4px;
+}
+.at-shell .at-way-go { color: var(--lt-seal); border-color: currentColor; font-weight: bold; }
+.at-shell .at-way-tag:hover { border-color: var(--lt-green); }
+.at-way-place span { margin-left: .6em; }
+.at-way-place small { display: block; color: var(--lt-dim); margin-top: 4px; font-size: .84rem; }
+.at-way-tracks { display: grid; gap: 6px; }
+.at-alt:has(.at-retry-search) { align-content: start; overflow-y: auto; }
+.touhou-high-contrast .at-options button[aria-pressed=true] { background: #ffed8a; color: #111; border-color: #111; }
+@media (max-width: 380px) {
+    .at-shell .at-options button { padding: 6px; font-size: .72rem; }
+    .at-shell .at-options button strong { font-size: .88rem; }
+    .at-shell .at-body:has(.at-fork) { padding: 8px; }
+}

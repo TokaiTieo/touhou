@@ -25,9 +25,16 @@ export async function snapshot(page, tag) {
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
         const issues = [];
-        for (const el of document.querySelectorAll('.wm-shell,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-trails,.wm-wares,.wm-market,.wm-racks')) {
+        for (const el of document.querySelectorAll('.wm-shell,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-trails,.wm-wares,.wm-market,.wm-racks,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
             if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) issues.push([el.className, el.clientWidth, el.scrollWidth]);
         }
+        for (const icon of document.querySelectorAll('.wm-shell .lt-portrait')) {
+            if (icon.offsetWidth && Math.abs(icon.offsetWidth-icon.offsetHeight)>1) {
+                issues.push(['portrait',icon.offsetWidth,icon.offsetHeight]);
+            }
+        }
+        const time = document.querySelector('.at-shell .lt-head time');
+        if (time && !time.offsetWidth) issues.push(['clock-hidden']);
         return issues;
     });
     await page.screenshot({ path:'test-results/visual/ways-' + tag + '.png', animations:'disabled' });
@@ -55,5 +62,32 @@ export async function choose(page, which = 0) {
 export async function meet(page) {
     await move(page,'meet').click();
     await expect(step(page,'fold')).toBeVisible();
+    await expect(page.locator('.wm-layout[aria-busy=false]')).toBeVisible();
+}
+
+export async function chart(page, dest) {
+    await expect(page.locator('.at-layout[aria-busy=false]')).toBeVisible();
+    if (dest) await expect(page.locator('.at-scenic h2')).toHaveText(dest);
+}
+export async function depart(page, dest, via = '') {
+    await chart(page, dest);
+    const arrival = page.waitForResponse(resp => resp.url().endsWith('/api/ghost/travel') && resp.request().method() === 'POST');
+    await page.locator('.at-foot button.lt-primary').filter({hasText:/走|前往/}).click();
+    const resp = await arrival;
+    expect(resp.ok()).toBe(true);
+    expect(resp.request().postDataJSON().waymark || '').toBe(via);
+    const result = await resp.json();
+    await chart(page, dest);
+    await expect(page.locator('.at-shell .lt-head')).toContainText(dest);
+    return result.travel;
+}
+export async function connect(page, kind = '穿风路') {
+    await book(page).locator('.wm-assist summary').click();
+    await button(page,'接通' + kind).click();
+    await button(page,'铺成' + kind).click();
+    await expect(step(page,'ride')).toBeVisible();
+}
+export async function toBook(page) {
+    await button(page,'回到风物志').click();
     await expect(page.locator('.wm-layout[aria-busy=false]')).toBeVisible();
 }

@@ -30,7 +30,7 @@ export const WaitForShift = defineComponent({
     template: `
         <section class="wm-shift">
             <header>
-                <div><small>{{ shift.active ? '正值出摊时段' : '下次值守' }} · {{ windowText }}</small>
+                <div><small>{{ shift.active ? '值守中' : '下次值守' }} · {{ windowText }}</small>
                     <h3>{{ shift.scene }} · {{ label }}</h3>
                 </div>
                 <button v-if="shift.scene !== page.current" class="lt-primary" :disabled="disabled"

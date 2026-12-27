@@ -11,15 +11,48 @@ const pins = new Map(Object.entries({
     地灵殿: [246, 571], 地狱: [473, 576], 畜生界: [732, 570]
 }));
 
+function markStops(data, place, fare, roads) {
+    const people = fare.together ? [...fare.expected, fare.together] : fare.expected;
+    const story = storyAt(data, place.name, people);
+    const delivery = people.filter(n => data.waymarks?.waiting?.includes(n));
+    const reunions = data.waymarks?.returning?.filter(r => r.scene === place.name) || [];
+    const markets = data.waymarks?.markets?.filter(m => m.shift.scene === place.name) || [];
+    if (delivery.length) story.signs.push('递草图 · ' + delivery.join('、'));
+    for (const r of reunions) story.signs.push('值守 · ' + r.guest + ' ' + r.start + '–' + r.end + ' 时');
+    for (const m of markets) story.signs.push('小集 · 第 ' + m.shift.day + ' 天 ' + m.shift.start + ' 时');
+    if (place.landmark) story.signs.push('风物 · ' + place.landmark.title);
+    for (const road of roads) story.signs.push(road.label + ' · ' + road.title);
+    return { ...story, delivery, reunions, markets };
+}
+
 export function atlasIndex(data) {
     const regions = new Map(data.regions.flatMap(r => [[r.id, r.name], [r.name, r.name]]));
-    return data.locations.map(place => ({
-        ...place,
-        region: regions.get(place.parent) || '探索发现',
-        pin: pins.get(place.name),
-        here: place.name === data.current,
-        ...storyAt(data, place.name, place.together ? [...place.expected, place.together] : place.expected)
-    }));
+    return data.locations.map(place => {
+        const roads = (data.roads || []).filter(r => r.a === place.name || r.b === place.name);
+        const common = {
+            ...place,
+            region: regions.get(place.parent) || '探索发现',
+            pin: pins.get(place.name),
+            here: place.name === data.current, roads
+        };
+        const normal = { ...common, ...markStops(data, place, place, roads) };
+        if (place.shortcut) {
+            // Never borrow a passenger, stop or reduction from a different arrival time.
+            const via = place.shortcut;
+            normal.alternate = {
+                ...common, discovery: false, together: '', rest_stop: '', way_help: '', way_saved: 0, market_lift: '',
+                ...via, via: via.link.id, ...markStops(data, place, via, roads)
+            };
+        }
+        return normal;
+    });
+}
+
+export function inkPaths(data, focus) {
+    return (data?.roads || [])
+        .filter(r => data.roads.length <= 6 || [r.a, r.b].some(n => n === data.current || n === focus))
+        .map(r => ({ ...r, d: routeLine(pins.get(r.a), pins.get(r.b)) }))
+        .filter(r => r.d);
 }
 
 export function routeLine(start, end) {
@@ -48,10 +81,24 @@ export function matchPlace(place, term) {
     if (!term || includes(place.name)) return '';
     const person = place.expected.find(includes);
     if (person) return person;
+    if (place.alternate) {
+        const person = place.alternate.expected.find(includes);
+        if (person) return person + ' · 走' + place.alternate.link.title;
+    }
     const meeting = place.meetings.find(m => includes(m.name));
     if (meeting) return meeting.name + ' · 有约';
     const leaving = place.leaving.find(includes);
     if (leaving) return leaving + ' · 将离开';
     if (includes(place.region)) return place.region;
     return place.activities.find(includes) ?? place.signs.find(includes) ?? null;
+}
+
+// A name search may find a traveller only on the faster route.
+// Once a route is selected manually keep that choice, even in list view.
+export function matchingRoad(place, term) {
+    if (!place?.alternate || !term || place.name.toLowerCase().includes(term)) return '';
+    const includes = s => s.toLowerCase().includes(term);
+    const alt = place.alternate;
+    return includes(alt.link.title) || (alt.expected.some(includes) && !place.expected.some(includes))
+        ? alt.via : '';
 }

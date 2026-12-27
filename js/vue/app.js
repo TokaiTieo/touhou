@@ -275,7 +275,7 @@ export const TouhouApp = defineComponent({
             <HelperDialog v-if="appUi.modal === 'helper'" />
 
             <Transition name="toast">
-                <div v-if="toast && !(appUi.modal === 'waymarks' && String(toast.message || '').startsWith('已抵达 '))" class="vue-toast" :class="'is-' + toast.type" role="status">
+                <div v-if="toast && !(['waymarks','atlas'].includes(appUi.modal) && String(toast.message || '').startsWith('已抵达 '))" class="vue-toast" :class="'is-' + toast.type" role="status">
                     {{ toast.message }}
                 </div>
             </Transition>

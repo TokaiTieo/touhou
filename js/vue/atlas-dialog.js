@@ -9,14 +9,18 @@ import { useModalA11y } from './modal-a11y.js';
 import { InkPortrait } from './lantern-album.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
 import { applyStoryTurn, clock, cost, enterTraveller, itinerary, readTravellerPage, unavailable } from './lantern-session.js';
-import { atlasIndex, filters, matchPlace, routeLine } from './atlas-index.js';
+import { atlasIndex, filters, inkPaths, matchingRoad, matchPlace, routeLine } from './atlas-index.js';
+import { WaymarkAtlas } from './waymark-atlas.js';
 
 export const AtlasDialog = defineComponent({
     name: 'AtlasDialog',
-    components: { InkPortrait },
+    components: { InkPortrait, WaymarkAtlas },
     setup() {
         const owner = state.currentSession.characterId;
         const request = appUi.modalPayload || {};
+        const fromWay = request.waybook;
+        const seek = request.seek;
+        const prefer = ref(request.via || null);
         const fromKite = request.kite;
         const fromPhoto = request.photo;
         const fromPress = !!request.press;
@@ -51,7 +55,19 @@ export const AtlasDialog = defineComponent({
                 Number(b.here) - Number(a.here) || b.signs.length - a.signs.length || a.minutes - b.minutes);
             return rows;
         });
-        const picked = computed(() => matches.value.find(p => p.name === target.value) || matches.value[0]);
+        const normal = computed(() => matches.value.find(p => p.name === target.value) || matches.value[0]);
+        const picked = computed(() => {
+            const p = normal.value;
+            if (!p?.alternate) return p;
+            const choice = prefer.value ?? matchingRoad(p, term.value);
+            return choice === p.alternate.via ? p.alternate : p;
+        });
+        const roads = computed(() => inkPaths(atlas.value, picked.value?.name));
+        const routeSearch = computed(() => !!(fromWay && request.search && term.value === request.search.toLowerCase()));
+        function listedTime(p) {
+            const route = normal.value?.name === p.name ? picked.value : matchingRoad(p, term.value) ? p.alternate : p;
+            return cost(route.minutes);
+        }
         const preview = computed(() => mode.value === 'list' && matches.value.length <= 3 && picked.value?.pin && current.value?.pin);
         const path = computed(() => routeLine(current.value?.pin, picked.value?.pin));
         const blocked = computed(() => {
@@ -101,8 +117,16 @@ export const AtlasDialog = defineComponent({
                 pin.scrollIntoView({ block: 'nearest' });
             }
         }
+        function goNext(name, via = '') {
+            if (busy.value) return;
+            display('map');
+            select(name);
+            prefer.value = via;
+            nextTick(centre);
+        }
         function select(name) {
             if (busy.value) return;
+            prefer.value = null;
             target.value = name;
             notice.value = '';
             if (body.value) body.value.scrollTop = 0;
@@ -113,12 +137,14 @@ export const AtlasDialog = defineComponent({
             if (view === 'map') {
                 query.value = '';
                 filter.value = 'all';
+                prefer.value = place?.via || '';
                 target.value = place?.pin ? place.name : mapped.value[0]?.name;
             }
             mode.value = view;
             nextTick(centre);
         }
         function refine(id) {
+            prefer.value = null;
             filter.value = id;
             mode.value = 'list';
             target.value = '';
@@ -135,7 +161,10 @@ export const AtlasDialog = defineComponent({
             if (body.value) body.value.scrollTop = 0;
         });
         useModalA11y(dialog, close);
-        onBeforeUnmount(() => { mounted = false; });
+        onBeforeUnmount(() => {
+            mounted = false;
+            window.removeEventListener('resize', centre);
+        });
 
         async function read(preferred = '') {
             const page = await readTravellerPage(owner,
@@ -168,14 +197,17 @@ export const AtlasDialog = defineComponent({
             const { revision, epoch } = atlas.value;
             try {
                 const { switchScene } = await import('../ghost/modules/location.js');
-                const response = await switchScene(place.name, { plan: { revision, epoch } });
+                const response = await switchScene(place.name, { plan: { revision, epoch }, waymark: place.via });
                 if (!active()) return;
                 const met = response?.travel?.met || [];
+                const news = response?.travel?.first_crossing;
+                prefer.value = null;
                 query.value = '';
                 filter.value = 'all';
                 scrollGameChatToBottom();
                 await read(place.name);
-                notice.value = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
+                const result = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
+                notice.value = news ? result + '。第一趟 · ' + news : result;
             } catch (err) {
                 if (!active()) return;
                 // A lost response may already have changed the world. Reopen
@@ -227,6 +259,7 @@ export const AtlasDialog = defineComponent({
             }
         }
         onMounted(async () => {
+            window.addEventListener('resize', centre);
             const { place, search } = request;
             target.value = place || '';
             await load();
@@ -235,6 +268,7 @@ export const AtlasDialog = defineComponent({
         return {
             dialog, scroll, body, atlas, mode, busy, query, term, filter, filters, target, notice, error,
             places, current, mapped, visited, matches, picked, path, preview, company, blocked,
+            normal, prefer, roads, fromWay, seek, routeSearch, goNext, listedTime,
             waiting, waitHere, fromKite, fromPhoto, fromPress, fromWalk, picture, walkAction, openWalk,
             centre, select, visit, travel, refine, display, load, close, openAppModal, getSceneArtwork, clock, cost, itinerary
         };
@@ -244,9 +278,10 @@ export const AtlasDialog = defineComponent({
             <section ref="dialog" class="lt-shell at-shell" role="dialog" aria-modal="true" aria-labelledby="at-title">
                 <header class="lt-head">
                     <h1 id="at-title">行旅绘卷</h1>
-                    <p v-if="atlas">第 {{ atlas.day }} 天　{{ clock(atlas.hour) }}　<span>{{ atlas.current }}</span></p>
+                    <p v-if="atlas">第 {{ atlas.day }} 天 <time>{{ clock(atlas.hour) }}</time> <span>{{ atlas.current }}</span></p>
                     <b v-if="atlas">足迹 {{ visited }} / {{ places.length }}</b>
-                    <button v-if="fromKite" class="at-sound" :disabled="busy" @click="openAppModal('kites', { actor: fromKite })">回到纸鸢会</button>
+                    <button v-if="fromWay" class="at-sound" :disabled="busy" @click="openAppModal('waymarks', fromWay)">回到风物志</button>
+                    <button v-else-if="fromKite" class="at-sound" :disabled="busy" @click="openAppModal('kites', { actor: fromKite })">回到纸鸢会</button>
                     <button v-else-if="fromPhoto" class="at-sound" :disabled="busy" @click="openAppModal('photo', fromPhoto)">回到花火</button>
                     <button v-else-if="fromPress" class="at-sound" :disabled="busy" @click="openAppModal('press')">回到报纸</button>
                     <button v-else-if="fromWalk" class="at-sound" :disabled="busy" @click="openWalk">{{ picture ? '看寄景' : '同游手帖' }}</button>
@@ -276,9 +311,15 @@ export const AtlasDialog = defineComponent({
                         <div ref="scroll" class="at-scroll" :class="{ 'is-list': mode === 'list', 'has-path': preview }">
                             <div v-if="mode === 'map' || preview" class="at-painting" :class="{ 'at-preview': preview }" role="group" aria-label="行旅地点示意图">
                                 <img src="/static/ui/atlas.svg" alt="" draggable="false">
+                                <svg v-if="roads.length && !preview" viewBox="0 0 960 660" preserveAspectRatio="none" aria-hidden="true">
+                                    <g v-for="r in roads" :key="r.id" :data-line="r.id" :class="['at-inkline',r.mode]">
+                                        <path :d="r.d" stroke="#fff3ce" stroke-width="7"/>
+                                        <path :d="r.d" stroke-width="3.5"/>
+                                    </g>
+                                </svg>
                                 <svg v-if="path" viewBox="0 0 960 660" preserveAspectRatio="none" aria-hidden="true">
                                     <path :d="path" stroke="#fff6b2" stroke-width="8"/>
-                                    <path :d="path" stroke="#ac2f1c" stroke-width="4" stroke-dasharray="9 6"/>
+                                    <path :d="path" :stroke="picked.via ? '#125c4f' : '#ac2f1c'" stroke-width="4" stroke-dasharray="9 6"/>
                                 </svg>
                                 <template v-if="preview">
                                     <button @click="display('map')" class="at-reveal" :disabled="busy" :aria-label="'在绘卷中查看' + picked.name">
@@ -297,7 +338,8 @@ export const AtlasDialog = defineComponent({
                                         :style="{ left: p.pin[0] / 9.6 + '%', top: p.pin[1] / 6.6 + '%' }" @click="select(p.name)">
                                         <i aria-hidden="true">{{ p.here ? '◆' : p.visited ? '●' : '◇' }}</i>{{ p.name }}
                                         <b v-if="p.signs.length || p.meetings.length">{{ p.signs.length > 1 ? p.signs.length :
-                                            p.report ? '报' : p.kites.length ? '鸢' : p.photos.length ? '光' : p.cards.length ? '寄' : p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : '灯' }}</b>
+                                            p.report ? '报' : p.kites.length ? '鸢' : p.photos.length ? '光' : p.cards.length ? '寄' : p.walk ? '伴' : p.guests.length ? '忆' : p.sound || p.voices.length ? '音' : p.letter ? '信' : p.meetings.length ? '约' : p.trail ? '灯' : p.delivery.length ? '图' : p.markets.length ? '集' : p.reunions.length ? '候' : p.landmark ? '景' : '路' }}</b>
+                                        <b v-else-if="p.discovery" class="at-hint">迹</b>
                                     </button>
                                 </template>
                             </div>
@@ -308,7 +350,7 @@ export const AtlasDialog = defineComponent({
                                         <small v-if="filter !== 'story' || p.match">{{ p.match || p.region }}</small>
                                         <small v-for="sign in p.signs" :key="sign" class="at-sign">{{ sign }}</small>
                                     </span>
-                                    <em>{{ p.here ? '此处' : cost(p.minutes) }}</em>
+                                    <em>{{ p.here ? '此处' : listedTime(p) }}</em>
                                 </button>
                             </div>
                             <div v-else-if="mode === 'list'" class="at-empty" role="status">
@@ -323,6 +365,7 @@ export const AtlasDialog = defineComponent({
                         <div v-if="mode === 'map'" class="at-legend">
                             <span>◆ 此处</span><span>● 已访</span><span>◇ 未访</span>
                             <button v-if="places.length > mapped.length" @click="display('list')">另有 {{ places.length - mapped.length }} 处见名录</button>
+                            <small v-else-if="roads.length">实线 · 已铺新路</small>
                             <small v-else>位置示意<span> · 选点查看，确认后动身</span></small>
                             <small class="at-pan">滑动看图</small>
                             <button class="at-centre" @click="centre">定位所选</button>
@@ -339,6 +382,8 @@ export const AtlasDialog = defineComponent({
                         </div>
                         <div ref="body" class="at-body" tabindex="0" aria-label="地点信息">
                             <p v-if="notice" role="status" class="at-note">{{ notice }}</p>
+                            <WaymarkAtlas :atlas="atlas" :normal="normal" :place="picked" :back="fromWay" :seek="seek"
+                                :disabled="busy || !!error" @via="prefer = $event" @next="goNext" />
                             <div class="at-wait" v-if="!error && !blocked">
                                 <template v-if="waiting">
                                     <p>在{{ atlas.current }}等到{{ atlas.hour >= 23.5 ? '明天 ' : '' }}{{ clock((atlas.hour + .5) % 24) }}？约定、同行和异变倒计时也会推进。</p>
@@ -364,7 +409,7 @@ export const AtlasDialog = defineComponent({
                             <p v-if="picked.cards.length" class="at-note">风景对上了！这里能拼回{{ picked.cards.map(c => c.guest).join('、') }}的寄景。</p>
                             <button v-for="stop in (atlas.outings?.stops || []).filter(s => s.scene === picked.name)" :key="stop.key"
                                     class="at-note pc-stop" :disabled="busy" @click="openAppModal('outings', { picture: stop.key })">
-                                歇脚 · {{ stop.title }}　{{ picked.here ? '回看寄景' : '疲劳预估已含减免' }} ›
+                                歇脚 · {{ stop.title }}　{{ picked.here ? '回看寄景' : picked.rest_stop ? '疲劳预估已含减免' : '看寄景' }} ›
                             </button>
                             <p v-for="event in picked.meetings" :key="event.name + event.day + event.hour" class="at-note">
                                 与{{ event.name }}有约 · 第 {{ event.day }} 天 {{ clock(event.hour) }}
@@ -403,7 +448,7 @@ export const AtlasDialog = defineComponent({
                                 <p><b>{{ picked.arrival_day === atlas.day ? '今天' : '明天' }} {{ clock(picked.arrival_hour) }} 抵达</b>
                                     <span>{{ itinerary(picked) }}</span>
                                 </p>
-                                <button class="lt-primary" :disabled="busy" @click="travel">{{ busy ? '途中…' : '前往' + picked.name }}</button>
+                                <button class="lt-primary" :disabled="busy" @click="travel">{{ busy ? '途中…' : picked.via ? '走' + picked.link.title + '去' + picked.name : '前往' + picked.name }}</button>
                             </template>
                             <div v-else :class="{ 'ow-links': walkAction || picked.report || fromPress || fromPhoto || fromKite || picked.kites.length }">
                                 <button v-if="fromKite || picked.kites.length" class="lt-primary" :disabled="busy"
@@ -425,7 +470,17 @@ export const AtlasDialog = defineComponent({
                         </footer>
                     </section>
                     <section v-else class="at-empty at-alt">
-                        <p>从名录中选一处去看看。</p>
+                        <div v-if="routeSearch && !error && !blocked" class="at-wait at-retry-search">
+                            <p v-if="notice" role="status">{{ notice }}</p>
+                            <p v-if="!waiting">抵达时可能正好错开{{ query }}。可以在{{ atlas.current }}等一等。</p>
+                            <p v-else>在{{ atlas.current }}等到{{ atlas.hour >= 23.5 ? '明天 ' : '' }}{{ clock((atlas.hour + .5) % 24) }}？约定、同行和异变倒计时也会推进。</p>
+                            <button v-if="!waiting" :disabled="busy" @click="waiting = true">原地等候</button>
+                            <template v-else>
+                                <button :disabled="busy" @click="waitHere">等 30 分钟</button>
+                                <button :disabled="busy" @click="waiting = false">先不等</button>
+                            </template>
+                        </div>
+                        <p v-else>从名录中选一处去看看。</p>
                     </section>
                 </div>
             </section>

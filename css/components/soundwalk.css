@@ -325,8 +325,6 @@
 }
 @media (max-width: 380px) {
     .sw-shell .lt-head h1 { font-size: .97rem; }
-    .at-shell .lt-head h1 { font-size: .97rem; }
-    .at-shell .lt-head p { display: none; }
     .sw-instrument { margin-inline: 8px; }
     .sw-instrument li { width: 7vw; }
     .sw-instrument ol { gap: 2px; }

@@ -39,18 +39,16 @@ export const WaymarkGuide = defineComponent({
                     <p class="wm-guide-hint">沿普通路，从两个起点中的一个抵达。先走的方向会决定当地风物。</p>
                     <ChoicePoint :owner="owner" :page="page" :disabled="disabled" label="寻迹 · 走上岔路前"/>
                     <div class="wm-trails">
-                        <section v-for="lead in hints" :key="lead.to" class="wm-trail">
+                        <section v-for="lead in hints" :key="lead.to" :data-seek="lead.to" class="wm-trail">
                             <img :src="getSceneArtwork(lead.to)" alt="" loading="lazy"/>
                             <div>
                                 <h4>{{ lead.to }}</h4>
-                                <p v-if="lead.from.includes(page.current)">从这里出发，沿普通路抵达</p>
-                                <p v-else>先选一个起点</p>
-                                <button v-if="lead.from.includes(page.current)" class="lt-primary" :disabled="disabled"
-                                    @click="$emit('map',{place:lead.to,seek:lead.to})">看去{{ lead.to }}的路 ›</button>
-                                <template v-else>
-                                    <button v-for="from in lead.from" :key="from" class="lt-secondary" :disabled="disabled"
-                                        @click="$emit('map',{place:from,seek:lead.to})">{{ from }} ›</button>
-                                </template>
+                                <p>{{ lead.from.includes(page.current) ? '从这里走，也可绕到另一个起点' : '先选一个起点' }}</p>
+                                <button v-for="from in lead.from" :key="from" :data-from="from" :disabled="disabled"
+                                        :class="from === page.current ? 'lt-primary' : 'lt-secondary'"
+                                        @click="$emit('map',{place:from === page.current ? lead.to : from,seek:lead.to})">
+                                    {{ from === page.current ? '从这里走' : '经' + from }} ›
+                                </button>
                             </div>
                         </section>
                     </div>
