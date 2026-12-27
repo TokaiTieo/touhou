@@ -6,10 +6,12 @@ from backend import world_manager as storage
 from backend.services.character_fields_service import energy_from_fatigue
 from backend.services.turn_service import absolute_hour
 from backend.services.waymarks import ledger, tea
-from tests.integration.test_waymark_visits import FOREST, KEY, VisitingCase
+from backend.services.waymarks.afterwords import LETTERS
+from tests.integration.test_waymark_market import FairCase, SECOND, SHRINE
+from tests.integration.test_waymark_visits import FOREST, KEY
 
 
-class TeaCase(VisitingCase):
+class TeaCase(FairCase):
     def fatigue(self, value=100, pollution=0):
         character = self.load()
         character["player_state"].update(疲劳=value, 异变污染=pollution)
@@ -98,3 +100,146 @@ class DailyTeaTests(TeaCase):
         storage.save_character(self.cid, original)
         out = self.send(self.command(KEY, "tea"))
         self.assertIn("如约见到橙", out["receipt"]["note"])
+
+
+class TableTests(TeaCase):
+    def back(self):
+        self.prepare()
+        self.cross(KEY, FOREST)
+        self.wait_for(KEY)
+        self.send(self.command(KEY, "share", pick=1), 400)
+        self.act(KEY, "visit")
+        self.fatigue(45)
+        return self.read()
+
+    def test_each_side_only_after_the_correct_directed_delivery_with_real_travel(self):
+        for side in (0, 1):
+            with self.subTest(side=side):
+                if side:
+                    self.cid = self.create()
+                start = self.back()
+                friend = start["tea"]["friends"][0]
+                self.assertEqual(friend["guest"], "橙")
+                self.assertEqual(start["tea"]["together"], 6)
+                seat = friend["options"][side]
+                self.assertNotIn(LETTERS["橙"].offer, str(start))
+                body = self.command(KEY, "share", pick=side)
+                before = self.load()
+                result = self.send(body)
+                self.assertEqual(self.send(body), result)
+                self.send({**body, "pick": 1 - side}, 409)
+                order = self.row(result["page"], KEY)["table"]
+                self.assertEqual(order["offer"], LETTERS["橙"].offer)
+                self.assertEqual(order["at"], absolute_hour(before))
+                self.assertNotIn("outcome", order)
+                self.assertNotIn(LETTERS["橙"].away, str(result))
+                self.assertNotIn(LETTERS["橙"].home, str(result))
+                self.assertFalse(order["opened"])
+                self.assertEqual(self.load()["player_state"]["疲劳"], 39)
+                self.assertEqual(absolute_hour(self.load()), absolute_hour(before) + 0.5)
+                memory = self.load()["npc_memories"]["橙"]
+                self.assertEqual(sum(n.get("source_event_id") == f"offline:wayside:{KEY}:share" for n in memory), 1)
+                self.assertTrue(self.read()["tea"]["blocked"])
+                self.send(self.command(KEY, "tea"), 400)
+                self.send(self.command(KEY, "share", pick=1 - side), 400)
+                if side:
+                    self.assertEqual(seat["scene"], "白玉楼")
+                    self.assertNotIn("tea_opened", self.trip("白玉楼")["travel"])
+                    self.assertFalse(self.read()["tea"])
+                self.assertNotIn("tea_opened", self.cross(KEY, seat["from"]))
+                self.assertFalse(self.reopen()["waymarks"]["tables"][0]["opened"])
+                place, _ = self.preview(KEY, seat["scene"])
+                self.assertEqual(place["shortcut"]["link"]["table"], {**seat, "opened": False})
+                crossed = self.cross(KEY, seat["scene"])
+                table = crossed["tea_opened"]
+                self.assertEqual(table["outcome"], LETTERS["橙"].away if side else LETTERS["橙"].home)
+                self.assertIn(table["outcome"], crossed["travel_note"])
+                self.assertEqual(self.row(self.read(), KEY)["table"], table)
+                self.assertTrue(self.reopen()["waymarks"]["tables"][0]["opened"])
+                self.assertTrue(self.read()["tea"]["blocked"])
+                self.clock(self.read()["day"] + 1, 8)
+                self.fatigue(53, pollution=2)
+                cup = self.read()["tea"]["cups"][0]
+                self.assertEqual((cup["fatigue"], cup["pollution"]), (12, 2) if side else (20, 0))
+                self.send(self.command(KEY, "share", pick=1 - side), 400)
+                self.act(KEY, "tea")
+                stats = self.load()["player_state"]
+                self.assertEqual(stats["疲劳"], 41 if side else 33)
+                self.assertEqual(stats["异变污染"], 0 if side else 2)
+                self.cross(KEY, seat["from"])
+                self.assertNotIn("tea_opened", self.cross(KEY, seat["scene"]))
+                self.assertEqual(self.row(self.read(), KEY)["table"]["served"], table["served"])
+
+    def test_reunion_holds_a_future_seat_appointments_boundaries_and_shifts_win(self):
+        start = self.back()
+        original = self.load()
+        now = absolute_hour(original)
+        self.send(self.command(KEY, "share"), 400)
+        for dest in (FOREST, "红魔馆", ""):
+            other = deepcopy(original)
+            if dest:
+                other["life_state"]["appointments"] = [
+                    {"id": "old", "status": "scheduled", "npc_name": "橙", "scene": dest, "hour": now}]
+            else:
+                other["relationship_boundaries"] = {"橙": {"cooldown_until_hour": now}}
+            storage.save_character(self.cid, other)
+            self.assertFalse(self.read()["tea"]["friends"])
+            self.send(self.command(KEY, "share", pick=1), 400)
+        storage.save_character(self.cid, original)
+        self.act(KEY, "tea")
+        self.send(self.command(KEY, "share", pick=1), 400)
+        later = self.row(self.read(), KEY)
+        self.assertEqual(later["tea_shift"]["day"], start["day"] + 1)
+        self.assertIn("until", later["wait"])
+        self.clock(start["day"], 12)
+        self.assertFalse(self.read()["tea"]["friends"])
+        for _ in range(4):
+            later = self.row(self.read(), KEY)
+            if not later["wait"]:
+                break
+            self.act(KEY, "wait", until=later["wait"]["until"])
+        self.fatigue(0)
+        self.assertEqual(self.read()["tea"]["together"], 0)
+        self.act(KEY, "share", pick=1)
+        self.assertEqual(self.load()["player_state"]["疲劳"], 0)
+
+    def test_alternating_market_requires_the_stamp_and_both_guests_even_for_one_box(self):
+        self.arrange()
+        self.act(SECOND, "pair", partner=KEY)
+        self.wait_for(SECOND, market=True)
+        self.assertFalse(self.read()["tea"]["friends"])
+        self.send(self.command(KEY, "share", pick=0), 400)
+        self.act(SECOND, "stamp")
+        page = self.read()
+        self.assertEqual({f["id"] for f in page["tea"]["friends"]}, {KEY, SECOND})
+        original = self.load()
+        other = deepcopy(original)
+        other["relationship_boundaries"] = {"高丽野阿吽": {"cooldown_until_hour": absolute_hour(other)}}
+        storage.save_character(self.cid, other)
+        self.send(self.command(KEY, "share", pick=0), 400)
+        storage.save_character(self.cid, original)
+        record = self.act(KEY, "share", pick=1)
+        self.assertEqual(record["table"]["met"], SHRINE)
+        self.assertEqual((record["table"]["from"], record["table"]["scene"]), (FOREST, "白玉楼"))
+        self.send(self.command(SECOND, "share", pick=1), 400)
+        self.trip(FOREST)
+        tomorrow = self.row(self.read(), SECOND)
+        self.assertEqual(tomorrow["tea_shift"]["scene"], FOREST)
+        self.act(SECOND, "wait", until=tomorrow["wait"]["until"])
+        self.assertEqual(self.read()["tea"]["friends"][0]["id"], SECOND)
+        self.act(SECOND, "share", pick=0)
+        self.cross(KEY, "白玉楼")
+        self.assertTrue(self.row(self.read(), KEY)["table"]["opened"])
+        self.assertFalse(self.row(self.read(), SECOND)["table"]["opened"])
+
+    def test_an_existing_table_stays_open_after_the_host_starts_a_market(self):
+        self.arrange()
+        self.act(SECOND, "share", pick=1)
+        self.cross(SECOND, "红魔馆")
+        self.cross(SECOND, SHRINE)
+        self.act(SECOND, "pair", partner=KEY)
+        self.wait_for(SECOND, market=True)
+        self.act(SECOND, "stamp")
+        self.assertEqual([f["id"] for f in self.read()["tea"]["friends"]], [KEY])
+        self.cross(SECOND, "红魔馆")
+        self.assertEqual(self.read()["tea"]["cups"][0]["guest"], "高丽野阿吽")

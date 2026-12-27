@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from backend.services.inventory_rules import has_free_slot, slot_limit
 from backend.services.outings.rules import rest_stop
-from backend.services.waymarks import marks as scenery, travel as roads
+from backend.services.waymarks import marks as scenery, tables, travel as roads
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
@@ -1333,6 +1333,12 @@ def perform_travel(
         if news:
             travel_note += f"\n〔第一趟〕{news}"
             impact["first_crossing"] = news
+        elif link.get("table") and not link["table"]["opened"]:
+            delivered = tables.deliver(character, waymark, target)
+            if delivered:
+                impact["tea_opened"] = delivered
+                travel_note += (f"\n〔茶席开张〕你替{delivered['guest']}在{target}摆好「{delivered['name']}」。"
+                                f"{delivered['outcome']}")
     opened = None if link else scenery.discover(character, origin, target)
     if opened:
         travel_note += f"\n〔新风物〕{opened.view.title}。{opened.view.detail}"

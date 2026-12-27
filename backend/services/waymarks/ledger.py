@@ -1,5 +1,6 @@
 """Only the player's decisions and checked milestones persist. Lookups never mint progress."""
 
+from backend.services.turn_service import absolute_hour
 from backend.services.waymarks.folding import MODES
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.marks import Mark, places
@@ -36,7 +37,7 @@ def _meeting(item, start):
 
 
 def valid_record(ref, rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall"}
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall", "table"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
         return False
     if "visit" in rec and "first" not in rec:
@@ -103,6 +104,39 @@ def teams(book):
     return leaders
 
 
+def _tables(book, leaders, now):
+    # One shared pot per game day. A later pairing never rewrites the place of a prior cup.
+    days = set()
+    for ref, rec in book.items():
+        if "table" not in rec:
+            continue
+        info = rec["table"]
+        if ("visit" not in rec or not isinstance(info, dict) or not set(info) <= {"at", "scene", "side", "opened"}
+                or type(info.get("side")) is not int or info["side"] not in (0, 1)
+                or not _hour(info.get("at")) or not rec["visit"] <= info["at"] <= now):
+            raise ValueError(DAMAGED)
+        at = info["at"]
+        day = int(at // 24) + 1
+        if day in days:
+            raise ValueError(DAMAGED)
+        days.add(day)
+        leader = leaders.get(ref)
+        venue = ref
+        if leader:
+            stall = book[leader]["stall"]
+            if stall["at"] <= at:
+                venue = host(book, leader, day)
+                if not venue or "stamp" not in stall or stall["stamp"] > at:
+                    raise ValueError(DAMAGED)
+        shift = MODES[book[venue]["link"]["mode"]]
+        if info.get("scene") != KNOWN[venue].scene or not shift["start"] <= at % 24 < shift["end"]:
+            raise ValueError(DAMAGED)
+        if "opened" in info:
+            earliest = round(at + 0.5 + MODES[rec["link"]["mode"]]["minutes"] / 60, 4)
+            if not _hour(info["opened"]) or not earliest <= info["opened"] <= now:
+                raise ValueError(DAMAGED)
+
+
 def read(character):
     world = character.get("world_state", {})
     if not isinstance(world, dict):
@@ -118,7 +152,7 @@ def read(character):
         if guest in seen:
             raise ValueError(DAMAGED)
         seen.add(guest)
-    teams(book)
+    _tables(book, teams(book), absolute_hour(character))
     return book
 
 

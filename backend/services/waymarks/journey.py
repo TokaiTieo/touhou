@@ -69,14 +69,21 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     if command != "pair" and partner is not None:
         raise ValueError("只有合摊时才能指定搭档。")
     if command == "tea" and pick is None:
-        detail, note = tea.drink(character, tasks, landscape, here, key)
+        detail, note = tea.drink(character, tasks, book, landscape, here, key)
         updated = None
+    elif command == "share":
+        updated, detail, cup = tea.invite(character, book, here, key, pick)
+        road = ledger.route(mark, old["pick"])
+        memory = _remember(character, mark, road, here, command, detail, 1)
+        note = memory + " · " + tea.pour(character, tasks, here, cup)
     elif command == "wait" and pick is None and old:
         if ledger.stage(old) == "open":
             plan = visits.plan(character, book, key)
         elif "stall" in old and "stamp" not in old["stall"]:
             plan = visits.plan(character, book, key, key)
         else:
+            plan = tea.shift(character, book, key, ledger.teams(book).get(key))
+        if not plan:
             raise ValueError("这里没有待赴的约。")
         detail = waiting.wait(character, tasks, plan, until)
         updated = old

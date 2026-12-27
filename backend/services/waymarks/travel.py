@@ -1,7 +1,7 @@
 """The folded roads remain available after reprinting a different ending."""
 
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger
+from backend.services.waymarks import folding, ledger, tables
 
 
 def card(ref, rec):
@@ -9,7 +9,8 @@ def card(ref, rec):
     road = ledger.route(mark, rec["pick"])
     mode = rec["link"]["mode"]
     return {"id": ref, "a": mark.scene, "b": road.destination, "title": road.title, "guest": road.guest,
-            "mode": mode, "used": "first" in rec, **folding.MODES[mode]}
+            "mode": mode, "used": "first" in rec, **folding.MODES[mode],
+            **({"table": tables.sign(ref, rec)} if "table" in rec else {})}
 
 
 def routes(character):

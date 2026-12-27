@@ -35,7 +35,7 @@ def listings(character, book):
         yield {"key": key, "guests": people, "shift": shift, "stamped": "stamp" in info}
 
 
-def _both(character, people, scene):
+def together(character, people, scene):
     tables = schedule_snapshot()
     now = absolute_hour(character)
     shifts = visits.duties(character)
@@ -61,7 +61,7 @@ def pass_at(character, target):
         return ""
     for row in listings(character, book):
         shift = row["shift"]
-        if shift["active"] and shift["scene"] == target and row["stamped"] and _both(character, row["guests"], target):
+        if shift["active"] and shift["scene"] == target and row["stamped"] and together(character, row["guests"], target):
             return "和".join(row["guests"])
     return ""
 
@@ -80,7 +80,7 @@ def show(character, book, row, here, present):
         data.update(venue=scene, impression=IMPRESSIONS[scene], speakers=speakers, lines=lines)
     else:
         ready = (here == shift["scene"] and shift["active"] and set(people) <= present
-                 and _both(character, people, here))
+                 and together(character, people, here))
         data.update(ready=ready, wait=preview(character, shift))
     return data
 
@@ -92,7 +92,7 @@ def stamp(character, book, key, here, now):
         raise ValueError("找不到还没盖印的小集。")
     venue = ledger.host(book, key, int(now // 24) + 1)
     people = [guest(book, k) for k in (key, info["partner"])]
-    if not venue or ledger.KNOWN[venue].scene != here or not _both(character, people, here):
+    if not venue or ledger.KNOWN[venue].scene != here or not together(character, people, here):
         raise ValueError("两位都在摊前时，才能一起盖印。")
     speakers, lines = dialogue(people)
     one, two = [GOODS[name].token for name in people]

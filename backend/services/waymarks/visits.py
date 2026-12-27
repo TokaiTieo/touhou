@@ -49,10 +49,10 @@ def _shift(book, key, day, now):
             "active": day == int(now // 24) + 1 and on_shift(book[key], now)}
 
 
-def plan(character, book, ref, leader=None):
+def plan(character, book, ref, leader=None, *, after_today=False):
     """Current or next shift. A commitment can still prevent a particular visit."""
     now = absolute_hour(character)
-    day = max(int(book[ref]["first"]["at"] // 24) + 2, int(now // 24) + 1)
+    day = max(int(book[ref]["first"]["at"] // 24) + 2, int(now // 24) + (2 if after_today else 1))
     if leader:
         day = max(day, int(book[leader]["stall"]["at"] // 24) + 2)
     key = ledger.host(book, leader, day) if leader else ref

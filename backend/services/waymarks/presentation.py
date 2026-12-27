@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, market, marks, tea, visits, waiting, woodcuts
+from backend.services.waymarks import folding, ledger, market, marks, tables, tea, visits, waiting, woodcuts
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
@@ -41,6 +41,7 @@ def summary(character, landscape=None):
     return {
         "markets": list(market.listings(character, book)), "pairable": len(singles) >= 2,
         "linked": sum("link" in rec for rec in book.values()),
+        "tables": [tables.sign(k, r) for k, r in book.items() if "table" in r],
         "count": len(landscape), "waiting": waiting, "fold": fold,
         "returning": returning, "visited": sum("visit" in rec for rec in book.values()),
         "local": {**local.brief(), "step": ledger.stage(book.get(local.id))} if local else None,
@@ -74,6 +75,12 @@ def _row(character, book, mark, people, active, leader):
                 if "visit" in rec:
                     item.update(visit=rec["visit"], reunion=road.reunion, token=GOODS[road.guest].token,
                                 paired=leader, unavailable=boundary(character, road.guest))
+                    if "table" in rec:
+                        item["table"] = tables.page(mark.id, rec)
+                    else:
+                        tea_shift = tea.shift(character, book, mark.id, leader)
+                        if tea_shift:
+                            item.update(tea_shift=tea_shift, wait=waiting.preview(character, tea_shift))
                 else:
                     item["wait"] = waiting.preview(character, plan)
                     busy = boundary(character, road.guest)
@@ -108,7 +115,7 @@ def view(character):
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,
         "blocked": blocked(character), "rows": rows, "summary": compact, "album": woodcuts.pages(landscape),
-        "tea": tea.menu(character, landscape, here),
+        "tea": tea.menu(character, book, landscape, here),
         "markets": [market.show(character, book, r, here, people) for r in listings],
         "hints": [{"from": list(APPROACHES[k]), "to": t.scene} for k, t in TRAIL.items()
                   if t.scene not in landscape],

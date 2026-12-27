@@ -1,9 +1,13 @@
 """One pot per traveller and game day. The first pour pays for the whole pot."""
 
 from backend.services.character_fields_service import adjust_player_stat
+from backend.services.npc_schedule_service import AT_STALL, WAYMARK_VISIT, scheduled_location
 from backend.services.outings import rules as outings
+from backend.services.press.presentation import boundary
 from backend.services.turn_service import absolute_hour, get_chapter_time_remaining
-from backend.services.world_economy_service import wait_step
+from backend.services.waymarks import ledger, market, tables, visits
+from backend.services.waymarks.afterwords import LETTERS
+from backend.services.world_economy_service import _scene_present_npc_names, wait_step
 from backend.utils.numbers import safe_float
 
 KETTLES = {
@@ -30,16 +34,28 @@ KETTLES = {
 }
 
 
-def _limit(character, now):
+def _today(character, book, now):
     world = character.get("world_state") or {}
     if "way_tea" in world:
         last = world["way_tea"]
         if (not isinstance(last, dict) or set(last) != {"at", "scene"}
                 or type(last["at"]) not in (int, float) or not 0 <= last["at"] <= now
                 or not isinstance(last["scene"], str) or last["scene"] not in KETTLES):
-            return "上回的茶账有缺页。请保留原档，暂时别再开壶。"
+            return "", "上回的茶账有缺页。请保留原档，暂时别再开壶。"
         if last["at"] // 24 == now // 24:
-            return f"今天的茶已在{last['scene']}喝过了。明天再来吧。"
+            return last["scene"], ""
+    for record in book.values():
+        if "table" in record and record["table"]["at"] // 24 == now // 24:
+            return record["table"]["scene"], ""
+    return "", ""
+
+
+def _limit(character, book, now):
+    used, error = _today(character, book, now)
+    if error:
+        return error
+    if used:
+        return f"今天的茶已在{used}喝过了。明天再来吧。"
     try:
         outing = outings.current(outings.read(character), now)
         if outing and now + 0.5 > outing["start"] + outings.HOURS:
@@ -57,21 +73,69 @@ def _cup(stats, key, name, fatigue, pollution=0):
             "pollution": saving("异变污染", pollution)}
 
 
-def menu(character, landscape, here):
-    mark = landscape.get(here)
-    if not mark:
+def shift(character, book, ref, leader):
+    if "visit" not in book[ref] or "table" in book[ref]:
         return None
+    if leader and "stamp" not in book[leader]["stall"]:
+        return None
+    used, error = _today(character, book, absolute_hour(character))
+    if error:
+        return None
+    return visits.plan(character, book, ref, leader, after_today=bool(used))
+
+
+def _friends(character, book, here):
+    people = None
+    teams = ledger.teams(book)
+    now = absolute_hour(character)
+    for ref, rec in book.items():
+        if "visit" not in rec or "table" in rec or rec["visit"] > now:
+            continue
+        leader = teams.get(ref)
+        plan = shift(character, book, ref, leader)
+        if not plan or not plan["active"] or plan["scene"] != here:
+            continue
+        guest = market.guest(book, ref)
+        if people is None:
+            people = _scene_present_npc_names(character, here)
+        if guest not in people or boundary(character, guest):
+            continue
+        status = AT_STALL if leader else WAYMARK_VISIT
+        if scheduled_location(guest, now % 24, "", character) != (here, status):
+            continue
+        if leader:
+            partner = book[leader]["stall"]["partner"]
+            if not market.together(character, [market.guest(book, k) for k in (leader, partner)], here):
+                continue
+        yield {"id": ref, "guest": guest, "options": [tables.seat(ref, rec, i) for i in (0, 1)]}
+
+
+def menu(character, book, landscape, here):
     stats = character.get("player_state") or {}
     now = absolute_hour(character)
-    cups = [_cup(stats, mark.id, KETTLES[here][0], 12)]
+    mark = landscape.get(here)
+    cups = []
+    for ref, rec in book.items():
+        if "opened" not in rec.get("table", {}):
+            continue
+        seat = tables.sign(ref, rec)
+        if seat["scene"] == here:
+            cup = _cup(stats, ref, seat["name"], seat["fatigue"], seat["pollution"])
+            cups.append({**cup, "guest": seat["guest"]})
+    if not cups and mark:
+        cups.append(_cup(stats, mark.id, KETTLES[here][0], 12))
+    guests = list(_friends(character, book, here))
+    if not cups and not guests:
+        return None
     remaining = None
     if (character.get("time") or {}).get("anomaly_state") != "waiting":
         remaining = get_chapter_time_remaining(character)
-    return {"cups": cups, "blocked": _limit(character, now), "remaining": remaining,
+    return {"cups": cups, "blocked": _limit(character, book, now), "remaining": remaining, "friends": guests,
+            "together": _cup(stats, "", "", 6)["fatigue"],
             "day": int((now + 0.5) // 24) + 1, "hour": round((now + 0.5) % 24, 4)}
 
 
-def _pour(character, tasks, here, cup):
+def pour(character, tasks, here, cup):
     now = absolute_hour(character)
     character.setdefault("world_state", {})["way_tea"] = {"at": now, "scene": here}
     changes = []
@@ -88,10 +152,28 @@ def _pour(character, tasks, here, cup):
     return " · ".join(changes)
 
 
-def drink(character, tasks, landscape, here, key):
-    tea = menu(character, landscape, here)
+def drink(character, tasks, book, landscape, here, key):
+    tea = menu(character, book, landscape, here)
     cup = tea and next((c for c in tea["cups"] if c["id"] == key), None)
     if not cup or tea["blocked"] or not (cup["fatigue"] or cup["pollution"]):
         raise ValueError((tea and tea["blocked"]) or "此处还不用开这壶茶。")
-    detail = f"在{here}喝了一碗{cup['name']}。{KETTLES[here][1]}"
-    return detail, _pour(character, tasks, here, cup)
+    host = f"在{cup['guest']}的茶席上" if cup.get("guest") else f"在{here}"
+    detail = f"{host}喝了一碗{cup['name']}。{KETTLES[here][1]}"
+    return detail, pour(character, tasks, here, cup)
+
+
+def invite(character, book, here, ref, side):
+    now = absolute_hour(character)
+    reason = _limit(character, book, now)
+    if reason:
+        raise ValueError(reason)
+    friend = next((f for f in _friends(character, book, here) if f["id"] == ref), None)
+    if not friend or type(side) is not int or side not in (0, 1):
+        raise ValueError("等朋友在路口值守，或收下合印后两人都在摊前，再当面选好茶席。")
+    seat = friend["options"][side]
+    guest = seat["guest"]
+    updated = {**book[ref], "table": {"at": now, "side": side, "scene": here}}
+    detail = (f"你在{here}给{guest}也斟了一杯。{guest}说：「{LETTERS[guest].offer}」"
+              f"\n你们约好把「{seat['name']}」摆在{seat['scene']}。"
+              f"从{seat['from']}沿「{seat['title']}」把茶箱送过去吧。")
+    return updated, detail, _cup(character.get("player_state") or {}, ref, "", 6)
