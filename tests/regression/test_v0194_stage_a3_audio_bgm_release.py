@@ -222,7 +222,7 @@ class StageA3BgmApiSecurityTests(unittest.TestCase):
 
 
 class StageA3ReleaseMetadataAndFrontendInvariantsTests(unittest.TestCase):
-    def test_v0194_release_metadata_consistent_and_schemas_preserved(self):
+    def test_release_metadata_consistent_and_schemas_preserved(self):
         version = json.loads((REPO_ROOT / "version.json").read_text(encoding="utf-8"))
         pkg = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
         lock = json.loads((REPO_ROOT / "package-lock.json").read_text(encoding="utf-8"))
@@ -231,29 +231,34 @@ class StageA3ReleaseMetadataAndFrontendInvariantsTests(unittest.TestCase):
         changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         updatelog = (REPO_ROOT / "updatelog.md").read_text(encoding="utf-8")
 
-        self.assertEqual(version["version"], "0.19.4")
-        self.assertEqual(version["display_version"], "v0.19.4")
+        self.assertEqual(version["version"], "0.20.0")
+        self.assertEqual(version["display_version"], "v0.20.0")
         self.assertEqual(version["save_schema"], 14)
         self.assertEqual(version["content_schema"], 8)
         self.assertEqual(LATEST_SAVE_VERSION, 14)
-        self.assertEqual(pkg["version"], "0.19.4")
-        self.assertEqual(lock["version"], "0.19.4")
-        self.assertEqual(lock["packages"][""]["version"], "0.19.4")
-        self.assertIn("v0.19.4", readme)
-        self.assertIn("v0.19.4", guide)
+        self.assertEqual(pkg["version"], "0.20.0")
+        self.assertEqual(lock["version"], "0.20.0")
+        self.assertEqual(lock["packages"][""]["version"], "0.20.0")
+        self.assertIn("v0.20.0", readme)
+        self.assertIn("v0.20.0", guide)
+        self.assertIn("## v0.20.0", changelog)
+        self.assertLess(changelog.index("## v0.20.0"), changelog.index("## v0.19.4"))
+        self.assertLess(updatelog.index("### v0.20.0"), updatelog.index("### v0.19.4"))
+        self.assertIn("两程并读", readme)
+        self.assertIn("两程并读", guide)
         self.assertIn("## v0.19.4", changelog)
         self.assertIn("## v0.19.3", changelog)
         self.assertLess(changelog.index("## v0.19.4"), changelog.index("## v0.19.3"))
         self.assertIn("### v0.19.4", updatelog)
         self.assertIn("### v0.19.3", updatelog)
 
-        # Live /api/version endpoint reflects v0.19.4 + V14/V8
+        # Live /api/version endpoint reflects v0.20.0 + V14/V8
         client = TestClient(app, base_url="http://127.0.0.1:8000")
         resp = client.get("/api/version")
         self.assertEqual(resp.status_code, 200)
         payload = resp.json()
-        self.assertEqual(payload["version"], "0.19.4")
-        self.assertEqual(payload["display_version"], "v0.19.4")
+        self.assertEqual(payload["version"], "0.20.0")
+        self.assertEqual(payload["display_version"], "v0.20.0")
         self.assertEqual(payload["save_schema"], 14)
         self.assertEqual(payload["content_schema"], 8)
 

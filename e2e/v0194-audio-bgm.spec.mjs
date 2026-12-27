@@ -110,9 +110,9 @@ test('Settings Tab 3 manages procedural ambient, local BGM upload/preview/scene 
     await reloadedRow.getByRole('button', { name: '删除' }).click();
     await expect(dialog.getByTestId('bgm-active-bindings')).toHaveCount(0);
 
-    // Tab 4 shows v0.19.4 / V14 / V8
+    // Tab 4 shows v0.20.0 / V14 / V8
     await dialog.getByRole('tab', { name: '存档与诊断' }).click();
-    await expect(dialog).toContainText('v0.19.4');
+    await expect(dialog).toContainText('v0.20.0');
     await expect(dialog).toContainText('V14');
     await expect(dialog).toContainText('V8');
 

@@ -25,7 +25,7 @@ async function createAndEnterCharacter(page, name) {
     return id;
 }
 
-test('4-tab settings center supports presets, keyless Ollama diagnostics, keyboard nav and v0.19.3 schema summary', async ({ page }) => {
+test('4-tab settings center supports presets, keyless Ollama diagnostics, keyboard nav and the current release schema summary', async ({ page }) => {
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
 
@@ -95,12 +95,12 @@ test('4-tab settings center supports presets, keyless Ollama diagnostics, keyboa
     await expect(diag).toContainText('42 ms');
     await expect(diag).toContainText('本地免密钥');
 
-    // Tab 4: Storage & Diagnostics + v0.19.4 / V14 / V8
+    // Tab 4: Storage & Diagnostics + v0.20.0 / V14 / V8
     await dialog.getByRole('tab', { name: '存档与诊断' }).click();
     await expect(dialog).toContainText('导出 PNG 角色卡');
     await expect(dialog).toContainText('导出 JSON 存档');
     await expect(dialog).toContainText('KV 缓存命中率');
-    await expect(dialog).toContainText('v0.19.4');
+    await expect(dialog).toContainText('v0.20.0');
     await expect(dialog).toContainText('V14');
     await expect(dialog).toContainText('V8');
 

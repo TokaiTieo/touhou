@@ -1,5 +1,14 @@
 # TouHou Changelog
 
+## v0.20.0 (2026-12-28)
+
+- **An atlas with a memory.** Start at the shrine and choose how to enter the forest. Four approaches, twelve newspaper decisions and four side stories shape twenty places. Collect 43 different woodcuts across journeys.
+- **Roads and reunions.** Follow requests from 63 travellers, fold maps, open two-way roads and return when their keepers are on duty. Bring friends together at a rotating market, deliver a tea table, and choose where to spend the night.
+- **The other sketch.** Meet the person whose original proposal you passed over. A one-way sign saves fifteen minutes on ordinary trips in the chosen direction and reveals a story on first arrival.
+- **Replay.** Keep earlier roads across editions, revisit the same place under different circumstances, and branch from a manual point. Compare two local saves at shared milestones. A double landscape is a plain PNG souvenir. A character export contains private story data.
+- **Travel and storage.** Show separate arrival forecasts for roads and shortcuts. Respect empty scenes when residents are elsewhere. Reduce repeated schedule and identity work on long saves. Handle brief Windows file locks and support the native Save As dialog. Save schema 14 and content schema 8 are unchanged.
+- The new offline playtests in `scripts/playtest-waymarks.py` and `scripts/playtest-seasons.py` cover separate route conditions and a continuous two-volume journey respectively.
+
 ## v0.19.4 (2026-12-23)
 
 - **Ultimate `"挚爱"` Bond Tier & Unified 1x (`"挚友"`) / 2x (`"挚爱"`) Gameplay Bonuses**:
