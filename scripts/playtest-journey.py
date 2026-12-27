@@ -90,7 +90,7 @@ def report(press, marker):
     return photos
 
 
-def play(folder):
+def play(folder, *, revisit=None):
     # Import the backend only after selecting the disposable data directory.
     from fastapi.testclient import TestClient
 
@@ -162,11 +162,14 @@ def play(folder):
         press.assertEqual(len(press.read()["archive"]), 12)
         press.assertEqual(lamp.read()["stage"], "afterword")
         press.assertEqual(press.read(ATLAS)["kites"]["collected"], 1)
-        return {
+        result = {
             "ending": chapter["incident_state"]["ending_id"], "revision": chapter["state_revision"],
             "photos": photos, "original": lesson, "branch": mask,
             "manual_markers": len(manual), "original_unchanged": True,
         }
+        if revisit:
+            result["revisit"] = revisit(press, saves, branch["character_id"])
+        return result
 
 
 if __name__ == "__main__":

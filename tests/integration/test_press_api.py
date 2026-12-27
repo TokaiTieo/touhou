@@ -65,9 +65,13 @@ class PressAPITests(RouteAPICase):
         self.assertEqual(atlas["press"], page["summary"])
         if not page["nearby"]:
             places = [p for p in atlas["locations"] if lead.witness in p["expected"]]
-            if not places:
-                # A character returning to a nearby area can outrun the longer
-                # journey. Use the same bounded, clock-advancing choice as the player.
+            # A witness may be due back here after closing a market elsewhere.
+            # Only wait a second time if the map forecasts their return in 30 minutes.
+            for step in range(2):
+                if places:
+                    break
+                if step:
+                    self.assertEqual(atlas["back_soon"].get(lead.witness, {}).get("minutes"), 30)
                 pause = self.client.post("/api/ghost/locations/wait", headers=self.headers, json={
                     "character_id": self.cid, "operation_id": uuid.uuid4().hex,
                     "revision": atlas["revision"], "epoch": atlas["epoch"],

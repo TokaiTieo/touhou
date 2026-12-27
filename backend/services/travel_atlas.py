@@ -76,6 +76,25 @@ def _entered(records, item):
     return False
 
 
+def _back_soon(locations, departures, here, day, hour):
+    """Reuse the 30/60-minute forecasts for guests who will arrive here first."""
+    missed, reachable = set(), set()
+    for place in locations:
+        missed.update(place["leaving"])
+        reachable.update(place["expected"])
+        if "shortcut" in place:
+            reachable.update(place["shortcut"]["expected"])
+    missed.difference_update(reachable)
+    returns = {}
+    for (then, at), cast in sorted(departures.items()):
+        minutes = round(((then - day) * 24 + at - hour) * 60)
+        if minutes in (30, 60):
+            for name in cast.get(here, ()):
+                if name in missed and name not in returns:
+                    returns[name] = {"day": then, "hour": at, "minutes": minutes}
+    return returns
+
+
 def travel_atlas(character, catalog):
     """One registry read and one schedule pass per distinct arrival time."""
     tables = schedule_snapshot()
@@ -129,6 +148,7 @@ def travel_atlas(character, catalog):
         "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),
         "waymarks": way_summary(character, marks), "roads": links,
+        "back_soon": _back_soon(places, by_arrival, current, day, hour),
         "kites": kite_summary(character),
         "outings": walk_summary(character), "press": press_summary(character), "photo_calls": photo_calls(character),
         "lantern": lantern_summary(character), "soundwalk": sound_summary(character),

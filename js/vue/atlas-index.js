@@ -35,7 +35,8 @@ export function atlasIndex(data) {
             ...place,
             region: regions.get(place.parent) || '探索发现',
             pin: pins.get(place.name),
-            here: place.name === data.current, roads
+            here: place.name === data.current, roads,
+            upcoming: place.name === data.current ? Object.entries(data.back_soon || {}).map(([name,t]) => ({ name, ...t })) : []
         };
         const normal = { ...common, ...markStops(data, place, place, roads) };
         if (place.shortcut) {
@@ -87,12 +88,23 @@ export function matchPlace(place, term) {
         const person = place.alternate.expected.find(includes);
         if (person) return person + ' · 走' + place.alternate.link.title;
     }
+    const soon = place.upcoming?.find(m => includes(m.name));
+    if (soon) return soon.name + ' · 预计来此';
     const meeting = place.meetings.find(m => includes(m.name));
     if (meeting) return meeting.name + ' · 有约';
     const leaving = place.leaving.find(includes);
     if (leaving) return leaving + ' · 将离开';
     if (includes(place.region)) return place.region;
     return place.activities.find(includes) ?? place.signs.find(includes) ?? null;
+}
+
+// A tea table or a market can mention a person even while they are away.
+export function searchPriority(place, term) {
+    const includes = name => name.toLowerCase().includes(term);
+    if (place.name.toLowerCase() === term) return 0;
+    if (place.expected.some(includes) || place.alternate?.expected.some(includes)) return 1;
+    if (place.upcoming?.some(r => includes(r.name))) return 2;
+    return place.signs.includes(place.match) ? 4 : 3;
 }
 
 // A name search may find a traveller only on the faster route.

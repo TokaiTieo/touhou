@@ -1,0 +1,160 @@
+"""Two full volumes in a single timeline, with a second character left untouched.
+
+python scripts/playtest-seasons.py
+The first volume also plays the mixed campaign, four side stories, twelve
+portraits and a fork through playtest-journey. No profile or clock edits.
+"""
+
+import logging
+import os
+import runpy
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from report_console import print_report
+
+
+def go(book, scene):
+    from tests.integration.traveller import ATLAS
+
+    plan = book.read(ATLAS)
+    if scene != plan["current"]:
+        row = next(r for r in plan["locations"] if r["name"] == scene)
+        t = book.trip(scene)["travel"]
+        book.assertEqual((t["time_cost"] * 60, t["fatigue_delta"], t["pollution_delta"]),
+                         (row["minutes"], row["fatigue"], row["pollution"]))
+
+
+def wait(book, key, *, market=False):
+    for _ in range(6):
+        page = book.read()
+        row = (next(r for r in page["markets"] if r["key"] == key) if market else book.row(page, key))
+        if row["ready" if market else "present"]:
+            return
+        plan = row["wait"]
+        book.assertIn("until", plan, row)
+        bed = plan.get("bed") or {}
+        before = book.load()
+        stay = (bed and not bed.get("blocked") and bed["fatigue"] >= 12
+                and (not bed["fee"] or before["player_state"]["疲劳"] >= 42))
+        book.act(key, "sleep" if stay else "wait", until=plan["until"])
+        after = book.load()
+        paid = before["inventory_state"]["currency"] - after["inventory_state"]["currency"]
+        gained = before["player_state"]["疲劳"] - after["player_state"]["疲劳"]
+        book.assertEqual((paid, gained), (bed["fee"], bed["fatigue"]) if stay else (0, 0))
+    book.fail(f"Missed the shift at {key}")
+
+
+def open_road(book, row, mode, pick, side, partner=None):
+    key, start = row["id"], row["scene"]
+    go(book, start)
+    road = book.lay(key, mode, pick)["route"]
+    go(book, start)
+    book.assertTrue(book.cross(key, road["destination"])["first_crossing"])
+    book.cross(key, start)
+    wait(book, key)
+    book.act(key, "visit")
+    table = book.act(key, "share", pick=side)["table"]
+    if partner:
+        book.act(key, "pair", partner=partner)
+        wait(book, key, market=True)
+        book.act(key, "stamp")
+    go(book, table["from"])
+    opening = book.cross(key, table["scene"])["tea_opened"]
+    book.assertEqual(opening["scene"], table["scene"])
+    book.assertTrue(opening["outcome"])
+    return road
+
+
+def check_town(book, count):
+    summary = book.reopen()["waymarks"]
+    book.assertEqual(summary["count"], 20)
+    book.assertEqual(summary["linked"], count)
+    book.assertEqual(summary["visited"], count)
+    book.assertEqual(len(summary["tables"]), count)
+    book.assertTrue(all(r["opened"] for r in summary["tables"]))
+    book.assertEqual(len(summary["markets"]), min(count // 2, 10))
+    book.assertTrue(all(m["stamped"] for m in summary["markets"]))
+
+
+def first_volume(book):
+    for scene in ("博丽神社", "魔法之森", "博丽神社", "地灵殿", "地狱", "永远亭", "月之都"):
+        go(book, scene)
+    page = book.read()
+    book.assertEqual(len(page["rows"]), 20)
+    first = (page["current"], "魔法之森", "博丽神社", "人间之里")
+    rows = sorted(page["rows"], key=lambda r: first.index(r["scene"]) if r["scene"] in first else len(first))
+    for i, row in enumerate(rows):
+        partner = rows[i - 1]["id"] if i % 2 else None
+        open_road(book, row, "shade" if i % 2 else "wind", i // 2 % 2,
+                  i // 2 % 2 if i < 8 else i % 2, partner)
+        check_town(book, i + 1)
+
+
+def second_volume(book, press):
+    from backend.services.press.editions import ISSUES
+    from backend.services.waymarks import ledger
+
+    original = book.read()
+    previous = {r["id"].split(".")[0]: r for r in original["rows"]}
+    protected = ledger.read(book.load())
+    results = []
+    for i, key in enumerate(ISSUES):
+        press.incident("start_next" if i else "start_ng_plus")
+        old = previous[key]
+        page = press.prove(1 - i % 2)
+        side = 1 - int(old["id"][-1])
+        done = press.act("issue", pick=side, page=page)
+        book.assertEqual(len(done["archive"]), 13 + i)
+        scene = old["scene"]
+        go(book, scene)
+        journal = book.read()
+        book.assertEqual(len(journal["rows"]), 21 + i)
+        book.assertFalse(book.row(journal, old["id"])["current_face"])
+        fresh = book.row(journal, f"{key}.{side}")
+        book.assertTrue(fresh["current_face"])
+        # Both versions of the same street must still work, in both directions.
+        book.assertNotIn("first_crossing", book.cross(old["id"], old["route"]["destination"]))
+        book.cross(old["id"], scene)
+        road = open_road(book, fresh, "wind" if i % 2 else "shade", 0, i % 2)
+        book.assertNotEqual(road["guest"], old["route"]["guest"])
+        book.assertNotEqual(road["destination"], old["route"]["destination"])
+        check_town(book, 21 + i)
+        current = ledger.read(book.load())
+        book.assertEqual(protected, {k: current[k] for k in protected})
+        results.append({"scene": scene, "then": [old["title"], old["route"]["guest"], old["route"]["title"]],
+                        "now": [fresh["title"], road["guest"], road["title"]]})
+    return {"day": book.read()["day"], "changes": results}
+
+
+def revisit(press, saves, other_id):
+    from backend import world_manager as storage
+    from tests.integration.test_waymark_market import FairCase
+
+    other = storage.get_characters_dir() / f"{other_id}.json"
+    untouched = other.read_bytes()
+    manual = {r["snapshot_id"] for r in saves.rows() if r.get("manual")}
+    book = FairCase()
+    book.client, book.headers, book.cid = press.client, press.headers, press.cid
+    first_volume(book)
+    day = book.read()["day"]
+    report = second_volume(book, press)
+    book.assertTrue(untouched == other.read_bytes(), "The other traveller changed")
+    book.assertEqual(manual, {r["snapshot_id"] for r in saves.rows() if r.get("manual")})
+    return {"first_day_complete": day, "second": report, "roads": 32, "teahouses": 32, "fairs": 10}
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="touhou-seasons-") as directory:
+        for key in list(os.environ):
+            if key.upper().endswith("_API_KEY") or key.upper().startswith("TOUHOU_"):
+                del os.environ[key]
+        os.environ.update(TOUHOU_DATA_DIR=directory, TOUHOU_E2E_MOCK_AI="1")
+        try:
+            mixed = runpy.run_path(str(Path(__file__).with_name("playtest-journey.py")))
+            print_report(mixed["play"](directory, revisit=revisit))
+        finally:
+            logging.shutdown()

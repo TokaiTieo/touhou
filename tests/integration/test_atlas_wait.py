@@ -93,6 +93,37 @@ class AtlasWaitTests(TravellerAPICase):
         self.assertEqual(reply.status_code, 200, reply.text[:140])
         self.assertIn("风见幽香", _scene_present_npc_names(storage.load_character(self.cid), stops[0]))
 
+    def test_witness_closes_her_stall_before_we_can_reach_it_then_returns_here(self):
+        from tests.unit.test_waymark_markets import combined
+
+        name = "十六夜咲夜"
+        char = storage.load_character(self.cid)
+        char["time"].update(current_day=34, current_hour=19, chapter_time_remaining=10)
+        char["status"]["current_scene"] = "雾之湖"
+        char["incident_state"] = {
+            **load_incident_definitions()[1], "stage": "investigation",
+            "investigation_progress": 25, "status": "active", "sequence_index": 1,
+        }
+        char["world_state"].update(combined("scarlet_mist_echo.0", "eternal_night_fragment.1")["world_state"])
+        storage.save_character(self.cid, char)
+        page = self.read()
+        before = storage.load_character(self.cid)
+        self.assertEqual(page, self.read())
+        self.assertEqual(before, storage.load_character(self.cid))
+        for minutes in (60, 30):
+            stop = next(p for p in page["locations"] if p["name"] == "永远亭")
+            self.assertEqual(stop["minutes"], 60)
+            self.assertIn(name, stop["leaving"])
+            self.assertFalse(any(name in p["expected"] for p in page["locations"]))
+            self.assertEqual(page["back_soon"][name], {"day": 34, "hour": 20, "minutes": minutes})
+            result = self.wait(self.request(page))
+            self.assertEqual(result.status_code, 200, result.text[:180])
+            page = result.json()["page"]
+        self.assertNotIn(name, page["back_soon"])
+        self.assertEqual((page["current"], page["hour"]), ("雾之湖", 20))
+        self.assertIn(name, _scene_present_npc_names(storage.load_character(self.cid), "雾之湖"))
+        self.assertEqual(storage.load_character(self.cid)["state_revision"], before["state_revision"] + 2)
+
     def test_midnight_meeting_recovery_and_active_duel_guards(self):
         char = storage.load_character(self.cid)
         char["time"].update(current_day=1, current_hour=23.5, chapter_time_remaining=0.25)

@@ -187,3 +187,47 @@ test('wait exactly once in place, keep the search and recheck the clock after a 
     await btn(page, '关闭行旅图').click();
     await expect(page.locator('.th-message').filter({ hasText: '等了半小时' })).toHaveCount(2);
 });
+
+test('a returning witness outranks their old tea stop and a market about to close', async ({page}) => {
+    await openTravellerMap(page, '等她收摊');
+    await page.locator('.th-location').filter({hasText:'雾之湖'}).first().click();
+    await expect.poll(async () => (await read(page)).current).toBe('雾之湖');
+    // The API test drives both real waits. Reproduce this exact arrangement on
+    // the phone layout without requiring the player to finish twelve chapters.
+    await page.route('**/ghost/locations/atlas?*', async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        expect(json.current).toBe('雾之湖');
+        json.day = 34;
+        json.hour = 19.5;
+        json.back_soon = { 十六夜咲夜:{day:34, hour:20, minutes:30} };
+        for (const p of json.locations) {
+            p.expected = p.expected.filter(name => name !== '十六夜咲夜');
+            p.leaving = p.leaving.filter(name => name !== '十六夜咲夜');
+            if (p.name === '永远亭') p.leaving.push('十六夜咲夜');
+        }
+        json.waymarks = {tables:[{
+            scene:'红魔馆', guest:'十六夜咲夜', name:'炉边热茶', id:'scarlet_mist_echo.0', opened:true, fatigue:20
+        }]};
+        await route.fulfill({response, json});
+    }, {times:1});
+    await page.locator('.at-open').filter({ hasText:'行旅图' }).click();
+    await page.setViewportSize({width:360, height:716});
+    const search = page.getByLabel('搜地点、人物或活动');
+    await search.fill('十六夜咲夜');
+    const results = page.locator('.at-list button');
+    await expect(results.first()).toHaveAttribute('data-place', '雾之湖');
+    await expect(results.first()).toContainText('预计来此');
+    await expect(page.locator('.at-back-soon')).toContainText('20:00 来雾之湖');
+    await expect(page.locator('.at-people')).not.toContainText('十六夜咲夜');
+    await checkLayout(page);
+    await btn(page, '原地等候').click();
+    await expect(btn(page, '等 30 分钟')).toBeVisible();
+    await results.filter({hasText:'炉边热茶'}).click();
+    await expect(btn(page, '等 30 分钟')).toHaveCount(0);
+    await expect(page.locator('.at-body')).toContainText('匹配的是沿途记录');
+    await expect(results.filter({hasText:'炉边热茶'})).toContainText('沿途记录');
+    await expect(results.filter({hasText:'炉边热茶'}).getByText(/炉边热茶/)).toHaveCount(1);
+    await search.fill('等不到的人');
+    await expect(page.locator('.at-back-soon')).toHaveCount(0);
+});
