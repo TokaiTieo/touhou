@@ -8,7 +8,8 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger, visits, waiting
+from backend.services.waymarks import folding, ledger, market, visits, waiting
+from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
 
@@ -45,7 +46,8 @@ def _remember(character, mark, road, here, command, conversation, gain):
     return f"{road.guest} · 好感 {change['delta']:+g}" if change["delta"] else "留下共同经历"
 
 
-def settle(character, *, revision, epoch, key, command, pick=None, folds=None, until=None, tasks=None):
+def settle(character, *, revision, epoch, key, command, pick=None, folds=None, until=None,
+           partner=None, tasks=None):
     if revision != character.get("state_revision", 0) or epoch != str(character.get("timeline_epoch") or ""):
         raise StaleMark("途中有了新变化，已为你重查风物志。")
     reason = blocked(character)
@@ -63,9 +65,29 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
         raise ValueError("还用不上折页图。")
     if command != "wait" and until is not None:
         raise ValueError("只有确认等候时才需要填时间。")
-    if command == "wait" and pick is None and ledger.stage(old) == "open":
-        detail = waiting.wait(character, tasks, visits.plan(character, book, key), until)
+    if command != "pair" and partner is not None:
+        raise ValueError("只有合摊时才能指定搭档。")
+    if command == "wait" and pick is None and old:
+        if ledger.stage(old) == "open":
+            plan = visits.plan(character, book, key)
+        elif "stall" in old and "stamp" not in old["stall"]:
+            plan = visits.plan(character, book, key, key)
+        else:
+            raise ValueError("这里没有待赴的约。")
+        detail = waiting.wait(character, tasks, plan, until)
         updated = old
+    elif command == "pair" and pick is None:
+        updated = market.pair(book, key, partner, here, now)
+        names = [market.guest(book, x) for x in (key, partner)]
+        for name in names:
+            if boundary(character, name):
+                raise ValueError(name + "想独处一会儿，留到下次再约吧。")
+        other = ledger.KNOWN[partner].scene
+        detail = (f"你把两块招牌挂到一起。明天，{names[0]}和{names[1]}约好在{here}合摊。"
+                  f"后天换到{other}，往后两地轮流开集，跟着当地路口的时辰走。")
+    elif command == "stamp" and pick is None and old:
+        updated, detail = market.stamp(character, book, key, here, now)
+        note = "收下合印。以后两人都出摊时，抵达小集可搭车，不加旅途疲劳。"
     elif command == "choose":
         if here != mark.scene:
             raise ValueError("请先到" + mark.scene + "看一看。")
@@ -100,6 +122,7 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
             raise ValueError("她还有别的约定。等她下次在路口值守时再来吧。")
         updated = {**old, "visit": now}
         detail = f"走过「{road.title}」以后，你又在{here}见到了{road.guest}。{road.guest}说：「{road.reunion}」"
+        detail += f"\n她把「{GOODS[road.guest].token}」画在路牌上，愿意和异地的朋友一起摆摊。"
         note = _remember(character, mark, road, here, command, detail, 1)
     else:
         raise ValueError("这一页已经走到了别处，请检查当前的行程。")

@@ -14,7 +14,8 @@ def duties(character):
         book = ledger.read(character)
     except ValueError:
         return {}
-    return {ledger.route(ledger.KNOWN[ref], rec["pick"]).guest: (ref, book)
+    leaders = ledger.teams(book)
+    return {ledger.route(ledger.KNOWN[ref], rec["pick"]).guest: (ref, book, leaders.get(ref))
             for ref, rec in book.items() if "first" in rec}
 
 
@@ -25,23 +26,42 @@ def on_shift(rec, now):
     return hours["start"] <= now % 24 < hours["end"]
 
 
-def destination(character, name, now, shifts=None):
+def post(character, name, now, shifts=None):
     assignments = duties(character) if shifts is None else shifts
     if name not in assignments:
-        return ""
-    ref, book = assignments[name]
+        return "", False
+    ref, book, leader = assignments[name]
+    host = ledger.host(book, leader, int(now // 24) + 1) if leader else None
+    key = host or ref
     privacy = (character.get("relationship_boundaries") or {}).get(name) or {}
-    if on_shift(book[ref], now) and now > safe_float(privacy.get("cooldown_until_hour"), -1):
-        return ledger.KNOWN[ref].scene
-    return ""
+    if on_shift(book[key], now) and now > safe_float(privacy.get("cooldown_until_hour"), -1):
+        return ledger.KNOWN[key].scene, bool(host)
+    return "", False
 
 
-def plan(character, book, ref):
+def destination(character, name, now, shifts=None):
+    return post(character, name, now, shifts)[0]
+
+
+def _shift(book, key, day, now):
+    hours = MODES[book[key]["link"]["mode"]]
+    return {"day": day, "scene": ledger.KNOWN[key].scene, "start": hours["start"], "end": hours["end"],
+            "active": day == int(now // 24) + 1 and on_shift(book[key], now)}
+
+
+def plan(character, book, ref, leader=None):
     """Current or next shift. A commitment can still prevent a particular visit."""
-    rec = book[ref]
     now = absolute_hour(character)
-    hours = MODES[rec["link"]["mode"]]
-    first_day = int(rec["first"]["at"] // 24) + 2
-    day = max(first_day, int(now // 24) + 1 + int(now % 24 >= hours["end"]))
-    return {"day": day, "scene": ledger.KNOWN[ref].scene, "start": hours["start"], "end": hours["end"],
-            "active": on_shift(rec, now)}
+    day = max(int(book[ref]["first"]["at"] // 24) + 2, int(now // 24) + 1)
+    if leader:
+        day = max(day, int(book[leader]["stall"]["at"] // 24) + 2)
+    key = ledger.host(book, leader, day) if leader else ref
+    if (day - 1) * 24 + MODES[book[key]["link"]["mode"]]["end"] <= now:
+        day += 1
+        key = ledger.host(book, leader, day) if leader else ref
+    return _shift(book, key, day, now)
+
+
+def tomorrow(book, leader, shift):
+    day = shift["day"] + 1
+    return _shift(book, ledger.host(book, leader, day), day, -1)

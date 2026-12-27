@@ -28,6 +28,7 @@ TRAVELLING_TO_MEET = "正在赴约"
 MEETING_IN_PROGRESS = "刚刚如约相见"
 WALKING_TOGETHER = "与你同行"
 WAYMARK_VISIT = "正在照看路口"
+AT_STALL = "正在合摊"
 
 LOCATION_ALIASES = {
     "迷途竹林": "永远亭",
@@ -169,9 +170,9 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
             # Existing commitments win. A forecast without a fixed destination
             # keeps the companion apart from the roster of stationary guests.
             return (character.get("status") or {}).get("current_scene") or "", WALKING_TOGETHER
-        post = visits.destination(character, name, now, shifts)
+        post, shared = visits.post(character, name, now, shifts)
         if post:
-            return post, WAYMARK_VISIT
+            return post, AT_STALL if shared else WAYMARK_VISIT
     schedule = tables.schedules.get(name) or {}
     period = period_for_hour(hour)
     location = resolve_location_name(schedule.get(period, default_location), locations=tables.locations)
@@ -238,13 +239,13 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
             if note:
                 item["schedule_status"] = note
             scheduled.append(item)
-        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER, WAYMARK_VISIT):
+        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER, WAYMARK_VISIT, AT_STALL):
             elsewhere.add(npc.get("id") or npc.get("name"))
 
     # Respect fixed appointments even in an otherwise empty scene; the
     # historical fallback for ordinary schedule metadata still applies.
     static_matches = [n for n in static_matches if available(n) and (n.get("id") or n.get("name")) not in elsewhere]
-    on_duty = {p["name"] for p in scheduled if p.get("schedule_status") == WAYMARK_VISIT}
+    on_duty = {p["name"] for p in scheduled if p.get("schedule_status") in (WAYMARK_VISIT, AT_STALL)}
     placed = [dict(npc) for npc in static_matches
               if npc.get("name") not in tables.schedules and npc.get("name") not in on_duty]
     placed_ids = {npc.get("id") or npc.get("name") for npc in placed}

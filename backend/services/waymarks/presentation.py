@@ -2,7 +2,8 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, marks, visits, waiting
+from backend.services.waymarks import folding, ledger, market, marks, visits, waiting
+from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.journey import blocked
@@ -35,7 +36,10 @@ def summary(character, landscape=None):
         if stage == "open":
             returning.append({"id": ref, "guest": ledger.route(ledger.KNOWN[ref], rec["pick"]).guest,
                               **visits.plan(character, book, ref)})
+    teams = ledger.teams(book)
+    singles = {ledger.KNOWN[k].scene for k, r in book.items() if "visit" in r and k not in teams}
     return {
+        "markets": list(market.listings(character, book)), "pairable": len(singles) >= 2,
         "linked": sum("link" in rec for rec in book.values()),
         "count": len(landscape), "waiting": waiting, "fold": fold,
         "returning": returning, "visited": sum("visit" in rec for rec in book.values()),
@@ -49,7 +53,7 @@ def _offer(mark, pick):
             "title": road.title, "request": road.request}
 
 
-def _row(character, book, mark, people, active):
+def _row(character, book, mark, people, active, leader):
     rec = book.get(mark.id)
     item = {**mark.sign(), "step": ledger.stage(rec), "current_face": active,
             "question": FORKS[mark.key].question}
@@ -65,10 +69,11 @@ def _row(character, book, mark, people, active):
             link = rec["link"]
             item["link"] = {**link, **folding.MODES[link["mode"]]}
             if "first" in rec:
-                plan = visits.plan(character, book, mark.id)
+                plan = visits.plan(character, book, mark.id, leader)
                 item.update(first=rec["first"], news=road.news, shift=plan)
                 if "visit" in rec:
-                    item.update(visit=rec["visit"], reunion=road.reunion)
+                    item.update(visit=rec["visit"], reunion=road.reunion, token=GOODS[road.guest].token,
+                                paired=leader, unavailable=boundary(character, road.guest))
                 else:
                     item["wait"] = waiting.preview(character, plan)
                     busy = boundary(character, road.guest)
@@ -92,13 +97,18 @@ def view(character):
     landscape = marks.places(character)
     entries = ledger.index(character, book, landscape)
     here = _here(character)
-    seeking = any(ledger.stage(r) in ("seek", "open") for r in book.values())
+    compact = summary(character, landscape)
+    listings = compact["markets"] if compact else []
+    seeking = (any(ledger.stage(r) in ("seek", "open") for r in book.values())
+               or any(not r["stamped"] and r["shift"]["active"] for r in listings))
     people = _scene_present_npc_names(character, here) if seeking else set()
-    rows = [_row(character, book, m, people, landscape.get(m.scene) == m) for m in entries.values()]
+    teams = ledger.teams(book)
+    rows = [_row(character, book, m, people, landscape.get(m.scene) == m, teams.get(m.id)) for m in entries.values()]
     return {
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,
-        "blocked": blocked(character), "rows": rows, "summary": summary(character, landscape),
+        "blocked": blocked(character), "rows": rows, "summary": compact,
+        "markets": [market.show(character, book, r, here, people) for r in listings],
         "hints": [{"from": list(APPROACHES[k]), "to": t.scene} for k, t in TRAIL.items()
                   if t.scene not in landscape],
     }

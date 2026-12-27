@@ -1135,9 +1135,12 @@ def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
     weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
     base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
     fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
-    if sheltered:
+    from backend.services.waymarks.market import pass_at
+
+    lift = pass_at(character, target) if fatigue_cost and not sheltered else ""
+    if sheltered or lift:
         fatigue_cost = 0
-    stop = rest_stop(character, target) if not sheltered else ""
+    stop = rest_stop(character, target) if not sheltered and not lift else ""
     if stop:
         fatigue_cost = max(0, fatigue_cost - 1)
     help_at = scenery.way_help(marks, origin, target) if fatigue_cost else ""
@@ -1168,6 +1171,7 @@ def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
     return {
         "fatigue_delta": fatigue_delta, "pollution_delta": pollution_delta,
         **({"rest_stop": stop} if stop else {}),
+        **({"market_lift": lift} if lift else {}),
         **({"way_help": help_at, "way_saved": saved} if help_at else {}),
         "period": period, "is_full_moon": full_moon, "season_weather": weather_info,
         "danger_note": danger_note,
@@ -1190,7 +1194,7 @@ def preview_travel(character, target, *, marks=None, waymark=None):
     return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
             "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
             "arrival_hour": get_current_hour(projected),
-            **{k: direct[k] for k in ("rest_stop", "way_help", "way_saved") if k in direct}}
+            **{k: direct[k] for k in ("rest_stop", "way_help", "way_saved", "market_lift") if k in direct}}
 
 
 def _advance_arrival_calendar(character, scene):
@@ -1316,6 +1320,8 @@ def perform_travel(
     time_label = format_time_cost(time_cost)
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
     travel_note = f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）"
+    if impact.get("market_lift"):
+        travel_note += f"\n〔赶集车〕凭{impact['market_lift']}的合印搭了一程，没添旅途疲劳。"
     if impact.get("rest_stop"):
         travel_note += f"\n〔歇脚〕又见「{impact['rest_stop']}」。"
     if festival and festival.get("scene") == target:

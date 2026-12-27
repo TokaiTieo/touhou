@@ -36,7 +36,7 @@ def _meeting(item, start):
 
 
 def valid_record(ref, rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit"}
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
         return False
     if "visit" in rec and "first" not in rec:
@@ -66,6 +66,43 @@ def valid_record(ref, rec):
             and hours["start"] <= visit % 24 < hours["end"])
 
 
+def host(book, leader, day):
+    """The first market starts tomorrow. The following day the other road hosts it."""
+    stall = book[leader]["stall"]
+    turn = day - (int(stall["at"] // 24) + 2)
+    if turn < 0:
+        return None
+    return stall["partner"] if turn % 2 else leader
+
+
+def teams(book):
+    """Validate one invitation per participant, after all roads are known valid."""
+    leaders = {}
+    for ref, rec in book.items():
+        if "stall" not in rec:
+            continue
+        info = rec["stall"]
+        if not isinstance(info, dict) or not set(info) <= {"partner", "at", "stamp"}:
+            raise ValueError(DAMAGED)
+        partner = info.get("partner")
+        if (not isinstance(partner, str) or partner not in book or KNOWN[ref].scene == KNOWN[partner].scene
+                or ref in leaders or partner in leaders or not _hour(info.get("at"))
+                or any("visit" not in book[k] or book[k]["visit"] > info["at"] for k in (ref, partner))):
+            raise ValueError(DAMAGED)
+        if "stamp" in info:
+            stamp = info["stamp"]
+            if not _hour(stamp):
+                raise ValueError(DAMAGED)
+            key = host(book, ref, int(stamp // 24) + 1)
+            if not key:
+                raise ValueError(DAMAGED)
+            hours = MODES[book[key]["link"]["mode"]]
+            if not hours["start"] <= stamp % 24 < hours["end"]:
+                raise ValueError(DAMAGED)
+        leaders[ref] = leaders[partner] = ref
+    return leaders
+
+
 def read(character):
     world = character.get("world_state", {})
     if not isinstance(world, dict):
@@ -81,6 +118,7 @@ def read(character):
         if guest in seen:
             raise ValueError(DAMAGED)
         seen.add(guest)
+    teams(book)
     return book
 
 
