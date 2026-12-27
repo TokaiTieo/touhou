@@ -8,7 +8,8 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger
+from backend.services.waymarks import folding, ledger, visits
+from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
 
 
@@ -85,6 +86,16 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None):
         updated = {**old, "link": {"mode": mode, "at": now}}
         detail = (f"「{road.title}」两端的墨迹接上了。{mark.scene}与{road.destination}之间开了条{option['label']}。"
                   f"到任意一端，打开行旅图就能走。{option['benefit']}。")
+    elif command == "visit" and pick is None and ledger.stage(old) == "open":
+        road = ledger.route(mark, old["pick"])
+        if here != mark.scene or not visits.on_shift(old, now):
+            raise ValueError("等下一个值守时段，回到" + mark.scene + "再见。")
+        _meet(character, here, road)
+        if scheduled_location(road.guest, now % 24, "", character)[1] != WAYMARK_VISIT:
+            raise ValueError("她还有别的约定。等她下次在路口值守时再来吧。")
+        updated = {**old, "visit": now}
+        detail = f"走过「{road.title}」以后，你又在{here}见到了{road.guest}。{road.guest}说：「{road.reunion}」"
+        note = _remember(character, mark, road, here, command, detail, 1)
     else:
         raise ValueError("这一页已经走到了别处，请检查当前的行程。")
 

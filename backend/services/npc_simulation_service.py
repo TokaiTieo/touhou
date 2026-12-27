@@ -30,6 +30,7 @@ DEFAULT_ACTIVITIES = ("沿途收集新的见闻", "处理自己的日常计划")
 
 
 from backend.services.turn_service import absolute_hour as _absolute_hour
+from backend.services.waymarks import visits
 from backend.utils.numbers import safe_float as _number
 
 
@@ -67,9 +68,10 @@ def _assignments(character, tick_hour, candidates, tables, max_events_per_tick, 
             f"{character.get('character_id')}|{tick_hour}|{npc.get('name')}".encode()
         ).hexdigest(),
     )
+    shifts = visits.duties(character)
     for npc in ranked[:max_events_per_tick]:
         name = str(npc.get("name") or "").strip()
-        if not name or follows(character, name, tick_hour):
+        if not name or follows(character, name, tick_hour) or visits.destination(character, name, tick_hour, shifts):
             continue
         default_location = npc.get("location_name") or npc.get("location_id") or "幻想乡"
         location, _ = scheduled_location(name, tick_hour % 24, default_location, tables=tables)

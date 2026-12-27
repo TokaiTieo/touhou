@@ -36,8 +36,10 @@ def _meeting(item, start):
 
 
 def valid_record(ref, rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first"}
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
+        return False
+    if "visit" in rec and "first" not in rec:
         return False
     if "met" not in rec:
         return "link" not in rec and "first" not in rec
@@ -53,8 +55,15 @@ def valid_record(ref, rec):
     if "first" not in rec:
         return True
     mark = KNOWN[ref]
-    return (_meeting(rec["first"], link["at"])
-            and rec["first"]["scene"] in (mark.scene, route(mark, rec["pick"]).destination))
+    if (not _meeting(rec["first"], link["at"])
+            or rec["first"]["scene"] not in (mark.scene, route(mark, rec["pick"]).destination)):
+        return False
+    if "visit" not in rec:
+        return True
+    visit = rec["visit"]
+    hours = MODES[link["mode"]]
+    return (_hour(visit) and visit // 24 > rec["first"]["at"] // 24
+            and hours["start"] <= visit % 24 < hours["end"])
 
 
 def read(character):
@@ -89,6 +98,8 @@ def stage(rec):
         return "choose"
     if "met" not in rec:
         return "seek"
+    if "visit" in rec:
+        return "kept"
     if "first" in rec:
         return "open"
     return "ride" if "link" in rec else "fold"

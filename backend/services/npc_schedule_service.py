@@ -9,6 +9,7 @@ from typing import NamedTuple, Optional, Tuple
 from backend.services.npc_identity_service import normalize_npcs, npc_aliases, npc_registry
 from backend.services.turn_service import absolute_hour as _absolute_hour
 from backend.services.outings.rules import follows
+from backend.services.waymarks import visits
 from backend.utils.numbers import safe_float
 
 
@@ -26,6 +27,7 @@ FALLBACK_SCHEDULES = {
 TRAVELLING_TO_MEET = "正在赴约"
 MEETING_IN_PROGRESS = "刚刚如约相见"
 WALKING_TOGETHER = "与你同行"
+WAYMARK_VISIT = "正在照看路口"
 
 LOCATION_ALIASES = {
     "迷途竹林": "永远亭",
@@ -137,7 +139,7 @@ def schedule_snapshot() -> ScheduleSnapshot:
 
 
 def scheduled_location(name: str, hour: float, default_location: str, character: dict = None,
-                       *, tables: ScheduleSnapshot | None = None) -> Tuple[str, Optional[str]]:
+                       *, tables: ScheduleSnapshot | None = None, shifts=None) -> Tuple[str, Optional[str]]:
     tables = tables or schedule_snapshot()
     name = tables.registry[2].get(name, name)
     if character:
@@ -167,6 +169,9 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
             # Existing commitments win. A forecast without a fixed destination
             # keeps the companion apart from the roster of stationary guests.
             return (character.get("status") or {}).get("current_scene") or "", WALKING_TOGETHER
+        post = visits.destination(character, name, now, shifts)
+        if post:
+            return post, WAYMARK_VISIT
     schedule = tables.schedules.get(name) or {}
     period = period_for_hour(hour)
     location = resolve_location_name(schedule.get(period, default_location), locations=tables.locations)
@@ -220,25 +225,28 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
     def available(item):
         return not item.get("dead") and item.get("active") is not False
 
+    shifts = visits.duties(character)
     elsewhere = set()
     scheduled = []
     for npc in npcs:
         if not available(npc):
             continue
         default = npc.get("location_name") or npc.get("location_id") or ""
-        location, note = scheduled_location(npc.get("name", ""), hour, default, character, tables=tables)
+        location, note = scheduled_location(npc.get("name", ""), hour, default, character, tables=tables, shifts=shifts)
         if location == scene_name:
             item = dict(npc)
             if note:
                 item["schedule_status"] = note
             scheduled.append(item)
-        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER):
+        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER, WAYMARK_VISIT):
             elsewhere.add(npc.get("id") or npc.get("name"))
 
     # Respect fixed appointments even in an otherwise empty scene; the
     # historical fallback for ordinary schedule metadata still applies.
     static_matches = [n for n in static_matches if available(n) and (n.get("id") or n.get("name")) not in elsewhere]
-    placed = [dict(npc) for npc in static_matches if npc.get("name") not in tables.schedules]
+    on_duty = {p["name"] for p in scheduled if p.get("schedule_status") == WAYMARK_VISIT}
+    placed = [dict(npc) for npc in static_matches
+              if npc.get("name") not in tables.schedules and npc.get("name") not in on_duty]
     placed_ids = {npc.get("id") or npc.get("name") for npc in placed}
     for item in scheduled:
         identity = item.get("id") or item.get("name")

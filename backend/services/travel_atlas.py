@@ -15,7 +15,7 @@ from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
-from backend.services.waymarks import marks as scenery, travel as roads
+from backend.services.waymarks import marks as scenery, travel as roads, visits
 from backend.services.waymarks.presentation import summary as way_summary
 from backend.services.world_economy_service import preview_travel
 
@@ -42,9 +42,10 @@ def _schedule(character, roster, tables, day, hour, *, departing=False):
     if departing:
         projected["npc_runtime"] = forecast_runtime(character, absolute_hour(projected), tables)
         projected["status"] = {**(character.get("status") or {}), "current_scene": None}
+    shifts = visits.duties(character)
     cast = defaultdict(list)
     for name, home in roster:
-        scene, note = scheduled_location(name, hour, home, projected, tables=tables)
+        scene, note = scheduled_location(name, hour, home, projected, tables=tables, shifts=shifts)
         cast[None if departing and note == WALKING_TOGETHER else scene].append(name)
     return cast
 

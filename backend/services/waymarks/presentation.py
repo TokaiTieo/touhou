@@ -2,7 +2,8 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, marks
+from backend.services.waymarks import folding, ledger, marks, visits
+from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.journey import blocked
 from backend.services.waymarks.places import APPROACHES, TRAIL
@@ -23,6 +24,7 @@ def summary(character, landscape=None):
         return None
     local = landscape.get(_here(character))
     waiting = []
+    returning = []
     fold = ""
     for ref, rec in book.items():
         stage = ledger.stage(rec)
@@ -30,9 +32,13 @@ def summary(character, landscape=None):
             waiting.append(ledger.route(ledger.KNOWN[ref], rec["pick"]).guest)
         if stage == "fold" and not fold:
             fold = ref
+        if stage == "open":
+            returning.append({"id": ref, "guest": ledger.route(ledger.KNOWN[ref], rec["pick"]).guest,
+                              **visits.plan(character, book, ref)})
     return {
         "linked": sum("link" in rec for rec in book.values()),
         "count": len(landscape), "waiting": waiting, "fold": fold,
+        "returning": returning, "visited": sum("visit" in rec for rec in book.values()),
         "local": {**local.brief(), "step": ledger.stage(book.get(local.id))} if local else None,
     }
 
@@ -59,7 +65,20 @@ def _row(character, book, mark, people, active):
             link = rec["link"]
             item["link"] = {**link, **folding.MODES[link["mode"]]}
             if "first" in rec:
-                item.update(first=rec["first"], news=road.news)
+                plan = visits.plan(character, book, mark.id)
+                item.update(first=rec["first"], news=road.news, shift=plan)
+                if "visit" in rec:
+                    item.update(visit=rec["visit"], reunion=road.reunion)
+                else:
+                    busy = boundary(character, road.guest)
+                    duty = False
+                    if not busy and plan["active"]:
+                        _, status = scheduled_location(road.guest, get_current_hour(character), "", character)
+                        duty = status == WAYMARK_VISIT
+                        if not duty:
+                            busy = "这会儿她有别的约定，稍晚些再来。"
+                    item.update(present=duty and _here(character) == plan["scene"] and road.guest in people,
+                                unavailable=busy)
         else:
             item["diagram"] = folding.diagram(mark.id, rec["pick"])
     else:
@@ -72,7 +91,7 @@ def view(character):
     landscape = marks.places(character)
     entries = ledger.index(character, book, landscape)
     here = _here(character)
-    seeking = any(ledger.stage(r) == "seek" for r in book.values())
+    seeking = any(ledger.stage(r) in ("seek", "open") for r in book.values())
     people = _scene_present_npc_names(character, here) if seeking else set()
     rows = [_row(character, book, m, people, landscape.get(m.scene) == m) for m in entries.values()]
     return {

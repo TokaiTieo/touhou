@@ -540,7 +540,10 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
         from backend.services.npc_identity_service import load_npc_document
         from backend.services.npc_schedule_service import scheduled_location, schedule_snapshot
 
+        from backend.services.waymarks.visits import duties
+
         tables = schedule_snapshot()
+        shifts = duties(character)
         aliases = tables.registry[2]
         lm = get_location_manager(get_locations_dir())
         loc = lm.get_location_by_name(scene)
@@ -566,7 +569,7 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
                 default_loc = str(npc.get("location_id") or "")
                 loc_obj = lm.get_location_by_name(default_loc) if default_loc else None
                 default_scene = loc_obj.name if loc_obj else default_loc
-                actual_scene, _ = scheduled_location(name, hour, default_scene, character, tables=tables)
+                actual_scene, _ = scheduled_location(name, hour, default_scene, character, tables=tables, shifts=shifts)
                 if actual_scene in scene_aliases:
                     present.add(name)
         for custom_npc in (character.get("custom_npcs") or []):
@@ -576,7 +579,7 @@ def _scene_present_npc_names(character: Dict, scene: str) -> set[str]:
             cloc = str(custom_npc.get("location_name") or custom_npc.get("location_id") or "").strip()
             if not cname or cname in tables.registry[1]:
                 continue
-            actual_scene, _ = scheduled_location(cname, hour, cloc, character, tables=tables)
+            actual_scene, _ = scheduled_location(cname, hour, cloc, character, tables=tables, shifts=shifts)
             if actual_scene in scene_aliases:
                 present.add(cname)
     except Exception as exc:
