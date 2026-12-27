@@ -70,6 +70,7 @@ def unlock(traveller, key, face):
 
 
 def walk(traveller, ref, pick, road, mode):
+    from backend.services.waymarks.afterwords import LETTERS
     from tests.unit.test_waymark_folds import solution
 
     offer = traveller.row(traveller.read(), ref)
@@ -100,11 +101,25 @@ def walk(traveller, ref, pick, road, mode):
     recollection = traveller.act(ref, "visit")
     traveller.assertEqual(recollection["reunion"], road.reunion)
     traveller.assertEqual(traveller.reopen()["waymarks"]["visited"], 1)
+    side = int(mode == "shade")
+    table = traveller.act(ref, "share", pick=side)["table"]
+    traveller.assertNotIn("outcome", table)
+    traveller.assertEqual(table["offer"], LETTERS[name].offer)
+    if not side:
+        traveller.assertNotIn("tea_opened", traveller.cross(ref, road.destination))
+    delivery = traveller.cross(ref, table["scene"])
+    result = delivery["tea_opened"]
+    traveller.assertEqual(result["outcome"], LETTERS[name].away if side else LETTERS[name].home)
+    traveller.assertIn(result["outcome"], delivery["travel_note"])
+    traveller.assertTrue(traveller.reopen()["waymarks"]["tables"][0]["opened"])
+    traveller.assertTrue(traveller.read()["tea"]["blocked"])
     receipt = traveller.load()
     remembered = [m["source_event_id"] for m in receipt["npc_memories"][name] if "source_event_id" in m]
     traveller.assertEqual(remembered.count(f"offline:wayside:{ref}:meet"), 1)
     traveller.assertEqual(remembered.count(f"offline:wayside:{ref}:visit"), 1)
-    return {"id": ref, "pick": pick, "npc": name, "met": response["met"]["scene"], "mode": mode,
+    traveller.assertEqual(remembered.count(f"offline:wayside:{ref}:share"), 1)
+    return {"seat": table["scene"], "reply": result["outcome"], "crossings": 4 - side,
+            "id": ref, "pick": pick, "npc": name, "met": response["met"]["scene"], "mode": mode,
             "road": road.title, "destination": road.destination, "minutes": first["time_cost"] * 60,
             "reunion": recollection["visit"], "token": recollection["token"]}
 
@@ -135,7 +150,9 @@ def play(folder):
         traveller.tearDownClass()
     traveller.assertEqual(len({x["npc"] for x in hits}), 63)
     traveller.assertEqual(len(hits), 172)
-    return {"people": 63, "journeys": len(hits), "crossings": len(hits) * 2,
+    replies = len({x["reply"] for x in hits})
+    traveller.assertEqual(replies, 126)
+    return {"people": 63, "journeys": len(hits), "crossings": sum(x["crossings"] for x in hits), "replies": replies,
             "tokens": len({x["token"] for x in hits}), "details": hits}
 
 
