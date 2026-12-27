@@ -47,14 +47,14 @@
     padding:1.14rem; border-radius:3px; overflow:hidden; min-height:162px;
     outline:1px solid #edd6a866; outline-offset:-6px;
 }
-.wm-twocups img { transition:transform .35s ease; }
+.wm-twocups img { transition:filter .2s ease; }
 .wm-twocups button::before {
     content:""; position:absolute; inset:0; z-index:-1;
     background:linear-gradient(0deg,#3b1b13f5 0%,#3b1b13ae 63%,#331b1411);
 }
 .wm-twocups button+button::before { background:linear-gradient(0deg,#0a2f32fa 0%,#092a32bb 62%,#071a2311); }
 .wm-twocups button:enabled:is(:focus-visible,:hover) { outline:2px solid #ffe7a7; }
-.wm-twocups button:enabled:hover img { transform:scale(1.04); }
+.wm-twocups button:enabled:hover img { filter:saturate(1.4) contrast(1.08); }
 .wm-tea .wm-leaf .wm-twocups small { color:#ffdf97; letter-spacing:.1em; }
 .wm-twocups button > b { font:700 1.47rem/1.4 var(--font-display); }
 .wm-twocups .wm-rates { display:flex; flex-wrap:wrap; gap:.1rem .68rem; font-size:.9rem; }

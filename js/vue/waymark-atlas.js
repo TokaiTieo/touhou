@@ -14,6 +14,7 @@ export const WaymarkAtlas = defineComponent({
         const companion = computed(() => props.normal.alternate?.link);
         const parcel = computed(() => props.place.here && props.back?.tab === 'tea' &&
             props.place.roads.find(r => r.id === props.back.seek && r.table?.from === props.place.name && !r.table.opened));
+        const inviting = computed(() => props.place.here && props.atlas.waymarks?.local?.step === 'choose');
         const localRoads = computed(() => props.place.here ? props.place.roads : []);
         function onMap(road) {
             const other = road.a === props.place.name ? road.b : road.a;
@@ -25,7 +26,7 @@ export const WaymarkAtlas = defineComponent({
         function shift(s) {
             return '第 ' + s.day + ' 天 ' + s.start + '–' + s.end + ' 时';
         }
-        return { next, parcel, companion, localRoads, onMap, read, clock, cost, shift };
+        return { next, parcel, companion, inviting, localRoads, onMap, read, clock, cost, shift };
     },
     template: `
         <div class="at-way">
@@ -59,6 +60,16 @@ export const WaymarkAtlas = defineComponent({
             <p v-if="place.way_help" class="at-ink">{{ place.way_help }} · 已少计 {{ place.way_saved }} 点旅途疲劳</p>
             <p v-if="place.discovery" class="at-ink">初见 · 从{{ atlas.current }}走普通路抵达，会留下这里的风物。先走的方向决定今后的风景。</p>
             <p v-if="place.via && normal.discovery" class="at-ink">这条路绕过了初见的地点。想寻迹，请走普通路。</p>
+            <button v-if="place.landmark" class="at-way-tag at-way-place" :class="{ 'at-invite': inviting }"
+                    :disabled="disabled" :data-landmark="place.landmark.id"
+                    @click="read({tab:'road',key:place.landmark.id})">
+                <WaymarkPrint :stamp="place.landmark.id"/>
+                <strong>{{ place.landmark.title }}{{ inviting ? '' : '　›' }}</strong>
+                <span v-if="place.landmark.direction==='both'">双面路牌 · 往返省力</span>
+                <span v-else>{{ place.landmark.direction === 'leave' ? '离开' : '抵达' }}时省力</span>
+                <b v-if="inviting">看看谁想请你指路　›</b>
+                <small>{{ place.landmark.detail }}</small>
+            </button>
             <template v-for="t in place.tables" :key="'tea-'+t.id">
                 <p v-if="!t.opened && place.via === t.id" class="at-ink" data-tea="arrive">
                     正在送茶 · 这趟抵达后，{{ t.guest }}的{{ t.name }}就会开张。</p>
@@ -80,14 +91,6 @@ export const WaymarkAtlas = defineComponent({
             </button>
             <button v-for="m in place.markets" :key="m.key" class="at-way-tag" :disabled="disabled"
                     @click="read({tab:'market',fair:m.key})">两地小集 · {{ shift(m.shift) }} ›</button>
-            <button v-if="place.landmark" class="at-way-tag at-way-place" :disabled="disabled" :data-landmark="place.landmark.id"
-                    @click="read({tab:'road',key:place.landmark.id})">
-                <WaymarkPrint :stamp="place.landmark.id"/>
-                <strong>{{ place.landmark.title }}　›</strong>
-                <span v-if="place.landmark.direction==='both'">双面路牌 · 往返省力</span>
-                <span v-else>{{ place.landmark.direction === 'leave' ? '离开' : '抵达' }}时省力</span>
-                <small>{{ place.landmark.detail }}</small>
-            </button>
             <div v-if="localRoads.length" class="at-way-tracks">
                 <button v-for="r in localRoads" :key="r.id" class="at-way-tag" :disabled="disabled" :data-road="r.id"
                         @click="$emit('next',onMap(r),r.id)">{{ r.title }} → {{ onMap(r) }} · {{ r.minutes }} 分 ›</button>

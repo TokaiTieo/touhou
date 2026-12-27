@@ -51,6 +51,23 @@
 .at-way-tag[data-tea="book"] span { display:block; margin-top:2px; font-size:.82rem; }
 .at-way-place span { margin-left: .6em; }
 .at-way-place small { display: block; color: var(--lt-dim); margin-top: 4px; font-size: .84rem; }
+.at-shell .at-invite { border-color: var(--lt-green); }
+.at-invite b {
+    display: block;
+    width: fit-content;
+    padding: 5px 10px;
+    margin: 4px 0 6px;
+    background: var(--lt-green);
+    color: var(--lt-light);
+    text-align: center;
+    border-radius: 3px;
+}
+.at-invite small { clear: both; }
+@media (max-height: 640px) {
+    .at-panel .at-body:has(.at-invite) { padding-block: 6px; }
+    .at-body:has(.at-invite) > .at-note { margin-bottom: 5px; padding-block: 4px; }
+}
+.at-invite:enabled:hover b { text-decoration: underline; }
 .at-way-tracks { display: grid; gap: 6px; }
 .at-alt:has(.at-retry-search) { align-content: start; overflow-y: auto; }
 .touhou-high-contrast .at-options button[aria-pressed=true] { background: #ffed8a; color: #111; border-color: #111; }

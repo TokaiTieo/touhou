@@ -27,6 +27,10 @@ for (const side of [0,1]) {
         await expect(paths).toBeVisible({timeout:11000});
         await expect(paths.locator('button')).toHaveCount(2);
         await expect(book(page).locator('.wm-guide')).toContainText('第一程');
+        if (!side) {
+            await paths.locator('button').last().hover();
+            await expect(paths.locator('button:hover img')).toHaveCSS('transform', 'none');
+        }
         await snapshot(page,'start-choice-'+side);
         await button(page,'关闭风物志').click();
         await page.locator('.th-menu-trigger').click();
@@ -44,7 +48,15 @@ for (const side of [0,1]) {
             await page.locator('[data-next=seek]').click();
         }
         await depart(page,'魔法之森');
-        await page.locator('[data-landmark="moss.'+side+'"]').click();
+        const landmark=page.locator('[data-landmark="moss.'+side+'"]');
+        await expect(landmark).toContainText('看看谁想请你指路');
+        await expect(landmark.locator('b')).toBeInViewport({ratio:.95});
+        await snapshot(page,'start-arrival-'+side);
+        if (side) {
+            await page.setViewportSize({width:320,height:568});
+            await expect(landmark.locator('b')).toBeInViewport({ratio:.95});
+        }
+        await landmark.locator('b').click();
         await expect(step(page,'choose')).toContainText(side ? '露米娅' : '矢田寺成美');
         expect(issues).toEqual([]);
     });
