@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from backend.services.inventory_rules import has_free_slot, slot_limit
 from backend.services.outings.rules import rest_stop
-from backend.services.waymarks import marks as scenery, tables, travel as roads
+from backend.services.waymarks import marks as scenery, relay, tables, travel as roads
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
@@ -1178,11 +1178,20 @@ def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False, 
     }
 
 
+def _travel_time(character, origin, target, link, calendar=None):
+    """A one-way sign applies to the ordinary route only, also after a reprint."""
+    if link:
+        return link["minutes"] / 60, None
+    hours = travel_hours(origin, target) if target else 0
+    arrow = relay.between(character, origin, target, calendar) if hours else None
+    return (hours - arrow["minutes"] / 60 if arrow else hours), arrow
+
+
 def preview_travel(character, target, *, marks=None, waymark=None, calendar=None):
     """Project direct arrival costs without running any world events or touching the save."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
     link = roads.find(character, waymark, origin, target) if waymark is not None else None
-    hours = link["minutes"] / 60 if link else (travel_hours(origin, target) if target else 0)
+    hours, arrow = _travel_time(character, origin, target, link, calendar)
     if not hours:
         return {"minutes": 0, "fatigue": 0, "pollution": 0}
     # Only the clock, player stats and derived status are mutable here.
@@ -1194,6 +1203,7 @@ def preview_travel(character, target, *, marks=None, waymark=None, calendar=None
     return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
             "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
             "arrival_hour": get_current_hour(projected),
+            **({"relay": arrow} if arrow else {}),
             **{k: direct[k] for k in ("rest_stop", "way_help", "way_saved", "market_lift") if k in direct}}
 
 
@@ -1292,7 +1302,7 @@ def perform_travel(
         character["duel_preparation"] = None
         retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
-    time_cost = link["minutes"] / 60 if link else travel_hours(origin, target)
+    time_cost, arrow = _travel_time(character, origin, target, link)
     marks = scenery.places(character)
     impact = _apply_travel_cost(character, target, time_cost, marks, sheltered=bool(link and link["mode"] == "shade"))
     period = impact["period"]
@@ -1339,6 +1349,13 @@ def perform_travel(
                 impact["tea_opened"] = delivered
                 travel_note += (f"\n〔茶席开张〕你替{delivered['guest']}在{target}摆好「{delivered['name']}」。"
                                 f"{delivered['outcome']}")
+    if arrow:
+        impact["relay"] = arrow
+        travel_note += f"\n〔顺风签〕{arrow['guest']}的箭头朝着{target}。这一程快了一刻钟。"
+        story = relay.arrive(character, arrow)
+        if story:
+            impact["relay_story"] = story
+            travel_note += "\n〔草图背面〕" + story
     opened = None if link else scenery.discover(character, origin, target)
     if opened:
         travel_note += f"\n〔新风物〕{opened.view.title}。{opened.view.detail}"

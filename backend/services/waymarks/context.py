@@ -1,6 +1,6 @@
 """Current public scenery for dynamic prompts. Private replies stay in individual memories."""
 
-from backend.services.waymarks import ledger, marks, tables
+from backend.services.waymarks import ledger, marks, relay, tables
 from backend.services.waymarks.folding import MODES
 
 
@@ -19,6 +19,13 @@ def local_facts(character):
     for ref, rec in book.items():
         mark = ledger.KNOWN[ref]
         road = ledger.route(mark, rec["pick"])
+        if "relay" in rec:
+            sign = relay.arrow(ref, rec)
+            if here in (sign["start"], sign["end"]):
+                caption = (f"{sign['guest']}的顺风签让普通路从{sign['start']}往{sign['end']}省一刻钟，"
+                           "反方向仍按原路程")
+                arrow = rec["relay"]
+                nearby.append((arrow.get("arrived", arrow["at"]), caption))
         if "table" in rec:
             seat = tables.sign(ref, rec)
             if here == seat["scene"] and seat["opened"]:

@@ -4,7 +4,7 @@ from backend.services.life_simulation_service import record_experience
 from backend.services.npc_schedule_service import AT_STALL, schedule_snapshot, scheduled_location
 from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import ledger, visits
+from backend.services.waymarks import ledger, relay, visits
 from backend.services.waymarks.wares import GOODS
 from backend.services.waymarks.streets import DUETS, IMPRESSIONS
 
@@ -45,6 +45,7 @@ class Calendar:
         except ValueError:
             self.book = {}
         self.shifts = visits.assignments(self.book)
+        self.arrows = relay.routes(self.book)
         self.stamped = [k for k, r in self.book.items() if "stamp" in r.get("stall", {})]
 
 

@@ -58,3 +58,22 @@ class OtherSketch(TestCase):
             read({k: v for k, v in valid.items() if k != "visit"})
         with self.assertRaises(ValueError):
             ledger.read(fixture({"moss.0": valid, "moss.1": {**valid, "at": 9}}))
+
+    def test_old_ordinary_arrow_does_not_accelerate_a_later_fully_opened_road(self):
+        from backend.services.world_economy_service import preview_travel, travel_hours
+
+        older, newer = example(0), example(1, 10)
+        for record in (older, newer):
+            record["first"]["scene"] = "人间之里"
+        older["relay"] = {"at": 34, "pick": 0, "scene": "博丽神社"}
+        c = fixture({"touhou_rift.0": older, "touhou_rift.1": newer})
+        c["status"] = {"current_scene": "人间之里"}
+        target = "命莲寺"
+        self.assertEqual(ledger.read(c)["touhou_rift.0"], older)
+        normal = preview_travel(c, target)
+        self.assertEqual(normal["minutes"], travel_hours("人间之里", target) * 60 - 15)
+        self.assertEqual(normal["relay"]["guest"], "多多良小伞")
+        link = preview_travel(c, target, waymark="touhou_rift.1")
+        self.assertEqual(link["minutes"], 15)
+        self.assertNotIn("relay", link)
+        self.assertNotIn("arrived", older["relay"])
