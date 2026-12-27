@@ -1,0 +1,100 @@
+/* Five independent woodcut strips on a single piece of folded paper. */
+.wm-folds { min-width: 0; }
+.wm-fold-intro { display:flex; align-items:baseline; gap:.8rem; flex-wrap:wrap; }
+.wm-fold-intro p { flex:1 1 14rem; font-size:.88rem; color:var(--lt-dim); }
+.wm-mode-guide { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:.7rem; margin:1rem 0; }
+.wm-mode-guide > div {
+    padding:.45rem .75rem;
+    border: 1px solid var(--lt-crease);
+    border-left:4px solid var(--lt-crease);
+    font-size:.84rem;
+    background:var(--lt-light);
+    color:var(--lt-dim);
+    border-radius:3px;
+}
+.wm-mode-guide strong { font:700 1.06rem/1.4 var(--font-display); display:block; color:var(--lt-ink); }
+.wm-mode-guide [data-mode=wind] { --wm-type:var(--lt-seal); }
+.wm-mode-guide [data-mode=shade] { --wm-type:var(--lt-green); }
+.wm-mode-guide > .chosen { border-color:var(--wm-type); background:var(--lt-wash); }
+.wm-mode-guide > .chosen strong { color:var(--wm-type); }
+.wm-screen {
+    --wm-ink:#a02819; --rail:35px;
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
+    position:relative;
+    border:3px solid #50402a;
+    margin:0 10px;
+    background:#806441;
+    border-radius:2px;
+    box-shadow:0 0 0 1px #ce984c, 0 6px 9px -4px #30190359;
+}
+.wm-screen[data-heading=shade] { --wm-ink:#085750; }
+.wm-screen .wm-strip {
+    position:relative;
+    display:grid;
+    grid-template-rows:minmax(0,1fr) var(--rail);
+    border-radius:0;
+    height:clamp(206px, 31vh, 286px);
+    touch-action:pan-x pinch-zoom;
+    -webkit-user-select:none; user-select:none;
+    min-width:0;
+    color:#edd5a8;
+}
+.wm-screen .wm-strip:focus-visible { outline-offset:-4px; z-index:3; }
+.wm-screen .wm-strip:hover { filter:brightness(1.06); }
+.wm-strip svg { display:block; height:100%; width:100%; overflow:hidden; }
+.wm-strip-ink { animation:wm-turn .25s ease-out; }
+@keyframes wm-turn { from { transform:translateY(9px); opacity:.16; } to { transform:none; opacity:1; } }
+.wm-ink-line { stroke:#4b3b2b; }
+.wm-ink-dash { stroke:#f8eac7; }
+.wm-strip.lit .wm-ink-line { stroke:var(--wm-ink); }
+.wm-strip.lit .wm-ink-dash { stroke:#ffe283; animation: wm-flow 2.4s linear infinite; }
+@keyframes wm-flow { to { stroke-dashoffset:-32; } }
+.wm-fold-light {
+    position:absolute; inset:0 0 var(--rail); pointer-events:none;
+    background:linear-gradient(90deg, #281a0433, transparent 13%, #ffffed09 70%, #ffefb846 99%, #56361957);
+}
+.wm-strip:nth-child(2n) .wm-fold-light { transform:scaleX(-1); }
+.wm-strip > span {
+    width:100%; height:var(--rail); display:flex; align-items:center; justify-content:center;
+    gap:6px; background:#243743;
+    border-top:1px solid #efbf73;
+    font:700 1rem/1 var(--font-display);
+    box-shadow:inset 1px 0 #ddbc6e55;
+}
+.wm-strip.lit > span { color:#fff7da; background:var(--wm-ink); }
+.wm-strip > span i { width:6px; height:6px; border-radius:50%; border:1px solid currentColor; }
+.wm-strip > span i.on { background:currentColor; }
+.wm-gate {
+    pointer-events:none; position:absolute; width:23px; height:23px;
+    top:calc((100% - var(--rail)) / 2);
+    border:4px solid #ffc962;
+    border-radius:50%;
+    box-shadow:0 0 0 2px #47301c, inset 0 0 0 2px #684019;
+}
+.wm-gate.west { left:0; transform:translate(-50%,-50%); }
+.wm-gate.east { right:0; transform:translate(50%,-50%); }
+.wm-fold-status { display:flex; gap:6px; align-items:center; margin:1rem 0 .5rem; flex-wrap:wrap; }
+.wm-fold-status b { flex:1 1 12rem; color:var(--lt-seal); font-size:.88rem; }
+.wm-fold-status b.complete { color:var(--lt-green); }
+.wm-fold-status button, .wm-assist button {
+    min-height:38px; font-size:.86rem; padding:.3rem .75rem;
+    color:var(--lt-green); border:1px solid var(--lt-crease); background:var(--lt-light);
+}
+.wm-assist { color:var(--lt-dim); font-size:.85rem; }
+.wm-assist summary { cursor:pointer; padding-block:.45rem; }
+.wm-assist button { margin:.5rem .6rem .5rem 0; }
+@media (max-width:650px) {
+    .wm-mode-guide { gap:.4rem; margin-block:.65rem 1rem; }
+    .wm-mode-guide > div { font-size:.8rem; padding:.5rem; }
+    .wm-mode-guide strong { font-size:1rem; }
+    .wm-screen .wm-strip { height:clamp(180px, 26dvh, 228px); }
+    .wm-strip > span { gap:3px; font-size:.86rem; }
+    .wm-strip > span i { width:5px; height:5px; }
+    .wm-gate { width:19px; height:19px; }
+    .wm-fold-status b { flex-basis:100%; }
+    .wm-fold-status button { flex:auto; min-height:42px; }
+    .wm-fold-intro { gap:.22rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .wm-strip-ink, .wm-strip.lit .wm-ink-dash { animation:none; }
+}

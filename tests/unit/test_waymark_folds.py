@@ -1,7 +1,11 @@
 """Every place and alternate future offers a genuine pair of route choices."""
 
+import json
+import shutil
+import subprocess
 from itertools import product
-from unittest import TestCase
+from pathlib import Path
+from unittest import TestCase, skipUnless
 
 from backend.services.waymarks import folding, ledger
 
@@ -37,6 +41,19 @@ class FoldTests(TestCase):
                     self.assertEqual(solution(board, kind), list(path))
                 self.assertCountEqual(results, ("wind", "shade"))
         self.assertEqual(len(seen), len(ledger.KNOWN) * 2)
+
+    @skipUnless(shutil.which("node"), "needs the JavaScript runtime for the browser check")
+    def test_every_browser_hint_and_completed_road_matches_the_server(self):
+        charts = []
+        for ref in ledger.KNOWN:
+            for pick in (0, 1):
+                chart = folding.diagram(ref, pick)
+                charts.append({"chart": chart, "expected": {k: solution(chart, k) for k in folding.MODES}})
+        check = Path(__file__).resolve().parents[2] / "scripts/check-waymark-folds.mjs"
+        result = subprocess.run([shutil.which("node"), str(check)], input=json.dumps(charts),
+                                capture_output=True, timeout=60, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(int(result.stdout), len(charts) * 3 ** folding.WIDTH)
 
     def test_solved_first_strip_is_not_a_pass_and_numbers_must_be_exact(self):
         board = folding.diagram("touhou_rift.0", 0)
