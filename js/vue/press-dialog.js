@@ -6,9 +6,11 @@ import { clock } from './lantern-session.js';
 import { InkPortrait } from './lantern-album.js';
 import { PhotoCall } from './sky-dialog.js';
 import { usePress } from './press-journal.js';
+import { WaymarkPrint } from './waymark-print.js';
 
 const PressLandmark = defineComponent({
     name: 'PressLandmark',
+    components: { WaymarkPrint },
     props: { place: Object, article: String, disabled: Boolean },
     setup(props) {
         const steps = { choose:'去指路', seek:'找托路人', fold:'接着折', ride:'试走', open:'去重逢', kept:'翻记录' };
@@ -21,9 +23,9 @@ const PressLandmark = defineComponent({
     },
     template: `
         <button class="pr-place" :disabled="disabled" :data-place-ref="place.read" @click="follow">
-            <img src="/static/ui/waymark.svg" alt=""/>
+            <WaymarkPrint :stamp="place.id"/>
             <span>
-                <b>{{ place.scene }} · {{ place.title }}</b>
+                <b>{{ place.scene }}<span class="pr-print-title">{{ place.title }}</span></b>
                 <small v-if="place.active === place.title">定稿后，{{ place.direction==='arrive' ? '抵达' : '离开' }}这里更省力了。</small>
                 <small v-else>旧景已换成{{ place.active }}。{{ place.id===place.read ? '先前的托付还在。' : '看看今天的样子。' }}</small>
             </span>

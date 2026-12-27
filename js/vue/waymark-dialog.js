@@ -5,12 +5,14 @@ import { useWaymarks } from './waymark-session.js';
 import { WaymarkRoad } from './waymark-road.js';
 import { WaymarkMarket } from './waymark-market.js';
 import { WaymarkGuide } from './waymark-guide.js';
+import { WaymarkPrint } from './waymark-print.js';
+import { WaymarkAlbum } from './waymark-album.js';
 
 const titles = { choose: '待指路', seek: '找人', fold: '折页图', ride: '试走', open: '再会', kept: '已重逢' };
 
 export const WaymarkDialog = defineComponent({
     name: 'WaymarkDialog',
-    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide },
+    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum },
     setup() {
         const session = useWaymarks();
         const { page, tab, current, drawer, dialog, select } = session;
@@ -47,6 +49,7 @@ export const WaymarkDialog = defineComponent({
                         <button v-if="chapters.length" class="wm-index-toggle" :disabled="locked"
                             :aria-expanded="drawer" @click="browse">{{ drawer ? '收起目录' : tab==='road' ? '目录 ' + chapters.length + ' ▾' : '沿途' }}</button>
                         <button :aria-pressed="tab==='guide' && !drawer" @click="select('guide')" :disabled="locked">寻迹</button>
+                        <button :aria-pressed="tab==='album' && !drawer" @click="select('album')" :disabled="locked">画册</button>
                         <button :aria-pressed="tab==='market' && !drawer" @click="select('market')" :disabled="locked">两地小集</button>
                         <small>{{ page.current }}</small>
                     </nav>
@@ -59,6 +62,9 @@ export const WaymarkDialog = defineComponent({
                         <button class="wm-jump" :aria-pressed="tab==='guide'" :disabled="locked" @click="select('guide')">
                             <i aria-hidden="true">迹</i><span>寻迹<small>去哪里找风物</small></span><b>›</b>
                         </button>
+                        <button class="wm-jump" :aria-pressed="tab==='album'" :disabled="locked" @click="select('album')">
+                            <i aria-hidden="true">印</i><span>风物画册<small>沿途二十景 · 看图找线索</small></span><b>›</b>
+                        </button>
                         <button class="wm-jump" :aria-pressed="tab==='market'" :disabled="locked" @click="select('market')">
                             <i aria-hidden="true">集</i><span>两地小集<small>{{ page.markets.length ? '已约 ' + page.markets.length + ' 摊' :
                                 page.summary?.pairable ? '可以邀约了' : '重逢后一起摆摊' }}</small></span><b>›</b>
@@ -69,7 +75,7 @@ export const WaymarkDialog = defineComponent({
                                     :disabled="locked" :aria-current="tab==='road' && entry.id===current?.id?'page':null"
                                     @click="select('road',entry.id)">
                                 <InkPortrait v-if="entry.route" :name="entry.route.guest"/>
-                                <i v-else aria-hidden="true">{{ entry.title[0] }}</i>
+                                <WaymarkPrint v-else :stamp="entry.id" />
                                 <span>{{ entry.route?.title || entry.title }}
                                     <small>{{ entry.scene }} · {{ entry.present ? '在这里' : titles[entry.step] }}</small>
                                 </span>
@@ -90,6 +96,8 @@ export const WaymarkDialog = defineComponent({
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
                         <WaymarkRoad v-else-if="current && tab==='road'" :key="current.id+':'+page.revision" :item="current"
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
+                        <WaymarkAlbum v-else-if="tab==='album'" :page="page" :focus="focus || key" :disabled="locked || !!reason"
+                                :owner="owner" @map="map" @select="select"/>
                         <WaymarkGuide v-else :owner="owner" :disabled="locked || !!reason" :page="page" @map="map"/>
                     </main>
                 </div>

@@ -4,6 +4,7 @@ import { InkPortrait } from './lantern-album.js';
 import { clock, cost } from './lantern-session.js';
 import { ChoicePoint } from './choice-point.js';
 import { WaymarkFolds } from './waymark-folds.js';
+import { WaymarkPrint } from './waymark-print.js';
 
 export function when(time) {
     return '第 ' + (Math.floor(time / 24) + 1) + ' 天 ' + clock(time % 24);
@@ -62,7 +63,7 @@ export const WaitForShift = defineComponent({
 
 export const WaymarkRoad = defineComponent({
     name: 'WaymarkRoad',
-    components: { ChoicePoint, InkPortrait, WaymarkFolds, WaitForShift },
+    components: { ChoicePoint, InkPortrait, WaymarkFolds, WaitForShift, WaymarkPrint },
     props: { item: Object, page: Object, owner: String, disabled: Boolean },
     emits: ['map', 'act', 'select'],
     setup(props, { emit }) {
@@ -75,7 +76,6 @@ export const WaymarkRoad = defineComponent({
         const roadSteps = ['choose','seek','fold','ride','open','kept'];
         const index = computed(() => roadSteps.indexOf(props.item.step));
         const steps = ['指路', '找人', '折图', '试走', '重逢'];
-        const stamp = computed(() => props.item.current_face ? '风物' : '旧景');
         const date = computed(() => props.item.first && when(props.item.first.at));
         function pick(offer) {
             if (props.disabled) return;
@@ -85,21 +85,27 @@ export const WaymarkRoad = defineComponent({
         function ride() {
             if (other.value) emit('map', { place:other.value, via:props.item.id });
         }
-        return { here, road, other, acting, stamp, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
+        return { here, road, other, acting, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
     },
     template: `
         <article class="wm-route" :data-step="item.step" :data-ref="item.id">
             <header v-if="item.step !== 'fold'" class="wm-hero">
                 <img :src="getSceneArtwork(item.scene)" alt="" draggable="false"/>
-                <i class="wm-small-seal" aria-hidden="true">{{ stamp }}</i>
-                <div>
-                    <p>{{ item.scene }}　·　{{ item.source }}</p>
+                <div class="wm-crest">
+                    <button class="wm-art" v-if="item.current_face" :disabled="disabled" :aria-label="'在画册里看' + item.title"
+                            @click="$emit('select','album',item.id)">
+                        <WaymarkPrint :stamp="item.id"/>
+                    </button>
+                    <WaymarkPrint v-else :stamp="item.id"/>
+                    <button class="wm-waypost" :disabled="disabled" @click="$emit('map', {place:item.scene})">
+                        <b>{{ here ? '脚下' : '去往' }}</b>{{ item.scene }} ›
+                    </button>
+                </div>
+                <div class="wm-headline">
+                    <p>{{ item.scene }}　·　{{ item.current_face ? item.source : '旧景 · 已接的托付仍然有效' }}</p>
                     <h2>{{ item.title }}</h2>
                     <p>{{ item.detail }}</p>
                 </div>
-                <button class="wm-waypost" :disabled="disabled" @click="$emit('map', {place:item.scene})">
-                    <b>{{ here ? '脚下' : '去往' }}</b>{{ item.scene }} ›
-                </button>
             </header>
             <div class="wm-leaf">
                 <ol v-if="acting" class="wm-stages" aria-label="这条路的进度">

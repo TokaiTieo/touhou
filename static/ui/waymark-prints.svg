@@ -1,0 +1,1139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <title>风物志 · 沿途木版印</title>
+  <defs>
+    <!-- Borders, small carvings and the layers of each landscape. -->
+    <clipPath id="rim"><circle cx="80" cy="80" r="69"/></clipPath>
+    <g id="frame">
+      <circle fill="#fff2d4" cx="80" cy="80" r="79" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle fill="none" cx="80" cy="80" r="75" stroke="#9c684b" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle fill="none" cx="80" cy="80" r="71" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="shine">
+      <path fill="#fff2d4" d="M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z"/>
+    </g>
+    <g id="petals">
+      <g transform="rotate(0)">
+        <path fill="#dc877a" d="M0 1Q-11-7-3-13L0-10 3-13Q11-7 0 1" stroke="#702b31" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g transform="rotate(72)">
+        <path fill="#dc877a" d="M0 1Q-11-7-3-13L0-10 3-13Q11-7 0 1" stroke="#702b31" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g transform="rotate(144)">
+        <path fill="#dc877a" d="M0 1Q-11-7-3-13L0-10 3-13Q11-7 0 1" stroke="#702b31" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g transform="rotate(216)">
+        <path fill="#dc877a" d="M0 1Q-11-7-3-13L0-10 3-13Q11-7 0 1" stroke="#702b31" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g transform="rotate(288)">
+        <path fill="#dc877a" d="M0 1Q-11-7-3-13L0-10 3-13Q11-7 0 1" stroke="#702b31" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <circle fill="#f4c265" cx="0" cy="0" r="3"/>
+    </g>
+    <g id="fir">
+      <path fill="#215356" d="M1-64-7-39-4-41-14-23-7-26-20-6-3-11-3 0H3V-10L18-7 9-24 13-22 6-42 9-39Z"/>
+      <path fill="none" d="M0-46V-7M0-31-6-26M1-19 7-14" stroke="#b6d2b8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="wind">
+      <path fill="#fff2d4" d="M-46 0Q-41-6-27-5T-6-9Q3-17 12-10T35-7Q43-6 46-3L18-2 24 2 9 4-29 3-16-1Z"/>
+    </g>
+    <g id="sparrows">
+      <path fill="#162f38" d="M0 0Q7-3 12 1 16-5 24-5 16-2 12 6 9 1 0 0M24 9Q29 5 33 8 38 4 43 7 37 7 33 12 31 9 24 9"/>
+    </g>
+    <g id="surf">
+      <path fill="none" d="M-2 0q8-10 16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0t16 0" stroke="#b6d2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="bamboo">
+      <path fill="none" d="M0 0L-1-102M9 0L14-94" stroke="#215356" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="none" d="M-3-17H2M-4-52H3M-4-80H2M8-34H14M10-67H15" stroke="#fff2d4" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="#162f38" d="M0-55Q7-78 27-74L10-65 29-61Q19-56 0-55 M11-34Q25-51 38-44L23-40 43-33Q31-29 11-34 M0-8Q-27-25-25-39L-9-24-14-37Q-1-24 0-8"/>
+    </g>
+    <g id="lantern">
+      <path fill="none" d="M0-29V24" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="#b6392e" d="M-10-18H10Q21-10 10 15H-10Q-21-10-10-18" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect fill="#162f38" x="-9" y="-23" width="18" height="5"/>
+      <rect fill="#162f38" x="-8" y="15" width="16" height="5"/>
+      <path fill="none" d="M-11-10H11 M-11 8H11 M-6-16Q-14 0-6 14" stroke="#f4c265" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="#f4c265" d="M-4-5H5L0 5Z"/>
+    </g>
+    <g id="paper">
+      <path fill="#fff2d4" d="M-10 0H11L9 42 0 37-11 43Z" stroke="#162f38" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle fill="#b6392e" cx="0" cy="8" r="4"/>
+      <path fill="none" d="M-5 17H5M-5 22H3M-5 27H1" stroke="#9c684b" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="cup">
+      <path fill="#fff2d4" d="M-17-13H17L11 8H-10Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="#26736c" d="M-13-10H13L8-5H-9ZM-7 9H7V13H-7Z"/>
+      <path fill="none" d="M-10 0 0 3 10 0" stroke="#b6392e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="none" d="M-8-21Q-14-25-9-29T-9-39M2-19Q9-22 4-29" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="roof">
+      <path fill="#162f38" d="M-61 1Q-51 0-37-17L-7-24Q0-36 8-24L39-16Q52 0 61 1L51 9H-52Z"/>
+      <path fill="#26736c" d="M-55 2Q-43-2-33-14L0-24 33-15Q44-3 55 2L0-5Z"/>
+      <path fill="none" d="M0-23V-6M-9-21-22-4M-21-18-38-1M9-21 22-4M21-18 38-1" stroke="#b6d2b8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="none" d="M-53 5H53" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="hut">
+      <rect fill="#513839" x="-44" y="6" width="9" height="63" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect fill="#513839" x="35" y="6" width="9" height="63" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="none" d="M-40 11V64M39 11V64" stroke="#d88745" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect fill="#b6392e" x="-46" y="7" width="92" height="9" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#roof"/>
+      <path fill="none" d="M-53 70H54" stroke="#162f38" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="letter">
+      <rect fill="#fff2d4" x="-25" y="-15" width="50" height="30" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path fill="none" d="M-23-12 0 4 23-12M-23 13-6-1M23 13 6-1" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle fill="#b6392e" cx="0" cy="2" r="5"/>
+    </g>
+    <g id="dawn">
+      <rect fill="#f4c265" x="0" y="0" width="160" height="160"/>
+      <circle fill="#b6392e" cx="102" cy="49" r="25"/>
+      <use href="#wind" transform="translate(60 54) scale(.87)"/>
+      <path fill="#71aaa0" d="M-5 92 24 50 42 64 81 35 110 63 127 43 166 75V165H-5Z"/>
+      <path fill="#26736c" d="M-5 89 32 63 60 88 78 72 101 77 122 57 166 87V159H-5Z"/>
+      <path fill="#162f38" d="M0 98Q53 86 84 99Q115 108 160 84V164H0Z"/>
+      <path fill="none" d="M8 117Q58 104 89 118T149 110M10 123Q48 112 76 122T151 118M40 135Q60 128 93 135T138 128" stroke="#26736c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="lake">
+      <rect fill="#b6d2b8" x="0" y="0" width="160" height="160"/>
+      <circle fill="#b6392e" cx="61" cy="42" r="19"/>
+      <use href="#wind" transform="translate(28 54) scale(.72)"/>
+      <path fill="#71aaa0" d="M-5 92 24 50 42 64 81 35 110 63 127 43 166 75V165H-5Z"/>
+      <use href="#sparrows" transform="translate(86 42) scale(.78)"/>
+      <path fill="#26736c" d="M-5 89 32 63 60 88 78 72 101 77 122 57 166 87V159H-5Z"/>
+      <path fill="#215356" d="M0 96Q47 80 93 96T160 82V160H0Z"/>
+      <use href="#surf" transform="translate(0 121)"/>
+      <use href="#surf" transform="translate(-7 131)"/>
+      <use href="#surf" transform="translate(3 143)"/>
+    </g>
+    <g id="evening">
+      <rect fill="#dc877a" x="0" y="0" width="160" height="160"/>
+      <circle fill="#fff2d4" cx="59" cy="47" r="18"/>
+      <use href="#wind" transform="translate(115 59) scale(.8)"/>
+      <use href="#sparrows" transform="translate(88 34) scale(.67)"/>
+      <path fill="#685573" d="M0 86Q18 42 62 78Q137 32 160 79V160H0Z"/>
+      <path fill="#162f38" d="M0 98Q53 86 84 99Q115 108 160 84V164H0Z"/>
+      <path fill="none" d="M8 117Q58 104 89 118T149 110M10 123Q48 112 76 122T151 118M40 135Q60 128 93 135T138 128" stroke="#26736c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="pine">
+      <rect fill="#b6d2b8" x="0" y="0" width="160" height="160"/>
+      <circle fill="#fff2d4" cx="94" cy="52" r="33"/>
+      <path fill="#71aaa0" d="M-5 92 24 50 42 64 81 35 110 63 127 43 166 75V165H-5Z"/>
+      <use href="#fir" transform="translate(16 109) scale(1.55)"/>
+      <use href="#fir" transform="translate(29 112) scale(1.12)"/>
+      <use href="#fir" transform="translate(131 105) scale(1.15)"/>
+      <use href="#fir" transform="translate(148 116) scale(1.53)"/>
+      <path fill="#162f38" d="M0 98Q53 86 84 99Q115 108 160 84V164H0Z"/>
+      <path fill="none" d="M8 117Q58 104 89 118T149 110M10 123Q48 112 76 122T151 118M40 135Q60 128 93 135T138 128" stroke="#26736c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="dark">
+      <rect fill="#253348" x="0" y="0" width="160" height="160"/>
+      <circle fill="#f4c265" cx="100" cy="44" r="22"/>
+      <use href="#shine" transform="translate(54 30) scale(0.6)"/>
+      <use href="#shine" transform="translate(76 49) scale(0.42)"/>
+      <use href="#shine" transform="translate(33 74) scale(0.56)"/>
+      <use href="#shine" transform="translate(122 29) scale(0.33)"/>
+      <use href="#shine" transform="translate(131 97) scale(0.45)"/>
+      <path fill="#466487" d="M0 92Q16 79 55 81L95 59 121 76 162 50V164H0Z"/>
+      <path fill="#162f38" d="M0 98Q53 86 84 99Q115 108 160 84V164H0Z"/>
+      <path fill="none" d="M8 117Q58 104 89 118T149 110M10 123Q48 112 76 122T151 118M40 135Q60 128 93 135T138 128" stroke="#26736c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="night">
+      <rect fill="#685573" x="0" y="0" width="160" height="160"/>
+      <circle fill="#fff2d4" cx="97" cy="51" r="24"/>
+      <use href="#shine" transform="translate(54 30) scale(0.6)"/>
+      <use href="#shine" transform="translate(76 49) scale(0.42)"/>
+      <use href="#shine" transform="translate(33 74) scale(0.56)"/>
+      <use href="#shine" transform="translate(122 29) scale(0.33)"/>
+      <use href="#shine" transform="translate(131 97) scale(0.45)"/>
+      <use href="#wind" transform="translate(126 72) scale(.84)"/>
+      <path fill="#253348" d="M0 81Q43 55 94 89T161 71V160H0Z"/>
+      <path fill="#215356" d="M0 96Q47 80 93 96T160 82V160H0Z"/>
+      <use href="#surf" transform="translate(0 121)"/>
+      <use href="#surf" transform="translate(-7 131)"/>
+      <use href="#surf" transform="translate(3 143)"/>
+    </g>
+    <g id="fire">
+      <rect fill="#702b31" x="0" y="0" width="160" height="160"/>
+      <circle fill="#d88745" cx="66" cy="57" r="36"/>
+      <circle fill="#f4c265" cx="66" cy="57" r="27"/>
+      <use href="#wind" transform="translate(104 57) scale(.8)"/>
+      <path fill="#b6392e" d="M0 74 21 47 48 87 72 71 86 82 124 39 143 65 162 57V167H0Z"/>
+      <path fill="#162f38" d="M0 114Q62 89 88 94T163 66V160H0Z"/>
+      <path fill="none" d="M9 130Q46 111 98 127T151 108M42 142Q62 128 99 136T145 113" stroke="#d88745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <!-- Use a single fragment per print. Nothing in the sheet is progress data. -->
+  <defs>
+    <g id="touhou_rift.0">
+      <title>双向时刻亭</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <use href="#hut" transform="translate(80 56) scale(1.03)"/>
+        <rect fill="#fff2d4" x="50" y="71" width="60" height="41" rx="2" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M55 78H106M55 87H106M55 96H106M55 105H106M68 74V109M93 74V109" stroke="#71aaa0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M59 83L77 83V79L86 86 77 92V88H59ZM100 97H85V93L76 99 85 106V102H100Z"/>
+        <circle fill="#f4c265" cx="80" cy="57" r="16" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#fff2d4" cx="80" cy="57" r="12"/>
+        <path fill="none" d="M80 47V57L89 60" stroke="#162f38" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#b6392e" cx="80" cy="57" r="2.7"/>
+        <use href="#bamboo" transform="translate(23 122) rotate(2) scale(0.58)"/>
+        <use href="#bamboo" transform="translate(132 119) rotate(-10) scale(0.46)"/>
+      </g>
+    </g>
+    <g id="touhou_rift.1">
+      <title>纸门灯</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <rect fill="#513839" x="34" y="41" width="87" height="96" rx="1" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#f4c265" x="42" y="49" width="69" height="83" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M42 67H111 M42 83H111 M42 99H111 M59 49V130 M76 49V130 M93 49V130" stroke="#d88745" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M46 59 74 72V138L46 131Z" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#71aaa0" d="M73 73 103 59V127L73 138Z" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M75 72 103 59V65L75 79Z"/>
+        <path fill="none" d="M51 69 68 76M51 77 68 83M51 86 68 91" stroke="#9c684b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#162f38" cx="90" cy="99" r="3"/>
+        <path fill="none" d="M32 38H139" stroke="#d88745" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#lantern" transform="translate(122 74) rotate(-7) scale(1.02)"/>
+        <use href="#shine" transform="translate(29 75) scale(0.6)"/>
+        <use href="#shine" transform="translate(106 111) scale(0.84)"/>
+      </g>
+    </g>
+    <g id="scarlet_mist_echo.0">
+      <title>一响舞厅</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="#702b31" d="M0 0H160V160H136L140 92 113 84Q144 52 121 14L33 10Q15 49 48 86L18 97 33 150H0Z"/>
+        <path fill="none" d="M10 95 40 84M125 83 154 93M21 43Q24 70 40 80M139 40Q138 70 122 81" stroke="#f4c265" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M80 10V41" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#f4c265" d="M52 80Q63 80 63 55Q64 33 80 34Q97 35 97 55Q97 78 108 80V85H52Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#d88745" cx="80" cy="93" r="7" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M64 69H96 M57 79H103" stroke="#702b31" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M72 46Q67 50 68 62" stroke="#fff2d4" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#d88745" d="M25 109 128 109 150 138 80 159 16 132Z"/>
+        <path fill="#702b31" d="M28 109H48L39 120H20ZM72 109H91L94 120H70ZM112 109H129L141 120H121ZM39 120H70L66 137H25ZM94 120H121L137 137H99ZM66 137H99L107 149H63Z"/>
+        <use href="#shine" transform="translate(50 53)"/>
+        <use href="#shine" transform="translate(114 70) scale(0.6)"/>
+      </g>
+    </g>
+    <g id="scarlet_mist_echo.1">
+      <title>无扣长窗</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <path fill="#702b31" d="M26 141V53Q80-22 134 53V141Z" stroke="#f4c265" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#685573" d="M36 132V56Q80-5 124 56V132Z" stroke="#162f38" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#fff2d4" cx="88" cy="67" r="29"/>
+        <path fill="#b6392e" d="M37 115 90 82 123 104V123H36Z"/>
+        <use href="#wind" transform="translate(72 102) scale(.86)"/>
+        <path fill="none" d="M33 61H124M85 60V128M121 90H86M57 34 83 60 104 34" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#215356" d="M39 57 14 40V127L39 131ZM58 64 75 45V129L58 123Z" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M16 82 38 88 M57 92 74 82" stroke="#fff2d4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="18" y="124" width="129" height="9" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#shine" transform="translate(115 46) scale(0.65)"/>
+        <use href="#petals" transform="translate(110 120) rotate(16) scale(0.75)"/>
+        <use href="#petals" transform="translate(94 128) rotate(9) scale(0.5)"/>
+      </g>
+    </g>
+    <g id="eternal_night_fragment.0">
+      <title>三席夜茶</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <use href="#bamboo" transform="translate(24 101) scale(0.86)"/>
+        <use href="#bamboo" transform="translate(131 122) rotate(-5) scale(0.95)"/>
+        <path fill="#d88745" d="M0 103 92 78 169 99 101 152 19 138Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M16 112 109 89 M33 128 129 100 M52 137 148 110" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#702b31" d="M24 100 88 86 146 105 83 143 22 118Z"/>
+        <use href="#cup" transform="translate(52 96) rotate(-6) scale(0.86)"/>
+        <use href="#cup" transform="translate(106 90) rotate(6) scale(0.86)"/>
+        <use href="#cup" transform="translate(83 117) scale(1.19)"/>
+        <path fill="none" d="M76 73Q92 61 76 52T81 26" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="eternal_night_fragment.1">
+      <title>破晓药窗</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <use href="#bamboo" transform="translate(23 114)"/>
+        <use href="#bamboo" transform="translate(127 114) scale(0.89)"/>
+        <rect fill="#513839" x="36" y="38" width="88" height="90" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#f4c265" x="43" y="48" width="74" height="76"/>
+        <path fill="#fff2d4" d="M43 48H69V124H43Z"/>
+        <path fill="#d88745" d="M91 48H116V124H91Z"/>
+        <path fill="none" d="M35 95H123M68 48V124M92 48V124M31 37H129M36 125H124" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#paper" transform="translate(54 46) scale(0.88)"/>
+        <use href="#paper" transform="translate(80 46)"/>
+        <use href="#paper" transform="translate(103 46) scale(0.82)"/>
+        <path fill="#26736c" d="M67 126Q39 81 60 95L75 106Q76 75 85 102L103 93Q111 102 83 126Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#b6392e" x="57" y="111" width="36" height="17" rx="2" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M59 117H90" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="phantom_spring_echo.0">
+      <title>一度邮筒</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="#513839" d="M18 95 37 80 50 74 39 70 18 76 9 68ZM24 59Q42 44 93 29L104 24 59 33 79 17 65 14 42 39 20 46Z"/>
+        <use href="#petals" transform="translate(50 43) rotate(26) scale(0.82)"/>
+        <use href="#petals" transform="translate(65 28) scale(0.65)"/>
+        <use href="#petals" transform="translate(102 30) scale(0.92)"/>
+        <use href="#petals" transform="translate(118 45) scale(0.6)"/>
+        <path fill="none" d="M68 95V141" stroke="#162f38" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#b6392e" x="38" y="61" width="62" height="52" rx="6" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M34 67V59Q64 36 102 59V67Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#162f38" x="49" y="73" width="41" height="7" rx="1"/>
+        <path fill="none" d="M60 88H79M60 93H79 M70 93V105" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#letter" transform="translate(110 91) rotate(19) scale(0.9)"/>
+        <use href="#petals" transform="translate(80 130) rotate(14) scale(0.45)"/>
+      </g>
+    </g>
+    <g id="phantom_spring_echo.1">
+      <title>补春架</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="none" d="M47 29V136 M117 27V138 M22 47H139 M21 108H140" stroke="#513839" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M36 49H127L119 107H45Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M43 56H124M48 100H119" stroke="#26736c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M49 66Q101 102 110 68T124 87Q116 118 90 124T35 103" stroke="#b6392e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M125 33 78 105" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M125 35 117 46" stroke="#fff2d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#petals" transform="translate(64 76) rotate(15) scale(1.25)"/>
+        <use href="#petals" transform="translate(91 86) rotate(2) scale(0.72)"/>
+        <use href="#petals" transform="translate(48 119) rotate(12) scale(0.6)"/>
+        <use href="#petals" transform="translate(113 31) rotate(12) scale(0.67)"/>
+      </g>
+    </g>
+    <g id="moriya_faith_storm.0">
+      <title>早晚愿棚</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#lake"/>
+        <use href="#hut" transform="translate(80 50) scale(1.1)"/>
+        <path fill="none" d="M28 66Q88 77 133 63" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(48 76) rotate(-5)">
+          <path fill="none" d="M4-10 0 0" stroke="#b6392e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#d88745" d="M-15 9 0 0 15 9V32H-15Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#fff2d4" cx="0" cy="6" r="2"/>
+          <path fill="#fff2d4" d="M-10 26 1 12 11 26Z"/>
+          <circle fill="#b6392e" cx="6" cy="16" r="4"/>
+        </g>
+        <g transform="translate(80 82) rotate(4)">
+          <path fill="none" d="M4-10 0 0" stroke="#b6392e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#d88745" d="M-15 9 0 0 15 9V32H-15Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#fff2d4" cx="0" cy="6" r="2"/>
+          <path fill="#fff2d4" d="M-10 26 1 12 11 26Z"/>
+          <circle fill="#215356" cx="6" cy="16" r="4"/>
+        </g>
+        <g transform="translate(112 76) rotate(13)">
+          <path fill="none" d="M4-10 0 0" stroke="#b6392e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#d88745" d="M-15 9 0 0 15 9V32H-15Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#fff2d4" cx="0" cy="6" r="2"/>
+          <path fill="#fff2d4" d="M-10 26 1 12 11 26Z"/>
+          <circle fill="#b6392e" cx="6" cy="16" r="4"/>
+        </g>
+        <path fill="none" d="M32 122H127" stroke="#f4c265" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="moriya_faith_storm.1">
+      <title>分风柱</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="#9c684b" d="M62 123 67 42 80 24 92 42 98 123Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#513839" d="M80 24 92 42 98 123H81Z"/>
+        <path fill="none" d="M74 47V117" stroke="#d88745" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M148 56Q127 27 102 60 94 83 63 68T11 84" stroke="#b6392e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M13 48Q32 42 46 60 63 82 103 82Q141 73 156 103" stroke="#fff2d4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#paper" transform="translate(43 78) rotate(8) scale(0.69)"/>
+        <use href="#paper" transform="translate(107 82) rotate(-12) scale(0.74)"/>
+        <path fill="#162f38" d="M38 130 44 116 105 116 126 132Z"/>
+        <path fill="none" d="M54 121H104" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="underground_false_sun.0">
+      <title>夜班敲钟所</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#fire"/>
+        <rect fill="#162f38" x="35" y="34" width="13" height="97"/>
+        <rect fill="#513839" x="23" y="30" width="108" height="12" rx="1" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M26 35H125" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M84 37V55" stroke="#162f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#d88745" d="M53 88Q63 76 61 63 62 47 84 47 106 47 107 63 107 77 114 88Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M66 58H100M62 78H108M59 84H110" stroke="#f4c265" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#702b31" cx="84" cy="69" r="7" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="rotate(-16 108 104)">
+          <rect fill="#9c684b" x="92" y="92" width="65" height="15" rx="3" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M99 93V106M105 93V106" stroke="#f4c265" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="#162f38" d="M32 118Q27 93 71 93T108 118L93 136H48Z"/>
+        <path fill="none" d="M35 109H104M42 116H101" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M41 110H99L85 131H55Z"/>
+      </g>
+    </g>
+    <g id="underground_false_sun.1">
+      <title>零刻栈桥</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#fire"/>
+        <path fill="#513839" d="M-5 119 121 67 146 73 88 166Z" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M13 112 106 147 M36 103 117 133 M53 96 123 121M66 88 126 107 M82 81 134 96M101 75 136 85" stroke="#d88745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M6 87Q45 95 126 42 M59 136Q98 112 140 55" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="25" y="75" width="10" height="43" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="72" y="57" width="8" height="36" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="119" y="34" width="7" height="42" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="81" y="102" width="10" height="43" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="110" y="75" width="8" height="38" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#513839" x="134" y="43" width="7" height="39" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#162f38" cx="76" cy="62" r="23" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#fff2d4" cx="76" cy="62" r="18"/>
+        <path fill="none" d="M63 62A13 13 0 1 1 89 62 M76 64V49" stroke="#b6392e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#162f38" cx="76" cy="66" r="4"/>
+      </g>
+    </g>
+    <g id="dream_leak.0">
+      <title>醒后招领摊</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#night"/>
+        <use href="#hut" transform="translate(80 58) scale(.99)"/>
+        <path fill="#b6392e" d="M26 68H134V85L123 80 113 86 102 81 91 85 78 80 64 85 51 81 42 86 26 81Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M39 71H119" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="rotate(-11 69 99)">
+          <rect fill="#fff2d4" x="44" y="83" width="53" height="26" rx="11" stroke="#162f38" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#685573" cx="71" cy="96" r="5"/>
+        </g>
+        <g transform="rotate(13 107 94)">
+          <rect fill="#b6d2b8" x="87" y="88" width="34" height="23" rx="8" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#702b31" cx="103" cy="99" r="4"/>
+        </g>
+        <rect fill="#215356" x="30" y="110" width="100" height="13" rx="2" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M37 115H123" stroke="#f4c265" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#shine" transform="translate(51 45)"/>
+        <use href="#shine" transform="translate(108 35) scale(0.6)"/>
+        <use href="#shine" transform="translate(69 29) scale(0.7)"/>
+      </g>
+    </g>
+    <g id="dream_leak.1">
+      <title>醒梦羽阶</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#night"/>
+        <path fill="#fff2d4" d="M5 112H45V98H67V84H89V70H107V54H126V36H152V146H15Z" stroke="#253348" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#71aaa0" d="M6 118H50V104H72V90H94V76H112V60H132V42H160V174H0Z"/>
+        <path fill="none" d="M29 125H66V111H87V97H109V83H129 M54 137H86V123H109V109H137" stroke="#685573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M40 94Q32 63 41 62L42 71Q32 36 76 24L77 45 70 52 79 50Q70 72 59 77L48 78 54 81Z" stroke="#253348" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M32 104 69 36M56 58 51 46M50 70 63 65" stroke="#d88745" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#shine" transform="translate(26 85)"/>
+        <use href="#shine" transform="translate(80 82)"/>
+        <use href="#shine" transform="translate(107 110)"/>
+      </g>
+    </g>
+    <g id="hope_mask_resonance.0">
+      <title>无领笑小戏台</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <use href="#hut" transform="translate(80 50) scale(1.1)"/>
+        <rect fill="#162f38" x="32" y="64" width="95" height="53"/>
+        <path fill="#b6392e" d="M32 64H70Q72 80 45 88L60 114H33ZM128 64H90Q90 80 115 88L100 114H128Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M34 88H51M108 88H126 M35 64H125" stroke="#f4c265" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M55 70Q78 57 105 70Q102 111 80 115Q56 110 55 70Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M64 83Q69 77 73 82M87 82Q93 77 97 83" stroke="#162f38" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M68 94Q80 99 92 94Q82 114 68 94"/>
+        <rect fill="#9c684b" x="24" y="116" width="111" height="11" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M29 120H129" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="hope_mask_resonance.1">
+      <title>哑锣巷</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="none" d="M40 26V128M120 26V128M13 45H147" stroke="#513839" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M15 45H147M70 45V75M89 45V77" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#d88745" cx="80" cy="90" r="39" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#f4c265" cx="80" cy="90" r="34" stroke="#702b31" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#d88745" cx="80" cy="90" r="15" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#702b31" cx="80" cy="90" r="10"/>
+        <path fill="none" d="M56 78Q62 65 78 63" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="rotate(-37 100 124)">
+          <path fill="none" d="M99 92V158" stroke="#162f38" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6392e" x="90" y="89" width="18" height="28" rx="5" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M91 101H106 M91 106H106" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <g id="market_ownership.0">
+      <title>两手当铺</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <g transform="rotate(-11 80 80)">
+          <rect fill="#fff2d4" x="30" y="48" width="100" height="68" rx="1" stroke="#513839" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="none" x="35" y="53" width="90" height="58" rx="1" stroke="#9c684b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M79 56V107" stroke="#d88745" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(54 89) scale(1 1)">
+            <path fill="#b6392e" d="M-8 12-17-8Q-17-15-12-9L-9-6-13-18Q-13-24-8-21L-3-12-6-24Q-6-32-1-29L3-15 3-24Q4-29 8-25L9-12 11-18Q16-23 15-12L11 4 7 13Z"/>
+          </g>
+          <g transform="translate(105 89) scale(-1 1)">
+            <path fill="#26736c" d="M-8 12-17-8Q-17-15-12-9L-9-6-13-18Q-13-24-8-21L-3-12-6-24Q-6-32-1-29L3-15 3-24Q4-29 8-25L9-12 11-18Q16-23 15-12L11 4 7 13Z"/>
+          </g>
+        </g>
+        <path fill="#9c684b" d="M39 128V114H120V128H111V136H102V128H57V137H48V128Z" stroke="#162f38" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M42 120H118" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="market_ownership.1">
+      <title>接力票栈</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#lake"/>
+        <g transform="translate(57 93) rotate(-33)">
+          <path fill="#f4c265" d="M-22-40H22V-22Q11-16 22-9V43H-22V-9Q-11-16-22-22Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-15-32H15 M-16 32H16M-12 19H12 M-13 24H13" stroke="#702b31" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#215356" cx="0" cy="2" r="10"/>
+          <path fill="#fff2d4" d="M-6 1H1V-4L7 2 1 8V4H-6Z"/>
+        </g>
+        <g transform="translate(85 84) rotate(-6)">
+          <path fill="#dc877a" d="M-22-40H22V-22Q11-16 22-9V43H-22V-9Q-11-16-22-22Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-15-32H15 M-16 32H16M-12 19H12 M-13 24H13" stroke="#702b31" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#215356" cx="0" cy="2" r="10"/>
+          <path fill="#fff2d4" d="M-6 1H1V-4L7 2 1 8V4H-6Z"/>
+        </g>
+        <g transform="translate(113 75) rotate(21)">
+          <path fill="#fff2d4" d="M-22-40H22V-22Q11-16 22-9V43H-22V-9Q-11-16-22-22Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-15-32H15 M-16 32H16M-12 19H12 M-13 24H13" stroke="#702b31" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#b6392e" cx="0" cy="2" r="10"/>
+          <path fill="#fff2d4" d="M-6 1H1V-4L7 2 1 8V4H-6Z"/>
+        </g>
+        <path fill="none" d="M29 60H46M31 71H41M64 33H89" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="animal_spirit_crossing.0">
+      <title>三岸茶寮</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#lake"/>
+        <use href="#hut" transform="translate(80 54) scale(.93)"/>
+        <path fill="none" d="M29 78H131" stroke="#b6392e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M76 64H85V87H76Z"/>
+        <path fill="none" d="M29 115H144" stroke="#9c684b" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#cup" transform="translate(46 101) scale(0.82)"/>
+        <use href="#cup" transform="translate(81 101) scale(0.82)"/>
+        <use href="#cup" transform="translate(116 101) scale(0.82)"/>
+        <g transform="translate(45 53)">
+          <path fill="none" d="M0 6V-27" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#702b31" d="M0-26H23L17-20 21-14H0Z" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(81 53)">
+          <path fill="none" d="M0 6V-27" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M0-26H23L17-20 21-14H0Z" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(117 53)">
+          <path fill="none" d="M0 6V-27" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#26736c" d="M0-26H23L17-20 21-14H0Z" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <g id="animal_spirit_crossing.1">
+      <title>返潮渡</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="#466487" d="M-4 88Q52 95 162 89V151H0Z"/>
+        <use href="#surf" transform="translate(0 105)"/>
+        <path fill="#9c684b" d="M21 93Q78 115 145 83L124 117 43 122Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M42 101Q77 108 134 93" stroke="#f4c265" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M74 32V103M123 63V125" stroke="#513839" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M77 35Q78 67 51 91L107 88Q106 52 77 35Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M80 43Q92 54 92 81H71Z"/>
+        <path fill="none" d="M22 95Q77 124 137 63" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#paper" transform="translate(121 75) rotate(-22) scale(0.66)"/>
+        <use href="#surf" transform="translate(-4 129)"/>
+      </g>
+    </g>
+    <g id="backdoor_stage.0">
+      <title>末场候座</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <path fill="#702b31" d="M7 38H150V98H122L106 36H58L33 98H0Z"/>
+        <path fill="none" d="M32 51H128 M20 62 51 70M110 70 143 61" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#lantern" transform="translate(42 55) scale(0.67)"/>
+        <use href="#lantern" transform="translate(117 55) scale(0.67)"/>
+        <g transform="translate(42 95)">
+          <rect fill="#b6392e" x="-16" y="-13" width="32" height="29" rx="5" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#d88745" x="-18" y="12" width="36" height="10" rx="3" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-13 23V37 M13 23V37" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(79 84)">
+          <rect fill="#b6392e" x="-16" y="-13" width="32" height="29" rx="5" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#d88745" x="-18" y="12" width="36" height="10" rx="3" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-13 23V37 M13 23V37" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(116 95)">
+          <rect fill="#b6392e" x="-16" y="-13" width="32" height="29" rx="5" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#d88745" x="-18" y="12" width="36" height="10" rx="3" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-13 23V37 M13 23V37" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(84 78) rotate(11) scale(.65)">
+          <use href="#letter"/>
+        </g>
+      </g>
+    </g>
+    <g id="backdoor_stage.1">
+      <title>朝家门廊</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <g transform="translate(37 51)">
+          <rect fill="#b6392e" x="-20" y="0" width="40" height="73" rx="2" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#f4c265" x="-15" y="8" width="30" height="58" rx="1"/>
+          <path fill="#513839" d="M-14 7 4 19V71L-14 65Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#f4c265" cx="-2" cy="39" r="2.6"/>
+          <path fill="none" d="M-24-1H24" stroke="#162f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 39)">
+          <rect fill="#b6392e" x="-20" y="0" width="40" height="73" rx="2" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#f4c265" x="-15" y="8" width="30" height="58" rx="1"/>
+          <path fill="#513839" d="M-14 7 4 19V71L-14 65Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#f4c265" cx="-2" cy="39" r="2.6"/>
+          <path fill="none" d="M-24-1H24" stroke="#162f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(123 51)">
+          <rect fill="#b6392e" x="-20" y="0" width="40" height="73" rx="2" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#f4c265" x="-15" y="8" width="30" height="58" rx="1"/>
+          <path fill="#513839" d="M-14 7 4 19V71L-14 65Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#f4c265" cx="-2" cy="39" r="2.6"/>
+          <path fill="none" d="M-24-1H24" stroke="#162f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="none" d="M76 36Q64 31 74 25T86 9M82 36Q79 29 86 28" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#9c684b" d="M29 116 121 116 141 143 28 143Z"/>
+        <path fill="none" d="M39 134H142M59 116 52 142M97 118 113 145" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="four_season_bloom.0">
+      <title>花期驿</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <g transform="rotate(-8 80 80)">
+          <rect fill="#fff2d4" x="38" y="40" width="82" height="84" rx="2" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6392e" x="39" y="40" width="80" height="22" rx="1"/>
+          <path fill="none" d="M55 32V49M101 32V49" stroke="#162f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M45 86H113M45 103H113 M63 68V115M81 68V115M99 68V115" stroke="#9c684b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#b6392e" cx="89" cy="94" r="7"/>
+        </g>
+        <use href="#petals" transform="translate(41 103) rotate(-8) scale(1.4)"/>
+        <use href="#petals" transform="translate(64 118) scale(0.82)"/>
+        <use href="#petals" transform="translate(118 48) scale(1.22)"/>
+        <use href="#petals" transform="translate(95 69) scale(0.8)"/>
+      </g>
+    </g>
+    <g id="four_season_bloom.1">
+      <title>活字日晷</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <path fill="#d88745" d="M17 105Q60 55 144 88L135 115Q89 147 22 123Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#f4c265" d="M17 105Q43 63 127 84T72 127Q21 126 17 105Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(80 101) scale(1 .45) rotate(0)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(30)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(60)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(90)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(120)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(150)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(180)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(210)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(240)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(270)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(300)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(80 101) scale(1 .45) rotate(330)">
+          <path fill="none" d="M0 44V52" stroke="#9c684b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="#513839" d="M78 34 93 40V98H76L42 113 112 103 93 96V39Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#b6392e" x="66" y="35" width="17" height="64" rx="1" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M72 44H78M75 42V55" stroke="#fff2d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#petals" transform="translate(41 74) rotate(10) scale(0.71)"/>
+        <use href="#petals" transform="translate(35 116) scale(0.88)"/>
+        <use href="#petals" transform="translate(110 81) rotate(17) scale(0.62)"/>
+      </g>
+    </g>
+    <g id="lamp.0">
+      <title>岸上火柴铺</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <use href="#hut" transform="translate(80 55) scale(1.05)"/>
+        <rect fill="#26736c" x="30" y="112" width="97" height="12" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#702b31" x="49" y="89" width="69" height="27" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#fff2d4" x="54" y="95" width="59" height="15"/>
+        <path fill="none" d="M61 102H94M65 106H91" stroke="#162f38" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M96 115 64 75" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M67 83Q25 78 57 37Q48 62 70 57T67 83Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#f4c265" d="M63 80Q49 76 59 61L70 73Z"/>
+        <use href="#lantern" transform="translate(111 83) scale(0.78)"/>
+        <use href="#shine" transform="translate(39 67) scale(0.61)"/>
+        <use href="#shine" transform="translate(88 68) scale(0.7)"/>
+      </g>
+    </g>
+    <g id="lamp.1">
+      <title>小渡的假亭</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#lake"/>
+        <use href="#hut" transform="translate(74 58) scale(.9)"/>
+        <g transform="rotate(-14 79 79)">
+          <rect fill="#513839" x="39" y="64" width="77" height="38" rx="1" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#fff2d4" x="44" y="68" width="67" height="28" rx="1"/>
+          <path fill="none" d="M51 74 65 89 71 83 80 88 96 78" stroke="#d88745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M92 73H105V85Z"/>
+        </g>
+        <path fill="none" d="M50 107H106M60 107V126M96 107V126" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#wind" transform="translate(129 113) scale(.78)"/>
+      </g>
+    </g>
+    <g id="lamp.2">
+      <title>百家灯桥</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#night"/>
+        <path fill="#513839" d="M0 106Q80 46 160 106V127Q80 66 0 127Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M5 108Q80 54 155 108" stroke="#f4c265" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M22 101V65 M57 81V50M103 81V50M138 101V65 M8 85Q80 37 151 85" stroke="#b6392e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#lantern" transform="translate(30 68) scale(0.63)"/>
+        <use href="#lantern" transform="translate(59 49) scale(0.72)"/>
+        <use href="#lantern" transform="translate(101 49) scale(0.72)"/>
+        <use href="#lantern" transform="translate(130 68) scale(0.63)"/>
+        <path fill="none" d="M44 113H68M47 118H61M89 108H111M96 112H108" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="card.0">
+      <title>拼景橱窗</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <rect fill="#513839" x="26" y="39" width="108" height="86" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#b6d2b8" x="35" y="50" width="91" height="66"/>
+        <circle fill="#b6392e" cx="88" cy="66" r="13"/>
+        <path fill="#26736c" d="M35 104 71 65 115 97 126 87V115H35Z"/>
+        <path fill="none" d="M35 107Q71 95 126 110M35 113Q71 100 126 116" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M80 47V60C65 56 65 72 80 69V103M35 81H57C52 69 68 69 65 81H82" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(106 102) rotate(17)">
+          <path fill="#fff2d4" d="M-22-19H-6C-8-34 8-33 4-19H22V18H-21V6C-4 9-5-6-22-5Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M-16 14 10-10 18-6V14Z"/>
+        </g>
+      </g>
+    </g>
+    <g id="card.1">
+      <title>会走的邮筒</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="none" d="M64 95 61 121 42 125 M97 97 119 117 128 106" stroke="#f6ce85" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M64 95 61 121 42 125 M97 97 119 117 128 106" stroke="#162f38" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="rotate(-13 80 80)">
+          <rect fill="#b6392e" x="49" y="52" width="65" height="55" rx="5" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M43 64 44 54Q80 15 119 54V64Z" stroke="#162f38" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#162f38" x="60" y="70" width="44" height="7"/>
+          <path fill="none" d="M72 83H90 M72 88H90M81 89V100" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <use href="#letter" transform="translate(68 50) rotate(11) scale(.77)"/>
+        <path fill="none" d="M22 75H34 M19 84H41M33 94H42M82 117H97" stroke="#f4c265" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="song.0">
+      <title>试鞋小径</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="#f4c265" d="M17 144Q138 104 65 79Q34 59 93 32Q53 60 88 76Q164 107 100 144Z" stroke="#26736c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(63 124) rotate(22) scale(1)">
+          <path fill="#702b31" d="M-8-5Q-17-20-1-21Q12-21 8-9L4-1H-8Z"/>
+          <rect fill="#702b31" x="-8" y="1" width="13" height="10" rx="4"/>
+        </g>
+        <g transform="translate(97 102) rotate(19) scale(0.85)">
+          <path fill="#702b31" d="M-8-5Q-17-20-1-21Q12-21 8-9L4-1H-8Z"/>
+          <rect fill="#702b31" x="-8" y="1" width="13" height="10" rx="4"/>
+        </g>
+        <g transform="translate(75 80) rotate(-33) scale(0.7)">
+          <path fill="#702b31" d="M-8-5Q-17-20-1-21Q12-21 8-9L4-1H-8Z"/>
+          <rect fill="#702b31" x="-8" y="1" width="13" height="10" rx="4"/>
+        </g>
+        <g transform="translate(63 58) rotate(19) scale(0.55)">
+          <path fill="#702b31" d="M-8-5Q-17-20-1-21Q12-21 8-9L4-1H-8Z"/>
+          <rect fill="#702b31" x="-8" y="1" width="13" height="10" rx="4"/>
+        </g>
+        <use href="#petals" transform="translate(35 84) scale(0.77)"/>
+        <use href="#petals" transform="translate(114 72) scale(0.8)"/>
+        <use href="#shine" transform="translate(73 53) scale(0.6)"/>
+      </g>
+    </g>
+    <g id="song.1">
+      <title>听雨长凳</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#night"/>
+        <path fill="none" d="M33 40l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M50 52l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M67 64l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M84 40l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M101 52l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M118 64l-11 24m-5 9-7 14" stroke="#b6d2b8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M54 137V73M111 132V76" stroke="#9c684b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect fill="#d88745" x="32" y="79" width="100" height="14" rx="2" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#9c684b" d="M32 102H126L137 117H22Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M32 111H122" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M31 99 35 102 38 97M111 99 115 102 119 97" stroke="#fff2d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M36 74Q64 25 104 70Q91 61 84 73 73 66 65 73 55 66 36 74Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M68 42V109Q67 116 60 110" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="song.2">
+      <title>十声风亭</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <use href="#hut" transform="translate(80 49) scale(1.15)"/>
+        <g transform="translate(39 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6d2b8" x="-3" y="7" width="7" height="18" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(48 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#26736c" x="-3" y="7" width="7" height="29" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(57 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6d2b8" x="-3" y="7" width="7" height="18" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(66 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#26736c" x="-3" y="7" width="7" height="29" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(75 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6d2b8" x="-3" y="7" width="7" height="18" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(84 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#26736c" x="-3" y="7" width="7" height="29" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(93 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6d2b8" x="-3" y="7" width="7" height="18" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(102 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#26736c" x="-3" y="7" width="7" height="29" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(111 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#b6d2b8" x="-3" y="7" width="7" height="18" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(120 66)">
+          <path fill="none" d="M0 0V25" stroke="#9c684b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect fill="#26736c" x="-3" y="7" width="7" height="29" rx="2" stroke="#162f38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1 10V21" stroke="#fff2d4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="none" d="M23 99Q45 107 68 96T109 96Q133 99 133 88 M27 106Q42 119 67 105" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="thread.0">
+      <title>接风擂台</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#lake"/>
+        <path fill="#9c684b" d="M13 103 83 73 146 99 85 138Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#f4c265" d="M13 99 83 73 146 98 85 124Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M21 71V108 M142 70V105 M84 91V136M83 48V89" stroke="#9c684b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M21 71Q46 79 83 48 107 82 142 70Q120 107 84 91Q42 101 21 71" stroke="#b6392e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(72 47) rotate(8)">
+          <path fill="#fff2d4" d="M0-24 26-4 0 22-26-4Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M0-24 26-4H0V22L-26-4H0Z"/>
+          <path fill="none" d="M0-24V22Q27 30 5 42" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <g id="thread.1">
+      <title>停手线坊</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="none" d="M-5 33Q84 68 164 29" stroke="#162f38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(56 68) rotate(-15)">
+          <path fill="#fff2d4" d="M0-30 24-8 0 39-24-8Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M0-30V-8H24L0 37V-8H-24Z"/>
+          <path fill="none" d="M0-27V36M-23-7H22" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(105 68) rotate(21)">
+          <path fill="#fff2d4" d="M0-30 24-8 0 39-24-8Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#26736c" d="M0-30V-8H24L0 37V-8H-24Z"/>
+          <path fill="none" d="M0-27V36M-23-7H22" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="none" d="M66 104Q86 104 84 129 M95 104Q82 105 86 130" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(86 125) rotate(8)">
+          <rect fill="#d88745" x="-17" y="-9" width="34" height="18" rx="4" stroke="#513839" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-15-5H15M-15 0H15M-15 5H15" stroke="#b6392e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <g id="thread.2">
+      <title>双面风轮</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="none" d="M75 142V79" stroke="#9c684b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(80 76) rotate(16)">
+          <g transform="rotate(0)">
+            <path fill="#26736c" d="M0 0-4-55Q26-60 44-31L23-22Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="#fff2d4" d="M-4-55Q4-26 23-22L0 0Z" stroke="#162f38" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="rotate(90)">
+            <path fill="#b6392e" d="M0 0-4-55Q26-60 44-31L23-22Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="#fff2d4" d="M-4-55Q4-26 23-22L0 0Z" stroke="#162f38" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="rotate(180)">
+            <path fill="#26736c" d="M0 0-4-55Q26-60 44-31L23-22Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="#fff2d4" d="M-4-55Q4-26 23-22L0 0Z" stroke="#162f38" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="rotate(270)">
+            <path fill="#b6392e" d="M0 0-4-55Q26-60 44-31L23-22Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="#fff2d4" d="M-4-55Q4-26 23-22L0 0Z" stroke="#162f38" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <circle fill="#f4c265" cx="0" cy="0" r="10" stroke="#162f38" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle fill="#b6392e" cx="0" cy="0" r="4"/>
+        </g>
+        <path fill="none" d="M23 57Q23 35 61 25M119 121Q139 102 135 76" stroke="#fff2d4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="step.0">
+      <title>换鞋石</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dawn"/>
+        <path fill="#253348" d="M17 116 41 79 101 75 135 97 145 133 30 153Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6d2b8" d="M18 112 46 77 107 75 136 98 87 121Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(70 89) rotate(-35)">
+          <g transform="translate(-15 0)">
+            <rect fill="#d88745" x="-10" y="-28" width="24" height="51" rx="7" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect fill="#f4c265" x="-13" y="-32" width="24" height="51" rx="7" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="none" d="M-8-24V11M4-24V11" stroke="#9c684b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="none" d="M-12-3 0-18 12-4" stroke="#b6392e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle fill="#162f38" cx="0" cy="-18" r="2"/>
+          </g>
+          <g transform="translate(16 0)">
+            <rect fill="#d88745" x="-10" y="-28" width="24" height="51" rx="7" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect fill="#f4c265" x="-13" y="-32" width="24" height="51" rx="7" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="none" d="M-8-24V11M4-24V11" stroke="#9c684b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path fill="none" d="M-12-3 0-18 12-4" stroke="#b6392e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle fill="#162f38" cx="0" cy="-18" r="2"/>
+          </g>
+        </g>
+        <use href="#petals" transform="translate(120 99) rotate(14)"/>
+        <use href="#petals" transform="translate(114 115) scale(0.72)"/>
+        <use href="#petals" transform="translate(27 72) rotate(17) scale(0.63)"/>
+      </g>
+    </g>
+    <g id="step.1">
+      <title>领路扫帚</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#evening"/>
+        <path fill="#b6d2b8" d="M9 113Q57 81 103 119L140 116Q129 93 78 86T-5 107Z"/>
+        <g transform="translate(70 78) rotate(34)">
+          <rect fill="#9c684b" x="-5" y="-73" width="10" height="97" rx="5" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-1-58V12" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#f4c265" d="M-36 61Q-15 42-12-1H15Q20 48 34 58Q0 73-36 61Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-6 3Q-8 37-23 57M4 1 7 62M11 8Q11 34 22 58" stroke="#9c684b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="#b6392e" d="M-14 2H17L21 16H-19Z" stroke="#162f38" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <use href="#petals" transform="translate(111 114) rotate(20) scale(1.06)"/>
+        <use href="#petals" transform="translate(35 68) rotate(14) scale(0.73)"/>
+        <use href="#petals" transform="translate(95 100) scale(0.63)"/>
+        <use href="#petals" transform="translate(42 34) scale(0.51)"/>
+      </g>
+    </g>
+    <g id="moss.0">
+      <title>纸签林</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#pine"/>
+        <path fill="#513839" d="M-2 36Q41 53 62 51L106 39 159 10V24L107 50 77 58 110 61 148 50 129 65 100 68 58 61 0 50Z"/>
+        <path fill="none" d="M16 49Q73 66 131 32" stroke="#9c684b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M27 52Q61 92 148 60" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#paper" transform="translate(44 66) rotate(12) scale(0.83)"/>
+        <use href="#paper" transform="translate(73 75) rotate(6) scale(1.27)"/>
+        <use href="#paper" transform="translate(103 71) rotate(-9) scale(0.94)"/>
+        <use href="#paper" transform="translate(126 68) rotate(-16) scale(0.74)"/>
+        <g transform="translate(39 52)">
+          <path fill="#b6392e" d="M0 0Q-31-2-22 13 0 9 0 0Q23-17 14-18 1-19 0 0"/>
+          <circle fill="#f4c265" cx="0" cy="0" r="4"/>
+        </g>
+        <use href="#petals" transform="translate(94 46) rotate(24) scale(0.6)"/>
+        <use href="#petals" transform="translate(114 35) scale(0.93)"/>
+        <use href="#petals" transform="translate(29 113) rotate(18) scale(0.44)"/>
+        <use href="#shine" transform="translate(93 113) scale(0.42)"/>
+      </g>
+    </g>
+    <g id="moss.1">
+      <title>萤粉篱笆</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <path fill="#26736c" d="M12 117Q41 48 93 91T144 73V146H0Z"/>
+        <path fill="none" d="M5 104 149 84M8 126 151 105" stroke="#162f38" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M5 101 149 81M8 123 151 102" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(26 86) rotate(-4)">
+          <path fill="#513839" d="M-7 55V-9L0-17 7-9V55Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-4-7V46" stroke="#d88745" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-8 12 7 17 M-8 18 7 11" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(52 82) rotate(-3)">
+          <path fill="#513839" d="M-7 55V-9L0-17 7-9V55Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-4-7V46" stroke="#d88745" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-8 12 7 17 M-8 18 7 11" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(78 78) rotate(-2)">
+          <path fill="#513839" d="M-7 55V-9L0-17 7-9V55Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-4-7V46" stroke="#d88745" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-8 12 7 17 M-8 18 7 11" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(104 74) rotate(-1)">
+          <path fill="#513839" d="M-7 55V-9L0-17 7-9V55Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-4-7V46" stroke="#d88745" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-8 12 7 17 M-8 18 7 11" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(130 70) rotate(0)">
+          <path fill="#513839" d="M-7 55V-9L0-17 7-9V55Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-4-7V46" stroke="#d88745" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path fill="none" d="M-8 12 7 17 M-8 18 7 11" stroke="#f4c265" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path fill="none" d="M16 59Q69 8 133 72" stroke="#f4c265" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#shine" transform="translate(39 49) scale(0.78)"/>
+        <use href="#shine" transform="translate(70 63) scale(0.88)"/>
+        <use href="#shine" transform="translate(96 86) scale(0.49)"/>
+        <use href="#shine" transform="translate(57 123) scale(0.53)"/>
+        <use href="#shine" transform="translate(121 51) scale(0.54)"/>
+        <circle fill="#f4c265" cx="26" cy="37" r="1.1"/>
+        <circle fill="#f4c265" cx="73" cy="68" r="1.71"/>
+        <circle fill="#f4c265" cx="120" cy="99" r="2.3200000000000003"/>
+        <circle fill="#f4c265" cx="58" cy="49" r="1.1"/>
+        <circle fill="#f4c265" cx="105" cy="80" r="1.71"/>
+        <circle fill="#f4c265" cx="43" cy="111" r="2.3200000000000003"/>
+        <circle fill="#f4c265" cx="90" cy="61" r="1.1"/>
+        <circle fill="#f4c265" cx="28" cy="92" r="1.71"/>
+        <circle fill="#f4c265" cx="75" cy="42" r="2.3200000000000003"/>
+        <circle fill="#f4c265" cx="122" cy="73" r="1.1"/>
+        <circle fill="#f4c265" cx="60" cy="104" r="1.71"/>
+        <circle fill="#f4c265" cx="107" cy="54" r="2.3200000000000003"/>
+      </g>
+    </g>
+    <g id="coal.0">
+      <title>凉灰井</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#fire"/>
+        <path fill="none" d="M38 113 44 37H114L123 107 M27 36H126" stroke="#162f38" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#9c684b" cx="81" cy="42" r="14" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#f4c265" cx="81" cy="42" r="5"/>
+        <path fill="none" d="M81 54V104" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#466487" d="M29 94 58 78H111L135 91 120 130H41Z" stroke="#162f38" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6d2b8" d="M24 92 62 76H112L143 93 109 109H49Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#215356" d="M42 92 68 82H106L120 92 104 102H60Z"/>
+        <path fill="none" d="M52 108 58 136 M108 108 102 137M39 119H124" stroke="#162f38" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#9c684b" d="M94 67H123L119 89H99Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M98 74H120M99 81H120" stroke="#f4c265" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M95 68Q106 47 122 67" stroke="#fff2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="coal.1">
+      <title>驮火栈</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#fire"/>
+        <use href="#hut" transform="translate(80 52)"/>
+        <path fill="#9c684b" d="M25 107 107 93 146 124 17 133Z" stroke="#162f38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6392e" d="M48 109Q25 62 74 59 57 75 85 66L97 41Q146 89 113 106L72 119Z" stroke="#702b31" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#f4c265" cx="83" cy="88" r="25"/>
+        <circle fill="#fff2d4" cx="83" cy="88" r="16"/>
+        <path fill="#26736c" d="M38 96 55 72 84 98 117 72 128 98 105 121 55 118Z" stroke="#162f38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#b6d2b8" d="M50 78 108 113 93 121 46 101Z" stroke="#162f38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M66 111Q88 85 114 87M83 90Q49 87 67 100L98 95Q115 88 100 84Z" stroke="#d88745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="moon.0">
+      <title>兔耳药摊</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#dark"/>
+        <use href="#hut" transform="translate(80 51) scale(1.02)"/>
+        <rect fill="#b6392e" x="31" y="111" width="100" height="11" rx="2" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#fff2d4" d="M78 88Q37 38 54 29 64 22 78 75 103 7 111 31 115 44 89 83Z" stroke="#162f38" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M59 41Q63 55 78 83 M103 39Q97 54 85 82" stroke="#dc877a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#26736c" d="M85 99Q50 107 45 75Q71 66 83 91Q100 69 118 81Q116 109 85 99Z" stroke="#162f38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="#d88745" d="M59 95H105L97 116H68Z" stroke="#162f38" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M62 101H102" stroke="#f4c265" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="moon.1">
+      <title>梦醒栈道</title>
+      <use href="#frame"/>
+      <g clip-path="url(#rim)">
+        <use href="#night"/>
+        <use href="#wind" transform="translate(27 72) scale(.87)"/>
+        <path fill="#fff2d4" d="M0 111Q58 94 102 77T146 95Q101 95 34 155Z"/>
+        <path fill="none" d="M19 119 91 89M48 134 128 93" stroke="#253348" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M24 116l27 17" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M43 108l24 15" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M62 100l21 13" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M81 92l18 11" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path fill="none" d="M100 84l15 9" stroke="#9c684b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#shine" transform="translate(55 94)"/>
+        <use href="#shine" transform="translate(114 104) scale(0.6)"/>
+        <use href="#shine" transform="translate(38 116) scale(0.5)"/>
+        <path fill="none" d="M82 42Q47 24 64 56T36 57" stroke="#fff2d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle fill="#f4c265" cx="37" cy="53" r="5"/>
+      </g>
+    </g>
+  </defs>
+</svg>

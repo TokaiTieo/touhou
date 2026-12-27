@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, market, marks, visits, waiting
+from backend.services.waymarks import folding, ledger, market, marks, visits, waiting, woodcuts
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
@@ -107,7 +107,7 @@ def view(character):
     return {
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,
-        "blocked": blocked(character), "rows": rows, "summary": compact,
+        "blocked": blocked(character), "rows": rows, "summary": compact, "album": woodcuts.pages(landscape),
         "markets": [market.show(character, book, r, here, people) for r in listings],
         "hints": [{"from": list(APPROACHES[k]), "to": t.scene} for k, t in TRAIL.items()
                   if t.scene not in landscape],

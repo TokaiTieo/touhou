@@ -1,9 +1,11 @@
 import { computed, defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { clock, cost } from './lantern-session.js';
 import { openAppModal } from './app-store.js';
+import { WaymarkPrint } from './waymark-print.js';
 
 export const WaymarkAtlas = defineComponent({
     name: 'WaymarkAtlas',
+    components: { WaymarkPrint },
     props: { atlas: Object, place: Object, normal: Object, back: Object, seek: String, disabled: Boolean },
     emits: ['via', 'next'],
     setup(props) {
@@ -45,7 +47,7 @@ export const WaymarkAtlas = defineComponent({
             </button>
             <button class="at-way-go" v-else-if="back && back.tab !== 'guide' && place.here"
                     :disabled="disabled" data-next="back" @click="read(back)">
-                {{ back.tab === 'market' ? '看看两地小集' : '翻回这段路' }} ›
+                {{ back.tab === 'market' ? '看看两地小集' : back.tab === 'album' ? '翻回画册' : '翻回这段路' }} ›
             </button>
             <p v-if="place.market_lift" class="at-ink">赶集车 · 凭{{ place.market_lift }}的合印，旅途不添疲劳。</p>
             <p v-if="place.way_help" class="at-ink">{{ place.way_help }} · 已少计 {{ place.way_saved }} 点旅途疲劳</p>
@@ -61,6 +63,7 @@ export const WaymarkAtlas = defineComponent({
                     @click="read({tab:'market',fair:m.key})">两地小集 · {{ shift(m.shift) }} ›</button>
             <button v-if="place.landmark" class="at-way-tag at-way-place" :disabled="disabled" :data-landmark="place.landmark.id"
                     @click="read({tab:'road',key:place.landmark.id})">
+                <WaymarkPrint :stamp="place.landmark.id"/>
                 <strong>{{ place.landmark.title }}　›</strong>
                 <span>{{ place.landmark.direction === 'leave' ? '离开' : '抵达' }}时省力</span>
                 <small>{{ place.landmark.detail }}</small>

@@ -30,6 +30,7 @@ export function startPage(page, request) {
 export function useWaymarks() {
     const owner = state.currentSession.characterId;
     const request = appUi.modalPayload || {};
+    const focus = ref(request.seek || '');
     const dialog = ref(null), scroll = ref(null), page = ref(null);
     const busy = ref(false), error = ref(''), pending = ref(null), note = ref('');
     const key = ref(''), tab = ref(''), fair = ref(''), drawer = ref(false);
@@ -55,6 +56,7 @@ export function useWaymarks() {
         if (locked.value) return;
         if (panel === 'road' && id) key.value = id;
         if (panel === 'market') fair.value = id;
+        if (panel === 'album') focus.value = id;
         drawer.value = false;
         tab.value = panel;
         note.value = error.value = '';
@@ -63,7 +65,7 @@ export function useWaymarks() {
     }
     function map(payload = {}) {
         if (locked.value || !active()) return;
-        const back = { tab: tab.value, key: key.value, fair: fair.value, paper: request.paper };
+        const back = { tab: tab.value, key: key.value, fair: fair.value, paper: request.paper, seek: payload.seek };
         openAppModal('atlas', { ...payload, waybook: back });
     }
 
@@ -149,5 +151,5 @@ export function useWaymarks() {
         if (!locked.value && active()) openAppModal('press', request.paper);
     });
     return { owner, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer, toPaper,
-        current, reason, locked, close, select, map, load, send, act };
+        current, reason, locked, close, select, map, load, send, act, focus };
 }
