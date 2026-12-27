@@ -85,6 +85,10 @@ class JointMarkets(FairCase):
                                  for m in saved["npc_memories"][name]), 1)
         self.assertEqual(sum(e["id"] == f"wayside:{SECOND}:stamp"
                              for e in saved["life_state"]["shared_experiences"]), 1)
+        diary_pages = [p for pages in saved["life_state"]["diaries"].values() for p in pages
+                       if p.get("id") == f"wayside:{SECOND}:stamp"]
+        self.assertEqual(len(diary_pages), 2)
+        self.assertEqual({p["owner"]["npc_name"] for p in diary_pages}, set(names))
         self.assertTrue(self.reopen()["waymarks"]["markets"][0]["stamped"])
 
         def offer(dest):

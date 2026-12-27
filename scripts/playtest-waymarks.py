@@ -90,11 +90,23 @@ def walk(traveller, ref, pick, road, mode):
     last = traveller.cross(ref, start)
     traveller.assertNotIn("first_crossing", last)
     traveller.assertEqual(traveller.reopen()["waymarks"]["linked"], 1)
+    for _ in range(4):
+        row = traveller.row(traveller.read(), ref)
+        if row["present"]:
+            break
+        traveller.act(ref, "wait", until=row["wait"]["until"])
+    else:
+        raise AssertionError((ref, name, "missed shift"))
+    recollection = traveller.act(ref, "visit")
+    traveller.assertEqual(recollection["reunion"], road.reunion)
+    traveller.assertEqual(traveller.reopen()["waymarks"]["visited"], 1)
     receipt = traveller.load()
     remembered = [m["source_event_id"] for m in receipt["npc_memories"][name] if "source_event_id" in m]
     traveller.assertEqual(remembered.count(f"offline:wayside:{ref}:meet"), 1)
+    traveller.assertEqual(remembered.count(f"offline:wayside:{ref}:visit"), 1)
     return {"id": ref, "pick": pick, "npc": name, "met": response["met"]["scene"], "mode": mode,
-            "road": road.title, "destination": road.destination, "minutes": first["time_cost"] * 60}
+            "road": road.title, "destination": road.destination, "minutes": first["time_cost"] * 60,
+            "reunion": recollection["visit"], "token": recollection["token"]}
 
 
 def play(folder):
@@ -123,7 +135,8 @@ def play(folder):
         traveller.tearDownClass()
     traveller.assertEqual(len({x["npc"] for x in hits}), 63)
     traveller.assertEqual(len(hits), 172)
-    return {"people": 63, "journeys": len(hits), "crossings": len(hits) * 2, "details": hits}
+    return {"people": 63, "journeys": len(hits), "crossings": len(hits) * 2,
+            "tokens": len({x["token"] for x in hits}), "details": hits}
 
 
 if __name__ == "__main__":
