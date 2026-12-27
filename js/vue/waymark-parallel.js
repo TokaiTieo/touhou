@@ -4,6 +4,7 @@ import { state } from '../ghost/core/state.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { appUi } from './app-store.js';
 import { WaymarkPrint } from './waymark-print.js';
+import { requestPng } from './download-png.js';
 
 const comparePath = '/ghost/waymarks/parallel?';
 const changed = place => place.leaves.some(sheet => sheet.changed);
@@ -15,7 +16,7 @@ export const WaymarkParallel = defineComponent({
     emits: ['close', 'refresh'],
     setup(props, {emit}) {
         const names = ref([]), other = ref(''), places = ref(null), scene = ref(''), kind = ref('');
-        const peerDay = ref(1);
+        const peerDay = ref(1), printing = ref(false), notice = ref('');
         const reading = ref(false), error = ref(''), heading = ref(null);
         let mounted = true;
         const active = () => mounted && appUi.modal === 'waymarks' && state.currentSession.characterId === props.owner;
@@ -31,12 +32,14 @@ export const WaymarkParallel = defineComponent({
             });
         }
         function pick(name) {
+            notice.value = '';
             scene.value = name;
             const leaves = place.value.leaves;
             kind.value = (leaves.find(x => x.changed) || leaves[0]).kind;
         }
         async function browse() {
             if (reading.value || !active()) return;
+            notice.value = '';
             places.value = null;
             names.value = [];
             other.value = error.value = '';
@@ -81,10 +84,27 @@ export const WaymarkParallel = defineComponent({
                 reading.value = false;
             }
         }
+        async function print() {
+            const edition = sheet.value, town = scene.value;
+            if (!active() || !edition?.changed || printing.value || props.disabled) return;
+            printing.value = true;
+            notice.value = '';
+            try {
+                const { souvenir } = await import('./waymark-postcard.js');
+                const png = await souvenir(town, edition);
+                if (!active() || edition !== sheet.value) return;
+                requestPng(png, '双景笺_' + town + '_' + edition.kind);
+                notice.value = '画笺已生成，请确认保存位置。';
+            } catch {
+                if (active() && edition === sheet.value) notice.value = '这次没有印好，请重试。两份记录都没变。';
+            } finally {
+                printing.value = false;
+            }
+        }
         onMounted(browse);
         onBeforeUnmount(() => { mounted = false; });
         return { browse, compare, count, changed, names, other, reading, error, places, scene, kind, pick, peerDay,
-            heading, place, sheet, chosen, getSceneArtwork };
+            heading, place, sheet, chosen, getSceneArtwork, print, printing, notice };
     },
     template: `
         <article class="wm-replay wp-compare" aria-label="两程并读">
@@ -102,7 +122,7 @@ export const WaymarkParallel = defineComponent({
                         <p>同一处地方，另一程遇见了谁？</p>
                     </div>
                 </div>
-                <p>选一本本机记录，只对照两边都收录的风物、都走完的故事。两份存档各自保留。</p>
+                <p>选一本本机记录，看两边都走过的故事。不同的结果可以印成一张双景笺。两份存档各自保留。</p>
                 <form v-if="names.length" @submit.prevent="compare">
                     <label>另一本
                         <select v-model="other" :disabled="reading || disabled" @change="error=''">
@@ -133,7 +153,7 @@ export const WaymarkParallel = defineComponent({
                     </label>
                     <nav v-if="place.leaves.length>1" aria-label="对照经历">
                         <button v-for="item in place.leaves" :key="item.kind" :aria-pressed="item===sheet"
-                                @click="kind=item.kind" :data-topic="item.kind" :aria-label="item.kind + (item.changed ? '，有别' : '')">
+                                @click="kind=item.kind; notice=''" :data-topic="item.kind" :aria-label="item.kind + (item.changed ? '，有别' : '')">
                             {{ item.kind }}<i v-if="item.changed" aria-hidden="true"></i>
                         </button>
                     </nav>
@@ -148,8 +168,12 @@ export const WaymarkParallel = defineComponent({
                     </section>
                 </div>
                 <footer class="wp-foot">
-                    <p v-if="sheet.changed">{{ scene }}　·　{{ kind }}里有不同的故事。</p>
-                    <p v-else>这一页，两边留下了相同的故事。</p>
+                    <template v-if="sheet.changed">
+                        <p role="status">{{ notice || '只印两段风景，不含署名、对话记录或存档数据。' }}</p>
+                        <button type="button" class="lt-primary" data-souvenir @click="print"
+                                :disabled="printing || disabled">{{ printing ? '正在拓印…' : '保存双景笺' }}</button>
+                    </template>
+                    <p v-else>这一页，两边留下了相同的故事。翻到有别的那页，就能印一张双景笺。</p>
                 </footer>
             </template>
         </article>

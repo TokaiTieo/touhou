@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { mockOfflineApiKey } from './traveller.mjs';
 import { account, book, button, choose, depart, snapshot } from './waymark.mjs';
@@ -65,8 +66,35 @@ test('explicitly pair two records without revealing one-sided outcomes or alteri
     await expect(ours).toContainText('西边有萤火 · 第1天');
     await expect(theirs).toContainText('纸签林');
     await snapshot(page, 'paired-forest');
+    const print = button(page,'保存双景笺');
+    let declined = false;
+    await page.route('**/static/ui/waymark-prints.svg*', route => {
+        if (!declined && route.request().resourceType() === 'fetch') {
+            declined = true;
+            return route.fulfill({status:503, body:''});
+        }
+        return route.continue();
+    });
+    await print.click();
+    await expect(pair.locator('.wp-foot')).toContainText('请重试');
+    const [png] = await Promise.all([page.waitForEvent('download'), print.click()]);
+    expect(png.suggestedFilename()).toBe('双景笺_魔法之森_风物.png');
+    const buffer = await readFile(await png.path());
+    expect([buffer.readUInt32BE(16), buffer.readUInt32BE(20)]).toEqual([1600,960]);
+    const blocks = [];
+    for (let pos=8; pos+12<=buffer.length; pos+=buffer.readUInt32BE(pos)+12) {
+        blocks.push(buffer.toString('ascii',pos+4,pos+8));
+    }
+    expect(blocks.at(-1)).toBe('IEND');
+    expect(blocks.filter(type => ['tEXt','zTXt','iTXt','eXIf'].includes(type))).toEqual([]);
+    for (const privateText of ['CharacterData','往东找纸片','西边有萤火']) {
+        expect(buffer.includes(Buffer.from(privateText))).toBe(false);
+    }
+    await png.saveAs('test-results/visual/ways-paired-print.png');
+    await expect(pair.locator('.wp-foot')).toContainText('请确认保存位置');
     await pair.locator('[data-topic="指路"]').click();
     await expect(ours).toContainText('露米娅');
+    await expect(pair.locator('.wp-foot')).not.toContainText('请确认保存位置');
     await expect(theirs).toContainText('矢田寺成美');
     await expect(pair).not.toContainText(/梅花爪印|顺风签/);
     await snapshot(page, 'paired-names');

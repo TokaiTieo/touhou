@@ -45,7 +45,12 @@
 .wp-spread section + section b { color:var(--lt-seal); }
 .wp-spread p { margin:.75rem 0 0; padding-top:.7rem; border-top:1px dashed var(--lt-crease); text-align:left; line-height:1.78; }
 .wp-foot { justify-content:space-between; margin-bottom:0; align-items:center; }
-.wp-foot p { margin:0; }
+.wp-foot p { margin:0; flex:1 1 15rem; }
+.wp-foot button { min-height:44px; }
+@media (max-width:500px) {
+    .wp-foot { gap:.7rem; }
+    .wp-foot button { width:100%; }
+}
 @media (max-width:740px) {
     .wp-places { gap:.6rem; margin:.8rem 0; }
     .wp-places label { flex-basis:100%; }
