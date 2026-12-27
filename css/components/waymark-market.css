@@ -50,3 +50,28 @@
 }
 @keyframes wm-press { from { opacity:0; transform:rotate(18deg) scale(1.55); } to { opacity:1; transform:rotate(8deg); } }
 @media (prefers-reduced-motion:reduce) { .wm-stamp { animation:none; } }
+
+.wm-calendar summary {
+    padding:.55rem .35rem; border-bottom:1px dashed var(--lt-crease); cursor:pointer;
+    color:var(--lt-green); font-size:.93rem; line-height:1.65;
+}
+.wm-calendar summary b { margin-right:1rem; }
+.wm-calendar summary span { display:inline-block; color:var(--lt-dim); }
+.wm-calendar .wm-racks {
+    margin-top:.7rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));
+}
+.wm-calendar .wm-racks button { text-align:left; overflow-wrap:anywhere; }
+.wm-calendar .wm-racks span { display:block; font-size:.84rem; margin-top:.22rem; }
+.wm-shell input[type=search] {
+    min-width:0; width:100%; min-height:44px; padding:.52rem .75rem; font:normal .95rem/1.4 var(--font-body);
+    color:var(--lt-ink); background:var(--lt-light); border:1px solid var(--lt-crease); border-radius:4px;
+}
+.wm-shell input[type=search]::placeholder { color:var(--lt-dim); }
+.wm-index input[type=search] { margin-bottom:.6rem; }
+.wm-calendar input[type=search] { margin-top:.67rem; }
+.wm-shell input[type=search]:focus-visible { outline:2px solid var(--lt-green); outline-offset:1px; }
+@media (max-width:600px) {
+    .wm-calendar summary b { margin-right:.78rem; }
+    .wm-calendar summary span { font-size:.82rem; }
+    .wm-shell input[type=search] { font-size:1rem; }
+}

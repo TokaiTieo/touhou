@@ -9,15 +9,33 @@ export const WaymarkMarket = defineComponent({
     components: { InkPortrait, ChoicePoint, WaitForShift },
     props: { page: Object, fair: String, disabled: Boolean, owner: String },
     emits: ['map', 'select', 'act'],
-    setup(props) {
+    setup(props, {emit}) {
         const free = computed(() => props.page.rows.filter(r => r.token && !r.paired));
         const firstKey = free.value.find(r => r.id === props.fair) ||
             free.value.find(r => r.scene === props.page.current) || free.value[0];
         const first = ref(firstKey), second = ref(null), paper = ref(null);
-        const initial = props.page.markets.find(m => m.key === props.fair)
-            || (!firstKey || firstKey.id !== props.fair ? props.page.markets.find(m => !m.stamped) || props.page.markets[0] : null);
-        const focus = ref(initial?.key || '');
-        const market = computed(() => props.page.markets.find(m => m.key === focus.value));
+        const rack = ref(null);
+        const search = ref('');
+        const priority = row => {
+            if (row.ready) return 0;
+            if (row.shift.scene === props.page.current) return row.shift.active ? 1 : 2;
+            return row.stamped ? 4 : 3;
+        };
+        const markets = computed(() => [...props.page.markets].sort((a,b) =>
+            priority(a) - priority(b) || a.shift.day - b.shift.day || a.shift.start - b.shift.start));
+        const market = computed(() => markets.value.find(m => m.key === props.fair)
+            || (props.fair !== 'new' && firstKey?.id !== props.fair ? markets.value[0] : null));
+        const choices = computed(() => markets.value.filter(m =>
+            [...m.guests, ...m.tokens, m.shift.scene, m.next.scene].some(t => t.includes(search.value.trim()))));
+        function turn(id) {
+            if (props.disabled) return;
+            if (rack.value) rack.value.open = false;
+            search.value = '';
+            emit('select','market',id);
+        }
+        function day(slot) {
+            return (slot.day === props.page.day ? '今天' : '明天') + ' ' + slot.start + '–' + slot.end + ' 时';
+        }
         const others = computed(() => free.value.filter(r => r.scene !== first.value?.scene));
         const near = computed(() => first.value?.scene === props.page.current);
         const todo = computed(() => props.page.rows.filter(r => !r.token));
@@ -33,7 +51,7 @@ export const WaymarkMarket = defineComponent({
             second.value = item;
             nextTick(() => paper.value?.scrollIntoView({ block:'nearest' }));
         }
-        return { free, first, second, focus, market, others, near, todo, venue, ready, paper,
+        return { free, first, second, rack, market, choices, search, turn, day, others, near, todo, venue, ready, paper,
             choose, invite, getSceneArtwork, when };
     },
     template: `
@@ -44,17 +62,32 @@ export const WaymarkMarket = defineComponent({
                     <i v-for="n in 7" :key="n">{{ n === 3 ? '小' : n === 5 ? '集' : '' }}</i>
                 </div>
                 <div>
-                    <p>{{ market ? market.stamped ? '合印 · ' + when(market.stamp) : '合摊约定' : '小物作信，两地轮值' }}</p>
+                    <p>{{ market ? market.stamped ? market.venue + '合印 · ' + when(market.stamp) : '合摊约定' : '小物作信，两地轮值' }}</p>
                     <h2>{{ market ? market.guests.join('与') : '两地小集' }}</h2>
                     <p>{{ market ? market.tokens.join('　与　') : '两位照看路口的朋友，一张小小的摊布。今天在这头，明天换去那一头。' }}</p>
                 </div>
             </header>
             <div class="wm-leaf">
-                <nav v-if="page.markets.length" class="wm-racks" aria-label="两地小集目录">
-                    <button v-for="row in page.markets" :key="row.key" :aria-pressed="market?.key===row.key"
-                        :disabled="disabled" @click="focus=row.key">{{ row.guests.join(' · ') }}{{ row.stamped ? '　已盖印' : '' }}</button>
-                    <button v-if="free.length || todo.length" :disabled="disabled" :aria-pressed="!market" @click="focus=''">另约一摊</button>
-                </nav>
+                <details ref="rack" v-if="page.markets.length > 1 || (page.markets.length && (free.length || todo.length))" class="wm-calendar">
+                    <summary>
+                        <b>换一摊 · {{ page.markets.length }}</b>
+                        <span v-if="market">{{ market.shift.scene }}　{{ day(market.shift) }}</span>
+                        <span v-else>看现有搭档</span>
+                    </summary>
+                    <input v-if="page.markets.length > 4" type="search" placeholder="搜摊主、地点或小物"
+                        v-model="search" aria-label="搜摊主、地点或小物" maxlength="40"/>
+                    <nav class="wm-racks" aria-label="两地小集目录">
+                        <button v-if="free.length || todo.length" :disabled="disabled" :aria-pressed="!market"
+                            @click="turn('new')">另约一摊 ›</button>
+                        <button v-for="row in choices" :key="row.key" :aria-pressed="market?.key===row.key"
+                            :data-fair="row.key" :disabled="disabled" @click="turn(row.key)">
+                            <strong>{{ row.guests.join(' · ') }}</strong>
+                            <span>{{ row.shift.scene }}　{{ day(row.shift) }}　{{ row.stamped ? '已盖印' : row.ready ? '可盖印' : '待赴约' }}</span>
+                            <span>下一场 · {{ row.next.scene }}</span>
+                        </button>
+                    </nav>
+                    <p v-if="!choices.length" role="status">没找到这一摊，换个名字试试。</p>
+                </details>
                 <template v-if="market">
                     <section v-if="market.stamped" class="wm-print" data-stamped>
                         <div class="wm-stamp" aria-hidden="true">

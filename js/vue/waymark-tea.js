@@ -27,7 +27,10 @@ export const WaymarkTea = defineComponent({
     setup(props, {emit}) {
         const tea = computed(() => props.page.tea);
         const choice = ref(null), check = ref(null);
-        const nearby = (a, b) => Number(b.id === props.focus) - Number(a.id === props.focus);
+        const query = ref('');
+        const rank = row => row.id === props.focus ? 0 :
+            row.scene === props.page.current || row.tea_shift?.scene === props.page.current ? 1 : 2;
+        const nearby = (a, b) => rank(a) - rank(b);
         const company = computed(() => [...(tea.value?.friends || [])].sort(nearby));
         const later = computed(() => props.page.rows.filter(r => r.tea_shift &&
             !company.value.some(f => f.id === r.id)).sort(nearby));
@@ -35,6 +38,8 @@ export const WaymarkTea = defineComponent({
             .sort((a,b) => nearby(a,b) || b.at - a.at));
         const boxes = computed(() => tables.value.filter(t => !t.opened));
         const stops = computed(() => tables.value.filter(t => t.opened));
+        const filtered = computed(() => stops.value.filter(t =>
+            [t.guest, t.title, t.scene, t.name].some(x => x.includes(query.value.trim()))));
         const ask = (cup, shared) => {
             choice.value = {cup, shared};
             nextTick(() => {
@@ -47,7 +52,7 @@ export const WaymarkTea = defineComponent({
             const {cup, shared} = choice.value;
             emit('act', shared ? {command:'share', pick:cup.side, id:cup.id} : {command:'tea', id:cup.id});
         }
-        return { tea, choice, check, ask, commit, company, later, boxes, stops, serving, teaTrip,
+        return { tea, choice, check, ask, commit, company, later, boxes, stops, query, filtered, serving, teaTrip,
             clock, cost, when, getSceneArtwork };
     },
     template: `
@@ -141,7 +146,10 @@ export const WaymarkTea = defineComponent({
                 </section>
                 <section v-if="stops.length" class="wm-tea-stops">
                     <h3>一路茶席　{{ stops.length }}</h3>
-                    <div v-for="t in stops" :key="t.id" :data-served="t.id" class="wm-parcel">
+                    <input v-if="stops.length > 4" type="search" placeholder="搜朋友、茶席或路名"
+                        aria-label="搜朋友、茶席或路名" v-model="query" maxlength="40"/>
+                    <p role="status" v-if="!filtered.length">没找到这处茶席，试试朋友的名字。</p>
+                    <div v-for="t in filtered" :key="t.id" :data-served="t.id" class="wm-parcel">
                         <small>{{ when(t.served) }} · {{ t.scene }}开张</small>
                         <h3>{{ t.guest }}的{{ t.name }}</h3>
                         <p>{{ t.outcome }}</p>

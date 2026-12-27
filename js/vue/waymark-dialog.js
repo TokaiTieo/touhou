@@ -1,4 +1,4 @@
-import { computed, defineComponent, nextTick } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, nextTick, ref } from '../vendor/vue.esm-browser.prod.js';
 import { clock } from './lantern-session.js';
 import { InkPortrait } from './lantern-album.js';
 import { useWaymarks } from './waymark-session.js';
@@ -22,13 +22,17 @@ export const WaymarkDialog = defineComponent({
                 r.step === 'choose' ? 4 : r.step === 'kept' ? 5 : 3;
             return (page.value?.rows || []).slice().sort((a, b) => rank(a) - rank(b));
         });
+        const filter = ref('');
+        const matches = computed(() => chapters.value.filter(entry =>
+            [entry.scene, entry.title, entry.route?.title, entry.route?.guest, entry.token,
+                entry.route?.destination, ...(entry.offers || []).map(o=>o.guest)].some(s => s?.includes(filter.value.trim()))));
         function browse() {
             if (!current.value) return select('guide');
             if (tab.value !== 'road') return select('road');
             drawer.value = !drawer.value;
             nextTick(() => dialog.value?.querySelector(drawer.value ? '.wm-index [aria-current=page]' : '.wm-index-toggle')?.focus());
         }
-        return { ...session, chapters, titles, browse, clock };
+        return { ...session, chapters, titles, browse, clock, filter, matches };
     },
     template: `
         <div class="lt-backdrop wm-backdrop" @click.self="close">
@@ -76,10 +80,13 @@ export const WaymarkDialog = defineComponent({
                                 page.summary?.tables?.some(t=>!t.opened) ? '茶箱还在身上' : page.tea ? page.tea.blocked ? '查看茶席与约定' : '今日还有一壶茶' : '沿途茶席与约定' }}</small></span><b>›</b>
                         </button>
                         <h3>沿途<span>{{ chapters.length }}</span></h3>
+                        <input v-if="chapters.length>6" type="search" v-model="filter" aria-label="搜风物、朋友或路名"
+                            placeholder="搜风物、朋友或路名" maxlength="40"/>
                         <div class="wm-stops" v-if="chapters.length">
-                            <button v-for="entry in chapters" type="button" :key="entry.id" :data-bookmark="entry.id"
+                            <p role="status" v-if="!matches.length">没有相符的足迹。</p>
+                            <button v-for="entry in matches" type="button" :key="entry.id" :data-bookmark="entry.id"
                                     :disabled="locked" :aria-current="tab==='road' && entry.id===current?.id?'page':null"
-                                    @click="select('road',entry.id)">
+                                    @click="select('road',entry.id); filter=''">
                                 <InkPortrait v-if="entry.route" :name="entry.route.guest"/>
                                 <WaymarkPrint v-else :stamp="entry.id" />
                                 <span>{{ entry.route?.title || entry.title }}
