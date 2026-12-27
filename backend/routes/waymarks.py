@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import Field, StrictInt
 
 from backend.routes.journal_actions import JournalCommand, read_page, record_page
+from backend.services.waymarks import replay
 from backend.services.waymarks.journey import StaleMark, settle
 from backend.services.waymarks.presentation import view
 
@@ -24,6 +25,11 @@ class WaymarkCommand(JournalCommand):
 @router.get("/waymarks")
 def read_places(character_id: str):
     return read_page(character_id, view)[1]
+
+
+@router.get("/waymarks/branches")
+def compare_points(character_id: str):
+    return read_page(character_id, replay.view)[1]
 
 
 @router.post("/waymarks")
