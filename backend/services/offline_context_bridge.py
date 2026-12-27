@@ -1,7 +1,6 @@
 """Compact, deterministic, token-bounded offline-to-AI context bridge.
 
-Summarizes active or completed progress across the 5 offline subsystems
-(press, lantern_trail, soundwalk, outings, kites) for injection strictly into
+Summarizes active or completed progress and public scenery for injection into
 the dynamic per-turn prompt layer so static KV prefixes remain byte-identical.
 Returns an empty string cleanly for legacy V8-V14 saves with no offline progress.
 """
@@ -152,6 +151,16 @@ def _kites_line(character: Dict[str, Any], life: Dict[str, Any]) -> str:
     return ""
 
 
+def _waymark_line(character, _life):
+    try:
+        from backend.services.waymarks.context import local_facts
+
+        return local_facts(character)
+    except Exception as exc:
+        record_suppressed_error("offline_context_bridge.waymarks", exc)
+        return ""
+
+
 def format_offline_context_for_ai(
     character: Dict[str, Any],
     *,
@@ -161,14 +170,15 @@ def format_offline_context_for_ai(
     if not isinstance(character, dict):
         return ""
     life = character.get("life_state")
-    if not isinstance(life, dict) or not life:
-        return ""
+    if not isinstance(life, dict):
+        life = {}
     cap = max(0, int(max_chars))
     if cap == 0:
         return ""
 
     extractors = (
         _press_line,
+        _waymark_line,
         _lantern_line,
         _soundwalk_line,
         _outings_line,
