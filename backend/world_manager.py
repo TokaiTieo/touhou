@@ -1126,7 +1126,9 @@ def _story_bookmarks(data: Dict) -> Dict:
         except (KeyError, TypeError, ValueError, AttributeError):
             logger.warning("无法读取采音书签，保留原记录")
     world = data.get("world_state")
-    if isinstance(world, dict) and world.get("waybook"):
+    profile = data.get("profile")
+    opening = isinstance(profile, dict) and profile.get("opening_story") == "waymarks"
+    if (isinstance(world, dict) and world.get("waybook")) or opening:
         from backend.services.waymarks.presentation import summary as way_summary
         try:
             ways = way_summary(data)
@@ -1135,6 +1137,10 @@ def _story_bookmarks(data: Dict) -> Dict:
                     "linked": ways["linked"], "fold": bool(ways["fold"]), "visited": ways["visited"],
                     "waiting": len(ways["waiting"]), "markets": len(ways["markets"]),
                 }
+                if opening and not (isinstance(world, dict) and world.get("waybook")):
+                    result["waymarks"]["first"] = True
+            elif opening:
+                result["waymarks"] = {"first": True}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             record_suppressed_error("world_manager.story_bookmarks.waymarks", exc)
     return result

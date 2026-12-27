@@ -20,7 +20,10 @@ export const WaymarkGuide = defineComponent({
     setup(props) {
         const hints = computed(() => props.page.hints.slice().sort((a,b) =>
             Number(b.from.includes(props.page.current)) - Number(a.from.includes(props.page.current))));
-        return { getSceneArtwork, trails, openAppModal, hints };
+        const first = computed(() => props.page.begin && hints.value.find(r => r.to === '魔法之森'
+            && r.from.includes(props.page.current)));
+        const rest = computed(() => hints.value.filter(item => item !== first.value));
+        return { getSceneArtwork, trails, openAppModal, hints, first, rest };
     },
     template: `
         <article class="wm-guide">
@@ -35,11 +38,21 @@ export const WaymarkGuide = defineComponent({
             </header>
             <div class="wm-leaf">
                 <template v-if="page.hints.length">
-                    <h3>从哪一头去？</h3>
-                    <p class="wm-guide-hint">沿普通路，从两个起点中的一个抵达。先走的方向会决定当地风物。</p>
+                    <h3>{{ first ? '第一程 · 从哪边进魔法之森？' : '从哪一头去？' }}</h3>
+                    <p class="wm-guide-hint">{{ first ? '到森林后，点开行旅图上的风物，看看谁想请你指路。' : '沿普通路，从两个起点中的一个抵达。先走的方向会决定当地风物。' }}</p>
                     <ChoicePoint :owner="owner" :page="page" :disabled="disabled" label="寻迹 · 走上岔路前"/>
+                    <div v-if="first" class="wm-twocups wm-firstroads" :data-seek="first.to">
+                        <button v-for="from in first.from" :key="from" :data-from="from" :disabled="disabled"
+                            @click="$emit('map',{place:from===page.current ? first.to : from, seek:first.to})">
+                            <img :src="getSceneArtwork(from)" alt=""/>
+                            <small>{{ from==='博丽神社' ? '跟着风里的纸片' : '找一抹会发光的粉末' }}</small>
+                            <b>{{ from===page.current ? '直接进森林' : '先去' + from }} ›</b>
+                            <span>{{ from }} → 魔法之森</span>
+                        </button>
+                    </div>
+                    <h3 v-if="first">也可以往别处走</h3>
                     <div class="wm-trails">
-                        <section v-for="lead in hints" :key="lead.to" :data-seek="lead.to" class="wm-trail">
+                        <section v-for="lead in rest" :key="lead.to" :data-seek="lead.to" class="wm-trail">
                             <img :src="getSceneArtwork(lead.to)" alt="" loading="lazy"/>
                             <div>
                                 <h4>{{ lead.to }}</h4>

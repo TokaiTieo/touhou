@@ -239,6 +239,11 @@ export const CharacterSelection = defineComponent({
                     <span><strong>明日勘误</strong><small>十二章主线 · 取证推理 · 可离线</small></span>
                     <b>主线开局 <i aria-hidden="true">›</i></b>
                 </button>
+                <button type="button" class="lt-ticket wm-trial" @click="openAppModal('waymarks', { trial:true })">
+                    <img src="/static/ui/waymark.svg" alt="">
+                    <span><strong>风物志</strong><small>两条入林路 · 不同的相遇</small></span>
+                    <b>探索开局 <i aria-hidden="true">›</i></b>
+                </button>
                 <LanternEntry trial />
                 <LanternEntry trial sound />
             </div>
@@ -265,7 +270,7 @@ export const CharacterSelection = defineComponent({
                             </button>
                             <button v-if="character.bookmarks.waymarks" type="button" :disabled="!!busyId"
                                     @click="play(character, 'waymarks')" data-resume="waymarks">
-                                风物志 · {{ character.bookmarks.waymarks.fold ? '接着折图' : character.bookmarks.waymarks.waiting ? '去见托路人' : '新路 ' + character.bookmarks.waymarks.linked + ' 条 · 重逢 ' + character.bookmarks.waymarks.visited + ' 人' }}
+                                风物志 · {{ character.bookmarks.waymarks.first ? '接着寻迹' : character.bookmarks.waymarks.fold ? '接着折图' : character.bookmarks.waymarks.waiting ? '去见托路人' : '新路 ' + character.bookmarks.waymarks.linked + ' 条 · 重逢 ' + character.bookmarks.waymarks.visited + ' 人' }}
                             </button>
                             <button v-if="character.bookmarks.lantern" type="button" :disabled="!!busyId"
                                     @click="play(character, 'lantern')" data-resume="lantern">

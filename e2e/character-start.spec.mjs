@@ -4,10 +4,11 @@ for (const [entry, submit] of [
     ['.pr-trial', '新建记录，接下头条'],
     ['.lt-trial', '新建记录，提灯出发'],
     ['.sw-trial', '新建记录，带上八音盒'],
+    ['.wm-trial', '新建记录，翻开地图'],
     ['manual', '确认并开始']
 ]) {
     test(entry + ' reopens the exact same character after the first creation reply is lost', async ({ page }) => {
-        const name = '折返' + ({ '.pr-trial': '送报人', '.lt-trial': '拾灯客', '.sw-trial': '听风客', manual: '画师' })[entry];
+        const name = '折返' + ({ '.pr-trial': '送报人', '.lt-trial': '拾灯客', '.sw-trial': '听风客', '.wm-trial': '画路人', manual: '画师' })[entry];
         const receipts = [];
         await page.route('**/api/ghost/create_character', async route => {
             const response = await route.fetch();
@@ -36,9 +37,9 @@ for (const [entry, submit] of [
         expect(receipts).toEqual([receipts[0], receipts[0]]);
         expect(await page.evaluate(() => sessionStorage.getItem('touhou:pending-commands:v1') || '')).not.toContain(name);
         if (entry !== 'manual') {
-            const hook = { '.pr-trial': '明天的日期', '.lt-trial': '走马灯', '.sw-trial': '空八音盒' }[entry];
+            const hook = { '.pr-trial': '明天的日期', '.lt-trial': '走马灯', '.sw-trial': '空八音盒', '.wm-trial':'没写完的风物志' }[entry];
             await expect(page.locator('.th-chat-scroll')).toContainText(hook);
-            const close = { '.pr-trial': '关闭明日勘误', '.lt-trial': '关闭灯路', '.sw-trial': '关闭采音帖' }[entry];
+            const close = { '.pr-trial': '关闭明日勘误', '.lt-trial': '关闭灯路', '.sw-trial': '关闭采音帖', '.wm-trial':'关闭风物志' }[entry];
             await button(close).click();
         }
         await page.locator('.th-menu-trigger').click();

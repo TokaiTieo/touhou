@@ -25,7 +25,7 @@ export async function snapshot(page, tag) {
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
         const issues = [];
-        for (const el of document.querySelectorAll('.wm-shell,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-trails,.wm-wares,.wm-market,.wm-racks,.wm-kettle,.wm-tea,.wm-tea-row,.wm-bed,.wm-parcel,.wm-twocups,.wm-twocups button,.wm-album,.wm-proof,.wm-series,.wm-series button,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
+        for (const el of document.querySelectorAll('.wm-shell,.wm-start,.wm-sign-in,.wm-door,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-trails,.wm-wares,.wm-market,.wm-racks,.wm-kettle,.wm-tea,.wm-tea-row,.wm-bed,.wm-parcel,.wm-twocups,.wm-twocups button,.wm-album,.wm-proof,.wm-series,.wm-series button,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
             if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) issues.push([el.className, el.clientWidth, el.scrollWidth]);
         }
         for (const icon of document.querySelectorAll('.wm-shell .lt-portrait')) {

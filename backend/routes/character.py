@@ -77,6 +77,7 @@ def _build_touhou_opening(profile: Dict[str, Any], starting_location: str) -> st
                 "lantern": "票角被一盏湿淋淋的走马灯压住。灯里的人影还在迈步。",
                 "soundwalk": "盒盖轻轻一响。一只空八音盒，正在学檐下木屐的声音。",
                 "press": "门缝里露出半截报纸。报头印的是明天的日期。",
+                "waymarks": "石阶上有本没写完的风物志。两张地图都画着魔法之森，树下却等着不同的人。",
             }.get(str(profile.get("opening_story") or ""))
             if hook:
                 intro += "\n\n" + hook

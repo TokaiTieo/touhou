@@ -4,7 +4,7 @@ import { state } from '../ghost/core/state.js';
 import { playSfx } from '../ghost/ui/audio.js';
 import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
-import { applyStoryTurn, readTravellerPage, unavailable } from './lantern-session.js';
+import { applyStoryTurn, enterTraveller, readTravellerPage, travellerForm, unavailable } from './lantern-session.js';
 import { useModalA11y } from './modal-a11y.js';
 
 const endpoint = '/ghost/waymarks';
@@ -28,8 +28,11 @@ export function startPage(page, request) {
 }
 
 export function useWaymarks() {
-    const owner = state.currentSession.characterId;
     const request = appUi.modalPayload || {};
+    const trial = ref(Boolean(request.trial));
+    const owner = ref(trial.value ? '' : state.currentSession.characterId);
+    const name = ref('');
+    const createTraveller = trial.value && travellerForm('waymarks');
     const focus = ref(request.seek || '');
     const dialog = ref(null), scroll = ref(null), page = ref(null);
     const busy = ref(false), error = ref(''), pending = ref(null), note = ref('');
@@ -38,7 +41,7 @@ export function useWaymarks() {
     const reason = computed(() => unavailable() || page.value?.blocked || '');
     const locked = computed(() => busy.value || !!pending.value);
     let mounted = true;
-    const active = () => mounted && state.currentSession.characterId === owner && appUi.modal === 'waymarks';
+    const active = () => mounted && state.currentSession.characterId === owner.value && appUi.modal === 'waymarks';
 
     function close() {
         if (busy.value) return;
@@ -70,8 +73,8 @@ export function useWaymarks() {
     }
 
     async function read() {
-        const fresh = await readTravellerPage(owner,
-            () => apiCall(endpoint + '?character_id=' + encodeURIComponent(owner)), active);
+        const fresh = await readTravellerPage(owner.value,
+            () => apiCall(endpoint + '?character_id=' + encodeURIComponent(owner.value)), active);
         if (!active()) return;
         const selected = startPage(fresh, page.value ? { key: key.value, tab: tab.value, fair: fair.value } : request);
         page.value = fresh;
@@ -85,9 +88,17 @@ export function useWaymarks() {
         busy.value = true;
         error.value = note.value = '';
         try {
+            if (trial.value) {
+                if (!owner.value) owner.value = (await createTraveller(name.value)).character_id;
+                if (!mounted || appUi.modal !== 'waymarks') return;
+                await enterTraveller(owner.value);
+                if (!active()) return;
+                trial.value = false;
+            }
             await read();
+            top();
         } catch (err) {
-            if (active()) error.value = err.message || '暂时没能翻开风物志。';
+            if ((trial.value && mounted) || active()) error.value = err.message || '暂时没能翻开风物志。';
         } finally {
             busy.value = false;
         }
@@ -146,14 +157,14 @@ export function useWaymarks() {
     function act({ command, id, ...values }) {
         if (locked.value || !page.value || !active()) return;
         const { revision, epoch } = page.value;
-        return send({ character_id: owner, revision, epoch, key: id || key.value, command, ...values });
+        return send({ character_id: owner.value, revision, epoch, key: id || key.value, command, ...values });
     }
     useModalA11y(dialog, close);
-    onMounted(load);
+    onMounted(() => { if (!trial.value) load(); });
     onBeforeUnmount(() => { mounted = false; });
     const toPaper = request.paper && (() => {
         if (!locked.value && active()) openAppModal('press', request.paper);
     });
-    return { owner, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer, toPaper,
+    return { owner, name, trial, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer, toPaper,
         current, reason, locked, close, select, map, load, send, act, focus };
 }

@@ -37,15 +37,37 @@ export const WaymarkDialog = defineComponent({
     template: `
         <div class="lt-backdrop wm-backdrop" @click.self="close">
             <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="wm-title"
-                    class="lt-shell wm-shell" :class="{ 'wm-browsing':drawer }">
+                    class="lt-shell wm-shell" :class="{ 'wm-browsing':drawer, 'wm-welcome':trial }">
                 <header class="lt-head wm-head">
                     <img src="/static/ui/waymark.svg" alt=""/>
                     <h1 id="wm-title">风物志</h1>
                     <p v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }} <span>·　{{ page.current }}</span></p>
-                    <button type="button" class="lt-book" :disabled="locked || !page" @click="map()">行旅图</button>
+                    <span v-if="trial" class="wm-new-save">离线故事　·　新记录</span>
+                    <button v-else type="button" class="lt-book" :disabled="locked || !page" @click="map()">行旅图</button>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭风物志" @click="close">×</button>
                 </header>
-                <div v-if="!page" class="wm-empty">
+                <form v-if="trial" class="wm-start" @submit.prevent="load">
+                    <div class="wm-door">
+                        <span>博丽神社　·　清晨</span>
+                        <h2>森林有两张地图</h2>
+                        <p>一张沾着朱砂，另一张的墨迹在暗处发亮。画的是同一片林子。</p>
+                    </div>
+                    <div class="wm-sign-in">
+                        <div class="wm-title-prints" aria-hidden="true">
+                            <WaymarkPrint stamp="moss.0"/><WaymarkPrint stamp="moss.1"/>
+                        </div>
+                        <h2>谁在林间等你？</h2>
+                        <p>从神社直走，或先绕到魔法店。第一趟从哪边入林，会改变往后的风景和来找你修路的人。</p>
+                        <label>风物志上的署名<input v-model.trim="name" :disabled="busy || !!owner" placeholder="画路人"
+                            autocomplete="off" maxlength="20"/></label>
+                        <button class="lt-primary" :disabled="busy" type="submit">
+                            {{ busy ? '正在装订…' : owner ? '打开已建记录' : '新建记录，翻开地图' }}
+                        </button>
+                        <p v-if="error" class="wm-warn" role="alert">{{ error }}</p>
+                        <small>从博丽神社出发。进林前可以记下此刻，回来再走另一条路。无需设置模型。</small>
+                    </div>
+                </form>
+                <div v-else-if="!page" class="wm-empty">
                     <template v-if="error"><p role="alert">{{ error }}</p><button class="lt-secondary" @click="load" :disabled="busy">重新翻开</button></template>
                     <p v-else role="status">在翻找你的足迹…</p>
                 </div>
