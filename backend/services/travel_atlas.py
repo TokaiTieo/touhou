@@ -15,6 +15,7 @@ from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
+from backend.services.waymarks import marks as scenery
 from backend.services.world_economy_service import preview_travel
 
 
@@ -87,10 +88,12 @@ def travel_atlas(character, catalog):
             activities[option["scene"]].append(option["title"])
     meetings = _meetings(character)
     entered = character.get("unlocked_locations") or {}
+    marks = scenery.places(character)
     places = []
     for item in catalog["locations"]:
         scene = item["name"]
-        estimate = preview_travel(character, scene)
+        estimate = preview_travel(character, scene, marks=marks)
+        discovery = scenery.projected_discovery(character, current, scene)
         when = (estimate.get("arrival_day", day), estimate.get("arrival_hour", hour))
         if when not in by_arrival:
             by_arrival[when] = _schedule(character, roster, tables, *when, departing=True)
@@ -104,6 +107,8 @@ def travel_atlas(character, catalog):
             **item, **estimate, "visited": scene == current or _entered(entered, item),
             "expected": expected, "leaving": [n for n in present.get(scene, []) if n not in expected],
             "activities": activities.get(scene, []), "meetings": appointments,
+            **({"landmark": marks[scene].sign()} if scene in marks else {}),
+            **({"discovery": True} if discovery else {}),
             **({"together": companions[0]} if companions else {}),
         })
     return {
