@@ -18,6 +18,7 @@ import { PressDialog } from './press-dialog.js';
 import { OutingDialog } from './outing-dialog.js';
 import { SoundwalkDialog } from './soundwalk-dialog.js';
 import { AtlasDialog } from './atlas-dialog.js';
+import { WaymarkDialog } from './waymark-dialog.js';
 import { LanternDialog } from './lantern-dialog.js';
 import { appUi, closeAppModal } from './app-store.js';
 
@@ -34,6 +35,7 @@ export const TouhouApp = defineComponent({
         DetailDialog,
         HelperDialog,
         AtlasDialog,
+        WaymarkDialog,
         KiteDialog,
         SkyDialog,
         PressDialog,
@@ -268,11 +270,12 @@ export const TouhouApp = defineComponent({
             <OutingDialog v-if="appUi.modal === 'outings'" />
             <SoundwalkDialog v-if="appUi.modal === 'soundwalk'" />
             <AtlasDialog v-if="appUi.modal === 'atlas'" />
+            <WaymarkDialog v-if="appUi.modal === 'waymarks'" />
             <LanternDialog v-if="appUi.modal === 'lantern'" />
             <HelperDialog v-if="appUi.modal === 'helper'" />
 
             <Transition name="toast">
-                <div v-if="toast" class="vue-toast" :class="'is-' + toast.type" role="status">
+                <div v-if="toast && !(appUi.modal === 'waymarks' && String(toast.message || '').startsWith('已抵达 '))" class="vue-toast" :class="'is-' + toast.type" role="status">
                     {{ toast.message }}
                 </div>
             </Transition>

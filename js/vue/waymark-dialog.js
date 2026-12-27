@@ -1,0 +1,98 @@
+import { computed, defineComponent, nextTick } from '../vendor/vue.esm-browser.prod.js';
+import { clock } from './lantern-session.js';
+import { InkPortrait } from './lantern-album.js';
+import { useWaymarks } from './waymark-session.js';
+import { WaymarkRoad } from './waymark-road.js';
+import { WaymarkMarket } from './waymark-market.js';
+import { WaymarkGuide } from './waymark-guide.js';
+
+const titles = { choose: '待指路', seek: '找人', fold: '折页图', ride: '试走', open: '再会', kept: '已重逢' };
+
+export const WaymarkDialog = defineComponent({
+    name: 'WaymarkDialog',
+    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide },
+    setup() {
+        const session = useWaymarks();
+        const { page, tab, current, drawer, dialog, select } = session;
+        const chapters = computed(() => {
+            const rank = r => r.present ? 0 : r.step === 'fold' ? 1 : r.scene === page.value.current ? 2 :
+                r.step === 'choose' ? 4 : r.step === 'kept' ? 5 : 3;
+            return (page.value?.rows || []).slice().sort((a, b) => rank(a) - rank(b));
+        });
+        function browse() {
+            if (!current.value) return select('guide');
+            if (tab.value !== 'road') return select('road');
+            drawer.value = !drawer.value;
+            nextTick(() => dialog.value?.querySelector(drawer.value ? '.wm-index [aria-current=page]' : '.wm-index-toggle')?.focus());
+        }
+        return { ...session, chapters, titles, browse, clock };
+    },
+    template: `
+        <div class="lt-backdrop wm-backdrop" @click.self="close">
+            <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="wm-title"
+                    class="lt-shell wm-shell" :class="{ 'wm-browsing':drawer }">
+                <header class="lt-head wm-head">
+                    <img src="/static/ui/waymark.svg" alt=""/>
+                    <h1 id="wm-title">风物志</h1>
+                    <p v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }} <span>·　{{ page.current }}</span></p>
+                    <button type="button" class="lt-book" :disabled="locked || !page" @click="map()">行旅图</button>
+                    <button type="button" class="lt-close" :disabled="busy" aria-label="关闭风物志" @click="close">×</button>
+                </header>
+                <div v-if="!page" class="wm-empty">
+                    <template v-if="error"><p role="alert">{{ error }}</p><button class="lt-secondary" @click="load" :disabled="busy">重新翻开</button></template>
+                    <p v-else role="status">在翻找你的足迹…</p>
+                </div>
+                <div v-else class="wm-layout" :aria-busy="busy">
+                    <nav class="wm-tabs" aria-label="风物志目录">
+                        <button v-if="chapters.length" class="wm-index-toggle" :disabled="locked"
+                            :aria-expanded="drawer" @click="browse">{{ drawer ? '收起目录' : tab==='road' ? '目录 ' + chapters.length + ' ▾' : '沿途' }}</button>
+                        <button :aria-pressed="tab==='guide' && !drawer" @click="select('guide')" :disabled="locked">寻迹</button>
+                        <button :aria-pressed="tab==='market' && !drawer" @click="select('market')" :disabled="locked">两地小集</button>
+                        <small>{{ page.current }}</small>
+                    </nav>
+                    <aside class="wm-index" aria-label="沿途记录">
+                        <div class="wm-tally">
+                            <div><b>{{ page.summary?.count || 0 }}</b> / 20<small>风物</small></div>
+                            <div><b>{{ page.summary?.linked || 0 }}</b><small>新路</small></div>
+                            <div><b>{{ page.summary?.visited || 0 }}</b><small>重逢</small></div>
+                        </div>
+                        <button class="wm-jump" :aria-pressed="tab==='guide'" :disabled="locked" @click="select('guide')">
+                            <i aria-hidden="true">迹</i><span>寻迹<small>去哪里找风物</small></span><b>›</b>
+                        </button>
+                        <button class="wm-jump" :aria-pressed="tab==='market'" :disabled="locked" @click="select('market')">
+                            <i aria-hidden="true">集</i><span>两地小集<small>{{ page.markets.length ? '已约 ' + page.markets.length + ' 摊' :
+                                page.summary?.pairable ? '可以邀约了' : '重逢后一起摆摊' }}</small></span><b>›</b>
+                        </button>
+                        <h3>沿途<span>{{ chapters.length }}</span></h3>
+                        <div class="wm-stops" v-if="chapters.length">
+                            <button v-for="entry in chapters" type="button" :key="entry.id" :data-bookmark="entry.id"
+                                    :disabled="locked" :aria-current="tab==='road' && entry.id===current?.id?'page':null"
+                                    @click="select('road',entry.id)">
+                                <InkPortrait v-if="entry.route" :name="entry.route.guest"/>
+                                <i v-else aria-hidden="true">{{ entry.title[0] }}</i>
+                                <span>{{ entry.route?.title || entry.title }}
+                                    <small>{{ entry.scene }} · {{ entry.present ? '在这里' : titles[entry.step] }}</small>
+                                </span>
+                            </button>
+                        </div>
+                        <p v-else>等你发现第一处风物，它的故事就会留在这里。</p>
+                    </aside>
+                    <main class="wm-scroll" ref="scroll" tabindex="0" aria-label="风物志内页">
+                        <section v-if="error || pending" class="wm-notice wm-warning" role="alert">
+                            <p>{{ error }}</p>
+                            <button v-if="pending" class="lt-primary" :disabled="busy" @click="send(pending)">按原样重试</button>
+                            <button class="lt-secondary" :disabled="busy" @click="load">核对记录</button>
+                        </section>
+                        <p v-else-if="reason" class="wm-notice wm-warning" role="status">{{ reason }}</p>
+                        <p v-else-if="note" class="wm-notice" role="status">{{ note }}</p>
+                        <WaymarkMarket v-if="tab==='market'" :key="page.revision + ':' + fair" :fair="fair"
+                                :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
+                        <WaymarkRoad v-else-if="current && tab==='road'" :key="current.id+':'+page.revision" :item="current"
+                                :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
+                        <WaymarkGuide v-else :owner="owner" :disabled="locked || !!reason" :page="page" @map="map"/>
+                    </main>
+                </div>
+            </section>
+        </div>
+    `
+});

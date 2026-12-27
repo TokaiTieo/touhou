@@ -36,6 +36,12 @@ export default defineComponent({
                     <strong>{{ row.tag }}</strong><span>{{ row.text }}</span><b>{{ row.action }} ›</b>
                 </button>
             </details>
+            <button v-if="session.activeDuel?.status !== 'active'" type="button" class="wm-list-entry"
+                    :disabled="!!reason" @click="openAppModal('waymarks')">
+                <img src="/static/ui/waymark.svg" alt=""/>
+                <span><strong>风物志</strong><small>{{ session.waymarks?.count ? session.waymarks.count + ' 处风物 · ' + session.waymarks.linked + ' 条新路' : '翻折古图，开一条你和她走过的路' }}</small></span>
+                <i aria-hidden="true">›</i>
+            </button>
             <nav class="th-guide-books" aria-label="故事与地图" v-if="session.activeDuel?.status !== 'active'">
                 <button v-for="[panel, mark, name, note] in books" :key="panel" type="button"
                         :disabled="!!reason" :data-book="panel" @click="openAppModal(panel)">

@@ -464,12 +464,15 @@ const GameToolbar = defineComponent({
             const soundwalkFound = Number(sw?.count ?? (Array.isArray(sw?.found) ? sw.found.length : 0)) || 0;
             const outingActor = state.currentSession.outings?.actor;
             const outingWaiting = state.currentSession.outings?.waiting?.length || 0;
+            const ways = state.currentSession.waymarks;
             const duelActive = Boolean(state.currentSession.activeDuel);
             return [
                 { panel: 'press', mark: '报', label: '明日勘误', desc: '十二章异变取证与过刊', active: false, badge: '' },
                 { panel: 'lantern', mark: '灯', label: '灯路', desc: '寻线索 · 渡灯河', active: lanternActive, badge: lanternActive ? '进行中' : '' },
                 { panel: 'soundwalk', mark: '音', label: '采音帖', desc: '五地采音与合奏', active: soundwalkFound > 0, badge: soundwalkFound > 0 ? `已采 ${soundwalkFound}/5` : '' },
                 { panel: 'outings', mark: '伴', label: '同游手帖', desc: '相邀同行与后话', active: Boolean(outingActor || outingWaiting), badge: outingActor ? '同行中' : (outingWaiting ? '待后话' : '') },
+                { panel: 'waymarks', mark: '路', label: '风物志', desc: '寻迹 · 铺路 · 两地小集',
+                    active: Boolean(ways?.fold || ways?.waiting.length), badge: ways?.fold ? '可折图' : ways?.waiting.length ? '待会面' : '' },
                 { panel: 'kites', mark: '决', label: '纸鸢会', desc: '三幕符卡对决与传线', active: duelActive, badge: duelActive ? '应战中' : '' }
             ];
         });
@@ -848,7 +851,7 @@ const MapPanel = defineComponent({
     setup() {
         const signs = name => storyAt(state.currentSession, name).signs;
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
-        return { dangerTone, handbookFolded, openAppModal, signs };
+        return { dangerTone, handbookFolded, openAppModal, signs, ways:computed(() => state.currentSession.waymarks) };
     },
     template: `
         <div class="th-map">
@@ -860,6 +863,11 @@ const MapPanel = defineComponent({
                     <span>采音帖</span><small>五音解谜 · 无需密钥</small>
                 </button>
             </div>
+            <button v-if="!handbookFolded" class="wm-list-entry" type="button" @click="openAppModal('waymarks')">
+                <img src="/static/ui/waymark.svg" alt=""/><span><strong>风物志</strong>
+                    <small>{{ ways?.local?.title || (ways?.count ? ways.count + ' 处风物 · ' + ways.linked + ' 条新路' : '从不同方向来，走出不一样的路') }}</small>
+                </span><i aria-hidden="true">›</i>
+            </button>
             <div v-if="!regions?.length" class="th-empty">尚未绘入可探索地点</div>
             <section v-for="region in regions" :key="region.name" class="th-map-region">
                 <h4><span>{{ region.icon || '界' }}</span>{{ region.name }}</h4>
@@ -1153,6 +1161,8 @@ export const GameScreen = defineComponent({
                 run: () => { closePalette(); openAppModal('soundwalk'); } });
             items.push({ id: 'cmd:press', group: '异变', label: '明日勘误 · 主线调查与过刊', hint: '线索',
                 run: () => { closePalette(); openAppModal('press'); } });
+            items.push({ id: 'cmd:waymarks', group: '出行', label: '风物志 · 铺路、重逢与两地小集', hint: '寻迹',
+                run: () => { closePalette(); openAppModal('waymarks'); } });
             items.push({ id: 'cmd:atlas', group: '出行', label: '展开行旅图 · 找人物与邀约', hint: '地图',
                 run: () => { closePalette(); openAppModal('atlas'); } });
             const currentScene = session.value.currentScene || '';

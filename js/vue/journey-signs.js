@@ -75,6 +75,16 @@ export function journeyCue(session, cast, duration) {
     if (local.letter && !['letter', 'reply'].includes(session.lantern.stage)) return {
         panel: 'lantern', request: { letters: true }, heading: scene + '有你的信', note: '灯下有一枚熟悉的印记', action: '就地拆信'
     };
+    const ways = session.waymarks;
+    const keeper = ways?.waiting?.find(n => people.includes(n));
+    if (keeper) return { panel: 'waymarks', request: { guest: keeper }, heading: keeper + '就在这里', note: '把草图亲手交给她', action: '递草图' };
+    const meeting = ways?.returning?.find(v => v.scene === scene && v.active && people.includes(v.guest));
+    if (meeting) return { panel:'waymarks', request:{key:meeting.id}, heading:meeting.guest + '回来了', note:'听听路通以后的事', action:'看风物' };
+    const fair = ways?.markets?.find(v => !v.stamped && v.shift.active && v.shift.scene === scene && v.guests.every(n => people.includes(n)));
+    if (fair) return { panel:'waymarks', request:{tab:'market', fair:fair.key}, heading:'两地小集', note:'两位摊主都在这里', action:'去赶集' };
+    if (ways?.local?.step === 'choose' && ways.local.scene === scene) return {
+        panel:'waymarks', request:{key:ways.local.id}, heading: ways.local.title, note:'这里多了一块空路牌', action:'去指路'
+    };
     return null;
 }
 
@@ -128,6 +138,23 @@ export function fieldPlans(session, people, duration) {
         if (local.sound) add(here, '采音', scene, soundwalk.returning ? '合奏' : '收音', 'soundwalk');
         else add(route, soundwalk.returning ? '合奏' : '采音', soundwalk.destination, '看路线', 'atlas',
             { place: soundwalk.destination });
+    }
+    const ways = session.waymarks;
+    if (ways?.local?.step === 'choose') add(here, '风物', ways.local.title, '指路', 'waymarks', { key:ways.local.id });
+    if (ways?.fold) add(here, '草图', '一张折页图', '接着折', 'waymarks', {key:ways.fold});
+    for (const guest of ways?.waiting || []) {
+        const near = people.includes(guest);
+        add(near ? here : later, '托路', guest, near ? '递草图' : '找人', 'waymarks', { guest });
+    }
+    for (const row of ways?.returning || []) {
+        add(scene === row.scene ? here : later, '重逢', row.guest + ' · ' + row.scene + ' ' + row.start + '–' + row.end + ' 时',
+            '看值守', 'waymarks', { key:row.id });
+    }
+    if (ways?.pairable) add(here, '小集', '可约两位熟人一起摆摊', '合摊', 'waymarks', {tab:'market'});
+    for (const row of ways?.markets || []) {
+        if (row.stamped) continue;
+        add(row.shift.scene === scene ? here : later, '小集', row.guests.join('和') + ' · ' + row.shift.scene,
+            '去赶集', 'waymarks', {tab:'market',fair:row.key});
     }
     visit(kites?.waiting, '交线', '送线', 'kites', 'actor', 'kite');
     visit(outings?.waiting, '后话', '听后话', 'outings', 'guest', 'walk');

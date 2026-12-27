@@ -258,10 +258,14 @@ export const CharacterSelection = defineComponent({
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
                         <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
-                        <div v-if="!character.pending_save && !character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings)" class="lt-bookmarks" aria-label="接续故事">
+                        <div v-if="!character.pending_save && !character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings || character.bookmarks?.waymarks)" class="lt-bookmarks" aria-label="接续故事">
                             <button v-if="character.bookmarks.press" type="button" :disabled="!!busyId"
                                     @click="play(character, 'press')" data-resume="press">
                                 勘误 · {{ character.bookmarks.press.lead || '过刊 ' + character.bookmarks.press.count + ' 份' }}
+                            </button>
+                            <button v-if="character.bookmarks.waymarks" type="button" :disabled="!!busyId"
+                                    @click="play(character, 'waymarks')" data-resume="waymarks">
+                                风物志 · {{ character.bookmarks.waymarks.fold ? '接着折图' : character.bookmarks.waymarks.waiting ? '去见托路人' : '新路 ' + character.bookmarks.waymarks.linked + ' 条 · 重逢 ' + character.bookmarks.waymarks.visited + ' 人' }}
                             </button>
                             <button v-if="character.bookmarks.lantern" type="button" :disabled="!!busyId"
                                     @click="play(character, 'lantern')" data-resume="lantern">

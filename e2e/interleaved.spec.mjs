@@ -247,7 +247,14 @@ test('an existing traveller can share a destination with the press and recover a
     await btn(page, '确认刊出').click();
     await expect(page.locator('.pr-next')).toBeEnabled();
     await btn(page, '关闭明日勘误').click();
-    await expect(page.locator('.ow-cue')).toHaveCount(0);
+    // The closed issue must not send the player back to the proof. At
+    // the village the published timetable now leaves a signpost instead.
+    const cue = page.locator('.ow-cue');
+    await expect(cue).not.toContainText(/校样|落款|继续勘误/);
+    await expect(cue).toContainText('双向时刻亭');
+    await cue.click();
+    await expect(page.locator('.wm-route[data-step=choose][data-ref="touhou_rift.0"] h2')).toHaveText('双向时刻亭');
+    await btn(page, '关闭风物志').click();
     await side('线索');
     const feast = page.waitForResponse('**/api/ghost/incident_command');
     const banquet = page.locator('.th-tasks').getByRole('button', { name: /庆功宴|前往博丽神社并开宴/ });
