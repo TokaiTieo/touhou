@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, market, marks, signposts, tables, tea, visits, waiting, woodcuts
+from backend.services.waymarks import folding, ledger, market, marks, relay, signposts, tables, tea, visits, waiting, woodcuts
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
@@ -42,6 +42,9 @@ def summary(character, landscape=None):
         "markets": list(market.listings(character, book)), "pairable": len(singles) >= 2,
         "linked": sum("link" in rec for rec in book.values()),
         "tables": [tables.sign(k, r) for k, r in book.items() if "table" in r],
+        "drafts": [{"id": k, "guest": r.guest} for k, r in ledger.reverse_drafts(book).items()
+                   if "relay" not in book[k]],
+        "arrows": relay.signs(book),
         "count": len(landscape), "waiting": waiting, "fold": fold,
         "returning": returning, "visited": sum("visit" in rec for rec in book.values()),
         "local": {**local.brief(), "step": ledger.stage(book.get(local.id))} if local else None,
@@ -106,12 +109,17 @@ def view(character):
     here = _here(character)
     compact = summary(character, landscape)
     listings = compact["markets"] if compact else []
-    seeking = (any(ledger.stage(r) in ("seek", "open") for r in book.values())
+    authors = ledger.reverse_drafts(book)
+    seeking = ((compact and compact["drafts"]) or any(ledger.stage(r) in ("seek", "open") for r in book.values())
                or any(not r["stamped"] and r["shift"]["active"] for r in listings))
     people = _scene_present_npc_names(character, here) if seeking else set()
     teams = ledger.teams(book)
     rows = [_row(character, book, m, people, landscape.get(m.scene) == m, teams.get(m.id)) for m in entries.values()]
     for row in rows:
+        ref = row["id"]
+        if ref in authors:
+            other = authors[ref]
+            row["draft"] = relay.page(ref, book[ref], other, people, boundary(character, other.guest))
         place = landscape.get(row["scene"])
         if place and place.pair:
             row["post"] = signposts.text(book, place.key, place.pair)

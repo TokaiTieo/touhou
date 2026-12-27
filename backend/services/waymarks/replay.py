@@ -8,7 +8,7 @@ from backend import world_manager as storage
 from backend.services.snapshot_service import load_snapshot, snapshot_signature
 from backend.services.storage_paths import require_supported_save
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, marks, tables
+from backend.services.waymarks import folding, ledger, marks, relay, tables
 from backend.services.waymarks.places import APPROACHES
 
 STEPS = {"seek": "已留路牌", "fold": "收到草图", "ride": "等你试走", "open": "已走过", "kept": "已重逢"}
@@ -25,6 +25,10 @@ def _label(ref, book, teams):
     if "table" in record:
         table = tables.sign(ref, record)
         parts.append(table["scene"] + "的" + table["name"] + ("已开张" if table["opened"] else "待送"))
+    if "relay" in record:
+        sign = relay.arrow(ref, record)
+        parts.append(sign["guest"] + "的顺风签 " + sign["start"] + "→" + sign["end"]
+                     + (" 已抵达" if sign["used"] else " 待试走"))
     if ref in teams:
         first = teams[ref]
         stall = book[first]["stall"]

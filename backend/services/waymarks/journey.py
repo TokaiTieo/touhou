@@ -8,7 +8,7 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger, market, marks, signposts, tea, visits, waiting
+from backend.services.waymarks import folding, ledger, market, marks, relay, signposts, tea, visits, waiting
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
@@ -71,6 +71,14 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     if command == "tea" and pick is None:
         detail, note = tea.drink(character, tasks, book, landscape, here, key)
         updated = None
+    elif command == "relay":
+        road = ledger.reverse_drafts(book).get(key)
+        if (not road or "relay" in old or type(pick) is not int or pick not in (0, 1)
+                or now < old["visit"]):
+            raise ValueError("这张草图暂时不能系顺风签。")
+        _meet(character, here, road)
+        updated, detail = relay.agree(key, old, road.guest, here, pick, now)
+        note = _remember(character, mark, road, here, command, detail, 1) + " · 顺风签已系好，跟着箭头走一次普通路吧。"
     elif command == "share":
         updated, detail, cup = tea.invite(character, book, here, key, pick)
         road = ledger.route(mark, old["pick"])
