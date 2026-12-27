@@ -69,6 +69,43 @@ def unlock(traveller, key, face):
     return f"{key}.{face}"
 
 
+def follow_draft(traveller, ref, author, side):
+    from backend.services.waymarks.sketches import SKETCHES
+    from backend.services.world_economy_service import travel_hours
+    from tests.integration.traveller import ATLAS
+
+    page = traveller.read()
+    draft = traveller.row(page, ref)["draft"]
+    traveller.assertEqual(draft["guest"], author)
+    traveller.find_guest(author)
+    signed = traveller.act(ref, "relay", pick=side)["draft"]
+    traveller.assertEqual(signed["question"], SKETCHES[author].question)
+    arrow = signed["arrow"]
+    start, end = arrow["start"], arrow["end"]
+    if traveller.read()["current"] != start:
+        traveller.trip(start)
+    forecast = next(p for p in traveller.read(ATLAS)["locations"] if p["name"] == end)
+    traveller.assertFalse(forecast["relay"]["used"])
+    traveller.assertEqual(forecast["minutes"], travel_hours(start, end) * 60 - 15)
+    trip = traveller.trip(end)["travel"]
+    traveller.assertNotIn("via", trip)
+    traveller.assertEqual(trip["time_cost"] * 60, forecast["minutes"])
+    traveller.assertEqual((trip["fatigue_delta"], trip["pollution_delta"]),
+                          (forecast["fatigue"], forecast["pollution"]))
+    public = traveller.reopen()
+    traveller.assertTrue(public["waymarks"]["arrows"][0]["used"])
+    page = traveller.read()
+    traveller.assertEqual((page["day"], page["hour"]), (forecast["arrival_day"], forecast["arrival_hour"]))
+    actual = next(p for p in traveller.read(ATLAS)["locations"] if p["name"] == end)
+    traveller.assertCountEqual(actual["expected"], forecast["expected"])
+    outcome = SKETCHES[author].inbound if side else SKETCHES[author].outbound
+    traveller.assertEqual(trip["relay_story"], outcome)
+    traveller.assertEqual(traveller.row(page, ref)["draft"]["arrival"], outcome)
+    messages = traveller.load()["npc_memories"][author]
+    traveller.assertEqual(sum(m.get("source_event_id") == f"offline:wayside:{ref}:relay" for m in messages), 1)
+    return {"author": author, "direction": [start, end], "arrival": outcome}
+
+
 def walk(traveller, ref, pick, road, mode):
     from backend.services.waymarks.afterwords import LETTERS
     from tests.unit.test_waymark_folds import solution
@@ -143,7 +180,10 @@ def play(folder):
                     road = ledger.route(mark, pick)
                     with_context = (ref, pick, mode)
                     try:
-                        hits.append(walk(traveller, ref, pick, road, mode))
+                        result = walk(traveller, ref, pick, road, mode)
+                        other = ledger.route(mark, 1 - pick)
+                        result.update(follow_draft(traveller, ref, other.guest, int(mode == "shade")))
+                        hits.append(result)
                     except Exception as exc:
                         raise RuntimeError(with_context) from exc
     finally:
@@ -152,7 +192,11 @@ def play(folder):
     traveller.assertEqual(len(hits), 172)
     replies = len({x["reply"] for x in hits})
     traveller.assertEqual(replies, 126)
-    return {"people": 63, "journeys": len(hits), "crossings": sum(x["crossings"] for x in hits), "replies": replies,
+    authors = len({x["author"] for x in hits})
+    endings = len({x["arrival"] for x in hits})
+    traveller.assertEqual((authors, endings), (63, 126))
+    return {"authors": authors, "one_way_endings": endings,
+            "people": 63, "journeys": len(hits), "crossings": sum(x["crossings"] for x in hits), "replies": replies,
             "tokens": len({x["token"] for x in hits}), "details": hits}
 
 
