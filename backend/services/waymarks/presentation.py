@@ -115,7 +115,7 @@ def view(character):
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,
         "blocked": blocked(character), "rows": rows, "summary": compact, "album": woodcuts.pages(landscape),
-        "tea": tea.menu(character, book, landscape, here),
+        "tea": tea.menu(character, book, landscape, here), "night": waiting.night(character, landscape, book, here),
         "markets": [market.show(character, book, r, here, people) for r in listings],
         "hints": [{"from": list(APPROACHES[k]), "to": t.scene} for k, t in TRAIL.items()
                   if t.scene not in landscape],

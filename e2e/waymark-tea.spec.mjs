@@ -7,18 +7,27 @@ import {
 const key = 'moss.0';
 const forest = '魔法之森';
 const shop = '雾雨魔法店';
-async function returnToFriend(page) {
+async function returnToFriend(page, overnight=false) {
     await firstForest(page);
     await choose(page);
     await meet(page);
-    await connect(page);
+    await connect(page,overnight ? '荫下路' : '穿风路');
     await move(page,'ride').click();
     await depart(page,shop,key);
     await page.locator('[data-road="moss.0"]').click();
     await depart(page,forest,key);
     await toBook(page);
     await move(page,'preview-wait').click();
-    await move(page,'wait').click();
+    if (overnight) {
+        await expect(move(page,'sleep')).toContainText('3 铜钱');
+        await expect(move(page,'wait')).toBeEnabled();
+        await snapshot(page,'inn-options');
+        await move(page,'sleep').click();
+        await expect(move(page,'visit')).toBeEnabled();
+        await expect(book(page).locator('.wm-notice')).toContainText('付了 3 铜钱');
+    } else {
+        await move(page,'wait').click();
+    }
     await move(page,'visit').click();
     await expect(step(page,'kept')).toBeVisible();
     await move(page,'to-tea').click();
@@ -94,6 +103,44 @@ test('the same tea hour leaves a table and a different story on either end of th
         await page.locator('.th-side-tabs button').filter({hasText:'地图'}).click();
         await enterBook(page);
     }
+    expect(failures).toEqual([]);
+});
+
+test('a shaded way, a paid bed while waiting, then another night for free by the new tea stop', async ({page})=>{
+    test.setTimeout(55_000);
+    const failures = await journey(page,'林中一宿');
+    await returnToFriend(page,true);
+    const at = await account(page);
+    expect([at.day,at.hour]).toEqual([2,16]);
+    await book(page).locator('[data-side="0"]').click();
+    await move(page,'share').click();
+    await move(page,'deliver').click();
+    await depart(page,shop);
+    await page.locator('[data-next=send-tea]').click();
+    const trip = await depart(page,forest,key);
+    expect(trip.tea_opened.scene).toBe(forest);
+    await toBook(page);
+    const next = await account(page);
+    expect(next.night.bed.fee).toBe(0);
+    expect(next.night.bed.guest).toBe('矢田寺成美');
+    expect(next.night.bed.fatigue).toBeGreaterThan(0);
+    await expect(book(page).locator('.wm-bed')).toContainText('免费');
+    await page.setViewportSize({width:360,height:706});
+    await move(page,'inn-plan').click();
+    await snapshot(page,'inn-free');
+    await book(page).locator('[data-confirm=inn] .lt-secondary').filter({hasText:'再想想'}).click();
+    expect(await account(page)).toEqual(next);
+    await move(page,'inn-plan').click();
+    await move(page,'inn').click();
+    await expect(book(page).locator('.wm-notice')).toContainText('不收钱');
+    await snapshot(page,'inn-morning');
+    const later = await account(page);
+    expect([later.day,later.hour]).toEqual([3,6]);
+    expect(later.revision).toBe(next.revision+1);
+    expect(later.tea.blocked).toBe('');
+    await page.reload();
+    await expect(page.locator('.th-composer')).toBeVisible();
+    expect((await account(page)).summary.tables).toEqual(later.summary.tables);
     expect(failures).toEqual([]);
 });
 

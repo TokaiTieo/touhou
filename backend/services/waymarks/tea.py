@@ -115,13 +115,9 @@ def menu(character, book, landscape, here):
     now = absolute_hour(character)
     mark = landscape.get(here)
     cups = []
-    for ref, rec in book.items():
-        if "opened" not in rec.get("table", {}):
-            continue
-        seat = tables.sign(ref, rec)
-        if seat["scene"] == here:
-            cup = _cup(stats, ref, seat["name"], seat["fatigue"], seat["pollution"])
-            cups.append({**cup, "guest": seat["guest"]})
+    for seat in tables.local(book, here):
+        cup = _cup(stats, seat["id"], seat["name"], seat["fatigue"], seat["pollution"])
+        cups.append({**cup, "guest": seat["guest"]})
     if not cups and mark:
         cups.append(_cup(stats, mark.id, KETTLES[here][0], 12))
     guests = list(_friends(character, book, here))

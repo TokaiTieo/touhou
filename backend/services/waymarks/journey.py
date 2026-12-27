@@ -64,7 +64,7 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     note = ""
     if command != "join" and folds is not None:
         raise ValueError("还用不上折页图。")
-    if command != "wait" and until is not None:
+    if command not in ("wait", "sleep", "inn") and until is not None:
         raise ValueError("只有确认等候时才需要填时间。")
     if command != "pair" and partner is not None:
         raise ValueError("只有合摊时才能指定搭档。")
@@ -76,7 +76,10 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
         road = ledger.route(mark, old["pick"])
         memory = _remember(character, mark, road, here, command, detail, 1)
         note = memory + " · " + tea.pour(character, tasks, here, cup)
-    elif command == "wait" and pick is None and old:
+    elif command == "inn" and pick is None:
+        detail = waiting.stay(character, tasks, landscape, book, here, key, until)
+        updated = None
+    elif command in ("wait", "sleep") and pick is None and old:
         if ledger.stage(old) == "open":
             plan = visits.plan(character, book, key)
         elif "stall" in old and "stamp" not in old["stall"]:
@@ -85,7 +88,7 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
             plan = tea.shift(character, book, key, ledger.teams(book).get(key))
         if not plan:
             raise ValueError("这里没有待赴的约。")
-        detail = waiting.wait(character, tasks, plan, until)
+        detail = waiting.wait(character, tasks, plan, until, sleep=command == "sleep")
         updated = old
     elif command == "pair" and pick is None:
         updated = market.pair(book, key, partner, here, now)
@@ -142,7 +145,7 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
         character.setdefault("world_state", {})["waybook"] = {**book, key: updated}
     entry = {
         "message_id": uuid4().hex, "role": "system", "speaker": "系统", "scene": here,
-        "content": f"〔风物 · {here if command == 'tea' else mark.scene}〕{detail}" + ("\n" + note if note else ""),
+        "content": f"〔风物 · {here if command in ('tea', 'inn', 'sleep') else mark.scene}〕{detail}" + ("\n" + note if note else ""),
         "timestamp": datetime.now().isoformat(), "is_dead": False,
     }
     character.setdefault("conversation_history", []).append(entry)

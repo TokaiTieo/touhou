@@ -1,3 +1,12 @@
+.wm-bed {
+    display:flex; align-items:center; flex-wrap:wrap; gap:.7rem;
+    padding:1rem; background:var(--lt-light); border-left:3px solid var(--lt-green);
+    box-shadow:0 3px 9px #3523120d;
+}
+.wm-bed > div { flex:1 0 min(100%,232px); min-width:0; }
+.wm-bed strong { color:var(--lt-green); }
+.wm-bed p { color:var(--lt-dim); font-size:.88rem; }
+.wm-scroll .wm-bed button { flex-shrink:0; }
 .wm-kettle {
     position:relative; isolation:isolate; display:flex; align-items:center; justify-content:space-between;
     gap:1rem; padding:1rem clamp(1rem,4vw,2.3rem); min-height:150px; background:var(--wm-night);

@@ -3,6 +3,7 @@ import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { InkPortrait } from './lantern-album.js';
 import { ChoicePoint } from './choice-point.js';
 import { clock, cost } from './lantern-session.js';
+import { NightStay } from './waymark-inn.js';
 import { WaitForShift, when } from './waymark-road.js';
 
 export function serving(cup) {
@@ -20,7 +21,7 @@ export function teaTrip(table, here) {
 
 export const WaymarkTea = defineComponent({
     name: 'WaymarkTea',
-    components: { InkPortrait, ChoicePoint, WaitForShift },
+    components: { InkPortrait, ChoicePoint, WaitForShift, NightStay },
     props: { page:Object, owner:String, disabled:Boolean, focus:String },
     emits: ['map', 'act', 'select'],
     setup(props, {emit}) {
@@ -109,6 +110,9 @@ export const WaymarkTea = defineComponent({
                     </template>
                 </template>
                 <p class="wm-tea-used" v-else-if="tea">{{ tea.blocked }}</p>
+                <NightStay v-if="page.night && !choice" :page="page" :plan="page.night" :owner="owner" :disabled="disabled"
+                    @act="$emit('act',$event)"/>
+                <p v-else-if="!choice && !page.night && tea" class="wm-meta">傍晚 4 时到凌晨 2 时可借宿。当地有你送到的茶席，就免收房钱。</p>
                 <section v-for="t in boxes" :key="t.id" :data-parcel="t.id" class="wm-parcel">
                     <small>茶箱在手　·　{{ when(t.at) }} 与{{ t.guest }}分茶</small>
                     <h3>{{ t.from }} → {{ t.scene }}　{{ t.name }}</h3>

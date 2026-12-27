@@ -2,6 +2,7 @@
 
 from backend.services.outings import rules as outings
 from backend.services.turn_service import absolute_hour, format_time_cost, get_chapter_time_remaining
+from backend.services.waymarks import lodging, tables
 from backend.services.world_economy_service import wait_step
 
 
@@ -11,6 +12,26 @@ def preview(character, shift):
         return None
     now = absolute_hour(character)
     opening = (shift["day"] - 1) * 24 + shift["start"]
+    return _plan(character, here, now, opening)
+
+
+def night(character, landscape, book, here):
+    """A public stop offers a bed even when no shift is pending."""
+    now = absolute_hour(character)
+    if 2 < now % 24 < 16:
+        return None
+    mark = landscape.get(here)
+    ref = mark.id if mark else next((t["id"] for t in tables.local(book, here)), None)
+    if not ref:
+        return None
+    opening = (int((now + 8) // 24) * 24) + 6
+    plan = _plan(character, here, now, opening)
+    if plan and (plan.get("bed") or plan.get("blocked")):
+        return {**plan, "id": ref}
+    return None
+
+
+def _plan(character, here, now, opening):
     if not now < opening <= now + 40:
         return None
     until, stop = opening, ""
@@ -39,14 +60,28 @@ def preview(character, shift):
     if (character.get("time") or {}).get("anomaly_state") != "waiting":
         remaining = get_chapter_time_remaining(character)
     return {"until": until, "minutes": round((until - now) * 60), "day": int(until // 24) + 1,
-            "hour": round(until % 24, 4), "remaining": remaining, "stop": stop}
+            "hour": round(until % 24, 4), "remaining": remaining, "stop": stop,
+            "bed": lodging.preview(character, here, now, until)}
 
 
-def wait(character, tasks, shift, until):
-    plan = preview(character, shift)
+def wait(character, tasks, shift, until, *, sleep=False):
+    return _advance(character, tasks, preview(character, shift), until, sleep)
+
+
+def stay(character, tasks, landscape, book, here, key, until):
+    plan = night(character, landscape, book, here)
+    if not plan or plan["id"] != key:
+        raise ValueError("傍晚四时到凌晨两点，可以在身边的风物或茶席借宿。")
+    return _advance(character, tasks, plan, until, True)
+
+
+def _advance(character, tasks, plan, until, sleep):
     if not plan or plan.get("blocked") or plan["until"] != until:
         raise ValueError("等候计划已经变了。请重新看看地点、时间和约定。")
     now = absolute_hour(character)
+    bed = plan.get("bed") if sleep else None
+    if sleep and (not bed or bed["blocked"]):
+        raise ValueError((bed and bed["blocked"]) or "等候期间不够睡四小时。")
     time_left = round(until - now, 4)
     if not 0 < time_left <= 40:
         raise ValueError("没有可以等候的时段。")
@@ -69,4 +104,7 @@ def wait(character, tasks, shift, until):
         events.append(plan["stop"] + "。")
     if time_left:
         events.append("行程暂歇。要继续等候，由你决定。")
+    if bed:
+        note = (f"在{bed['scene']}停留了{format_time_cost(elapsed)}。"
+                + lodging.checkout(character, bed, absolute_hour(character)))
     return note + "".join(events)

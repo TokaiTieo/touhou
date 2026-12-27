@@ -119,10 +119,10 @@ export function useWaymarks() {
             if (data.page.revision !== data.receipt.revision) {
                 note.value = '上次的选择已经记下。这里显示最新进度。';
             } else {
-                note.value = ['wait','tea'].includes(body.command)
+                note.value = ['wait','tea','sleep','inn'].includes(body.command)
                     ? data.receipt.entry.content.replace(/^〔[^〕]+〕/, '') : data.receipt.note;
             }
-            if (['wait', 'pair', 'tea', 'share'].includes(body.command)) {
+            if (['wait', 'pair', 'tea', 'share', 'sleep', 'inn'].includes(body.command)) {
                 await Promise.allSettled([refreshNPCList(), refreshTasksPanel()]);
             }
             playSfx(['visit', 'join', 'stamp', 'share'].includes(body.command) ? 'bell' : 'page');

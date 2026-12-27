@@ -19,6 +19,14 @@ def sign(ref, rec):
     return {**seat(ref, rec, table["side"]), "opened": "opened" in table}
 
 
+def local(book, here):
+    for ref, rec in book.items():
+        if "opened" in rec.get("table", {}):
+            display = sign(ref, rec)
+            if display["scene"] == here:
+                yield display
+
+
 def page(ref, rec):
     label = sign(ref, rec)
     note = LETTERS[label["guest"]]

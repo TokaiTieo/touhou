@@ -4,6 +4,7 @@ import { InkPortrait } from './lantern-album.js';
 import { clock, cost } from './lantern-session.js';
 import { ChoicePoint } from './choice-point.js';
 import { WaymarkFolds } from './waymark-folds.js';
+import { BedOffer } from './waymark-inn.js';
 import { WaymarkPrint } from './waymark-print.js';
 
 export function when(time) {
@@ -12,7 +13,7 @@ export function when(time) {
 
 export const WaitForShift = defineComponent({
     name: 'WaitForShift',
-    components: { ChoicePoint },
+    components: { ChoicePoint, BedOffer },
     props: { shift: Object, plan: Object, page: Object, owner: String, disabled: Boolean, id: String, label: String },
     emits: ['map', 'act'],
     setup(props) {
@@ -37,7 +38,7 @@ export const WaitForShift = defineComponent({
                 <button v-if="shift.scene !== page.current" class="lt-primary" :disabled="disabled"
                         @click="$emit('map', {place:shift.scene})">看去{{ shift.scene }}的路</button>
                 <button v-else-if="plan && !plan.blocked && !check" class="lt-primary" :disabled="disabled"
-                        data-move="preview-wait" @click="expand">等到{{ plan.day > page.day ? '明天 ' : '' }}{{ clock(plan.hour) }}</button>
+                        data-move="preview-wait" @click="expand">等到{{ plan.day - page.day > 1 ? '后天 ' : plan.day > page.day ? '明天 ' : '' }}{{ clock(plan.hour) }}</button>
                 <slot v-else-if="shift.active"/>
             </header>
             <div v-if="plan?.blocked" class="wm-busy">
@@ -47,8 +48,9 @@ export const WaitForShift = defineComponent({
             <div v-if="check && plan && !plan.blocked" ref="confirm" class="wm-confirm" data-confirm="wait">
                 <h3>最多等 {{ cost(plan.minutes) }}</h3>
                 <p v-if="plan.stop">{{ plan.stop }}。</p>
-                <p>第 {{ plan.day }} 天 {{ clock(plan.hour) }} 前留在{{ page.current }}，不会恢复疲劳。约会或异变升级会让你提前停下。</p>
+                <p>第 {{ plan.day }} 天 {{ clock(plan.hour) }} 前留在{{ page.current }}。免费等候不恢复疲劳。约会或异变升级会让你提前停下。</p>
                 <p v-if="plan.remaining != null" class="wm-warn">异变还剩 {{ cost(Math.round(plan.remaining * 60)) || '0 分' }}，等候也计时。升级可能增加污染。</p>
+                <BedOffer v-if="plan.bed" :bed="plan.bed" :id="id" :until="plan.until" :disabled="disabled" @act="$emit('act',$event)"/>
                 <footer>
                     <ChoicePoint :owner="owner" :page="page" :disabled="disabled" :label="shift.scene + ' · 等候之前'"/>
                     <button class="lt-secondary" @click="check=false" :disabled="disabled">先不等</button>
