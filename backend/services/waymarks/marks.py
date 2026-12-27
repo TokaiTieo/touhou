@@ -36,14 +36,18 @@ class Mark(NamedTuple):
         return {**self.brief(), "detail": self.view.detail, "source": self.source}
 
 
-def _editions(character, _):
-    # Keep the newest edition per incident, independent of dict order on import.
+def current_editions(archive):
+    # Both the press and the road book use the last cycle, even on a reordered import.
     latest = {}
-    for page in press.read(character)["archive"]:
+    for page in archive:
         key = page["key"]
         if key not in latest or latest[key]["cycle"] < page["cycle"]:
             latest[key] = page
-    for key, page in latest.items():
+    return latest
+
+
+def _editions(character, _):
+    for key, page in current_editions(press.read(character)["archive"]).items():
         issue, pick = ISSUES[key], page["decision"]
         yield Mark(key, pick, f"《{issue.headline}》 · {issue.decisions[pick].label}")
 

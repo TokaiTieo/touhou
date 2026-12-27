@@ -63,7 +63,7 @@ export function useWaymarks() {
     }
     function map(payload = {}) {
         if (locked.value || !active()) return;
-        const back = { tab: tab.value, key: key.value, fair: fair.value };
+        const back = { tab: tab.value, key: key.value, fair: fair.value, paper: request.paper };
         openAppModal('atlas', { ...payload, waybook: back });
     }
 
@@ -145,6 +145,9 @@ export function useWaymarks() {
     useModalA11y(dialog, close);
     onMounted(load);
     onBeforeUnmount(() => { mounted = false; });
-    return { owner, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer,
+    const toPaper = request.paper && (() => {
+        if (!locked.value && active()) openAppModal('press', request.paper);
+    });
+    return { owner, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer, toPaper,
         current, reason, locked, close, select, map, load, send, act };
 }

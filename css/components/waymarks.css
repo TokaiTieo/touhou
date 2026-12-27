@@ -108,6 +108,11 @@
 .wm-scroll .wm-warning { color:#ffe6ae; background:#70332a; }
 .wm-warning p { margin-bottom:.5rem; }
 .wm-notice button { margin-right:.7rem; }
+.wm-shell .wm-paper {
+    display:block; color:var(--lt-green); background:var(--lt-wash); text-align:left;
+    font-size:.9rem; min-height:40px; width:100%; padding: .5rem 1.25rem;
+}
+.wm-shell .wm-paper:hover { text-decoration:underline; }
 .wm-hero {
     position:relative; isolation:isolate; overflow:hidden;
     display:flex; align-items:flex-end; justify-content:space-between; gap:1rem;

@@ -78,6 +78,7 @@ export const WaymarkDialog = defineComponent({
                         <p v-else>等你发现第一处风物，它的故事就会留在这里。</p>
                     </aside>
                     <main class="wm-scroll" ref="scroll" tabindex="0" aria-label="风物志内页">
+                        <button v-if="toPaper" class="wm-paper" :disabled="locked" @click="toPaper">‹ 回到明日勘误</button>
                         <section v-if="error || pending" class="wm-notice wm-warning" role="alert">
                             <p>{{ error }}</p>
                             <button v-if="pending" class="lt-primary" :disabled="busy" @click="send(pending)">按原样重试</button>

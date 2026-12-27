@@ -94,6 +94,22 @@
     padding-right: clamp(15px, 2.4vw, 32px);
 }
 .pr-report h2 { font: bold clamp(1.55rem, 2.7vw, 2rem)/1.45 var(--font-display); text-wrap: balance; }
+.pr-shell .pr-place {
+    width: 100%; display: flex; gap: .7rem; align-items: center;
+    margin-top: 12px; padding: .75rem; text-align: left;
+    background: var(--lt-wash); color: var(--lt-ink);
+    border: 1px solid var(--pr-line);
+    border-left: 3px solid var(--lt-green);
+}
+.pr-shell .pr-place:enabled:hover { border-color: var(--lt-green); }
+.pr-place img { width: 2rem; flex: none; }
+.pr-place b { display: block; color: var(--lt-green); font: 700 1.08rem/1.5 var(--font-display); }
+.pr-place strong { color: var(--pr-red); margin-left: auto; font-size: .88rem; flex: none; }
+.pr-place small { font-size: .8rem; line-height: 1.55; }
+@media (max-width: 460px) {
+    .pr-place img { display: none; }
+    .pr-shell .pr-place { padding-inline: .55rem; }
+}
 .pr-engraving {
     position: relative;
     margin: 13px 0;

@@ -8,6 +8,7 @@ from backend.services.lantern import story, tale
 from backend.services.outings import puzzle
 from backend.services.outings.postcards import CARDS
 from backend.services.press.editions import ISSUES
+from backend.services.press.presentation import view as press_page
 from backend.services.soundwalk import game
 from backend.services.waymarks import marks
 from backend.services.waymarks.places import APPROACHES, EDITION, SITES, TRAIL
@@ -53,6 +54,25 @@ class LandscapeTests(TestCase):
         self.assertFalse(marks.places(sample))
         sample["life_state"]["press"] = traveller(edition("touhou_rift", 0))["life_state"]["press"]
         self.assertEqual(list(marks.places(sample)), ["人间之里"])
+
+    def test_only_already_printed_places_are_revealed_and_old_chapters_keep_their_acceptances(self):
+        self.assertFalse(press_page(traveller())["archive"])
+        for key, site in EDITION.items():
+            c = traveller(edition(key, 1, 3), edition(key, 0, 1))
+            untouched = deepcopy(c)
+            historical, current = [p["landmark"] for p in press_page(c)["archive"]]
+            self.assertEqual(c, untouched)
+            self.assertEqual(current["read"], key + ".1")
+            self.assertEqual(historical["title"], site.faces[0].title)
+            self.assertEqual(historical["active"], site.faces[1].title)
+            self.assertEqual(historical["read"], current["id"])
+            c["world_state"] = {"waybook": {key + ".0": {"pick": 1, "at": 9}}}
+            then, now = [p["landmark"] for p in press_page(c)["archive"]]
+            self.assertEqual(then["read"], key + ".0")
+            self.assertEqual(then["stage"], "seek")
+            self.assertEqual(now["stage"], "choose")
+            c["world_state"]["waybook"] = []
+            self.assertFalse(any("landmark" in p for p in press_page(c)["archive"]))
 
     def test_four_approaches_only_when_actually_taken_and_never_overwritten(self):
         for key, sources in APPROACHES.items():

@@ -20,6 +20,20 @@ async function loseFirst(page, command) {
     return replies;
 }
 
+async function landscape(page, face, title, guest, road) {
+    const link = page.locator('[data-place-ref="touhou_rift.' + face + '"]');
+    await expect(link).toContainText(title);
+    await fits(page);
+    await shot(page, 'printed-' + face);
+    await link.click();
+    const offer = page.locator('.wm-offers [data-pick="0"]');
+    await expect(offer).toContainText(guest);
+    await expect(offer).toContainText(road);
+    await shot(page, 'village-' + face);
+    await page.locator('.wm-paper').click();
+    await step(page, 'printed');
+}
+
 async function viewSave(page, name) {
     const card = page.locator('.character-card').filter({
         has: page.locator('.character-card-info').getByText(name, { exact: true })
@@ -53,6 +67,7 @@ test('publish, return to the same choice and write privately without touching th
     await fits(page);
     await shot(page, 'point-small');
     await issue(page, 0);
+    await landscape(page, 0, '双向时刻亭', '上白泽慧音', '放学小径');
     await expect(page.locator('.sk-call')).toContainText('雾雨魔理沙');
     await button(page, '关闭明日勘误').click();
     const fields = page.locator('.th-composer-fields textarea');
@@ -89,6 +104,7 @@ test('publish, return to the same choice and write privately without touching th
     await page.locator('.th-suggestions button').filter({ hasText: '查异变' }).click();
     await step(page, 'decide');
     await issue(page, 1);
+    await landscape(page, 1, '纸门灯', '河城荷取', '水车暗渠');
     await expect(page.locator('.sk-call')).toContainText('博丽灵梦');
     await button(page, '关闭明日勘误').click();
     await menu(page, '返回异变记录');

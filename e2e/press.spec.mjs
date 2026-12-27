@@ -75,6 +75,11 @@ test('interview first, correct by keyboard, retry a lost printing receipt and re
     await page.locator('[data-edition="1"]').click();
     await step(page, 'archive');
     await expect(paper(page)).toContainText('登一份双向时刻表');
+    await paper(page).locator('.pr-place').click();
+    await expect(page.locator('.wm-route')).toContainText('双向时刻亭');
+    await page.locator('.wm-paper').click();
+    await step(page, 'archive');
+    await expect(paper(page)).toContainText('登一份双向时刻表');
     await page.keyboard.press('Escape');
     await expect(page.locator('.pr-index button')).toHaveCount(1);
     await page.keyboard.press('Escape');

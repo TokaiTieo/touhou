@@ -3,6 +3,7 @@
 from backend.services.press import afterglow, rules
 from backend.services.press.editions import ISSUES, LETTER, OPENING, TITLE
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
+from backend.services.waymarks import ledger, marks
 from backend.services.world_economy_service import _scene_present_npc_names
 from backend.utils.numbers import safe_float, safe_int
 
@@ -102,6 +103,27 @@ def _printed(record):
     }
 
 
+def _annotate_places(character, archive):
+    """Only printed issues have a consequence. Prior jobs stay playable across a reprint."""
+    if not archive:
+        return
+    try:
+        accepted = ledger.read(character)
+    except ValueError:
+        # A damaged optional journal must not lock the main story.
+        return
+    latest = marks.current_editions(archive)
+    for page in archive:
+        key = page["key"]
+        place = ledger.KNOWN[f"{key}.{page['decision']}"]
+        active = ledger.KNOWN[f"{key}.{latest[key]['decision']}"]
+        story = place if place.id in accepted else active
+        page["landmark"] = {
+            **place.brief(), "active": active.view.title, "read": story.id,
+            "stage": ledger.stage(accepted.get(story.id)),
+        }
+
+
 def removed_main(tasks, task_id):
     if not task_id or not tasks:
         return None
@@ -117,6 +139,7 @@ def view(character, *, assist=False, tasks=None):
     incident = character.get("incident_state") or {}
     key, cycle, here = incident.get("id"), cycle_of(character), scene(character)
     archive = [_printed(p) for p in reversed(state["archive"])]
+    _annotate_places(character, archive)
     issued = next((p for p in archive if p["key"] == key and p["cycle"] == cycle), None)
     data = {
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),

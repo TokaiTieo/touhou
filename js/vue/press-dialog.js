@@ -1,10 +1,36 @@
 import { ChoicePoint } from './choice-point.js';
+import { openAppModal } from './app-store.js';
 import { defineComponent } from '../vendor/vue.esm-browser.prod.js';
 import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { clock } from './lantern-session.js';
 import { InkPortrait } from './lantern-album.js';
 import { PhotoCall } from './sky-dialog.js';
 import { usePress } from './press-journal.js';
+
+const PressLandmark = defineComponent({
+    name: 'PressLandmark',
+    props: { place: Object, article: String, disabled: Boolean },
+    setup(props) {
+        const steps = { choose:'去指路', seek:'找托路人', fold:'接着折', ride:'试走', open:'去重逢', kept:'翻记录' };
+        function follow() {
+            if (!props.disabled) openAppModal('waymarks', {
+                key: props.place.read, tab: 'road', paper: { article: props.article || '' }
+            });
+        }
+        return { steps, follow };
+    },
+    template: `
+        <button class="pr-place" :disabled="disabled" :data-place-ref="place.read" @click="follow">
+            <img src="/static/ui/waymark.svg" alt=""/>
+            <span>
+                <b>{{ place.scene }} · {{ place.title }}</b>
+                <small v-if="place.active === place.title">定稿后，{{ place.direction==='arrive' ? '抵达' : '离开' }}这里更省力了。</small>
+                <small v-else>旧景已换成{{ place.active }}。{{ place.id===place.read ? '先前的托付还在。' : '看看今天的样子。' }}</small>
+            </span>
+            <strong>{{ steps[place.stage] }} ›</strong>
+        </button>
+    `
+});
 
 const MovableType = defineComponent({
     name: 'MovableType',
@@ -41,7 +67,7 @@ const Evidence = defineComponent({
 
 export const PressDialog = defineComponent({
     name: 'PressDialog',
-    components: { ChoicePoint, InkPortrait, Evidence, MovableType, PhotoCall },
+    components: { ChoicePoint, InkPortrait, Evidence, MovableType, PhotoCall, PressLandmark },
     setup() {
         const formats = { cut: '划掉错句', time: '还原先后', pair: '对号入座', find: '补上结论' };
         return { ...usePress(), getSceneArtwork, clock, formats };
@@ -121,6 +147,10 @@ export const PressDialog = defineComponent({
                                 <PhotoCall v-if="plate?.photo" :invitation="plate.photo" :busy="busy" :article="!!article" />
                                 <PhotoCall v-else-if="page.step === 'choose' && page.archive[0]?.photo?.count === 0"
                                            :invitation="page.archive[0].photo" :busy="busy" />
+                                <PressLandmark v-if="plate?.landmark" :place="plate.landmark" :disabled="busy || !!locked"
+                                               :article="article?.photo?.id" />
+                                <PressLandmark v-else-if="page.step === 'choose' && page.archive[0]?.landmark"
+                                               :place="page.archive[0].landmark" :disabled="busy || !!locked" />
                             </div>
                             <section class="pr-desk">
                                 <template v-if="!article">
