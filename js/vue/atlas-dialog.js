@@ -209,7 +209,9 @@ export const AtlasDialog = defineComponent({
                 await read(place.name);
                 const result = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
                 const delivered = response?.travel?.tea_opened;
-                notice.value = delivered ? result + '。茶席开张 · ' + delivered.outcome :
+                const turn = response?.travel?.relay_story;
+                notice.value = turn ? result + '。草图背面 · ' + turn :
+                    delivered ? result + '。茶席开张 · ' + delivered.outcome :
                     news ? result + '。第一趟 · ' + news : result;
             } catch (err) {
                 if (!active()) return;

@@ -206,6 +206,15 @@ export const WaymarkRoad = defineComponent({
                         </template>
                         <template v-else>
                             <blockquote class="wm-quote">「{{ item.reunion }}」</blockquote>
+                            <button v-if="item.draft" type="button" class="wm-flip" :disabled="disabled"
+                                    data-move="flip" @click="$emit('select','relay',item.id)">
+                                <InkPortrait :name="item.draft.guest"/>
+                                <span>
+                                    <strong>{{ item.draft.guest }} · {{ item.draft.arrow ? '顺风签' : '另一张草图' }}</strong>
+                                    <small v-if="item.draft.arrow">{{ item.draft.arrow.start }} → {{ item.draft.arrow.end }} · {{ item.draft.arrival ? '看后话' : '等你走一趟' }}</small>
+                                    <small v-else>{{ item.draft.present ? '她就在这里，问问看' : '草图背面多了一支没画完的箭头' }}</small>
+                                </span><i aria-hidden="true">›</i>
+                            </button>
                             <Signpost v-if="item.post" :post="item.post" :scene="item.scene"/>
                             <div class="wm-keepsake">
                                 <div><small>{{ when(item.visit) }} · 与{{ road.guest }}重逢</small>

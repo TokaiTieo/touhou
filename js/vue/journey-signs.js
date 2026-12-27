@@ -82,6 +82,9 @@ export function journeyCue(session, cast, duration) {
     if (meeting) return { panel:'waymarks', request:{key:meeting.id}, heading:meeting.guest + '回来了', note:'听听路通以后的事', action:'看风物' };
     const fair = ways?.markets?.find(v => !v.stamped && v.shift.active && v.shift.scene === scene && v.guests.every(n => people.includes(n)));
     if (fair) return { panel:'waymarks', request:{tab:'market', fair:fair.key}, heading:'两地小集', note:'两位摊主都在这里', action:'去赶集' };
+    const draft = ways?.drafts?.find(d => people.includes(d.guest));
+    if (draft) return { panel:'waymarks', request:{tab:'relay', key:draft.id},
+        heading:draft.guest + '也在', note:'另一张草图的背面多了一笔', action:'翻过来看' };
     if (ways?.local?.step === 'choose' && ways.local.scene === scene) return {
         panel:'waymarks', request:{key:ways.local.id}, heading: ways.local.title, note:'这里多了一块空路牌', action:'去指路'
     };
@@ -149,6 +152,12 @@ export function fieldPlans(session, people, duration) {
     for (const row of ways?.returning || []) {
         add(scene === row.scene ? here : later, '重逢', row.guest + ' · ' + row.scene + ' ' + row.start + '–' + row.end + ' 时',
             '看值守', 'waymarks', { key:row.id });
+    }
+    for (const d of ways?.drafts || []) {
+        if (people.includes(d.guest)) add(here, '纸背', d.guest, '看另一张', 'waymarks', {tab:'relay',key:d.id});
+    }
+    for (const a of ways?.arrows || []) {
+        if (!a.used && a.start === scene) add(route, '顺风签', a.guest + ' · 去' + a.end, '试走', 'waymarks', {tab:'relay',key:a.id});
     }
     for (const t of ways?.tables || []) {
         if (!t.opened) add(t.from === scene ? here : route, '送茶', t.guest + ' · ' + t.from + ' → ' + t.scene,

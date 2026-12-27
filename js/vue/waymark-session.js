@@ -24,7 +24,8 @@ export function startPage(page, request) {
         rows.find(r => r.step === 'open') ||
         rows.find(r => r.scene === page.current) || rows[0];
     const initial = market && !request.key && !request.guest ? 'market' : found ? 'road' : 'guide';
-    return { key: found?.id || '', tab: request.tab || initial, fair: request.fair || market?.key || '' };
+    const tab = request.tab === 'relay' && !found?.draft ? (found ? 'road' : 'guide') : request.tab;
+    return { key: found?.id || '', tab: tab || initial, fair: request.fair || market?.key || '' };
 }
 
 export function useWaymarks() {
@@ -57,7 +58,7 @@ export function useWaymarks() {
     }
     function select(panel, id = '') {
         if (locked.value) return;
-        if (panel === 'road' && id) key.value = id;
+        if ((panel === 'road' || panel === 'relay') && id) key.value = id;
         if (panel === 'market') fair.value = id;
         if (panel === 'album' || panel === 'tea') focus.value = id;
         drawer.value = false;
@@ -137,7 +138,7 @@ export function useWaymarks() {
             if (['wait', 'pair', 'tea', 'share', 'sleep', 'inn'].includes(body.command)) {
                 await Promise.allSettled([refreshNPCList(), refreshTasksPanel()]);
             }
-            playSfx(['visit', 'join', 'stamp', 'share'].includes(body.command) ? 'bell' : 'page');
+            playSfx(['visit', 'join', 'stamp', 'share', 'relay'].includes(body.command) ? 'bell' : 'page');
         } catch (err) {
             if (!active()) return;
             if (err.status && err.status < 500) {

@@ -1,0 +1,76 @@
+/* The unsigned sketch is the reverse of the first page, never a second road. */
+.wm-shell .wm-flip {
+    display:flex; align-items:center; gap:.9rem; width:100%;
+    color:var(--lt-green); padding:.82rem 1.35rem .82rem 1rem; text-align:left;
+    background:linear-gradient(225deg,var(--lt-paper) 10px,var(--lt-crease) 11px 20px,transparent 21px), var(--lt-wash);
+    border:1px dashed var(--lt-crease); border-left:4px solid currentColor;
+}
+.wm-flip .lt-portrait { flex:none; width:47px; }
+.wm-flip span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.wm-flip small { display:block; color:var(--lt-dim); margin-top:.22rem; }
+.wm-flip i { font-size:1.45rem; font-style:normal; }
+.wm-flip:enabled:hover { border-color:var(--lt-green); }
+.wm-spread {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    position:relative; isolation:isolate; min-height:clamp(122px,19vh,190px);
+    background:var(--wm-night); border-bottom:3px solid var(--wm-thread);
+}
+.wm-spread figure {
+    position:relative; isolation:isolate; margin:0; padding:1.05rem;
+    display:flex; align-items:flex-end; overflow:hidden;
+}
+.wm-spread figure+figure { justify-content:flex-end; border-left:2px solid #f2ddae; }
+.wm-spread figure::before, .wm-spread img {
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2;
+}
+.wm-spread figure::before {
+    content:""; z-index:-1; background:linear-gradient(0deg,#071b27ed,#071b2726 85%);
+    box-shadow:inset 0 0 0 7px #0d242b55,inset 0 0 0 8px #ffebb947;
+}
+.wm-spread figcaption { font:700 clamp(1rem,2vw,1.55rem)/1.45 var(--font-display); color:#fff6dd; }
+.wm-glider {
+    width:clamp(56px,12%,88px); position:absolute; left:50%; top:48%;
+    transform:translate(-50%,-50%) rotate(-26deg); filter:drop-shadow(1px 4px 5px #071b2766);
+}
+.wm-spread[data-flow="0"] .wm-glider { transform:translate(-50%,-50%); }
+.wm-spread[data-flow="1"] .wm-glider { transform:translate(-50%,-50%) scaleX(-1); }
+.wm-author { display:flex; align-items:center; gap:.88rem; }
+.wm-author .lt-portrait { flex:none; width:64px; }
+.wm-author small, .wm-permit small { color:var(--lt-dim); font-size:.88rem; }
+.wm-author h2 { font-size:clamp(1.26rem,2.65vw,1.85rem); line-height:1.45; overflow-wrap:anywhere; }
+.wm-directions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.wm-directions button {
+    display:grid; gap:.2rem; text-align:left; padding:.8rem 1rem;
+    background:var(--lt-wash); border:1px solid var(--lt-crease); border-radius:4px;
+    color:var(--lt-green); font-size:1rem; line-height:1.6;
+}
+.wm-directions button small { color:inherit; letter-spacing:.08em; }
+.wm-directions button:enabled:hover { border-color:currentColor; }
+.wm-directions button[aria-pressed=true] { background:var(--lt-green); color:var(--lt-light); }
+.wm-directions button[aria-pressed=true] small::before { content:'✓ '; font-family:system-ui,sans-serif; }
+.wm-permit {
+    border-block:1px dashed var(--lt-crease); padding:.9rem 0;
+    display:grid; gap:.25rem;
+}
+.wm-permit h3 { color:var(--lt-green); }
+.wm-stamp-story { padding:1rem; background:var(--lt-wash); border-left:3px solid var(--lt-seal); }
+.wm-scroll .wm-stamp-story h3 { font-size:1.08rem; margin-bottom:.4rem; color:var(--lt-seal); }
+.wm-reverse .wm-leaf > footer { display:flex; justify-content:flex-end; }
+@media (max-width:730px) {
+    .wm-directions { grid-template-columns:minmax(0,1fr); gap:.55rem; }
+    .wm-directions button {
+        display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.2rem .42rem;
+        padding:.55rem .65rem; font-size:.91rem;
+    }
+    .wm-directions button small { letter-spacing:0; }
+    .wm-spread { min-height:108px; }
+    .wm-reverse .wm-recap { display:none; }
+    .wm-author .lt-portrait { width:51px; }
+    .wm-glider { top:39%; }
+    .wm-shell .wm-flip { gap:.6rem; padding:.65rem .8rem; }
+    .wm-reverse .wm-leaf > footer button { flex:1; }
+}
+@media (max-height:520px) {
+    .wm-spread { min-height:100px; }
+    .wm-glider { width:54px; }
+}

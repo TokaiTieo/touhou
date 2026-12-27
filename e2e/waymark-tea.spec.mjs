@@ -1,35 +1,14 @@
 import { expect, test } from '@playwright/test';
 import {
     account, book, button, chart, choose, connect, depart, enterBook, firstForest,
-    journey, meet, move, snapshot, step, toBook
+    journey, meet, move, snapshot, step, toBook, reunionInForest
 } from './waymark.mjs';
 
 const key = 'moss.0';
 const forest = '魔法之森';
 const shop = '雾雨魔法店';
 async function returnToFriend(page, overnight=false) {
-    await firstForest(page);
-    await choose(page);
-    await meet(page);
-    await connect(page,overnight ? '荫下路' : '穿风路');
-    await move(page,'ride').click();
-    await depart(page,shop,key);
-    await page.locator('[data-road="moss.0"]').click();
-    await depart(page,forest,key);
-    await toBook(page);
-    await move(page,'preview-wait').click();
-    if (overnight) {
-        await expect(move(page,'sleep')).toContainText('3 铜钱');
-        await expect(move(page,'wait')).toBeEnabled();
-        await snapshot(page,'inn-options');
-        await move(page,'sleep').click();
-        await expect(move(page,'visit')).toBeEnabled();
-        await expect(book(page).locator('.wm-notice')).toContainText('付了 3 铜钱');
-    } else {
-        await move(page,'wait').click();
-    }
-    await move(page,'visit').click();
-    await expect(step(page,'kept')).toBeVisible();
+    await reunionInForest(page, overnight);
     await move(page,'to-tea').click();
     await expect(book(page).locator('[data-friend]')).toContainText('矢田寺成美');
 }

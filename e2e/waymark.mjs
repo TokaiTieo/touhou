@@ -25,7 +25,7 @@ export async function snapshot(page, tag) {
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
         const issues = [];
-        for (const el of document.querySelectorAll('.wm-shell,.wm-start,.wm-sign-in,.wm-door,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-replay,.wr-change,.wr-stop,.wr-picker,.wm-post,.wm-trails,.wm-wares,.wm-market,.wm-racks,.wm-kettle,.wm-tea,.wm-tea-row,.wm-bed,.wm-parcel,.wm-twocups,.wm-twocups button,.wm-album,.wm-proof,.wm-series,.wm-series button,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
+        for (const el of document.querySelectorAll('.wm-shell,.wm-start,.wm-sign-in,.wm-door,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-flip,.wm-reverse,.wm-spread,.wm-author,.wm-directions,.wm-permit,.wm-stamp-story,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-replay,.wr-change,.wr-stop,.wr-picker,.wm-post,.wm-trails,.wm-wares,.wm-market,.wm-racks,.wm-kettle,.wm-tea,.wm-tea-row,.wm-bed,.wm-parcel,.wm-twocups,.wm-twocups button,.wm-album,.wm-proof,.wm-series,.wm-series button,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
             if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) issues.push([el.className, el.clientWidth, el.scrollWidth]);
         }
         for (const icon of document.querySelectorAll('.wm-shell .lt-portrait')) {
@@ -98,4 +98,29 @@ export async function connect(page, kind = '穿风路') {
 export async function toBook(page) {
     await button(page,'回到风物志').click();
     await expect(page.locator('.wm-layout[aria-busy=false]')).toBeVisible();
+}
+
+export async function reunionInForest(page, overnight=false) {
+    await firstForest(page);
+    await choose(page);
+    await meet(page);
+    await connect(page,overnight ? '荫下路' : '穿风路');
+    await move(page,'ride').click();
+    await depart(page,'雾雨魔法店','moss.0');
+    await page.locator('[data-road="moss.0"]').click();
+    await depart(page,'魔法之森','moss.0');
+    await toBook(page);
+    await move(page,'preview-wait').click();
+    if (overnight) {
+        await expect(move(page,'sleep')).toContainText('3 铜钱');
+        await expect(move(page,'wait')).toBeEnabled();
+        await snapshot(page,'inn-options');
+        await move(page,'sleep').click();
+        await expect(move(page,'visit')).toBeEnabled();
+        await expect(book(page).locator('.wm-notice')).toContainText('付了 3 铜钱');
+    } else {
+        await move(page,'wait').click();
+    }
+    await move(page,'visit').click();
+    await expect(step(page,'kept')).toBeVisible();
 }

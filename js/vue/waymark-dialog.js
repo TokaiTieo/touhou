@@ -7,6 +7,7 @@ import { WaymarkMarket } from './waymark-market.js';
 import { WaymarkGuide } from './waymark-guide.js';
 import { WaymarkPrint } from './waymark-print.js';
 import { WaymarkTea } from './waymark-tea.js';
+import { WaymarkRelay } from './waymark-relay.js';
 import { WaymarkReplay } from './waymark-replay.js';
 import { WaymarkAlbum } from './waymark-album.js';
 
@@ -14,7 +15,7 @@ const titles = { choose: '待指路', seek: '找人', fold: '折页图', ride: '
 
 export const WaymarkDialog = defineComponent({
     name: 'WaymarkDialog',
-    components: { InkPortrait, WaymarkReplay, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum, WaymarkTea },
+    components: { InkPortrait, WaymarkReplay, WaymarkRelay, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum, WaymarkTea },
     setup() {
         const session = useWaymarks();
         const { page, tab, current, drawer, dialog, select } = session;
@@ -26,7 +27,8 @@ export const WaymarkDialog = defineComponent({
         const filter = ref('');
         const matches = computed(() => chapters.value.filter(entry =>
             [entry.scene, entry.title, entry.route?.title, entry.route?.guest, entry.token,
-                entry.route?.destination, ...(entry.offers || []).map(o=>o.guest)].some(s => s?.includes(filter.value.trim()))));
+                entry.route?.destination, entry.draft?.guest, entry.draft?.destination,
+                entry.draft && (entry.draft.arrow ? '顺风签' : '另一张草图'), ...(entry.offers || []).map(o=>o.guest)].some(s => s?.includes(filter.value.trim()))));
         function browse() {
             if (!current.value) return select('guide');
             if (tab.value !== 'road') return select('road');
@@ -130,6 +132,7 @@ export const WaymarkDialog = defineComponent({
                                 <WaymarkPrint v-else :stamp="entry.id" />
                                 <span>{{ entry.route?.title || entry.title }}
                                     <small>{{ entry.scene }} · {{ entry.present ? '在这里' : titles[entry.step] }}</small>
+                                    <small v-if="entry.draft">{{ entry.draft.guest }} · {{ entry.draft.arrow ? '顺风签' : '草图背面' }}</small>
                                 </span>
                             </button>
                         </div>
@@ -150,6 +153,9 @@ export const WaymarkDialog = defineComponent({
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
                         <WaymarkTea v-else-if="tab==='tea'" :key="page.revision" :page="page" :focus="focus"
                                 :owner="owner" :disabled="locked || !!reason" @map="map" @act="act" @select="select"/>
+                        <WaymarkRelay v-else-if="current?.draft && tab==='relay'" :key="current.id+':'+page.revision"
+                                :item="current" :page="page" :owner="owner" :disabled="locked || !!reason"
+                                @map="map" @act="act" @select="select"/>
                         <WaymarkRoad v-else-if="current && tab==='road'" :key="current.id+':'+page.revision" :item="current"
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
                         <WaymarkAlbum v-else-if="tab==='album'" :page="page" :focus="focus || key" :disabled="locked || !!reason"

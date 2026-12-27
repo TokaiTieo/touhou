@@ -14,6 +14,9 @@ const pins = new Map(Object.entries({
 function markStops(data, place, fare, roads) {
     const people = fare.together ? [...fare.expected, fare.together] : fare.expected;
     const story = storyAt(data, place.name, people);
+    const authors = data.waymarks?.drafts?.filter(r => people.includes(r.guest)) || [];
+    for (const d of authors) story.signs.push('草图背面 · ' + d.guest);
+    if (fare.relay) story.signs.push('顺风签 · ' + fare.relay.guest);
     const delivery = people.filter(n => data.waymarks?.waiting?.includes(n));
     const reunions = data.waymarks?.returning?.filter(r => r.scene === place.name) || [];
     const markets = data.waymarks?.markets?.filter(m => m.shift.scene === place.name) || [];
@@ -24,7 +27,7 @@ function markStops(data, place, fare, roads) {
     for (const road of roads) story.signs.push(road.label + ' · ' + road.title);
     const tables = (data.waymarks?.tables || []).filter(t => t.scene === place.name);
     for (const t of tables) story.signs.push((t.opened ? '茶席' : '送茶') + ' · ' + t.name + ' · ' + t.guest);
-    return { ...story, delivery, reunions, markets, tables };
+    return { ...story, delivery, reunions, markets, tables, authors };
 }
 
 export function atlasIndex(data) {
@@ -43,7 +46,7 @@ export function atlasIndex(data) {
             // Never borrow a passenger, stop or reduction from a different arrival time.
             const via = place.shortcut;
             normal.alternate = {
-                ...common, discovery: false, together: '', rest_stop: '', way_help: '', way_saved: 0, market_lift: '',
+                ...common, discovery: false, together: '', rest_stop: '', way_help: '', way_saved: 0, market_lift: '', relay: null,
                 ...via, via: via.link.id, ...markStops(data, place, via, roads)
             };
         }
