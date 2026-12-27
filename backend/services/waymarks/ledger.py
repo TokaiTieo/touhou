@@ -1,0 +1,76 @@
+"""Only the player's decisions and checked milestones persist. Lookups never mint progress."""
+
+from backend.services.waymarks.forks import FORKS
+from backend.services.waymarks.marks import Mark, places
+from backend.services.waymarks.places import SITES
+
+DAMAGED = "风物志有一页对不上。请保留原档，核对时序或备份。"
+KNOWN = {
+    f"{key}.{i}": Mark(key, i, "往日风物")
+    for key, site in SITES.items() for i in range(len(site.faces))
+}
+
+
+def route(mark, pick):
+    # The first offer grows from this particular face of the site. The
+    # second is a neighbour whose plan works in either version of the story.
+    return FORKS[mark.key].paths[-1 if pick == 1 else mark.face]
+
+
+def available(mark, book):
+    if mark.id in book:
+        return ()
+    return (0,) if any(
+        rec["pick"] == 1 and KNOWN[ref].key == mark.key for ref, rec in book.items()
+    ) else (0, 1)
+
+
+def _hour(n):
+    return type(n) in (float, int) and 0 <= n < 1e12
+
+
+def _meeting(item, start):
+    return (isinstance(item, dict) and set(item) == {"scene", "at"} and _hour(item["at"]) and item["at"] >= start
+            and isinstance(item["scene"], str) and 0 < len(item["scene"].strip()) <= 128)
+
+
+def valid_record(rec):
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met"}
+            or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
+        return False
+    return "met" not in rec or _meeting(rec["met"], rec["at"])
+
+
+def read(character):
+    world = character.get("world_state", {})
+    if not isinstance(world, dict):
+        raise ValueError(DAMAGED)
+    book = world.get("waybook", {})
+    if not isinstance(book, dict) or len(book) > len(KNOWN):
+        raise ValueError(DAMAGED)
+    seen = set()
+    for ref, rec in book.items():
+        if ref not in KNOWN or not valid_record(rec):
+            raise ValueError(DAMAGED)
+        guest = route(KNOWN[ref], rec["pick"]).guest
+        if guest in seen:
+            raise ValueError(DAMAGED)
+        seen.add(guest)
+    return book
+
+
+def index(character, book, landscape=None):
+    """A later chapter can change the scenery but cannot take an accepted errand away."""
+    current = places(character) if landscape is None else landscape
+    result = {m.id: m for m in current.values()}
+    for ref in book:
+        result.setdefault(ref, KNOWN[ref])
+    return result
+
+
+def stage(rec):
+    if not rec:
+        return "choose"
+    if "met" not in rec:
+        return "seek"
+    return "fold"
