@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, market, marks, tables, tea, visits, waiting, woodcuts
+from backend.services.waymarks import folding, ledger, market, marks, signposts, tables, tea, visits, waiting, woodcuts
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
@@ -20,7 +20,7 @@ def summary(character, landscape=None):
         book = ledger.read(character)
     except ValueError:
         return None
-    landscape = marks.places(character) if landscape is None else landscape
+    landscape = marks.places(character, book) if landscape is None else landscape
     if not landscape and not book:
         return None
     local = landscape.get(_here(character))
@@ -101,7 +101,7 @@ def _row(character, book, mark, people, active, leader):
 
 def view(character):
     book = ledger.read(character)
-    landscape = marks.places(character)
+    landscape = marks.places(character, book)
     entries = ledger.index(character, book, landscape)
     here = _here(character)
     compact = summary(character, landscape)
@@ -111,6 +111,10 @@ def view(character):
     people = _scene_present_npc_names(character, here) if seeking else set()
     teams = ledger.teams(book)
     rows = [_row(character, book, m, people, landscape.get(m.scene) == m, teams.get(m.id)) for m in entries.values()]
+    for row in rows:
+        place = landscape.get(row["scene"])
+        if place and place.pair:
+            row["post"] = signposts.text(book, place.key, place.pair)
     return {
         "epoch": str(character.get("timeline_epoch") or ""), "revision": character.get("state_revision", 0),
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,

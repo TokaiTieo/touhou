@@ -16,6 +16,7 @@ class Mark(NamedTuple):
     key: str
     face: int
     source: str
+    pair: tuple = ()
 
     @property
     def id(self):
@@ -30,7 +31,8 @@ class Mark(NamedTuple):
         return SITES[self.key].faces[self.face]
 
     def brief(self):
-        return {"id": self.id, "scene": self.scene, "title": self.view.title, "direction": self.view.direction}
+        return {"id": self.id, "scene": self.scene, "title": self.view.title,
+                "direction": "both" if self.pair else self.view.direction}
 
     def sign(self):
         return {**self.brief(), "detail": self.view.detail, "source": self.source}
@@ -133,7 +135,7 @@ def discover(character, origin, target):
     return mark
 
 
-def places(character):
+def places(character, book=None):
     """Index once per map; a damaged optional book cannot block travel or erase other places."""
     result = {}
     life = character.get("life_state")
@@ -152,6 +154,11 @@ def places(character):
             face = found.get(key)
             if type(face) is int and face in (0, 1):
                 result[site.scene] = _approach(key, face)
+    from backend.services.waymarks import signposts
+    pairs = signposts.raised(character, book)
+    for scene, mark in result.items():
+        if mark.key in pairs:
+            result[scene] = mark._replace(pair=pairs[mark.key])
     return result
 
 
@@ -183,6 +190,6 @@ def way_help(marks, origin, target):
     """One courtesy per journey. The destination takes precedence."""
     for scene, direction in ((target, "arrive"), (origin, "leave")):
         site = marks.get(scene)
-        if site and site.view.direction == direction:
+        if site and (site.pair or site.view.direction == direction):
             return site.view.title
     return ""

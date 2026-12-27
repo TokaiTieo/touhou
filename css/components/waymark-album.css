@@ -130,3 +130,24 @@
     .wm-series button:has(em) { padding-top:1.16rem; }
     .wm-album > header button[data-filter] { margin-left:0; }
 }
+
+.wm-post {
+    margin:1rem 0; padding:1rem 1.2rem; line-height:1.72;
+    background:var(--lt-light); border:1px solid var(--lt-crease);
+    border-inline-start:4px solid var(--lt-green);
+}
+.wm-post p { margin:.6rem 0; font-family:var(--font-display); }
+.wm-post-title, .wm-post footer div { display:flex; gap:.72rem; align-items:center; }
+.wm-post-title svg { flex:none; width:48px; }
+.wm-post-title h3 { color:var(--lt-green); font:700 1.15rem/1.5 var(--font-display); }
+.wm-post small, .wm-post footer span { color:var(--lt-dim); font-size:.85rem; }
+.wm-post footer { padding-top:.7rem; border-top:1px dashed var(--lt-crease); display:flex; gap:.85rem 1.3rem; flex-wrap:wrap; }
+.wm-post footer .lt-portrait { flex:none; width:44px; height:44px; }
+.wm-post footer b { display:block; color:var(--lt-ink); font-size:.95rem; }
+.wm-twosides { margin-top:.6rem; padding:.45rem .75rem; border-left:2px solid var(--lt-green); font-size:.87rem; color:var(--lt-green); }
+@media (max-width:520px) {
+    .wm-post { padding:.85rem; }
+    .wm-post-title { align-items:flex-start; gap:.5rem; }
+    .wm-post-title svg { width:37px; height:46px; }
+    .wm-post-title h3 { font-size:1rem; }
+}

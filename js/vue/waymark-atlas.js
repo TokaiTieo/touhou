@@ -84,7 +84,8 @@ export const WaymarkAtlas = defineComponent({
                     @click="read({tab:'road',key:place.landmark.id})">
                 <WaymarkPrint :stamp="place.landmark.id"/>
                 <strong>{{ place.landmark.title }}　›</strong>
-                <span>{{ place.landmark.direction === 'leave' ? '离开' : '抵达' }}时省力</span>
+                <span v-if="place.landmark.direction==='both'">双面路牌 · 往返省力</span>
+                <span v-else>{{ place.landmark.direction === 'leave' ? '离开' : '抵达' }}时省力</span>
                 <small>{{ place.landmark.detail }}</small>
             </button>
             <div v-if="localRoads.length" class="at-way-tracks">

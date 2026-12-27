@@ -6,6 +6,7 @@ import { ChoicePoint } from './choice-point.js';
 import { WaymarkFolds } from './waymark-folds.js';
 import { BedOffer } from './waymark-inn.js';
 import { WaymarkPrint } from './waymark-print.js';
+import { Signpost } from './waymark-signpost.js';
 
 export function when(time) {
     return '第 ' + (Math.floor(time / 24) + 1) + ' 天 ' + clock(time % 24);
@@ -65,7 +66,7 @@ export const WaitForShift = defineComponent({
 
 export const WaymarkRoad = defineComponent({
     name: 'WaymarkRoad',
-    components: { ChoicePoint, InkPortrait, WaymarkFolds, WaitForShift, WaymarkPrint },
+    components: { Signpost, ChoicePoint, InkPortrait, WaymarkFolds, WaitForShift, WaymarkPrint },
     props: { item: Object, page: Object, owner: String, disabled: Boolean },
     emits: ['map', 'act', 'select'],
     setup(props, { emit }) {
@@ -76,6 +77,8 @@ export const WaymarkRoad = defineComponent({
             group.items.some(site => site.past?.some(p => p.id === props.item.id))));
         const other = computed(() => here.value ? road.value?.destination :
             props.page.current === road.value?.destination ? props.item.scene : '');
+        const otherKeeper = computed(() => !props.item.post && props.page.rows.find(row =>
+            row.id !== props.item.id && row.scene === props.item.scene && row.step === 'kept'));
         const acting = computed(() => ['seek','fold','ride','open'].includes(props.item.step));
         const roadSteps = ['choose','seek','fold','ride','open','kept'];
         const index = computed(() => roadSteps.indexOf(props.item.step));
@@ -89,7 +92,7 @@ export const WaymarkRoad = defineComponent({
         function ride() {
             if (other.value) emit('map', { place:other.value, via:props.item.id });
         }
-        return { here, pictured, road, other, acting, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
+        return { here, pictured, otherKeeper, road, other, acting, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
     },
     template: `
         <article class="wm-route" :data-step="item.step" :data-ref="item.id">
@@ -117,10 +120,14 @@ export const WaymarkRoad = defineComponent({
                         <i aria-hidden="true">{{ i < index ? '✓' : i + 1 }}</i>{{ s }}
                     </li>
                 </ol>
+                <p class="wm-twosides" v-if="otherKeeper">
+                    {{ otherKeeper.route.guest }}已在这里留过印。再与另一位托路人重逢，就能立起双面路牌，往返都省力。
+                </p>
                 <template v-if="item.step === 'choose'">
                     <div class="wm-question">
                         <p>{{ item.question }}</p>
-                        <small v-if="item.current_face">从下一程起，{{ item.direction === 'leave' ? '离开' : '抵达' }}{{ item.scene }}时可少 1 点疲劳。</small>
+                        <small v-if="item.post">有了双面路牌，往返都省力。</small>
+                        <small v-else-if="item.current_face">从下一程起，{{ item.direction === 'leave' ? '离开' : '抵达' }}{{ item.scene }}时可少 1 点疲劳。</small>
                     </div>
                     <div class="wm-offers" aria-label="选一位托路人">
                         <button type="button" v-for="offer in item.offers" :key="offer.pick" :data-pick="offer.pick"
@@ -199,6 +206,7 @@ export const WaymarkRoad = defineComponent({
                         </template>
                         <template v-else>
                             <blockquote class="wm-quote">「{{ item.reunion }}」</blockquote>
+                            <Signpost v-if="item.post" :post="item.post" :scene="item.scene"/>
                             <div class="wm-keepsake">
                                 <div><small>{{ when(item.visit) }} · 与{{ road.guest }}重逢</small>
                                     <h3>{{ item.token }}</h3>

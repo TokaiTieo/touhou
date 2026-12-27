@@ -123,11 +123,19 @@ def second_volume(book, press):
         book.assertNotEqual(road["guest"], old["route"]["guest"])
         book.assertNotEqual(road["destination"], old["route"]["destination"])
         check_town(book, 21 + i)
+        imprint = book.row(book.read(), fresh["id"])
+        book.assertEqual(imprint["direction"], "both")
+        book.assertCountEqual(imprint["post"]["guests"], [road["guest"], old["route"]["guest"]])
+        latest = next(p for p in press.read()["archive"] if p["key"] == key and p["cycle"] == 2)
+        book.assertEqual(latest["landmark"]["direction"], "both")
         current = ledger.read(book.load())
         book.assertEqual(protected, {k: current[k] for k in protected})
         results.append({"scene": scene, "then": [old["title"], old["route"]["guest"], old["route"]["title"]],
                         "now": [fresh["title"], road["guest"], road["title"]]})
-    return {"day": book.read()["day"], "changes": results}
+    journal = book.read()
+    posts = [r["post"]["story"] for r in journal["rows"] if r["current_face"] and r.get("post")]
+    book.assertEqual(len(set(posts)), 12)
+    return {"day": journal["day"], "changes": results, "signposts": len(posts)}
 
 
 def revisit(press, saves, other_id):

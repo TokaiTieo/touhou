@@ -3,7 +3,7 @@
 from backend.services.press import afterglow, rules
 from backend.services.press.editions import ISSUES, LETTER, OPENING, TITLE
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
-from backend.services.waymarks import ledger, marks
+from backend.services.waymarks import ledger, marks, signposts
 from backend.services.world_economy_service import _scene_present_npc_names
 from backend.utils.numbers import safe_float, safe_int
 
@@ -113,13 +113,14 @@ def _annotate_places(character, archive):
         # A damaged optional journal must not lock the main story.
         return
     latest = marks.current_editions(archive)
+    paired = signposts.raised(character, accepted)
     for page in archive:
         key = page["key"]
         place = ledger.KNOWN[f"{key}.{page['decision']}"]
         active = ledger.KNOWN[f"{key}.{latest[key]['decision']}"]
         story = place if place.id in accepted else active
         page["landmark"] = {
-            **place.brief(), "active": active.view.title, "read": story.id,
+            **place._replace(pair=paired.get(key, ())).brief(), "active": active.view.title, "read": story.id,
             "stage": ledger.stage(accepted.get(story.id)),
         }
 

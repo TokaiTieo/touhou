@@ -13,6 +13,8 @@ def local_facts(character):
         book = ledger.read(character)
     except ValueError:
         book = {}
+    if place and place.pair:
+        details.append("路口的双面路牌已立好，来去两面都能认路")
     nearby = []
     for ref, rec in book.items():
         mark = ledger.KNOWN[ref]

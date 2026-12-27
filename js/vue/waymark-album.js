@@ -3,10 +3,11 @@ import { getSceneArtwork } from '../ghost/ui/scene-art.js';
 import { openAppModal } from './app-store.js';
 import { ChoicePoint } from './choice-point.js';
 import { WaymarkPrint } from './waymark-print.js';
+import { Signpost } from './waymark-signpost.js';
 
 export const WaymarkAlbum = defineComponent({
     name: 'WaymarkAlbum',
-    components: { WaymarkPrint, ChoicePoint },
+    components: { Signpost, WaymarkPrint, ChoicePoint },
     props: { page: Object, owner: String, focus: String, disabled: Boolean },
     emits: ['map', 'select'],
     setup(props) {
@@ -76,7 +77,7 @@ export const WaymarkAlbum = defineComponent({
                         <h3>{{ selected.entry.title }}</h3>
                         <p>{{ selected.entry.detail }}</p>
                         <p v-if="selected.previous.length" class="wm-today">
-                            {{ selected.entry.direction==='arrive' ? '抵达' : '离开' }}时省力
+                            {{ selected.entry.post ? '往返都' : selected.entry.direction==='arrive' ? '抵达时' : '离开时' }}省力
                             <template v-if="selected.entry.route"> · {{ caption(selected.entry) }}</template>
                         </p>
                         <button class="lt-secondary" :disabled="disabled" data-album-open
@@ -120,6 +121,7 @@ export const WaymarkAlbum = defineComponent({
                     </div>
                 </article>
             </section>
+            <Signpost v-if="selected.entry?.post" :post="selected.entry.post" :scene="selected.scene"/>
             <ChoicePoint v-if="selected.from" :owner="owner" :page="page" :disabled="disabled"
                          :label="'寻迹 · 去' + selected.scene + '之前'"/>
             <p class="wm-album-note">点一枚印看风景，点空位找线索。{{ changed.length ? '标着「今昔」的地方还留着旧景。' : '地方变了，接过的托付也会留下来。' }}</p>

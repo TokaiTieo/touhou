@@ -26,7 +26,8 @@ const PressLandmark = defineComponent({
             <WaymarkPrint :stamp="place.id"/>
             <span>
                 <b>{{ place.scene }}<span class="pr-print-title">{{ place.title }}</span></b>
-                <small v-if="place.active === place.title">定稿后，{{ place.direction==='arrive' ? '抵达' : '离开' }}这里更省力了。</small>
+                <small v-if="place.active === place.title && place.direction==='both'">双面路牌已立好，来去都能省力。</small>
+                <small v-else-if="place.active === place.title">定稿后，{{ place.direction==='arrive' ? '抵达' : '离开' }}这里更省力了。</small>
                 <small v-else>旧景已换成{{ place.active }}。{{ place.id===place.read ? '先前的托付还在。' : '看看今天的样子。' }}</small>
             </span>
             <strong>{{ steps[place.stage] }} ›</strong>

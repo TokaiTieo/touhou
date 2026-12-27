@@ -8,7 +8,7 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger, market, marks, tea, visits, waiting
+from backend.services.waymarks import folding, ledger, market, marks, signposts, tea, visits, waiting
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
@@ -56,7 +56,7 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     here = (character.get("status") or {}).get("current_scene") or "博丽神社"
     now = absolute_hour(character)
     book = ledger.read(character)
-    landscape = marks.places(character)
+    landscape = marks.places(character, book)
     mark = ledger.index(character, book, landscape).get(key)
     if not mark:
         raise ValueError("还没有见过这处风物。")
@@ -138,6 +138,13 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
         detail = f"走过「{road.title}」以后，你又在{here}见到了{road.guest}。{road.guest}说：「{road.reunion}」"
         detail += f"\n她把「{GOODS[road.guest].token}」画在路牌上，愿意和异地的朋友一起摆摊。"
         note = _remember(character, mark, road, here, command, detail, 1)
+        current = landscape.get(here)
+        if current and not current.pair:
+            pair = signposts.pairs({**book, key: updated}, now).get(mark.key)
+            if pair:
+                post = signposts.text({**book, key: updated}, mark.key, pair)
+                detail += f"\n〔双面路牌〕{post['story']}"
+                note += f"。{here}有了双面路牌，往返都能省力。"
     else:
         raise ValueError("这一页已经走到了别处，请检查当前的行程。")
 
