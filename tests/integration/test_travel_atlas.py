@@ -50,6 +50,30 @@ class TravelAtlasTests(TravellerAPICase):
         self.assertNotIn("conversation_history", page)
         self.assertNotIn("life_state", page)
 
+    def test_empty_midday_scene_does_not_display_people_working_elsewhere(self):
+        from backend.services.world_economy_service import _scene_present_npc_names
+
+        save = storage.load_character(self.cid)
+        scene = "后户之国"
+        save["status"]["current_scene"] = scene
+        save["time"].update(current_day=47, current_hour=10)
+        storage.save_character(self.cid, save)
+        _, places = self.read()
+
+        def people(where):
+            reply = self.client.get("/api/ghost/npcs/by_scene/" + where,
+                                    params={"character_id": self.cid}, headers=self.headers)
+            self.assertEqual(reply.status_code, 200)
+            return {row["name"] for row in reply.json()["npcs"]}
+
+        self.assertEqual(places[scene]["expected"], [])
+        self.assertEqual(people(scene), _scene_present_npc_names(save, scene))
+        self.assertEqual(people(scene), set())
+        self.assertIn("摩多罗隐岐奈", people("博丽神社"))
+        self.assertIn("尔子田里乃", people("人间之里"))
+        self.assertTrue({"尔子田里乃", "摩多罗隐岐奈"} <= people("博丽与人里"))
+        self.assertNotIn("摩多罗隐岐奈", people("地底与异界"))
+
     def test_forecast_catches_person_leaving_at_dusk(self):
         _, sites = self.read()
         shrine = sites["博丽神社"]

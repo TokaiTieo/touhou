@@ -646,7 +646,7 @@ def get_npcs_by_scene(scene_name: str, character_id: str = None):
             if character_id:
                 from backend.services.npc_schedule_service import place_scheduled_npcs
                 hour = (character or {}).get("time", {}).get("current_hour", 8)
-                npcs = place_scheduled_npcs(npcs_list, scene_name, hour, npcs, character)
+                npcs = place_scheduled_npcs(npcs_list, scene_name, hour, npcs, character, scene_ids=candidate_location_ids)
                 from backend.services.outings.presentation import NAMES
                 for person in npcs:
                     if person.get("name") in NAMES:

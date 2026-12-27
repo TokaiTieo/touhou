@@ -30,6 +30,17 @@ class NPCScheduleTests(unittest.TestCase):
         placed = place_scheduled_npcs([sanae], "博丽神社", 8, [sanae])
         self.assertEqual([item["id"] for item in placed], ["sanae"])
 
+    def test_live_scene_uses_runtime_for_even_the_last_resident(self):
+        guest = {"id": "visitor", "name": "小灯", "location_name": "博丽神社"}
+        char = {"character_id": "test_day", "time": {"current_day": 1, "current_hour": 11},
+                "npc_runtime": {"小灯": {"temporary_location": "人间之里", "until_hour": 12}}}
+        self.assertFalse(place_scheduled_npcs([guest], "博丽神社", 11, [guest], char))
+        placed, = place_scheduled_npcs([guest], "人间之里", 11, [], char)
+        self.assertEqual(placed["schedule_status"], "临时外出")
+        char["time"]["current_hour"] = 13
+        returned, = place_scheduled_npcs([guest], "博丽神社", 13, [guest], char)
+        self.assertEqual(returned["id"], "visitor")
+
     def test_all_schedules_are_read_once_without_modifying_caller_or_cache(self):
         roster = list(npc_registry()[0].values())
         self.assertEqual(len(roster), 94)

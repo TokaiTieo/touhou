@@ -218,43 +218,43 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
     return LOCATION_ALIASES.get(location, location), note
 
 
-def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matches: list = None, character: dict = None) -> list:
+def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matches: list = None,
+                         character: dict = None, *, scene_ids=()) -> list:
+    """A live scene may be empty. Only the save-independent catalogue falls back to residents."""
     tables = schedule_snapshot()
     npcs = normalize_npcs(npcs, registry=tables.registry)
-    static_matches = normalize_npcs(static_matches or [], registry=tables.registry)
+    scenes = {scene_name}
+    if character:
+        # A region includes its children, but an individual stop has one roster.
+        for key in scene_ids:
+            scenes.update((key, resolve_location_name(key, locations=tables.locations)))
 
     def available(item):
         return not item.get("dead") and item.get("active") is not False
 
     shifts = visits.duties(character)
-    elsewhere = set()
     scheduled = []
     for npc in npcs:
         if not available(npc):
             continue
         default = npc.get("location_name") or npc.get("location_id") or ""
         location, note = scheduled_location(npc.get("name", ""), hour, default, character, tables=tables, shifts=shifts)
-        if location == scene_name:
+        if location in scenes:
             item = dict(npc)
             if note:
                 item["schedule_status"] = note
             scheduled.append(item)
-        elif note in (TRAVELLING_TO_MEET, MEETING_IN_PROGRESS, WALKING_TOGETHER, WAYMARK_VISIT, AT_STALL):
-            elsewhere.add(npc.get("id") or npc.get("name"))
 
-    # Respect fixed appointments even in an otherwise empty scene; the
-    # historical fallback for ordinary schedule metadata still applies.
-    static_matches = [n for n in static_matches if available(n) and (n.get("id") or n.get("name")) not in elsewhere]
-    on_duty = {p["name"] for p in scheduled if p.get("schedule_status") in (WAYMARK_VISIT, AT_STALL)}
-    placed = [dict(npc) for npc in static_matches
-              if npc.get("name") not in tables.schedules and npc.get("name") not in on_duty]
+    residents = [] if character else normalize_npcs(static_matches or [], registry=tables.registry)
+    residents = [npc for npc in residents if available(npc)]
+    placed = [dict(npc) for npc in residents if npc.get("name") not in tables.schedules]
     placed_ids = {npc.get("id") or npc.get("name") for npc in placed}
     for item in scheduled:
         identity = item.get("id") or item.get("name")
         if identity not in placed_ids:
             placed_ids.add(identity)
             placed.append(item)
-    return placed or static_matches
+    return placed or residents
 
 
 def meeting_conflict(character, name, now, ids, hours):
