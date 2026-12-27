@@ -58,6 +58,7 @@ class TravelPlan(SaveCursor):
 
 class TravelRequest(BaseModel):
     plan: Optional[TravelPlan] = None
+    waymark: Optional[str] = Field(default=None, min_length=3, max_length=64)
     character_id: str = Field(..., min_length=1, max_length=128)
     target_scene: Optional[str] = Field(default=None, max_length=128)
     scene: Optional[str] = Field(default=None, max_length=128)
@@ -70,6 +71,8 @@ class TravelRequest(BaseModel):
         if not dest:
             raise ValueError("缺少 target_scene")
         self.target_scene = dest
+        if self.waymark is not None and (not self.plan or not self.operation_id or not self.operation_id.strip()):
+            raise ValueError("请先看过新路的费用和抵达时间。")
         return self
 
 

@@ -15,7 +15,8 @@ from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
-from backend.services.waymarks import marks as scenery
+from backend.services.waymarks import marks as scenery, travel as roads
+from backend.services.waymarks.presentation import summary as way_summary
 from backend.services.world_economy_service import preview_travel
 
 
@@ -89,11 +90,11 @@ def travel_atlas(character, catalog):
     meetings = _meetings(character)
     entered = character.get("unlocked_locations") or {}
     marks = scenery.places(character)
-    places = []
-    for item in catalog["locations"]:
-        scene = item["name"]
-        estimate = preview_travel(character, scene, marks=marks)
-        discovery = scenery.projected_discovery(character, current, scene)
+    links = roads.routes(character)
+    from_here = {(r["b"] if r["a"] == current else r["a"]): r for r in links if current in (r["a"], r["b"])}
+
+    def forecast(scene, via=None):
+        estimate = preview_travel(character, scene, marks=marks, waymark=via)
         when = (estimate.get("arrival_day", day), estimate.get("arrival_hour", hour))
         if when not in by_arrival:
             by_arrival[when] = _schedule(character, roster, tables, *when, departing=True)
@@ -103,17 +104,29 @@ def travel_atlas(character, catalog):
             {**event, "late": event["remaining"] * 60 < estimate["minutes"]}
             for event in meetings.get(scene, [])
         ]
-        places.append({
-            **item, **estimate, "visited": scene == current or _entered(entered, item),
-            "expected": expected, "leaving": [n for n in present.get(scene, []) if n not in expected],
-            "activities": activities.get(scene, []), "meetings": appointments,
+        return {
+            **estimate, "expected": expected, "leaving": [n for n in present.get(scene, []) if n not in expected],
+            "meetings": appointments, **({"together": companions[0]} if companions else {}),
+        }
+
+    places = []
+    for item in catalog["locations"]:
+        scene = item["name"]
+        discovery = scenery.projected_discovery(character, current, scene)
+        place = {
+            **item, **forecast(scene), "visited": scene == current or _entered(entered, item),
+            "activities": activities.get(scene, []),
             **({"landmark": marks[scene].sign()} if scene in marks else {}),
             **({"discovery": True} if discovery else {}),
-            **({"together": companions[0]} if companions else {}),
-        })
+        }
+        if scene in from_here:
+            link = from_here[scene]
+            place["shortcut"] = {**forecast(scene, link["id"]), "link": link}
+        places.append(place)
     return {
         "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),
+        "waymarks": way_summary(character, marks), "roads": links,
         "kites": kite_summary(character),
         "outings": walk_summary(character), "press": press_summary(character), "photo_calls": photo_calls(character),
         "lantern": lantern_summary(character), "soundwalk": sound_summary(character),

@@ -58,6 +58,8 @@ def _row(character, book, mark, people, active):
         if "link" in rec:
             link = rec["link"]
             item["link"] = {**link, **folding.MODES[link["mode"]]}
+            if "first" in rec:
+                item.update(first=rec["first"], news=road.news)
         else:
             item["diagram"] = folding.diagram(mark.id, rec["pick"])
     else:

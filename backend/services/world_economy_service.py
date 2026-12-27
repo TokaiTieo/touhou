@@ -8,11 +8,11 @@ from typing import Any, Dict, List, Optional
 
 from backend.services.inventory_rules import has_free_slot, slot_limit
 from backend.services.outings.rules import rest_stop
-from backend.services.waymarks import marks as scenery
+from backend.services.waymarks import marks as scenery, travel as roads
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
-from backend.services.turn_service import advance_character_clock, get_current_day, get_current_hour
+from backend.services.turn_service import advance_character_clock, format_time_cost, get_current_day, get_current_hour
 from backend.utils.numbers import safe_float
 
 logger = logging.getLogger(__name__)
@@ -1118,9 +1118,10 @@ def travel_hours(origin: str, target: str) -> float:
     return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
 
 
-def _apply_travel_cost(character, target, time_cost, marks):
+def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
     """Clock and direct travel effects, shared by the preview and actual trip."""
-    same_region = time_cost == 0.5
+    origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
+    same_region = travel_hours(origin, target) == 0.5
 
     new_day, new_hour = _advance_character_time(character, time_cost)
 
@@ -1131,10 +1132,11 @@ def _apply_travel_cost(character, target, time_cost, marks):
     weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
     base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
     fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
-    stop = rest_stop(character, target)
+    if sheltered:
+        fatigue_cost = 0
+    stop = rest_stop(character, target) if not sheltered else ""
     if stop:
         fatigue_cost = max(0, fatigue_cost - 1)
-    origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
     help_at = scenery.way_help(marks, origin, target) if fatigue_cost else ""
     if help_at:
         # Only claim savings the player can actually see, including the fatigue cap.
@@ -1149,7 +1151,9 @@ def _apply_travel_cost(character, target, time_cost, marks):
     full_moon = is_full_moon_day(new_day)
     danger_note = ""
     pollution_delta = 0.0
-    if period == "night" and target in HIGH_DANGER_SCENES and not character.get("gm_mode"):
+    if sheltered and period == "night" and target in HIGH_DANGER_SCENES:
+        danger_note = "沿途有遮荫的结界，走夜路没有沾上污染。"
+    elif period == "night" and target in HIGH_DANGER_SCENES and not character.get("gm_mode"):
         if safe_float(state.get("结界共鸣"), 35.0) < 60:
             pollution_delta = _add_player_stat(character, "异变污染", 2, 100)
             danger_note = f"夜色深沉，{target}一带妖气翻涌，异变污染微增。"
@@ -1167,17 +1171,19 @@ def _apply_travel_cost(character, target, time_cost, marks):
     }
 
 
-def preview_travel(character, target, *, marks=None):
+def preview_travel(character, target, *, marks=None, waymark=None):
     """Project direct arrival costs without running any world events or touching the save."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
-    hours = travel_hours(origin, target) if target else 0
+    link = roads.find(character, waymark, origin, target) if waymark is not None else None
+    hours = link["minutes"] / 60 if link else (travel_hours(origin, target) if target else 0)
     if not hours:
         return {"minutes": 0, "fatigue": 0, "pollution": 0}
     # Only the clock, player stats and derived status are mutable here.
     projected = {**character, "time": dict(character.get("time") or {}),
                  "player_state": dict(character.get("player_state") or {}),
                  "status": dict(character.get("status") or {})}
-    direct = _apply_travel_cost(projected, target, hours, scenery.places(character) if marks is None else marks)
+    direct = _apply_travel_cost(projected, target, hours, scenery.places(character) if marks is None else marks,
+                                sheltered=bool(link and link["mode"] == "shade"))
     return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
             "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
             "arrival_hour": get_current_hour(projected),
@@ -1234,6 +1240,7 @@ def perform_travel(
     target_scene: str,
     tasks_data: Optional[Dict] = None,
     retreat_duel: bool = True,
+    waymark: str | None = None,
 ) -> Dict[str, Any]:
     """Non-blocking Gensokyo travel with duel disengage, time/fatigue cost, and world/incident sync."""
     target = str(target_scene or "").strip()
@@ -1243,6 +1250,7 @@ def perform_travel(
     if status.get("is_dead"):
         raise ValueError("角色当前处于昏迷/死亡状态，请先执行救护休养或回溯历史后再行旅")
     origin = str(status.get("current_scene") or "博丽神社")
+    link = roads.find(character, waymark, origin, target) if waymark is not None else None
     if origin == target:
         hour = get_current_hour(character, default=8.0)
         day = get_current_day(character, default=1)
@@ -1264,16 +1272,16 @@ def perform_travel(
     active_duel = character.get("active_duel")
     retreat_note = ""
     if isinstance(active_duel, dict) and active_duel.get("status") == "active":
-        if not retreat_duel:
+        if link or not retreat_duel:
             raise ValueError("当前正处于符卡对决中，请先结束对决或选择停战撤离后再移动")
         opponent = str(active_duel.get("opponent") or "对手")
         character["active_duel"] = None
         character["duel_preparation"] = None
         retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
-    time_cost = travel_hours(origin, target)
+    time_cost = link["minutes"] / 60 if link else travel_hours(origin, target)
     marks = scenery.places(character)
-    impact = _apply_travel_cost(character, target, time_cost, marks)
+    impact = _apply_travel_cost(character, target, time_cost, marks, sheltered=bool(link and link["mode"] == "shade"))
     period = impact["period"]
     festival = active_festival_for_day(get_current_day(character))
 
@@ -1296,14 +1304,21 @@ def perform_travel(
     except Exception:
         logger.warning("Travel world simulation sync failed for %s", target, exc_info=True)
 
-    time_label = "30分钟" if time_cost < 1 else "1小时"
+    time_label = format_time_cost(time_cost)
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
     travel_note = f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）"
     if impact.get("rest_stop"):
         travel_note += f"\n〔歇脚〕又见「{impact['rest_stop']}」。"
     if festival and festival.get("scene") == target:
         travel_note += f" · 今日恰逢「{festival['title']}」"
-    opened = scenery.discover(character, origin, target)
+    if link:
+        news = roads.arrive(character, waymark, target)
+        impact["via"] = link
+        travel_note += f"\n〔{link['label']}〕途经「{link['title']}」。"
+        if news:
+            travel_note += f"\n〔第一趟〕{news}"
+            impact["first_crossing"] = news
+    opened = None if link else scenery.discover(character, origin, target)
     if opened:
         travel_note += f"\n〔新风物〕{opened.view.title}。{opened.view.detail}"
     elif target in marks:

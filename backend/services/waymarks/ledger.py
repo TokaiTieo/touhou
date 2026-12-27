@@ -35,20 +35,26 @@ def _meeting(item, start):
             and isinstance(item["scene"], str) and 0 < len(item["scene"].strip()) <= 128)
 
 
-def valid_record(rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link"}
+def valid_record(ref, rec):
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
         return False
     if "met" not in rec:
-        return "link" not in rec
+        return "link" not in rec and "first" not in rec
     if not _meeting(rec["met"], rec["at"]):
         return False
     if "link" not in rec:
-        return True
+        return "first" not in rec
     link = rec["link"]
-    return (isinstance(link, dict) and set(link) == {"mode", "at"}
-            and isinstance(link["mode"], str) and link["mode"] in MODES
-            and _hour(link["at"]) and link["at"] >= rec["met"]["at"])
+    if (not isinstance(link, dict) or set(link) != {"mode", "at"}
+            or not isinstance(link["mode"], str) or link["mode"] not in MODES
+            or not _hour(link["at"]) or link["at"] < rec["met"]["at"]):
+        return False
+    if "first" not in rec:
+        return True
+    mark = KNOWN[ref]
+    return (_meeting(rec["first"], link["at"])
+            and rec["first"]["scene"] in (mark.scene, route(mark, rec["pick"]).destination))
 
 
 def read(character):
@@ -60,7 +66,7 @@ def read(character):
         raise ValueError(DAMAGED)
     seen = set()
     for ref, rec in book.items():
-        if ref not in KNOWN or not valid_record(rec):
+        if ref not in KNOWN or not valid_record(ref, rec):
             raise ValueError(DAMAGED)
         guest = route(KNOWN[ref], rec["pick"]).guest
         if guest in seen:
@@ -83,4 +89,6 @@ def stage(rec):
         return "choose"
     if "met" not in rec:
         return "seek"
+    if "first" in rec:
+        return "open"
     return "ride" if "link" in rec else "fold"

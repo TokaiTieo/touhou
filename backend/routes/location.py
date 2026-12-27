@@ -402,6 +402,8 @@ async def travel_to_location(request: TravelRequest):
     character_id = request.character_id.strip()
     target_scene = str(request.target_scene or "").strip()
     fingerprint = {"command": "travel", "character_id": character_id, "target_scene": target_scene}
+    if request.waymark is not None:
+        fingerprint["waymark"] = request.waymark
     if request.plan:
         fingerprint.update(plan=request.plan.model_dump(), retreat_duel=request.retreat_duel)
     elif not request.retreat_duel:
@@ -419,6 +421,7 @@ async def travel_to_location(request: TravelRequest):
                 target_scene,
                 tasks_data=tasks,
                 retreat_duel=request.retreat_duel,
+                waymark=request.waymark,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
