@@ -56,7 +56,7 @@ export function useWaymarks() {
         if (locked.value) return;
         if (panel === 'road' && id) key.value = id;
         if (panel === 'market') fair.value = id;
-        if (panel === 'album') focus.value = id;
+        if (panel === 'album' || panel === 'tea') focus.value = id;
         drawer.value = false;
         tab.value = panel;
         note.value = error.value = '';
@@ -65,7 +65,7 @@ export function useWaymarks() {
     }
     function map(payload = {}) {
         if (locked.value || !active()) return;
-        const back = { tab: tab.value, key: key.value, fair: fair.value, paper: request.paper, seek: payload.seek };
+        const back = { tab: tab.value, key: key.value, fair: fair.value, paper: request.paper, seek: payload.seek || (tab.value === 'tea' ? focus.value : '') };
         openAppModal('atlas', { ...payload, waybook: back });
     }
 
@@ -112,16 +112,20 @@ export function useWaymarks() {
                 tab.value = 'market';
                 fair.value = body.key;
             }
+            if (body.command === 'share') {
+                tab.value = 'tea';
+                key.value = focus.value = body.key;
+            }
             if (data.page.revision !== data.receipt.revision) {
                 note.value = '上次的选择已经记下。这里显示最新进度。';
             } else {
-                note.value = body.command === 'wait'
+                note.value = ['wait','tea'].includes(body.command)
                     ? data.receipt.entry.content.replace(/^〔[^〕]+〕/, '') : data.receipt.note;
             }
-            if (['wait', 'pair'].includes(body.command)) {
+            if (['wait', 'pair', 'tea', 'share'].includes(body.command)) {
                 await Promise.allSettled([refreshNPCList(), refreshTasksPanel()]);
             }
-            playSfx(['visit', 'join', 'stamp'].includes(body.command) ? 'bell' : 'page');
+            playSfx(['visit', 'join', 'stamp', 'share'].includes(body.command) ? 'bell' : 'page');
         } catch (err) {
             if (!active()) return;
             if (err.status && err.status < 500) {

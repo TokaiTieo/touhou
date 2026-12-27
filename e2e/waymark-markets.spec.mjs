@@ -91,6 +91,11 @@ test.describe('two towns and a shared stall', () => {
         await move(page,'stamp').tap();
         await expect(book(page).locator('.wm-print')).toContainText('爪子');
         await snapshot(page,'market-print');
+        await move(page,'market-tea').tap();
+        await expect(book(page).locator('[data-friend]')).toHaveCount(2);
+        await snapshot(page,'tea-fair');
+        await button(page,'两地小集').tap();
+        await expect(book(page).locator('.wm-print')).toContainText('爪子');
         const fair = (await account(page)).markets[0];
         expect(fair.stamped).toBe(true);
         expect([fair.shift.day,fair.shift.start,fair.next.day,fair.next.start]).toEqual([4,16,5,8]);

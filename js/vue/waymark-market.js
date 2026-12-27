@@ -73,6 +73,8 @@ export const WaymarkMarket = defineComponent({
                         <h3>两人到齐时，去收一枚合印</h3>
                         <p>往后赶上她们开集，凭印就能搭赶集车，去时不加疲劳。</p>
                     </div>
+                    <button v-if="market.stamped" class="lt-secondary" data-move="market-tea" :disabled="disabled"
+                        @click="$emit('select','tea',market.key)">和摊主分茶 · 看茶席 ›</button>
                     <WaitForShift :shift="market.shift" :plan="market.wait" :page="page" :owner="owner"
                             :id="market.key" :label="market.guests.join('和')" :disabled="disabled"
                             @map="$emit('map', {...$event,waybook:{tab:'market',fair:market.key}})" @act="$emit('act',$event)">

@@ -6,13 +6,14 @@ import { WaymarkRoad } from './waymark-road.js';
 import { WaymarkMarket } from './waymark-market.js';
 import { WaymarkGuide } from './waymark-guide.js';
 import { WaymarkPrint } from './waymark-print.js';
+import { WaymarkTea } from './waymark-tea.js';
 import { WaymarkAlbum } from './waymark-album.js';
 
 const titles = { choose: '待指路', seek: '找人', fold: '折页图', ride: '试走', open: '再会', kept: '已重逢' };
 
 export const WaymarkDialog = defineComponent({
     name: 'WaymarkDialog',
-    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum },
+    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum, WaymarkTea },
     setup() {
         const session = useWaymarks();
         const { page, tab, current, drawer, dialog, select } = session;
@@ -51,6 +52,7 @@ export const WaymarkDialog = defineComponent({
                         <button :aria-pressed="tab==='guide' && !drawer" @click="select('guide')" :disabled="locked">寻迹</button>
                         <button :aria-pressed="tab==='album' && !drawer" @click="select('album')" :disabled="locked">画册</button>
                         <button :aria-pressed="tab==='market' && !drawer" @click="select('market')" :disabled="locked">两地小集</button>
+                        <button :aria-pressed="tab==='tea' && !drawer" @click="select('tea')" :disabled="locked">歇脚</button>
                         <small>{{ page.current }}</small>
                     </nav>
                     <aside class="wm-index" aria-label="沿途记录">
@@ -68,6 +70,10 @@ export const WaymarkDialog = defineComponent({
                         <button class="wm-jump" :aria-pressed="tab==='market'" :disabled="locked" @click="select('market')">
                             <i aria-hidden="true">集</i><span>两地小集<small>{{ page.markets.length ? '已约 ' + page.markets.length + ' 摊' :
                                 page.summary?.pairable ? '可以邀约了' : '重逢后一起摆摊' }}</small></span><b>›</b>
+                        </button>
+                        <button class="wm-jump" :aria-pressed="tab==='tea'" :disabled="locked" @click="select('tea')">
+                            <i aria-hidden="true">茶</i><span>歇脚分茶<small>{{ page.tea?.friends.length && !page.tea?.blocked ? '有人想和你喝一杯' :
+                                page.summary?.tables?.some(t=>!t.opened) ? '茶箱还在身上' : page.tea ? page.tea.blocked ? '查看茶席与约定' : '今日还有一壶茶' : '沿途茶席与约定' }}</small></span><b>›</b>
                         </button>
                         <h3>沿途<span>{{ chapters.length }}</span></h3>
                         <div class="wm-stops" v-if="chapters.length">
@@ -94,6 +100,8 @@ export const WaymarkDialog = defineComponent({
                         <p v-else-if="note" class="wm-notice" role="status">{{ note }}</p>
                         <WaymarkMarket v-if="tab==='market'" :key="page.revision + ':' + fair" :fair="fair"
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
+                        <WaymarkTea v-else-if="tab==='tea'" :key="page.revision" :page="page" :focus="focus"
+                                :owner="owner" :disabled="locked || !!reason" @map="map" @act="act" @select="select"/>
                         <WaymarkRoad v-else-if="current && tab==='road'" :key="current.id+':'+page.revision" :item="current"
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
                         <WaymarkAlbum v-else-if="tab==='album'" :page="page" :focus="focus || key" :disabled="locked || !!reason"

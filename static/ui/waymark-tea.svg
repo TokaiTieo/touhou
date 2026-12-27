@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 162" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="135" cy="132" rx="119" ry="16" fill="#0d171b" opacity=".5"/>
+  <g transform="translate(7 -4)" stroke="#e9c582" stroke-width="3">
+    <path d="M86 83C41 -16 212 -8 162 81" stroke="#5d321d" stroke-width="11"/>
+    <path d="M86 83C41 -16 212 -8 162 81" stroke-width="5"/>
+    <path d="M88 31l8 12m-2 -16l8 12m-2 -15l8 12m-2 -14l8 12m0 -14l8 12m0 -13l8 12m0 -12l8 12m1 -10l8 12m1 -8l6 11" stroke="#f6dc9d" stroke-width="2"/>
+    <path d="M78 91Q49 91 37 61l-20 2c28 17 16 48 62 52" fill="#124944"/>
+    <path d="M72 121Q41 96 86 66h81q45 33 8 59c-16 12-82 12-103-4z" fill="#174e47"/>
+    <path d="M64 99q54 13 124-1m-115 24q39 14 101 2" stroke-width="1.5"/>
+    <path d="M83 66Q122 36 169 65l3 6q-42 9-92 0z" fill="#b44c29"/>
+    <ellipse cx="126" cy="52" rx="9" ry="5" fill="#d19a45"/>
+    <g stroke-width="1.7">
+      <path d="M113 113q18-24 45-30M125 100Q100 99 98 81q21 0 27 19m14-10q-1 12 24 2-10-6-24-2" fill="#d2c890"/>
+      <path d="M173 80q13 7 12 16" stroke="#b3e2c8"/>
+    </g>
+  </g>
+  <defs>
+    <g id="cup" stroke="#f6e1af" stroke-width="2">
+      <ellipse cx="0" cy="22" rx="26" ry="4" fill="#814732" stroke="#dc9b58"/>
+      <path d="M-21 0q3 31 34 20l8-20" fill="#efe4c8"/>
+      <ellipse rx="21" ry="5" fill="#985330" stroke-width="3"/>
+      <path d="M-18 9q12 8 35 2" stroke="#33736a" fill="none"/>
+      <path d="M-4-13C-20-27 13-28-5-44M7-18c-4-5 7-9 2-17" stroke-width="2.5"/>
+    </g>
+  </defs>
+  <use href="#cup" x="62" y="115"/><use href="#cup" x="204" y="110"/>
+  <path d="m104 139 29-23q10 25-29 23m1 1q27 18 47-4-28-8-47 4" fill="#a9b978" stroke="#f9df96" stroke-width="1.3"/>
+  <path d="m105 138 21-15m-13 17 26-1" stroke="#304f40" stroke-width="1.5"/>
+</svg>

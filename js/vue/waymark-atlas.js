@@ -12,6 +12,8 @@ export const WaymarkAtlas = defineComponent({
         const next = computed(() => props.seek && props.place.here &&
             props.atlas.locations.find(p => p.name === props.seek && p.discovery));
         const companion = computed(() => props.normal.alternate?.link);
+        const parcel = computed(() => props.place.here && props.back?.tab === 'tea' &&
+            props.place.roads.find(r => r.id === props.back.seek && r.table?.from === props.place.name && !r.table.opened));
         const localRoads = computed(() => props.place.here ? props.place.roads : []);
         function onMap(road) {
             const other = road.a === props.place.name ? road.b : road.a;
@@ -23,7 +25,7 @@ export const WaymarkAtlas = defineComponent({
         function shift(s) {
             return '第 ' + s.day + ' 天 ' + s.start + '–' + s.end + ' 时';
         }
-        return { next, companion, localRoads, onMap, read, clock, cost, shift };
+        return { next, parcel, companion, localRoads, onMap, read, clock, cost, shift };
     },
     template: `
         <div class="at-way">
@@ -45,14 +47,31 @@ export const WaymarkAtlas = defineComponent({
             <button class="at-way-go" v-if="next" :disabled="disabled" data-next="seek" @click="$emit('next',next.name)">
                 已到起点 · 下一程去{{ next.name }} ›
             </button>
+            <button class="at-way-go" v-else-if="parcel" :disabled="disabled" data-next="send-tea"
+                    @click="$emit('next',parcel.table.scene,parcel.id)">
+                走{{ parcel.title }}送茶到{{ parcel.table.scene }} ›
+            </button>
             <button class="at-way-go" v-else-if="back && back.tab !== 'guide' && place.here"
                     :disabled="disabled" data-next="back" @click="read(back)">
-                {{ back.tab === 'market' ? '看看两地小集' : back.tab === 'album' ? '翻回画册' : '翻回这段路' }} ›
+                {{ back.tab === 'tea' ? '翻回歇脚分茶' : back.tab === 'market' ? '看看两地小集' : back.tab === 'album' ? '翻回画册' : '翻回这段路' }} ›
             </button>
             <p v-if="place.market_lift" class="at-ink">赶集车 · 凭{{ place.market_lift }}的合印，旅途不添疲劳。</p>
             <p v-if="place.way_help" class="at-ink">{{ place.way_help }} · 已少计 {{ place.way_saved }} 点旅途疲劳</p>
             <p v-if="place.discovery" class="at-ink">初见 · 从{{ atlas.current }}走普通路抵达，会留下这里的风物。先走的方向决定今后的风景。</p>
             <p v-if="place.via && normal.discovery" class="at-ink">这条路绕过了初见的地点。想寻迹，请走普通路。</p>
+            <template v-for="t in place.tables" :key="'tea-'+t.id">
+                <p v-if="!t.opened && place.via === t.id" class="at-ink" data-tea="arrive">
+                    正在送茶 · 这趟抵达后，{{ t.guest }}的{{ t.name }}就会开张。</p>
+                <button v-else-if="!t.opened && companion?.id===t.id" class="at-way-tag" :disabled="disabled" data-tea="switch"
+                        @click="$emit('via',t.id)">普通路送不到 · 改走{{ t.title }}送茶 ›</button>
+                <button v-else class="at-way-tag" :disabled="disabled" data-tea="book" @click="read({tab:'tea',key:t.id,seek:t.id})">
+                    <strong>{{ t.guest }}的{{ t.name }}</strong>
+                    <span v-if="t.opened">每壶上限　疲劳 −{{ t.fatigue }}{{ t.pollution ? '　污染 −' + t.pollution : '' }} ›</span>
+                    <span v-else>要从{{ t.from }}送来 ›</span>
+                </button>
+            </template>
+            <button v-if="place.here && place.landmark && !place.tables.some(t=>t.opened)" class="at-way-tag"
+                    :disabled="disabled" @click="read({tab:'tea',key:place.landmark.id})">当地茶点 · 歇脚半小时 ›</button>
             <button v-for="name in place.delivery" :key="name" class="at-way-tag" :disabled="disabled" @click="read({guest:name})">
                 递草图 · {{ name }}{{ place.here ? '就在此处' : '可能在这里' }} ›
             </button>

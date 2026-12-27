@@ -202,7 +202,20 @@ export const WaymarkRoad = defineComponent({
                                 </div>
                                 <button class="lt-primary" :disabled="disabled" data-move="market" @click="$emit('select','market',item.paired || item.id)">两地小集 ›</button>
                             </div>
-                            <p v-if="!item.paired" class="wm-meta">每天 {{ item.shift.start }}–{{ item.shift.end }} 时，她会回来照看{{ item.scene }}的路口。</p>
+                            <div v-if="item.table || item.tea_shift" class="wm-tea-row">
+                                <div v-if="item.table">
+                                    <small>与{{ road.guest }}分茶 · {{ when(item.table.at) }}</small>
+                                    <h3>{{ item.table.opened ? item.table.scene + '的' + item.table.name : '从' + item.table.from + '送茶到' + item.table.scene }}</h3>
+                                    <p v-if="item.table.opened">{{ item.table.outcome }}</p>
+                                    <p v-else>「{{ item.table.offer }}」</p>
+                                </div>
+                                <div v-else>
+                                    <small>路上的第二杯 · {{ item.tea_shift.scene }} · 第 {{ item.tea_shift.day }} 天　{{ item.tea_shift.start }}–{{ item.tea_shift.end }} 时</small>
+                                    <p>趁{{ item.paired ? '两位都在摊前' : '她在路口值守' }}，分一壶茶，一起留个歇脚的地方。</p>
+                                </div>
+                                <button class="lt-secondary" :disabled="disabled" data-move="to-tea" @click="$emit('select','tea',item.id)">
+                                    {{ !item.table ? '去分茶' : item.table.opened ? '看茶席' : '去送茶' }} ›</button>
+                            </div>
                         </template>
                         <details class="wm-memory">
                             <summary>翻看原来的草图</summary>

@@ -1,0 +1,83 @@
+.wm-kettle {
+    position:relative; isolation:isolate; display:flex; align-items:center; justify-content:space-between;
+    gap:1rem; padding:1rem clamp(1rem,4vw,2.3rem); min-height:150px; background:var(--wm-night);
+    color:#fff6db; border-bottom:3px solid var(--wm-thread);
+}
+.wm-kettle::after {
+    content:""; position:absolute; inset:8px; border:1px solid #cfb78366; pointer-events:none;
+}
+.wm-kettle img:first-child, .wm-twocups img {
+    position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover;
+}
+.wm-kettle::before {
+    content:""; position:absolute; inset:0; z-index:-1;
+    background:linear-gradient(103deg,#0b272afa 3%,#0b272abc 56%,#1b2e2f88);
+}
+.wm-kettle img:last-child { width:30%; max-width:208px; filter:drop-shadow(0 2px 6px #071419ba); }
+.wm-kettle h2 { font-size:clamp(1.48rem,3vw,2.12rem); margin:.36rem 0; letter-spacing:.08em; }
+.wm-kettle small { color:#ffdc91; letter-spacing:.075em; }
+.wm-kettle p { color:#f3eddd; font-size:.92rem; }
+.wm-tea-row,.wm-friend header {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.9rem;
+}
+.wm-tea-row { border-block:1px solid var(--lt-crease); padding-block:.8rem; }
+.wm-tea-row > div { flex:1 1 160px; }
+.wm-tea-row small,.wm-tea .wm-leaf small { color:var(--lt-dim); font-size:.86rem; }
+.wm-scroll .wm-tea-row h3 { font-size:1.18rem; margin-top:.2rem; }
+.wm-tea-row strong { color:var(--lt-green); }
+.wm-tea-row button { flex:none; }
+.wm-tea .wm-leaf .wm-time-note { margin-top:.44rem; color:var(--lt-seal); }
+.wm-friend,.wm-parcel,.wm-tea-stops,.wm-tea-lead { display:grid; gap:.75rem; min-width:0; }
+.wm-friend header { justify-content:flex-start; }
+.wm-friend .lt-portrait { width:55px; flex:none; }
+.wm-friend h3 { color:var(--lt-green); }
+.wm-twocups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.wm-twocups button {
+    position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:flex-end;
+    gap:.28rem; background:var(--wm-night); color:#fff9e9; text-align:left;
+    padding:1.14rem; border-radius:3px; overflow:hidden; min-height:162px;
+    outline:1px solid #edd6a866; outline-offset:-6px;
+}
+.wm-twocups img { transition:transform .35s ease; }
+.wm-twocups button::before {
+    content:""; position:absolute; inset:0; z-index:-1;
+    background:linear-gradient(0deg,#3b1b13f5 0%,#3b1b13ae 63%,#331b1411);
+}
+.wm-twocups button+button::before { background:linear-gradient(0deg,#0a2f32fa 0%,#092a32bb 62%,#071a2311); }
+.wm-twocups button:enabled:is(:focus-visible,:hover) { outline:2px solid #ffe7a7; }
+.wm-twocups button:enabled:hover img { transform:scale(1.04); }
+.wm-tea .wm-leaf .wm-twocups small { color:#ffdf97; letter-spacing:.1em; }
+.wm-twocups button > b { font:700 1.47rem/1.4 var(--font-display); }
+.wm-twocups .wm-rates { display:flex; flex-wrap:wrap; gap:.1rem .68rem; font-size:.9rem; }
+.wm-rates > :is(i,b) { white-space:nowrap; font:inherit; }
+.wm-rates i { color:#fbe8bf; }
+.wm-tea-used { color:var(--lt-green); }
+.wm-parcel { padding:1.2rem; border:1px solid var(--lt-crease); border-left:3px solid var(--lt-green); background:var(--lt-wash); }
+.wm-parcel h3 { color:var(--lt-green); }
+.wm-parcel > button,.wm-tea-lead > button { justify-self:start; }
+.wm-tea-stops .wm-parcel { border-left-color:var(--lt-seal); }
+.wm-brew-later .wm-tea-next { margin-top:.6rem; }
+@media (max-width:600px) {
+    .wm-tabs { gap:2px; padding:3px .32rem; justify-content:space-between; }
+    .wm-tabs button { padding:0 .44rem; flex:1 0 auto; }
+    .wm-tabs small { display:none; }
+    .wm-kettle { min-height:130px; padding:1.2rem; gap:.35rem; }
+    .wm-kettle img:last-child { width:28%; }
+    .wm-kettle p { font-size:.85rem; }
+    .wm-twocups { gap:.55rem; }
+    .wm-twocups button { min-height:140px; padding:.9rem; }
+    .wm-twocups .wm-rates { font-size:.83rem; gap:.05rem .32rem; }
+    .wm-twocups .wm-rates i { flex-basis:100%; }
+    .wm-twocups button > b { font-size:1.2rem; }
+    .wm-tea-row { gap:.48rem .84rem; }
+    .wm-tea-row > div { flex:1 1 100%; }
+    .wm-parcel { padding:.95rem; }
+}
+@media (max-width:365px) {
+    .wm-tabs button { padding:0 .22rem; font-size:.86rem; }
+    .wm-twocups { grid-template-columns:minmax(0,1fr); }
+    .wm-twocups button { min-height:104px; gap:.15rem; }
+    .wm-kettle { padding-inline:1rem; }
+    .wm-kettle h2 { font-size:1.29rem; }
+}
+@media (prefers-reduced-motion:reduce) { .wm-twocups img { transition:none; } }

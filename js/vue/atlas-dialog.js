@@ -207,7 +207,9 @@ export const AtlasDialog = defineComponent({
                 scrollGameChatToBottom();
                 await read(place.name);
                 const result = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
-                notice.value = news ? result + '。第一趟 · ' + news : result;
+                const delivered = response?.travel?.tea_opened;
+                notice.value = delivered ? result + '。茶席开张 · ' + delivered.outcome :
+                    news ? result + '。第一趟 · ' + news : result;
             } catch (err) {
                 if (!active()) return;
                 // A lost response may already have changed the world. Reopen

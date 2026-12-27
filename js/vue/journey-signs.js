@@ -150,6 +150,13 @@ export function fieldPlans(session, people, duration) {
         add(scene === row.scene ? here : later, '重逢', row.guest + ' · ' + row.scene + ' ' + row.start + '–' + row.end + ' 时',
             '看值守', 'waymarks', { key:row.id });
     }
+    for (const t of ways?.tables || []) {
+        if (!t.opened) add(t.from === scene ? here : route, '送茶', t.guest + ' · ' + t.from + ' → ' + t.scene,
+            '看茶箱', 'waymarks', { tab:'tea', key:t.id, seek:t.id });
+    }
+    if (ways?.local || ways?.tables?.some(t=> t.opened && t.scene === scene)) {
+        add(here, '歇脚', scene + ' · 每天一壶', '看茶席', 'waymarks', { tab:'tea' });
+    }
     if (ways?.pairable) add(here, '小集', '可约两位熟人一起摆摊', '合摊', 'waymarks', {tab:'market'});
     for (const row of ways?.markets || []) {
         if (row.stamped) continue;

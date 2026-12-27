@@ -48,6 +48,7 @@
 }
 .at-shell .at-way-go { color: var(--lt-seal); border-color: currentColor; font-weight: bold; }
 .at-shell .at-way-tag:hover { border-color: var(--lt-green); }
+.at-way-tag[data-tea="book"] span { display:block; margin-top:2px; font-size:.82rem; }
 .at-way-place span { margin-left: .6em; }
 .at-way-place small { display: block; color: var(--lt-dim); margin-top: 4px; font-size: .84rem; }
 .at-way-tracks { display: grid; gap: 6px; }

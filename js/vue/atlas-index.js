@@ -22,7 +22,9 @@ function markStops(data, place, fare, roads) {
     for (const m of markets) story.signs.push('小集 · 第 ' + m.shift.day + ' 天 ' + m.shift.start + ' 时');
     if (place.landmark) story.signs.push('风物 · ' + place.landmark.title);
     for (const road of roads) story.signs.push(road.label + ' · ' + road.title);
-    return { ...story, delivery, reunions, markets };
+    const tables = (data.waymarks?.tables || []).filter(t => t.scene === place.name);
+    for (const t of tables) story.signs.push((t.opened ? '茶席' : '送茶') + ' · ' + t.name + ' · ' + t.guest);
+    return { ...story, delivery, reunions, markets, tables };
 }
 
 export function atlasIndex(data) {
