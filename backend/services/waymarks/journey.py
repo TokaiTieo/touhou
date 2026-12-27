@@ -8,7 +8,7 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger, visits
+from backend.services.waymarks import folding, ledger, visits, waiting
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
 
@@ -45,7 +45,7 @@ def _remember(character, mark, road, here, command, conversation, gain):
     return f"{road.guest} · 好感 {change['delta']:+g}" if change["delta"] else "留下共同经历"
 
 
-def settle(character, *, revision, epoch, key, command, pick=None, folds=None):
+def settle(character, *, revision, epoch, key, command, pick=None, folds=None, until=None, tasks=None):
     if revision != character.get("state_revision", 0) or epoch != str(character.get("timeline_epoch") or ""):
         raise StaleMark("途中有了新变化，已为你重查风物志。")
     reason = blocked(character)
@@ -61,7 +61,12 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None):
     note = ""
     if command != "join" and folds is not None:
         raise ValueError("还用不上折页图。")
-    if command == "choose":
+    if command != "wait" and until is not None:
+        raise ValueError("只有确认等候时才需要填时间。")
+    if command == "wait" and pick is None and ledger.stage(old) == "open":
+        detail = waiting.wait(character, tasks, visits.plan(character, book, key), until)
+        updated = old
+    elif command == "choose":
         if here != mark.scene:
             raise ValueError("请先到" + mark.scene + "看一看。")
         if type(pick) is not int or pick not in ledger.available(mark, book):

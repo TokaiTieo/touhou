@@ -1221,15 +1221,21 @@ def _advance_journey_world(character, target, tasks_data, time_cost, action):
     return incident_escalation, met
 
 
-def wait_in_place(character, tasks):
-    """A real half hour passes, with no movement, fatigue refund or travel loot."""
+def wait_step(character, tasks, hours):
+    """Advance one shared waiting tick, without movement, fatigue refund or travel loot."""
     status = character.get("status") or {}
     if status.get("is_dead") or (character.get("active_duel") or {}).get("status") == "active":
         raise ValueError("请先接受救护或结束当前符卡对决，再在此等候。")
     scene = status.get("current_scene") or "博丽神社"
-    _advance_character_time(character, 0.5)
-    escalation, met = _advance_journey_world(character, scene, tasks, 0.5, "在原地等候")
+    _advance_character_time(character, hours)
+    result = _advance_journey_world(character, scene, tasks, hours, "在原地等候")
     ensure_aya_news_edition(character)
+    return result
+
+
+def wait_in_place(character, tasks):
+    escalation, met = wait_step(character, tasks, 0.5)
+    scene = (character.get("status") or {}).get("current_scene") or "博丽神社"
     line = f"在{scene}等了半小时。"
     if met:
         line += "如约见到" + "、".join(met) + "。"

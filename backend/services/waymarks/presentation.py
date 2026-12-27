@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import folding, ledger, marks, visits
+from backend.services.waymarks import folding, ledger, marks, visits, waiting
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.journey import blocked
@@ -70,6 +70,7 @@ def _row(character, book, mark, people, active):
                 if "visit" in rec:
                     item.update(visit=rec["visit"], reunion=road.reunion)
                 else:
+                    item["wait"] = waiting.preview(character, plan)
                     busy = boundary(character, road.guest)
                     duty = False
                     if not busy and plan["active"]:
