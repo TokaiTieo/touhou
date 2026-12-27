@@ -8,7 +8,7 @@ from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
 from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
-from backend.services.waymarks import folding, ledger, market, visits, waiting
+from backend.services.waymarks import folding, ledger, market, marks, tea, visits, waiting
 from backend.services.waymarks.wares import GOODS
 from backend.services.npc_schedule_service import WAYMARK_VISIT, scheduled_location
 from backend.services.world_economy_service import _scene_present_npc_names
@@ -56,7 +56,8 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     here = (character.get("status") or {}).get("current_scene") or "博丽神社"
     now = absolute_hour(character)
     book = ledger.read(character)
-    mark = ledger.index(character, book).get(key)
+    landscape = marks.places(character)
+    mark = ledger.index(character, book, landscape).get(key)
     if not mark:
         raise ValueError("还没有见过这处风物。")
     old = book.get(key)
@@ -67,7 +68,10 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
         raise ValueError("只有确认等候时才需要填时间。")
     if command != "pair" and partner is not None:
         raise ValueError("只有合摊时才能指定搭档。")
-    if command == "wait" and pick is None and old:
+    if command == "tea" and pick is None:
+        detail, note = tea.drink(character, tasks, landscape, here, key)
+        updated = None
+    elif command == "wait" and pick is None and old:
         if ledger.stage(old) == "open":
             plan = visits.plan(character, book, key)
         elif "stall" in old and "stamp" not in old["stall"]:
@@ -127,10 +131,11 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
     else:
         raise ValueError("这一页已经走到了别处，请检查当前的行程。")
 
-    character.setdefault("world_state", {})["waybook"] = {**book, key: updated}
+    if updated is not None:
+        character.setdefault("world_state", {})["waybook"] = {**book, key: updated}
     entry = {
         "message_id": uuid4().hex, "role": "system", "speaker": "系统", "scene": here,
-        "content": f"〔风物 · {mark.scene}〕{detail}" + ("\n" + note if note else ""),
+        "content": f"〔风物 · {here if command == 'tea' else mark.scene}〕{detail}" + ("\n" + note if note else ""),
         "timestamp": datetime.now().isoformat(), "is_dead": False,
     }
     character.setdefault("conversation_history", []).append(entry)
