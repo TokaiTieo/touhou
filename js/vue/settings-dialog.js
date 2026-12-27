@@ -1097,13 +1097,14 @@ export const SettingsDialog = defineComponent({
                         <section class="usage-diagnostics" aria-label="存档导入与导出">
                             <div class="usage-diagnostics__heading">
                                 <strong>快捷存档管理</strong>
-                                <span>支持 PNG / WebP / JSON（V8–V14）</span>
+                                <span>支持 PNG / JSON（V8–V14）</span>
                             </div>
                             <div class="settings-action-row">
                                 <button type="button" class="cancel-btn" :disabled="busy || !hasCharacter" @click="exportSavePng">导出 PNG 角色卡</button>
                                 <button type="button" class="cancel-btn" :disabled="busy || !hasCharacter" @click="exportSaveJson">导出 JSON 存档</button>
                                 <button type="button" class="cancel-btn" :disabled="busy" @click="openImportDialog">导入角色存档</button>
                             </div>
+                            <small>导出文件含个人剧情记录，不含时序节点。请保管原文件，图片压缩会损坏存档。</small>
                             <small v-if="!hasCharacter">进入角色后可直接在此导出当前角色卡。</small>
                         </section>
 

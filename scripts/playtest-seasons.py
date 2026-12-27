@@ -138,6 +138,53 @@ def second_volume(book, press):
     return {"day": journal["day"], "changes": results, "signposts": len(posts)}
 
 
+def portable(book):
+    """Check the real export, including archived dialogue, then move only the imported copy."""
+    from backend import world_manager as storage
+
+    origin = book.cid
+    source = storage.get_characters_dir() / f"{origin}.json"
+    before = source.read_bytes()
+    journal = book.read()
+
+    def export():
+        response = book.client.get("/api/ghost/export_character/" + book.cid, headers=book.headers)
+        book.assertEqual(response.status_code, 200)
+        return response.json()
+
+    payload = export()
+    history = len(payload["conversation_history"])
+    book.assertGreater(history, 400)
+    response = book.client.post("/api/ghost/import_character", headers=book.headers, json={"character_data": payload})
+    book.assertEqual(response.status_code, 200, response.text[:200])
+    book.cid = response.json()["character_id"]
+    book.assertNotEqual(book.cid, origin)
+    try:
+        other = export()
+        for key in ("conversation_history", "world_state", "campaign_state", "npc_memories"):
+            book.assertTrue(other[key] == payload[key], key)
+        for save in (payload, other):
+            for key in ("last_updated", "state_revision"):
+                save["tasks_export"].pop(key, None)
+        book.assertEqual(other["tasks_export"], payload["tasks_export"])
+        imported = book.read()
+        for field in ("rows", "summary", "markets", "album", "tea"):
+            book.assertTrue(journal[field] == imported[field], field)
+        book.assertFalse(book.read("/api/ghost/waymarks/branches")["points"])
+        checkpoint, = storage.inspect_character_snapshots(book.cid)
+        book.assertEqual(checkpoint["history_count"], history)
+        book.assertTrue(checkpoint["recoverable"])
+        book.assertFalse(checkpoint.get("manual"))
+        street = next(r for r in imported["rows"] if r["scene"] == journal["current"] and r.get("post"))
+        book.cross(street["id"], street["route"]["destination"])
+        book.assertNotEqual(book.read()["current"], journal["current"])
+        book.assertTrue(before == source.read_bytes())
+    finally:
+        book.cid = origin
+    book.assertTrue(book.read() == journal)
+    return history
+
+
 def revisit(press, saves, other_id):
     from backend import world_manager as storage
     from tests.integration.test_waymark_market import FairCase
@@ -150,6 +197,7 @@ def revisit(press, saves, other_id):
     first_volume(book)
     day = book.read()["day"]
     report = second_volume(book, press)
+    report["exported_messages"] = portable(book)
     book.assertTrue(untouched == other.read_bytes(), "The other traveller changed")
     book.assertEqual(manual, {r["snapshot_id"] for r in saves.rows() if r.get("manual")})
     return {"first_day_complete": day, "second": report, "roads": 32, "teahouses": 32, "fairs": 10}

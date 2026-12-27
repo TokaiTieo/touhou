@@ -62,8 +62,14 @@ export const CharacterSelection = defineComponent({
             });
         }
 
+        function recordLabel(character) {
+            const name = character.profile?.name || '未命名角色';
+            const note = character.record_note;
+            return note ? name + '（' + note + '）' : name;
+        }
+
         async function removeCharacter(character) {
-            if (!window.confirm(`确定删除「${character.profile?.name || '未命名角色'}」吗？`)) return;
+            if (!window.confirm(`确定删除「${recordLabel(character)}」吗？`)) return;
             busyId.value = character.character_id;
             try {
                 await deleteCharacter(character.character_id);
@@ -156,7 +162,7 @@ export const CharacterSelection = defineComponent({
         async function restore(item, asBranch) {
             if (!snapshotCharacter.value) return;
             const action = asBranch ? '创建分支存档' : '覆盖当前进度';
-            if (!window.confirm(`确定从此节点${action}吗？`)) return;
+            if (!window.confirm(`确定从「${recordLabel(snapshotCharacter.value)}」的此节点${action}吗？`)) return;
             snapshotLoading.value = true;
             try {
                 const result = await restoreSnapshot(
@@ -209,6 +215,7 @@ export const CharacterSelection = defineComponent({
             openAppModal,
             openSnapshots,
             play,
+            recordLabel,
             removeCharacter,
             restore,
             snapshotCharacter,
@@ -256,13 +263,15 @@ export const CharacterSelection = defineComponent({
                     <div class="character-card-info">
                         <strong>{{ character.profile?.name || '未命名' }}</strong>
                         <span>{{ character.profile?.identity || '旅行者' }}</span>
+                        <small class="character-source" v-if="character.record_note">{{ character.record_note }}</small>
                         <span v-if="character.pending_save" class="character-pending-save">上次保存未完成，恢复后可继续。</span>
                         <small class="character-card-progress">
                             <template v-if="character.peace_mode">和平日常模式</template>
                             <template v-else>第{{ character.chapter_index || 1 }}章 · {{ character.incident_title || '结界裂隙异变' }}{{ character.incident_status === 'resolved' ? '（已平息）' : '' }}</template>
                             <template v-if="character.hard_mode"> · 高难</template>
                         </small>
-                        <small>地点 · {{ character.current_scene || '未知' }} · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
+                        <small>地点 · {{ character.current_scene || '未知' }}<template v-if="character.bookmarks?.waymarks?.landmark"> · {{ character.bookmarks.waymarks.landmark }}</template>
+                            · 第{{ character.current_day || 1 }}天 · 第{{ character.cycle || 1 }}周目 · 钱 {{ Math.round(character.currency || 0) }}</small>
                         <div v-if="!character.pending_save && !character.is_dead && (character.bookmarks?.press || character.bookmarks?.lantern || character.bookmarks?.soundwalk || character.bookmarks?.outings || character.bookmarks?.waymarks)" class="lt-bookmarks" aria-label="接续故事">
                             <button v-if="character.bookmarks.press" type="button" :disabled="!!busyId"
                                     @click="play(character, 'press')" data-resume="press">
@@ -292,7 +301,7 @@ export const CharacterSelection = defineComponent({
                         <button class="character-play-btn" :disabled="!!busyId" @click="play(character)">{{ character.pending_save ? '恢复进度' : '继续异变' }}<span class="title-icon icon-arrow" aria-hidden="true"></span></button>
                         <template v-if="!character.pending_save">
                             <button class="character-snapshot-btn" title="时序" aria-label="时序" @click="openSnapshots(character)"><span class="title-icon icon-history" aria-hidden="true"></span><span>时序</span></button>
-                            <button class="character-export-btn" title="导出" aria-label="导出" @click="exportCharacter(character)"><span class="title-icon icon-download" aria-hidden="true"></span><span>导出</span></button>
+                            <button class="character-export-btn" title="导出 PNG，含个人剧情记录，不含时序节点" aria-label="导出" @click="exportCharacter(character)"><span class="title-icon icon-download" aria-hidden="true"></span><span>导出</span></button>
                             <button class="character-to-npc-btn" title="转为NPC" aria-label="转为NPC" @click="convertToNPC(character)"><span class="title-icon icon-person" aria-hidden="true"></span><span>转为NPC</span></button>
                             <button class="character-delete-btn" title="删除" aria-label="删除" @click="removeCharacter(character)"><span class="title-icon icon-trash" aria-hidden="true"></span></button>
                         </template>
@@ -304,7 +313,7 @@ export const CharacterSelection = defineComponent({
                 <div v-if="snapshotCharacter" class="vue-modal-backdrop" @click.self="closeSnapshots">
                     <section ref="snapshotDialogRef" class="vue-snapshot-dialog" role="dialog" aria-modal="true" aria-labelledby="snapshotTitle">
                         <header>
-                            <div><small>角色时序</small><strong id="snapshotTitle">{{ snapshotCharacter.profile?.name }}</strong></div>
+                            <div><small>角色时序</small><strong id="snapshotTitle">{{ recordLabel(snapshotCharacter) }}</strong></div>
                             <button class="icon-button" title="关闭" aria-label="关闭" @click="closeSnapshots">×</button>
                         </header>
                         <div class="snapshot-branch-name">
@@ -327,7 +336,7 @@ export const CharacterSelection = defineComponent({
                 <div v-if="convertCharacter" class="vue-modal-backdrop" @click.self="closeConvertDialog">
                     <section ref="convertDialogRef" class="vue-snapshot-dialog" role="dialog" aria-modal="true" aria-labelledby="convertNpcTitle">
                         <header>
-                            <div><small>角色转为 NPC</small><strong id="convertNpcTitle">{{ convertCharacter.profile?.name || '该角色' }}</strong></div>
+                            <div><small>角色转为 NPC</small><strong id="convertNpcTitle">{{ recordLabel(convertCharacter) }}</strong></div>
                             <button class="icon-button" title="关闭" aria-label="关闭" @click="closeConvertDialog">×</button>
                         </header>
                         <div class="snapshot-branch-name">
@@ -336,7 +345,7 @@ export const CharacterSelection = defineComponent({
                             <label v-if="convertTargets.length && !convertWriteGlobal" for="convertTargetSelect">目标存档</label>
                             <select v-if="convertTargets.length && !convertWriteGlobal" id="convertTargetSelect" v-model="convertTargetId">
                                 <option v-for="item in convertTargets" :key="item.character_id" :value="item.character_id">
-                                    {{ item.profile?.name || item.character_id }}（{{ item.current_scene || '博丽神社' }}）
+                                    {{ recordLabel(item) }}（{{ item.current_scene || '博丽神社' }}）
                                 </option>
                             </select>
                             <label class="accessibility-toggle">

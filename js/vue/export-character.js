@@ -9,7 +9,8 @@ export async function exportCharacterToPNG(characterId) {
         const characterName = characterData.profile?.name || characterId;
         const pngBlob = await createPngWithTextData(
             JSON.stringify(characterData, null, 2),
-            characterName
+            characterName,
+            characterData
         );
         const url = URL.createObjectURL(pngBlob);
         const link = document.createElement('a');
@@ -29,7 +30,7 @@ export async function exportCharacterToPNG(characterId) {
     }
 }
 
-async function createPngWithTextData(textData, characterName) {
+async function createPngWithTextData(textData, characterName, data) {
     const canvas = document.createElement('canvas');
     canvas.width = 560;
     canvas.height = 280;
@@ -44,13 +45,18 @@ async function createPngWithTextData(textData, characterName) {
     context.fillStyle = '#f2e7d6';
     context.font = 'bold 28px "Microsoft YaHei"';
     context.textAlign = 'left';
-    context.fillText(characterName, 62, 106);
+    context.fillText(characterName, 62, 87, 434);
     context.fillStyle = '#d1a24e';
     context.font = '17px "Microsoft YaHei"';
-    context.fillText('东方异变录 · 角色存档', 62, 148);
+    context.fillText('东方异变录 · 角色存档', 62, 124);
+    const day = Number(data.time?.current_day) || 1;
+    const cycle = Number(data.campaign_state?.cycle) || 1;
+    context.fillStyle = '#f2e7d6';
+    context.fillText(`第 ${cycle} 周目　·　第 ${day} 天　·　${data.status?.current_scene || '途中'}`, 62, 157, 434);
     context.fillStyle = '#9b8e86';
     context.font = '14px "Microsoft YaHei"';
-    context.fillText('此图片包含可重新导入的完整角色数据', 62, 196);
+    context.fillText('内含个人剧情记录，不含时序节点。', 62, 201);
+    context.fillText('请用原图导入，勿压缩或公开分享。', 62, 223);
     const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     return new Blob([
         await injectTextChunk(await pngBlob.arrayBuffer(), 'CharacterData', textData)

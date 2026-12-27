@@ -1137,6 +1137,8 @@ def _story_bookmarks(data: Dict) -> Dict:
                     "linked": ways["linked"], "fold": bool(ways["fold"]), "visited": ways["visited"],
                     "waiting": len(ways["waiting"]), "markets": len(ways["markets"]),
                 }
+                if ways.get("local"):
+                    result["waymarks"]["landmark"] = ways["local"]["title"]
                 if opening and not (isinstance(world, dict) and world.get("waybook")):
                     result["waymarks"]["first"] = True
             elif opening:
@@ -1144,6 +1146,19 @@ def _story_bookmarks(data: Dict) -> Dict:
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             record_suppressed_error("world_manager.story_bookmarks.waymarks", exc)
     return result
+
+
+def _record_note(data: Dict) -> str:
+    """Distinguish even an imported branch, without exposing its parent or snapshot ID."""
+    notes = []
+    for action, at in (("分路", data.get("created_at") if data.get("branch_origin") else None),
+                       ("导入", data.get("imported_at"))):
+        if isinstance(at, str):
+            try:
+                notes.append(action + " · " + datetime.fromisoformat(at).isoformat(" ", timespec="seconds")[:19])
+            except ValueError:
+                pass
+    return "　".join(notes)
 
 
 def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
@@ -1194,6 +1209,7 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
                         "character_id": data.get("character_id"),
                         "profile": data.get("profile", {}),
                         "bookmarks": _story_bookmarks(data),
+                        "record_note": _record_note(data),
                         "pending_save": filename.name in pending,
                         "current_scene": data.get("status", {}).get("current_scene", "unknown"),
                         "is_dead": data.get("status", {}).get("is_dead", False),

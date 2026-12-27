@@ -77,7 +77,11 @@ test('change the first morning in the book, resume after a dropped reply and kee
     await page.locator('.th-menu-trigger').click();
     await page.getByRole('menuitem',{name:'返回异变记录'}).click();
     const cards = page.locator('.character-card');
-    await expect(cards.filter({hasText:'跟着萤火'})).toHaveCount(1);
+    const split = cards.filter({hasText:'跟着萤火'});
+    await expect(split).toHaveCount(1);
+    await expect(split.locator('.character-source')).toContainText('分路 ·');
+    await expect(split).toContainText('萤粉篱笆');
+    await expect(cards.filter({hasText:'沿着树影'})).toContainText('纸签林');
     await cards.filter({hasText:'沿着树影'}).locator('[data-resume=waymarks]').click();
     await expect(step(page, 'seek')).toContainText('矢田寺成美');
     expect(await account(page)).toEqual(original);

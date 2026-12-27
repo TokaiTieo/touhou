@@ -106,12 +106,19 @@ class WaymarkEncounters(WaymarkCase):
         self.seek(key)
         before = self.load()
         note = storage._story_bookmarks(before)["waymarks"]
-        self.assertEqual(note, {"linked": 0, "waiting": 1, "fold": False, "visited": 0, "markets": 0})
+        self.assertEqual(note, {"linked": 0, "waiting": 1, "fold": False, "visited": 0, "markets": 0,
+                                "landmark": "纸签林"})
         self.assertEqual(before, self.load())
         self.act(key, "meet")
         self.assertTrue(storage._story_bookmarks(self.load())["waymarks"]["fold"])
         before["world_state"]["waybook"][key]["pick"] = False
         self.assertNotIn("waymarks", storage._story_bookmarks(before))
+
+    def test_imported_branch_shows_both_dates_and_no_parent_identifiers(self):
+        row = {"branch_origin": {"character_id": "other", "snapshot_id": "private"},
+               "created_at": "2026-12-18T14:15:09.255", "imported_at": "2026-12-25T20:00:01.714"}
+        self.assertEqual(storage._record_note(row), "分路 · 2026-12-18 14:15:09　导入 · 2026-12-25 20:00:01")
+        self.assertEqual(storage._record_note({**row, "created_at": [], "imported_at": "bad"}), "")
 
     def test_real_road_discovery_and_delayed_retries(self):
         untouched = self.load()

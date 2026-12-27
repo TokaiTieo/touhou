@@ -400,6 +400,7 @@ export const CharacterImportDialog = defineComponent({
             <section ref="dialogRef" class="record-dialog compact-dialog" role="dialog" aria-modal="true" aria-label="导入角色">
                 <header class="record-dialog__header"><div><small>外部记录</small><strong>导入角色</strong></div><button class="icon-button" title="关闭" @click="closeAppModal">×</button></header>
                 <div class="record-dialog__body">
+                    <p>导入会新建记录，并保存当前进度。原档保留，不会带入原档的时序节点。</p>
                     <label class="file-drop">
                         <input type="file" accept="image/png,.png,application/json,.json" @change="choose">
                         <span>{{ fileName || '选择角色 PNG 或 JSON 文件' }}</span>
