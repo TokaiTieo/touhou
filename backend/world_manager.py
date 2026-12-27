@@ -1125,6 +1125,18 @@ def _story_bookmarks(data: Dict) -> Dict:
                 result["soundwalk"] = {key: song[key] for key in ("count", "destination", "returning")}
         except (KeyError, TypeError, ValueError, AttributeError):
             logger.warning("无法读取采音书签，保留原记录")
+    world = data.get("world_state")
+    if isinstance(world, dict) and world.get("waybook"):
+        from backend.services.waymarks.presentation import summary as way_summary
+        try:
+            ways = way_summary(data)
+            if ways:
+                result["waymarks"] = {
+                    "linked": ways["linked"], "fold": bool(ways["fold"]), "visited": ways["visited"],
+                    "waiting": len(ways["waiting"]), "markets": len(ways["markets"]),
+                }
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            record_suppressed_error("world_manager.story_bookmarks.waymarks", exc)
     return result
 
 

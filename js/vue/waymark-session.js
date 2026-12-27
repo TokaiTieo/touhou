@@ -1,0 +1,150 @@
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from '../vendor/vue.esm-browser.prod.js';
+import { apiCall } from '../api.js';
+import { state } from '../ghost/core/state.js';
+import { playSfx } from '../ghost/ui/audio.js';
+import { appUi, closeAppModal, openAppModal } from './app-store.js';
+import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
+import { applyStoryTurn, readTravellerPage, unavailable } from './lantern-session.js';
+import { useModalA11y } from './modal-a11y.js';
+
+const endpoint = '/ghost/waymarks';
+
+export function startPage(page, request) {
+    const rows = page.rows;
+    const market = page.markets.find(m => m.ready);
+    const found = (request.key && rows.find(r => r.id === request.key)) ||
+        (request.guest && rows.find(r => r.route?.guest === request.guest)) ||
+        rows.find(r => r.present && !r.unavailable) ||
+        rows.find(r => r.scene === page.current && r.current_face && r.step === 'choose') ||
+        rows.find(r => r.step === 'fold') ||
+        rows.find(r => r.step === 'ride' && [r.scene, r.route.destination].includes(page.current)) ||
+        rows.find(r => r.scene === page.current && r.step === 'open') ||
+        rows.find(r => r.step === 'seek') ||
+        rows.find(r => r.step === 'ride') ||
+        rows.find(r => r.step === 'open') ||
+        rows.find(r => r.scene === page.current) || rows[0];
+    const initial = market && !request.key && !request.guest ? 'market' : found ? 'road' : 'guide';
+    return { key: found?.id || '', tab: request.tab || initial, fair: request.fair || market?.key || '' };
+}
+
+export function useWaymarks() {
+    const owner = state.currentSession.characterId;
+    const request = appUi.modalPayload || {};
+    const dialog = ref(null), scroll = ref(null), page = ref(null);
+    const busy = ref(false), error = ref(''), pending = ref(null), note = ref('');
+    const key = ref(''), tab = ref(''), fair = ref(''), drawer = ref(false);
+    const current = computed(() => page.value?.rows.find(r => r.id === key.value));
+    const reason = computed(() => unavailable() || page.value?.blocked || '');
+    const locked = computed(() => busy.value || !!pending.value);
+    let mounted = true;
+    const active = () => mounted && state.currentSession.characterId === owner && appUi.modal === 'waymarks';
+
+    function close() {
+        if (busy.value) return;
+        if (drawer.value) drawer.value = false;
+        else closeAppModal();
+    }
+    function top() {
+        nextTick(() => {
+            if (!scroll.value) return;
+            scroll.value.scrollTop = 0;
+            scroll.value.focus({ preventScroll: true });
+        });
+    }
+    function select(panel, id = '') {
+        if (locked.value) return;
+        if (panel === 'road' && id) key.value = id;
+        if (panel === 'market') fair.value = id;
+        drawer.value = false;
+        tab.value = panel;
+        note.value = error.value = '';
+        playSfx('page');
+        top();
+    }
+    function map(payload = {}) {
+        if (locked.value || !active()) return;
+        const back = { tab: tab.value, key: key.value, fair: fair.value };
+        openAppModal('atlas', { ...payload, waybook: back });
+    }
+
+    async function read() {
+        const fresh = await readTravellerPage(owner,
+            () => apiCall(endpoint + '?character_id=' + encodeURIComponent(owner)), active);
+        if (!active()) return;
+        const selected = startPage(fresh, page.value ? { key: key.value, tab: tab.value, fair: fair.value } : request);
+        page.value = fresh;
+        tab.value = selected.tab === 'road' && !selected.key ? 'guide' : selected.tab;
+        key.value = selected.key;
+        fair.value = selected.fair;
+        pending.value = null;
+    }
+    async function load() {
+        if (busy.value) return;
+        busy.value = true;
+        error.value = note.value = '';
+        try {
+            await read();
+        } catch (err) {
+            if (active()) error.value = err.message || '暂时没能翻开风物志。';
+        } finally {
+            busy.value = false;
+        }
+    }
+    async function send(body) {
+        if (!active() || busy.value || !body) return;
+        if (reason.value) {
+            error.value = reason.value;
+            return top();
+        }
+        busy.value = true;
+        drawer.value = false;
+        error.value = note.value = '';
+        try {
+            const data = await apiCall(endpoint, { method: 'POST', body });
+            if (!active()) return;
+            pending.value = null;
+            await applyStoryTurn(data);
+            if (!active()) return;
+            page.value = data.page;
+            if (body.command === 'pair' || body.command === 'stamp') {
+                tab.value = 'market';
+                fair.value = body.key;
+            }
+            if (data.page.revision !== data.receipt.revision) {
+                note.value = '上次的选择已经记下。这里显示最新进度。';
+            } else {
+                note.value = body.command === 'wait'
+                    ? data.receipt.entry.content.replace(/^〔[^〕]+〕/, '') : data.receipt.note;
+            }
+            if (['wait', 'pair'].includes(body.command)) {
+                await Promise.allSettled([refreshNPCList(), refreshTasksPanel()]);
+            }
+            playSfx(['visit', 'join', 'stamp'].includes(body.command) ? 'bell' : 'page');
+        } catch (err) {
+            if (!active()) return;
+            if (err.status && err.status < 500) {
+                pending.value = null;
+                error.value = err.message || '请核对当前进度。';
+                if (err.status === 409) {
+                    try { await read(); } catch { error.value = '行程有变，请重新核对。'; }
+                }
+            } else {
+                pending.value = body;
+                error.value = '没收到完整回执。可以按原样重试，也可以先核对记录。';
+            }
+        } finally {
+            busy.value = false;
+            if (active()) top();
+        }
+    }
+    function act({ command, id, ...values }) {
+        if (locked.value || !page.value || !active()) return;
+        const { revision, epoch } = page.value;
+        return send({ character_id: owner, revision, epoch, key: id || key.value, command, ...values });
+    }
+    useModalA11y(dialog, close);
+    onMounted(load);
+    onBeforeUnmount(() => { mounted = false; });
+    return { owner, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer,
+        current, reason, locked, close, select, map, load, send, act };
+}

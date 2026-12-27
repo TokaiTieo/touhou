@@ -163,7 +163,7 @@ export async function switchScene(newScene, options = {}) {
     if (!options.plan) showLoading(`正在前往 ${newScene}...`);
 
     try {
-        const travelResp = await travelToLocation(owner, newScene, options.plan);
+        const travelResp = await travelToLocation(owner, newScene, options.plan, options.waymark);
         const travel = travelResp?.travel || {};
         const character = travelResp?.character || {};
         if (state.currentSession.characterId !== owner || (character.character_id && character.character_id !== owner)) return;

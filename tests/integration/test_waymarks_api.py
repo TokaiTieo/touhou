@@ -99,6 +99,20 @@ class WaymarkEncounters(WaymarkCase):
         self.assertEqual(original, self.load())
         self.assertEqual(self.row(self.read(), key)["route"]["destination"], "永远亭")
 
+    def test_start_menu_resumes_real_plans_without_reading_or_revealing_other_choices(self):
+        self.trip("魔法之森")
+        self.assertNotIn("waymarks", storage._story_bookmarks(self.load()))
+        key = "moss.0"
+        self.seek(key)
+        before = self.load()
+        note = storage._story_bookmarks(before)["waymarks"]
+        self.assertEqual(note, {"linked": 0, "waiting": 1, "fold": False, "visited": 0, "markets": 0})
+        self.assertEqual(before, self.load())
+        self.act(key, "meet")
+        self.assertTrue(storage._story_bookmarks(self.load())["waymarks"]["fold"])
+        before["world_state"]["waybook"][key]["pick"] = False
+        self.assertNotIn("waymarks", storage._story_bookmarks(before))
+
     def test_real_road_discovery_and_delayed_retries(self):
         untouched = self.load()
         self.assertFalse(self.read()["rows"])

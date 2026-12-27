@@ -152,6 +152,8 @@ class ApiContractParityTests(unittest.TestCase):
         for expected in (
             ("GET", "/api/ghost/kites"),
             ("POST", "/api/ghost/kites"),
+            ("GET", "/api/ghost/waymarks"),
+            ("POST", "/api/ghost/waymarks"),
             ("GET", "/api/ghost/press/photo"),
             ("POST", "/api/ghost/press/photo"),
             ("GET", "/api/ghost/list_characters"),
