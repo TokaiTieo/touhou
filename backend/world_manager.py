@@ -7,6 +7,7 @@ import logging
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -69,6 +70,23 @@ def character_write_lock(character_id: str, world_id: str = None):
         yield
 
 
+def _finish_file_change(operation, *args, **kwargs):
+    """Retry just the file operation, never the world changes, turn or snapshot.
+
+    On Windows an open reader can block unlink (32) or MoveFileEx (5).
+    A persistent error must still reach the caller, leaving recovery intact.
+    """
+    for delay in (0.01, 0.02, 0.04, 0.08):
+        try:
+            return operation(*args, **kwargs)
+        except PermissionError as exc:
+            code = getattr(exc, "winerror", None)
+            if code not in (32, 33) and not (code == 5 and operation is os.replace):
+                raise
+            time.sleep(delay)
+    return operation(*args, **kwargs)
+
+
 def _atomic_json_write(path: Path, data: Any):
     """Write JSON through a unique sibling temporary file, then atomically replace it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,7 +104,7 @@ def _atomic_json_write(path: Path, data: Any):
                 json.dump(data, handle, ensure_ascii=False, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, path)
+        _finish_file_change(os.replace, tmp_name, path)
     except BaseException:
         try:
             os.unlink(tmp_name)
@@ -104,7 +122,7 @@ def _atomic_text_write(path: Path, content: str):
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, path)
+        _finish_file_change(os.replace, tmp_name, path)
     except BaseException:
         try:
             os.unlink(tmp_name)
@@ -916,7 +934,7 @@ def _finish_pending_transaction(pending, journal, character_path, tasks_path, wo
         _atomic_json_write(character_path, pending["character"])
     if isinstance(pending.get("tasks"), dict):
         _atomic_json_write(tasks_path, pending["tasks"])
-    journal.unlink(missing_ok=True)
+    _finish_file_change(journal.unlink, missing_ok=True)
 
 
 def _resume_pending_transaction(character_id, world_id, *, before_write=False):
@@ -1173,8 +1191,8 @@ def _load_characters_from_dir(characters_dir: Path) -> List[Dict]:
             try:
                 data = pending.get(filename.name)
                 if data is None:
-                    with open(filename, encoding='utf-8') as f:
-                        data = json.load(f)
+                    # Close the preview handle before decoding a large save.
+                    data = json.loads(filename.read_bytes().decode("utf-8-sig"))
 
                 # 验证是否为有效的角色数据
                 has_char_id = data.get("character_id")

@@ -170,6 +170,73 @@ class PendingTripTests(TravellerAPICase):
                 self.assertEqual(self.journal.read_bytes(), raw)
                 self.assertEqual(json.loads(self.main.read_bytes()), self.before)
 
+    def test_brief_read_of_journal_retries_only_final_unlink(self):
+        unlink = Path.unlink
+        attempts = []
+
+        def preview(path, *args, **kwargs):
+            if path == self.journal:
+                attempts.append(path.read_bytes())
+                if len(attempts) == 1:
+                    if os.name == "nt":
+                        # Hold the actual Windows handle for exactly the first attempt.
+                        with path.open("rb"):
+                            return unlink(path, *args, **kwargs)
+                    error = PermissionError("sharing violation")
+                    error.winerror = 32
+                    raise error
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", preview), patch.object(
+                storage, "_apply_world_changes", wraps=storage._apply_world_changes) as world:
+            response = self.travel()
+            self.assertEqual(response.status_code, 200, response.text[:160])
+            world.assert_called_once()
+        self.assertEqual(len(attempts), 2)
+        self.assertTrue(attempts[0] == attempts[1])
+        self.assert_recovered()
+
+    def test_brief_read_of_main_retries_only_the_atomic_replace(self):
+        replace = os.replace
+        attempts = []
+
+        def preview(source, dest):
+            if Path(dest) == self.main:
+                attempts.append(source)
+                if len(attempts) == 1:
+                    if os.name == "nt":
+                        with self.main.open("rb"):
+                            return replace(source, dest)
+                    error = PermissionError("sharing violation")
+                    error.winerror = 32
+                    raise error
+            return replace(source, dest)
+
+        with patch.object(os, "replace", preview):
+            response = self.travel()
+            self.assertEqual(response.status_code, 200, response.text[:160])
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0], attempts[1])
+        self.assert_recovered()
+
+    def test_prolonged_sharing_error_still_leaves_a_recoverable_journal(self):
+        unlink = Path.unlink
+        attempts = []
+
+        def blocked(path, *args, **kwargs):
+            if path == self.journal:
+                attempts.append(path.read_bytes())
+                error = PermissionError("still in use")
+                error.winerror = 32
+                raise error
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", blocked), self.assertRaises(PermissionError):
+            self.travel()
+        self.assertEqual(len(attempts), 5)
+        self.assertEqual(set(attempts), {self.journal.read_bytes()})
+        self.assert_recovered()
+
     def test_interrupted_journal_cleanup_replays_the_original_choice_just_once(self):
         unlink = Path.unlink
 
