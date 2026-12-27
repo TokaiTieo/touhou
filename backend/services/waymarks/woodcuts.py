@@ -1,6 +1,7 @@
 """The illustrated gazetteer is a view of the landscape, never a second collection file."""
 
 from backend.services.press.rules import NUMBERS
+from backend.services.waymarks import ledger, marks
 from backend.services.waymarks.places import ALBUM, APPROACHES, EDITION, TRAIL
 
 BOOKS = {
@@ -11,7 +12,23 @@ BOOKS = {
 }
 
 
-def pages(landscape):
+def past(character, landscape, book):
+    """Earlier impressions can be read. Only accepted errands stay actionable."""
+    earlier = {}
+    for mark in marks.earlier(character, landscape):
+        earlier.setdefault(mark.id, mark)
+    for ref in book:
+        old = ledger.KNOWN[ref]
+        active = landscape.get(old.scene)
+        if active and active.id != ref:
+            earlier.setdefault(ref, old)
+    result = {}
+    for place in earlier.values():
+        result.setdefault(place.scene, []).append(place.sign())
+    return result
+
+
+def pages(landscape, history=None):
     """Give unearned sites only their name and a lead, never an outcome or guest."""
     groups = []
     for title, sites in (("初见", TRAIL), ("旧游", ALBUM), ("报上人间", EDITION)):
@@ -21,6 +38,8 @@ def pages(landscape):
             row = {"scene": site.scene}
             if place:
                 row["id"] = place.id
+                if history and site.scene in history:
+                    row["past"] = history[site.scene]
             elif key in TRAIL:
                 row["from"] = list(APPROACHES[key])
             elif key in BOOKS:

@@ -72,6 +72,8 @@ export const WaymarkRoad = defineComponent({
         const chosen = ref(null), confirm = ref(null);
         const here = computed(() => props.item.scene === props.page.current);
         const road = computed(() => props.item.route);
+        const pictured = computed(() => props.item.current_face || props.page.album.some(group =>
+            group.items.some(site => site.past?.some(p => p.id === props.item.id))));
         const other = computed(() => here.value ? road.value?.destination :
             props.page.current === road.value?.destination ? props.item.scene : '');
         const acting = computed(() => ['seek','fold','ride','open'].includes(props.item.step));
@@ -87,14 +89,14 @@ export const WaymarkRoad = defineComponent({
         function ride() {
             if (other.value) emit('map', { place:other.value, via:props.item.id });
         }
-        return { here, road, other, acting, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
+        return { here, pictured, road, other, acting, date, index, steps, chosen, confirm, pick, ride, getSceneArtwork, when };
     },
     template: `
         <article class="wm-route" :data-step="item.step" :data-ref="item.id">
             <header v-if="item.step !== 'fold'" class="wm-hero">
                 <img :src="getSceneArtwork(item.scene)" alt="" draggable="false"/>
                 <div class="wm-crest">
-                    <button class="wm-art" v-if="item.current_face" :disabled="disabled" :aria-label="'在画册里看' + item.title"
+                    <button class="wm-art" v-if="pictured" :disabled="disabled" :aria-label="'在画册里看' + item.title"
                             @click="$emit('select','album',item.id)">
                         <WaymarkPrint :stamp="item.id"/>
                     </button>

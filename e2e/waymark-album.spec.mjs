@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockOfflineApiKey } from './traveller.mjs';
 import { account, book, button, chart, depart, enterBook, journey, snapshot, step, toBook } from './waymark.mjs';
 
 test.use({ actionTimeout:6500 });
@@ -66,4 +67,45 @@ test.describe('carry the album', () => {
         await snapshot(page,'imprint-320');
         expect(problems).toEqual([]);
     });
+});
+
+test('returning the lantern changes one landscape and keeps only the impressions we earned', async ({page}) => {
+    test.setTimeout(45_000);
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await mockOfflineApiKey(page);
+    await page.goto('/');
+    await page.locator('.lt-trial').click();
+    await page.getByLabel('你在灯上留下的名字').fill('印过两回的湖');
+    await button(page,'新建记录，提灯出发').click();
+    for (const last of ['home','name']) {
+        for (const choice of ['paper','ledger','bell','ledger','lamp','guided',last,'visit','again']) {
+            await page.locator('[data-choice="' + choice + '"]').click();
+        }
+        await expect(page.locator('[data-choice=paper]')).toBeEnabled();
+    }
+    await button(page,'关闭灯路').click();
+    await page.locator('.th-side-tabs button').filter({hasText:'地图'}).click();
+    await enterBook(page);
+    await book(page).locator('.wm-jump').filter({hasText:'风物画册'}).click();
+    const loaded = await account(page);
+    const gallery = book(page).locator('.wm-album');
+    await gallery.locator('[data-filter=changed]').click();
+    await expect(gallery.locator('[data-site-button]')).toHaveCount(1);
+    await expect(gallery.locator('.wm-proof')).toContainText('小渡的假亭');
+    await expect(gallery.locator('[data-past="lamp.0"]')).toContainText('岸上火柴铺');
+    await expect(gallery.locator('[data-past] button')).toHaveCount(0);
+    await expect(gallery).not.toContainText('百家灯桥');
+    await snapshot(page,'album-twilight');
+    await page.setViewportSize({width:320,height:640});
+    await page.evaluate(() => document.documentElement.style.fontSize='20px');
+    await snapshot(page,'album-twilight-small');
+    await button(page,'只看未印').click();
+    await expect(gallery.locator('[data-past]')).toHaveCount(0);
+    await gallery.locator('[data-filter=changed]').click();
+    await expect(gallery.locator('[data-past]')).toHaveCount(1);
+    await gallery.locator('[data-album-open]').click();
+    await expect(step(page,'choose')).toContainText('小渡的假亭');
+    expect(await account(page)).toEqual(loaded);
+    expect(errors).toEqual([]);
 });

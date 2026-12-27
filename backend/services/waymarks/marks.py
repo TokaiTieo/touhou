@@ -46,17 +46,26 @@ def current_editions(archive):
     return latest
 
 
+def _printed(page):
+    key, pick = page["key"], page["decision"]
+    issue = ISSUES[key]
+    return Mark(key, pick, f"《{issue.headline}》 · {issue.decisions[pick].label}")
+
+
 def _editions(character, _):
-    for key, page in current_editions(press.read(character)["archive"]).items():
-        issue, pick = ISSUES[key], page["decision"]
-        yield Mark(key, pick, f"《{issue.headline}》 · {issue.decisions[pick].label}")
+    for page in current_editions(press.read(character)["archive"]).values():
+        yield _printed(page)
+
+
+def _lit(ending):
+    return Mark("lamp", ("home", "name", "relay").index(ending), "灯路 · " + tale.ENDINGS[ending].title)
 
 
 def _lamps(_, state):
     story.validate(state)
     if state["endings"]:
         ending = state["ending"] or state["endings"][-1]
-        yield Mark("lamp", ("home", "name", "relay").index(ending), "灯路 · " + tale.ENDINGS[ending].title)
+        yield _lit(ending)
 
 
 def _cards(_, state):
@@ -67,13 +76,17 @@ def _cards(_, state):
         yield Mark("card", pick, "第一张寄景 · " + CARDS[key][pick].title)
 
 
+def _concert(kind):
+    return Mark("song", ("out", "in", "ten").index(kind), "合奏 · " + FINALES[kind][0])
+
+
 def _songs(_, state):
     game.validate(state)
     shows = state["shows"]
     if shows:
         # The first ensemble founds the site. The ten-voice finale transforms it again.
         kind = "ten" if "ten" in shows else next(iter(shows))
-        yield Mark("song", ("out", "in", "ten").index(kind), "合奏 · " + FINALES[kind][0])
+        yield _concert(kind)
 
 
 def _threads(character, _):
@@ -140,6 +153,30 @@ def places(character):
             if type(face) is int and face in (0, 1):
                 result[site.scene] = _approach(key, face)
     return result
+
+
+def earlier(character, landscape):
+    """Read only sources already validated for this map, newest evidence first."""
+    active = {place.key: place for place in landscape.values()}
+    life = character.get("life_state") or {}
+    if active.keys() & ISSUES.keys():
+        for page in sorted(life["press"]["archive"], key=lambda p: -p["cycle"]):
+            old = _printed(page)
+            if old.face != active[old.key].face:
+                yield old._replace(source=f"第 {page['cycle']} 周目 · {old.source}")
+    if "lamp" in active:
+        for ending in reversed(life["lantern_trail"]["endings"]):
+            old = _lit(ending)
+            if old.face != active["lamp"].face:
+                yield old
+    if "song" in active and active["song"].face == 2:
+        # The second concert is not a third landscape. Only the first
+        # performance founded a site, until replaced by the encore.
+        kind = next(iter(life["soundwalk"]["shows"]))
+        if kind != "ten":
+            yield _concert(kind)
+    # The kite album stores where a parcel arrived but not the delivery
+    # order. Only an accepted road can prove which old sight really existed.
 
 
 def way_help(marks, origin, target):

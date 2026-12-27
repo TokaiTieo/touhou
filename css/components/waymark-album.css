@@ -101,3 +101,32 @@
     .wm-series button { flex-wrap:wrap; }
     .wm-series button :is(.wm-cut,i) { width:37px; }
 }
+
+/* A second print can only appear after the traveller has changed this site. */
+.wm-album > header button + button { margin-left:0; }
+.wm-proof .wm-today { color:#ffe5a4; margin-top:.45rem; font-size:.86rem; }
+.wm-before { margin:-.85rem 0 1rem; line-height:1.65; }
+.wm-before article {
+    display:flex; gap:1.1rem; align-items:center;
+    padding:1.05rem 1.35rem; background:var(--lt-light);
+    border:1px solid var(--lt-crease); border-top:none;
+}
+.wm-before article + article { border-top:1px dashed var(--lt-crease); }
+.wm-before .wm-cut { width:clamp(114px,11vw,145px); flex:none; transform:rotate(-4deg); }
+.wm-before h3 { color:var(--lt-ink); font:700 1.24rem/1.6 var(--font-display); }
+.wm-before small { color:var(--lt-dim); font-size:.84rem; }
+.wm-before p { font-size:.91rem; }
+.wm-before .wm-then { margin-top:.45rem; font-size:.86rem; color:var(--lt-green); }
+.wm-before .lt-secondary { font-size:.87rem; margin-top:.5rem; }
+.wm-series button:has(em) { position:relative; padding-top:.96rem; }
+.wm-series em {
+    position:absolute; right:-1px; top:-1px; border-radius:0 0 0 4px;
+    background:var(--lt-green); color:var(--lt-light); padding:.16rem .34rem;
+    font:600 .68rem/1 var(--font-body); letter-spacing:.06em;
+}
+@media (max-width:600px) {
+    .wm-before article { display:flow-root; padding:1rem; }
+    .wm-before .wm-cut { float:right; margin-left:.5rem; width:27%; }
+    .wm-series button:has(em) { padding-top:1.16rem; }
+    .wm-album > header button[data-filter] { margin-left:0; }
+}
