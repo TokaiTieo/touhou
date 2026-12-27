@@ -27,6 +27,22 @@ def available(mark, book):
     ) else (0, 1)
 
 
+def reverse_drafts(book):
+    """Only the first dedication at a site had two guaranteed choices.
+
+    The first road must have had its reunion. A later edition can neither
+    claim an extra direction nor displace the original after a reprint.
+    """
+    first = {}
+    for ref, rec in book.items():
+        key = KNOWN[ref].key
+        pair = (rec["at"], ref)
+        if key not in first or pair < first[key]:
+            first[key] = pair
+    return {ref: route(KNOWN[ref], 1 - book[ref]["pick"])
+            for _, ref in first.values() if "visit" in book[ref]}
+
+
 def _hour(n):
     return type(n) in (float, int) and 0 <= n < 1e12
 
@@ -37,7 +53,7 @@ def _meeting(item, start):
 
 
 def valid_record(ref, rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall", "table"}
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall", "table", "relay"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
         return False
     if "visit" in rec and "first" not in rec:
@@ -137,6 +153,22 @@ def _tables(book, leaders, now):
                 raise ValueError(DAMAGED)
 
 
+def _relays(book, now):
+    arrows = {ref: rec["relay"] for ref, rec in book.items() if "relay" in rec}
+    if not arrows:
+        return
+    authors = reverse_drafts(book)
+    for ref, info in arrows.items():
+        if (ref not in authors or not isinstance(info, dict)
+                or not set(info) <= {"pick", "at", "scene", "arrived"}
+                or type(info.get("pick")) is not int or info["pick"] not in (0, 1)
+                or not _meeting({"scene": info.get("scene"), "at": info.get("at")}, book[ref]["visit"])
+                or info["at"] > now):
+            raise ValueError(DAMAGED)
+        if "arrived" in info and (not _hour(info["arrived"]) or not info["at"] < info["arrived"] <= now):
+            raise ValueError(DAMAGED)
+
+
 def read(character):
     world = character.get("world_state", {})
     if not isinstance(world, dict):
@@ -152,7 +184,9 @@ def read(character):
         if guest in seen:
             raise ValueError(DAMAGED)
         seen.add(guest)
-    _tables(book, teams(book), absolute_hour(character))
+    now = absolute_hour(character)
+    _tables(book, teams(book), now)
+    _relays(book, now)
     return book
 
 
