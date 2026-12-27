@@ -2,7 +2,8 @@
 
 python scripts/playtest-seasons.py
 The first volume also plays the mixed campaign, four side stories, twelve
-portraits and a fork through playtest-journey. No profile or clock edits.
+portraits and a fork through playtest-journey. The epilogue follows all 20
+paper signs in the same save before export. No profile or clock edits.
 """
 
 import logging
@@ -138,6 +139,47 @@ def second_volume(book, press):
     return {"day": journal["day"], "changes": results, "signposts": len(posts)}
 
 
+def deliver_signs(book):
+    """Carry one sketch per place, then compare the first, reverse and repeat trips."""
+    from backend.services.waymarks.sketches import SKETCHES
+    from tests.integration.traveller import ATLAS
+
+    pending = book.read()["summary"]["drafts"]
+    book.assertEqual(len(pending), 20)
+    for i, draft in enumerate(pending):
+        key, name = draft["id"], draft["guest"]
+        book.find_guest(name)
+        arrow = book.act(key, "relay", pick=i % 2)["draft"]["arrow"]
+        book.assertFalse(arrow["used"])
+        text = SKETCHES[name].inbound if i % 2 else SKETCHES[name].outbound
+        start, end = arrow["start"], arrow["end"]
+        go(book, start)
+        for leg, scene in enumerate((end, start, end)):
+            plan = book.read(ATLAS)
+            forecast = next(p for p in plan["locations"] if p["name"] == scene)
+            book.assertEqual("relay" in forecast, leg != 1)
+            if leg != 1:
+                book.assertEqual(forecast["relay"]["used"], leg == 2)
+            trip = book.trip(scene)["travel"]
+            book.assertEqual((trip["time_cost"] * 60, trip["fatigue_delta"], trip["pollution_delta"]),
+                             (forecast["minutes"], forecast["fatigue"], forecast["pollution"]))
+            book.assertEqual(trip.get("relay_story"), text if not leg else None)
+            book.assertEqual(text in trip["travel_note"], not leg)
+            book.assertCountEqual(forecast["expected"], [npc["name"] for npc in book.people(scene)],
+                                  f"{key} at {scene} on day {forecast['arrival_day']} {forecast['arrival_hour']}")
+        page = book.read()
+        signs = page["summary"]["arrows"]
+        book.assertEqual(len(signs), i + 1)
+        book.assertTrue(all(s["used"] for s in signs))
+        book.assertEqual(book.row(page, key)["draft"]["arrival"], text)
+    go(book, "人间之里")
+    check_town(book, 32)
+    loaded = book.reopen()["waymarks"]
+    book.assertFalse(loaded["drafts"])
+    book.assertEqual(len(loaded["arrows"]), 20)
+    return {"signs": len(pending), "trips_checked": len(pending) * 3, "day": book.read()["day"]}
+
+
 def portable(book):
     """Check the real export, including archived dialogue, then move only the imported copy."""
     from backend import world_manager as storage
@@ -197,6 +239,7 @@ def revisit(press, saves, other_id):
     first_volume(book)
     day = book.read()["day"]
     report = second_volume(book, press)
+    report["epilogue"] = deliver_signs(book)
     report["exported_messages"] = portable(book)
     book.assertTrue(untouched == other.read_bytes(), "The other traveller changed")
     book.assertEqual(manual, {r["snapshot_id"] for r in saves.rows() if r.get("manual")})

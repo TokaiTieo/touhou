@@ -21,9 +21,16 @@ export async function journey(page, name, mobile = false) {
     return problems;
 }
 export async function snapshot(page, tag) {
-    const problems = await page.evaluate(async () => {
+    await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
+    });
+    // SVG fragments can finish after the first painted frame on a tab change.
+    await expect.poll(() => page.locator('svg[data-print]').evaluateAll(prints =>
+        prints.filter(cut => cut.clientWidth && cut.querySelector('use').getBBox().width < 140)
+            .map(cut => cut.dataset.print)
+    ), { message:'Visible woodcuts should have loaded' }).toEqual([]);
+    const problems = await page.evaluate(() => {
         const issues = [];
         for (const el of document.querySelectorAll('.wm-shell,.wm-start,.wm-sign-in,.wm-door,.wm-layout,.wm-index,.wm-tabs,.wm-scroll,.wm-head,.wm-stages,.wm-flip,.wm-reverse,.wm-spread,.wm-author,.wm-directions,.wm-permit,.wm-stamp-story,.wm-screen,.wm-leaf,.wm-confirm,.wm-offers,.wm-hero,.wm-replay,.wr-change,.wr-stop,.wr-picker,.wm-post,.wm-trails,.wm-wares,.wm-market,.wm-racks,.wm-kettle,.wm-tea,.wm-tea-row,.wm-bed,.wm-parcel,.wm-twocups,.wm-twocups button,.wm-album,.wm-proof,.wm-series,.wm-series button,.at-shell,.at-shell .lt-head,.at-shell .lt-head p,.at-layout,.at-foot,.at-way,.at-panel,.at-body,.at-options,.at-options button,.at-legend,.at-tools')) {
             if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) issues.push([el.className, el.clientWidth, el.scrollWidth]);
@@ -32,9 +39,6 @@ export async function snapshot(page, tag) {
             if (icon.offsetWidth && Math.abs(icon.offsetWidth-icon.offsetHeight)>1) {
                 issues.push(['portrait',icon.offsetWidth,icon.offsetHeight]);
             }
-        }
-        for (const cut of document.querySelectorAll('svg[data-print]')) {
-            if (cut.clientWidth && cut.querySelector('use').getBBox().width < 140) issues.push(['woodcut',cut.dataset.print]);
         }
         for (const stat of document.querySelectorAll('.wm-rates b')) {
             if (stat.getClientRects().length && stat.getBoundingClientRect().height > parseFloat(getComputedStyle(stat).fontSize)*2.1) {
