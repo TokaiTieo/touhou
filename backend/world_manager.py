@@ -1166,6 +1166,27 @@ def _story_bookmarks(data: Dict) -> Dict:
     return result
 
 
+def read_character_preview(character_id: str) -> Optional[Dict]:
+    """Inspect a published save without triggering upgrade, repair or a pending commit."""
+    directory = get_characters_dir()
+    name = require_identifier(character_id) + ".json"
+    with character_write_lock(character_id):
+        if contained_path(directory, "_transactions", name).exists():
+            raise PendingSaveError("这份记录还有保存未完成。请先在标题页恢复进度。")
+        path = contained_path(directory, name)
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_bytes().decode("utf-8-sig"))
+        except (ValueError, RecursionError) as exc:
+            raise CorruptSaveError("这份记录暂时无法并读，请先核对存档。") from exc
+    if (not isinstance(data, dict) or data.get("character_id") != character_id
+            or not isinstance(data.get("profile"), dict)):
+        return None
+    require_supported_save(data)
+    return data
+
+
 def _record_note(data: Dict) -> str:
     """Distinguish even an imported branch, without exposing its parent or snapshot ID."""
     notes = []

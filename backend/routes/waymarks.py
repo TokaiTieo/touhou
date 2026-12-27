@@ -2,11 +2,12 @@
 
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import Field, StrictInt
 
+from backend import world_manager as storage
 from backend.routes.journal_actions import JournalCommand, read_page, record_page
-from backend.services.waymarks import replay
+from backend.services.waymarks import parallel, replay
 from backend.services.waymarks.journey import StaleMark, settle
 from backend.services.waymarks.presentation import view
 
@@ -30,6 +31,23 @@ def read_places(character_id: str):
 @router.get("/waymarks/branches")
 def compare_points(character_id: str):
     return read_page(character_id, replay.view)[1]
+
+
+@router.get("/waymarks/parallel")
+def compare_journeys(character_id: str, other_id: str):
+    if character_id == other_id:
+        raise HTTPException(400, detail="请选择另一份记录。")
+    try:
+        ours = storage.read_character_preview(character_id)
+        theirs = storage.read_character_preview(other_id)
+    except PermissionError as exc:
+        raise HTTPException(503, detail="记录正在使用中，请稍后再翻。") from exc
+    if not ours or not theirs or ours.get("world_id") != theirs.get("world_id"):
+        raise HTTPException(404, detail="找不到两份相同世界的记录，请刷新后重选。")
+    try:
+        return parallel.compare(ours, theirs)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
+        raise HTTPException(422, detail="有一份记录的风物对不上，请先核对存档。") from exc
 
 
 @router.post("/waymarks")
