@@ -1,4 +1,5 @@
 import { exportCharacter } from '../api.js';
+import { requestPng } from './download-png.js';
 
 export async function exportCharacterToPNG(characterId) {
     window.dispatchEvent(new CustomEvent('touhou:loading-start', {
@@ -8,18 +9,13 @@ export async function exportCharacterToPNG(characterId) {
         const characterData = await exportCharacter(characterId);
         const characterName = characterData.profile?.name || characterId;
         const pngBlob = await createPngWithTextData(
-            JSON.stringify(characterData, null, 2),
+            JSON.stringify(characterData),
             characterName,
             characterData
         );
-        const url = URL.createObjectURL(pngBlob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `character_${characterName}.png`;
-        link.click();
-        URL.revokeObjectURL(url);
+        requestPng(pngBlob, `character_${characterName}`);
         window.dispatchEvent(new CustomEvent('touhou:toast', {
-            detail: { message: `角色「${characterName}」已导出为 PNG`, type: 'success' }
+            detail: { message: `角色「${characterName}」的存档图已生成，请确认保存位置。`, type: 'info' }
         }));
     } catch (error) {
         window.dispatchEvent(new CustomEvent('touhou:toast', {

@@ -22,11 +22,18 @@ test('an exported road is playable under a separate, clearly marked name twin', 
     const base = records.filter({ hasNotText:'导入 ·' });
     await expect(base).toHaveCount(1);
     await expect(base).toContainText('纸签林');
-    const [file] = await Promise.all([
-        page.waitForEvent('download'), base.locator('.character-export-btn').click()
+    const [file, exported] = await Promise.all([
+        page.waitForEvent('download'),
+        page.waitForResponse(response => response.url().includes('/ghost/export_character/')),
+        base.locator('.character-export-btn').click()
     ]);
     expect(file.suggestedFilename()).toBe('character_' + name + '.png');
     const buffer = await readFile(await file.path());
+    const complete = await exported.json();
+    const payload = Buffer.from(JSON.stringify(complete));
+    expect(buffer.indexOf(payload)).toBeGreaterThan(8);
+    expect(buffer.indexOf(Buffer.from('CharacterData\0'))).toBeGreaterThan(8);
+    expect(payload.length).toBeLessThan(Buffer.byteLength(JSON.stringify(complete, null, 2)));
     await page.setViewportSize({width:320, height:640});
     await button(page, '导入角色').click();
     const panel = page.getByRole('dialog', { name:'导入角色' });

@@ -38,6 +38,27 @@ class DesktopInstanceTests(unittest.TestCase):
         self.assertIsNone(desktop._acquire_single_instance(second))
         self.open.assert_called_once_with("http://127.0.0.1:8312")
 
+    def test_exports_use_a_save_dialog_only_while_the_local_window_is_open(self):
+        for fail in (False, True):
+            with self.subTest(fail=fail):
+                viewer = mock.Mock(settings={"ALLOW_DOWNLOADS": False, "ALLOW_FILE_URLS": False})
+                active = []
+
+                def start(**kwargs):
+                    active.append((dict(viewer.settings), kwargs))
+                    if fail:
+                        raise RuntimeError("renderer unavailable")
+
+                viewer.start.side_effect = start
+                env = {"TOUHOU_SMOKE_TEST": "0", "TOUHOU_DISABLE_WATCHDOG": "1"}
+                with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, webview=viewer), \
+                        mock.patch.object(desktop, "_wait_for_server", return_value=True), \
+                        mock.patch.object(desktop.uvicorn, "Server"), mock.patch.object(desktop, "logger"):
+                    desktop.run_desktop(mock.Mock(), "127.0.0.1", 0, self.root)
+                self.assertEqual(active, [({"ALLOW_DOWNLOADS": True, "ALLOW_FILE_URLS": False},
+                                          {"private_mode": False, "storage_path": str(self.root / "runtime" / "webview")})])
+                self.assertEqual(viewer.settings, {"ALLOW_DOWNLOADS": False, "ALLOW_FILE_URLS": False})
+
     def test_shared_profile_opens_only_its_own_window(self):
         first = self.runtime("同游", 8422)
         self.acquire(first)

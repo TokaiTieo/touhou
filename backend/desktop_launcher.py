@@ -514,7 +514,14 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
             try:
                 # Keep portable UI preferences and caches out of the installed game.
                 storage = None if _uses_default_profile(data_dir) else str(data_dir / "runtime" / "webview")
-                webview.start(private_mode=False, storage_path=storage)
+                # pywebview otherwise silently cancels even user-requested blob exports.
+                # The Windows renderer asks for a destination and honours Cancel.
+                previous = webview.settings["ALLOW_DOWNLOADS"]
+                webview.settings["ALLOW_DOWNLOADS"] = True
+                try:
+                    webview.start(private_mode=False, storage_path=storage)
+                finally:
+                    webview.settings["ALLOW_DOWNLOADS"] = previous
             except Exception:
                 logger.exception("Native WebView failed; falling back to the default browser")
                 window_holder["window"] = None
