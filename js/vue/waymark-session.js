@@ -96,6 +96,7 @@ export function useWaymarks() {
                 trial.value = false;
             }
             await read();
+            if (request.fork && active()) note.value = '已进入「' + request.fork + '」。原存档还在标题页。';
             top();
         } catch (err) {
             if ((trial.value && mounted) || active()) error.value = err.message || '暂时没能翻开风物志。';

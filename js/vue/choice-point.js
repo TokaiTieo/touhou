@@ -1,5 +1,6 @@
 import { computed, defineComponent, ref, watch } from '../vendor/vue.esm-browser.prod.js';
 import { createSnapshot } from '../api.js';
+import { appUi } from './app-store.js';
 import { state } from '../ghost/core/state.js';
 
 // A marker records the committed page that was actually read. Unsubmitted
@@ -12,7 +13,8 @@ export const ChoicePoint = defineComponent({
         label: { type: String, required: true },
         disabled: Boolean
     },
-    setup(props) {
+    emits: ['saved'],
+    setup(props, { emit }) {
         const busy = ref(false);
         const saved = ref(false);
         const error = ref('');
@@ -33,14 +35,19 @@ export const ChoicePoint = defineComponent({
             try {
                 const data = await createSnapshot(props.owner, props.label, plan.value);
                 if (!data?.snapshot?.snapshot_id) throw new Error('没有收到节点记录，请重试。');
-                if (point === key.value) saved.value = true;
+                if (point === key.value) {
+                    saved.value = true;
+                    emit('saved');
+                }
             } catch (e) {
                 if (point === key.value) error.value = e?.message || '未能记下此刻，请重试。';
             } finally {
                 busy.value = false;
             }
         }
-        return { remember, busy, saved, error };
+        const help = appUi.modal === 'waymarks' ? '点页首「分路」可以从这里另走一程，原档会保留。' :
+            '从「⋯ → 时序分支快照」创建分支，原存档会保留。';
+        return { remember, busy, saved, error, help };
     },
     template: `
         <div class="lt-choice-point">
@@ -50,7 +57,7 @@ export const ChoicePoint = defineComponent({
                 </svg>
                 {{ saved ? '已记下' : busy ? '记录中…' : '记下此刻' }}
             </button>
-            <small aria-live="polite">{{ error || (saved ? '从「⋯ → 时序分支快照」创建分支，原存档会保留。' : '想试另一条路？先留个节点。') }}</small>
+            <small aria-live="polite">{{ error || (saved ? help : '想试另一条路？先留个节点。') }}</small>
         </div>
     `
 });

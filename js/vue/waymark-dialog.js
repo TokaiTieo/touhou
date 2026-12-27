@@ -7,13 +7,14 @@ import { WaymarkMarket } from './waymark-market.js';
 import { WaymarkGuide } from './waymark-guide.js';
 import { WaymarkPrint } from './waymark-print.js';
 import { WaymarkTea } from './waymark-tea.js';
+import { WaymarkReplay } from './waymark-replay.js';
 import { WaymarkAlbum } from './waymark-album.js';
 
 const titles = { choose: '待指路', seek: '找人', fold: '折页图', ride: '试走', open: '再会', kept: '已重逢' };
 
 export const WaymarkDialog = defineComponent({
     name: 'WaymarkDialog',
-    components: { InkPortrait, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum, WaymarkTea },
+    components: { InkPortrait, WaymarkReplay, WaymarkRoad, WaymarkMarket, WaymarkGuide, WaymarkPrint, WaymarkAlbum, WaymarkTea },
     setup() {
         const session = useWaymarks();
         const { page, tab, current, drawer, dialog, select } = session;
@@ -32,7 +33,14 @@ export const WaymarkDialog = defineComponent({
             drawer.value = !drawer.value;
             nextTick(() => dialog.value?.querySelector(drawer.value ? '.wm-index [aria-current=page]' : '.wm-index-toggle')?.focus());
         }
-        return { ...session, chapters, titles, browse, clock, filter, matches };
+        let previous = 'guide';
+        function split() {
+            if (tab.value === 'replay') return select(previous, previous === 'market' ? session.fair.value :
+                ['album','tea'].includes(previous) ? session.focus.value : '');
+            previous = tab.value;
+            select('replay');
+        }
+        return { ...session, chapters, titles, browse, clock, filter, matches, split };
     },
     template: `
         <div class="lt-backdrop wm-backdrop" @click.self="close">
@@ -43,7 +51,16 @@ export const WaymarkDialog = defineComponent({
                     <h1 id="wm-title">风物志</h1>
                     <p v-if="page">第 {{ page.day }} 天　{{ clock(page.hour) }} <span>·　{{ page.current }}</span></p>
                     <span v-if="trial" class="wm-new-save">离线故事　·　新记录</span>
-                    <button v-else type="button" class="lt-book" :disabled="locked || !page" @click="map()">行旅图</button>
+                    <template v-else>
+                        <button type="button" class="wm-split" title="从手动节点另走一程" :disabled="locked || !page"
+                                :aria-pressed="tab==='replay'" @click="split">
+                            <svg width="17" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+                                 stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true">
+                                <path d="M3 2v10c0 3 2 4 5 4h8m-3-3 3 3-3 2M3 13c0-6 5-8 12-8m-3-3 3 3-3 3"/>
+                            </svg>分路
+                        </button>
+                        <button type="button" class="lt-book" :disabled="locked || !page" @click="map()">行旅图</button>
+                    </template>
                     <button type="button" class="lt-close" :disabled="busy" aria-label="关闭风物志" @click="close">×</button>
                 </header>
                 <form v-if="trial" class="wm-start" @submit.prevent="load">
@@ -127,7 +144,9 @@ export const WaymarkDialog = defineComponent({
                         </section>
                         <p v-else-if="reason" class="wm-notice wm-warning" role="status">{{ reason }}</p>
                         <p v-else-if="note" class="wm-notice" role="status">{{ note }}</p>
-                        <WaymarkMarket v-if="tab==='market'" :key="page.revision + ':' + fair" :fair="fair"
+                        <WaymarkReplay v-if="tab==='replay'" :owner="owner" :key="page.epoch + ':' + page.revision"
+                                :page="page" :disabled="locked" @lock="busy=$event" @refresh="load" @back="split"/>
+                        <WaymarkMarket v-else-if="tab==='market'" :key="page.revision + ':' + fair" :fair="fair"
                                 :disabled="locked || !!reason" :page="page" :owner="owner" @map="map" @act="act" @select="select"/>
                         <WaymarkTea v-else-if="tab==='tea'" :key="page.revision" :page="page" :focus="focus"
                                 :owner="owner" :disabled="locked || !!reason" @map="map" @act="act" @select="select"/>

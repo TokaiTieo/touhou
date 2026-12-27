@@ -1,0 +1,73 @@
+.wm-head .wm-split {
+    display:flex; flex:none; align-items:center; justify-content:center; gap:6px;
+    margin-inline-start:auto; min-height:38px; padding:.35rem .7rem;
+    border:1px solid #e5c99975; border-radius:4px;
+    color:#ffe6ac; font-size:.87rem; white-space:nowrap;
+}
+.wm-head .wm-split[aria-pressed=true], .wm-head .wm-split:enabled:hover { color:#113d39; background:#ffe6ac; }
+.wm-head .wm-split + .lt-book { margin-inline-start:0; }
+.wm-replay { padding:1.4rem clamp(1rem,2.3vw,2.2rem); line-height:1.68; overflow-wrap:anywhere; }
+.wm-replay > header, .wr-stop, .wr-picker { display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; }
+.wm-replay > header h2 { color:var(--lt-seal); font:700 1.45rem/1.45 var(--font-display); }
+.wm-replay > header .lt-secondary { min-height:38px; font-size:.87rem; padding:.3rem .7rem; }
+.wm-replay > header button:last-child { margin-left:auto; }
+.wm-replay p { margin:.6rem 0; font-size:.94rem; }
+.wm-replay > small, .wm-replay label { color:var(--lt-dim); font-size:.84rem; }
+.wm-replay > h3,.wr-empty h3 { margin-top:1.2rem; font:700 1.05rem/1.6 var(--font-display); color:var(--lt-green); }
+.wm-replay label { display:grid; min-width:0; flex:1 1 22ch; gap:.25rem; }
+.wr-picker { margin:1rem 0; }
+.wr-picker label:last-child { flex:2 1 35ch; }
+.wm-replay input,.wm-replay select {
+    width:100%; min-width:0; max-width:100%; min-height:42px;
+    padding:.48rem .7rem; font:1rem/1.5 var(--font-body);
+    border:1px solid var(--lt-crease); border-radius:4px;
+    color:var(--lt-ink); background:var(--lt-light);
+}
+.wr-stop {
+    justify-content:space-between; isolation:isolate; overflow:hidden; position:relative;
+    padding:1.2rem 1.45rem; min-height:138px;
+    background:#122f38; color:#fff5dc; border:1px solid #a98045;
+}
+.wr-stop img, .wr-stop::before { position:absolute; inset:0; width:100%; height:100%; z-index:-2; object-fit:cover; }
+.wr-stop::before { content:""; z-index:-1; background:linear-gradient(100deg,#081724f5,#0f282dc9 60%,#122b3c7a); }
+.wr-stop small { color:#ffe8b3; }
+.wr-stop h3 { font:700 1.4rem/1.65 var(--font-display); }
+.wm-replay .wr-stop .lt-primary { background:#ffe8b3; color:#562517; }
+.wm-replay .wr-stop .lt-primary:hover { background:#fff6de; }
+.wr-change { margin:.9rem 0; border:1px solid var(--lt-crease); }
+.wr-change h4 { font:700 1rem/1.5 var(--font-display); color:var(--lt-seal); padding:.72rem 1rem .48rem; }
+.wr-change > p { margin:0 1rem .6rem; font-size:.89rem; color:var(--lt-green); }
+.wr-change > div { display:grid; grid-template-columns:1fr 1fr; background:var(--lt-light); }
+.wr-change section { padding:1rem; border-top:1px dashed var(--lt-crease); min-width:0; }
+.wr-change section + section { border-left:1px dashed var(--lt-crease); }
+.wr-change section small { display:block; color:var(--lt-dim); font-size:.8rem; }
+.wr-change section b { display:block; font:700 1.14rem/1.5 var(--font-display); }
+.wr-change section p { font-size:.85rem; margin:.4rem 0 0; }
+.wr-change .wm-cut { width:clamp(60px,6vw,86px); float:right; margin:0 0 .3rem .6rem; }
+.wr-empty { border-block:1px solid var(--lt-crease); margin:1rem 0; padding-bottom:1rem; }
+@media (max-width:850px) {
+    .wm-head .wm-split { min-height:40px; padding:.35rem .55rem; }
+    .wm-head .wm-split svg { display:none; }
+    .wm-replay { padding-block:1rem 1.5rem; }
+}
+@media (max-width:600px) {
+    .wm-replay > header { gap:.45rem; }
+    .wm-replay > header h2 { font-size:1.15rem; }
+    .wm-replay > header .lt-secondary { padding-inline:.45rem; font-size:.8rem; }
+    .wr-stop { padding:.95rem; }
+    .wr-change > div { grid-template-columns:100%; }
+    .wr-change section + section { border-left:0; }
+    .wm-head .wm-split { font-size:.83rem; }
+}
+@media (max-width:420px) {
+    .wm-head > img { display:none; }
+    .wm-shell .wm-head { padding-inline:.5rem .34rem; gap:.35rem; }
+    .wm-head .wm-split,.wm-head .lt-book { padding-inline:.35rem; }
+    .wm-head p { line-height:1.48; }
+}
+@media (max-width:350px) {
+    .wm-head h1 { font-size:1rem; }
+    .wm-head .wm-split, .wm-head .lt-book { padding-inline:.25rem; font-size:.8rem; }
+    .wm-head p { max-width:4.2rem; }
+    .wm-shell .wm-head { gap:.24rem; }
+}
