@@ -2,7 +2,7 @@
 
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
-from backend.services.waymarks import ledger, marks
+from backend.services.waymarks import folding, ledger, marks
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.journey import blocked
 from backend.services.waymarks.places import APPROACHES, TRAIL
@@ -31,6 +31,7 @@ def summary(character, landscape=None):
         if stage == "fold" and not fold:
             fold = ref
     return {
+        "linked": sum("link" in rec for rec in book.values()),
         "count": len(landscape), "waiting": waiting, "fold": fold,
         "local": {**local.brief(), "step": ledger.stage(book.get(local.id))} if local else None,
     }
@@ -54,6 +55,11 @@ def _row(character, book, mark, people, active):
     item["at"] = rec["at"]
     if "met" in rec:
         item.update(met=rec["met"], answer=road.answer)
+        if "link" in rec:
+            link = rec["link"]
+            item["link"] = {**link, **folding.MODES[link["mode"]]}
+        else:
+            item["diagram"] = folding.diagram(mark.id, rec["pick"])
     else:
         item.update(present=road.guest in people, unavailable=boundary(character, road.guest))
     return item

@@ -1,5 +1,6 @@
 """Only the player's decisions and checked milestones persist. Lookups never mint progress."""
 
+from backend.services.waymarks.folding import MODES
 from backend.services.waymarks.forks import FORKS
 from backend.services.waymarks.marks import Mark, places
 from backend.services.waymarks.places import SITES
@@ -35,10 +36,19 @@ def _meeting(item, start):
 
 
 def valid_record(rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met"}
+    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link"}
             or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
         return False
-    return "met" not in rec or _meeting(rec["met"], rec["at"])
+    if "met" not in rec:
+        return "link" not in rec
+    if not _meeting(rec["met"], rec["at"]):
+        return False
+    if "link" not in rec:
+        return True
+    link = rec["link"]
+    return (isinstance(link, dict) and set(link) == {"mode", "at"}
+            and isinstance(link["mode"], str) and link["mode"] in MODES
+            and _hour(link["at"]) and link["at"] >= rec["met"]["at"])
 
 
 def read(character):
@@ -73,4 +83,4 @@ def stage(rec):
         return "choose"
     if "met" not in rec:
         return "seek"
-    return "fold"
+    return "ride" if "link" in rec else "fold"

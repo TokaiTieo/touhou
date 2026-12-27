@@ -14,7 +14,8 @@ router = APIRouter()
 
 class WaymarkCommand(JournalCommand):
     key: str = Field(min_length=3, max_length=64)
-    command: Literal["choose", "meet"]
+    command: Literal["choose", "meet", "join"]
+    folds: list[StrictInt] | None = Field(default=None, min_length=5, max_length=5)
     pick: StrictInt | None = Field(default=None, ge=0, le=1)
 
 

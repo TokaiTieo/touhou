@@ -168,3 +168,35 @@ class WaymarkEncounters(WaymarkCase):
             self.assertEqual(response.status_code, 422)
             self.assertIn(ledger.DAMAGED, response.text)
             self.assertEqual(current, self.load())
+
+    def test_fold_routes_are_exclusive_verified_and_retry_safe(self):
+        from tests.unit.test_waymark_folds import solution
+
+        for face, kind in enumerate(("wind", "shade")):
+            if face:
+                self.cid = self.create()
+            key = self.edition(face)
+            self.assertNotIn("diagram", self.row(self.read(), key))
+            self.send(self.command(key, "join", folds=[0] * 5), 400)
+            self.seek(key)
+            row = self.act(key, "meet")
+            solved = solution(row["diagram"], kind)
+            before = self.load()
+            data = self.command(key, "join", folds=solved)
+            for changes, status in (({"folds": [0] * 5}, 400), ({"mode": kind}, 422), ({"folds": [True] * 5}, 422),
+                                    ({"folds": solved[:-1]}, 422), ({"pick": 0}, 400), ({"epoch": "stale"}, 409)):
+                self.send({**data, **changes}, status)
+            self.assertEqual(before, self.load())
+            r = self.send(data)
+            self.assertEqual(r["page"], self.read())
+            row = self.row(r["page"], key)
+            self.assertNotIn("diagram", row)
+            self.assertEqual((row["step"], row["link"]["mode"]), ("ride", kind))
+            self.assertEqual(r["character"]["waymarks"]["linked"], 1)
+            self.assertEqual(r["character"]["waymarks"]["fold"], "")
+            self.assertNotIn("news", row)
+            saved = self.load()
+            self.assertEqual(saved["time"], before["time"])
+            self.assertEqual(r, self.send(data))
+            self.send(self.command(key, "join", folds=solved), 400)
+            self.assertEqual(saved, self.load())
