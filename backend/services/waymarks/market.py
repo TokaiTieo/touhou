@@ -35,10 +35,23 @@ def listings(character, book):
         yield {"key": key, "guests": people, "shift": shift, "stamped": "stamp" in info}
 
 
-def together(character, people, scene):
-    tables = schedule_snapshot()
+class Calendar:
+    """Per atlas request. Only the roster and commitments are fixed, never tomorrow's attendance."""
+
+    def __init__(self, character, tables=None):
+        self.tables = tables
+        try:
+            self.book = ledger.read(character)
+        except ValueError:
+            self.book = {}
+        self.shifts = visits.assignments(self.book)
+        self.stamped = [k for k, r in self.book.items() if "stamp" in r.get("stall", {})]
+
+
+def together(character, people, scene, *, calendar=None):
+    tables = calendar.tables if calendar and calendar.tables else schedule_snapshot()
     now = absolute_hour(character)
-    shifts = visits.duties(character)
+    shifts = calendar.shifts if calendar else visits.duties(character)
     for name in people:
         npc = tables.registry[0].get(tables.registry[1].get(name))
         if not npc or npc.get("dead") or npc.get("active") is False:
@@ -49,20 +62,21 @@ def together(character, people, scene):
     return True
 
 
-def pass_at(character, target):
-    """Check the actual market window at arrival. No coupons to copy or consume."""
-    world = character.get("world_state")
-    saved = world.get("waybook") if isinstance(world, dict) else None
-    if not isinstance(saved, dict) or not any(isinstance(r, dict) and "stall" in r for r in saved.values()):
+def pass_at(character, target, *, calendar=None):
+    """Check each fare at its actual arrival, including appointments and time off."""
+    calendar = calendar or Calendar(character)
+    if not calendar.stamped:
         return ""
-    try:
-        book = ledger.read(character)
-    except ValueError:
-        return ""
-    for row in listings(character, book):
-        shift = row["shift"]
-        if shift["active"] and shift["scene"] == target and row["stamped"] and together(character, row["guests"], target):
-            return "和".join(row["guests"])
+    now = absolute_hour(character)
+    day = int(now // 24) + 1
+    book = calendar.book
+    for key in calendar.stamped:
+        host = ledger.host(book, key, day)
+        if not host or ledger.KNOWN[host].scene != target or not visits.on_shift(book[host], now):
+            continue
+        people = [guest(book, key), guest(book, book[key]["stall"]["partner"])]
+        if together(character, people, target, calendar=calendar):
+            return "和".join(people)
     return ""
 
 

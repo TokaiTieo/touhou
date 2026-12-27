@@ -79,3 +79,37 @@ class MarketRules(unittest.TestCase):
         self.assertEqual(len(visits.duties(initial)), 2)
         book[b]["stall"] = {"partner": a, "at": 42}
         self.assertFalse(visits.duties(initial))
+
+    def test_map_uses_its_own_roster_for_both_trips_but_rechecks_on_the_next_read(self):
+        from unittest.mock import patch
+        from backend.services import travel_atlas
+        from backend.services.world_economy_service import preview_travel
+        from tests.unit.test_travel_arrivals import traveller
+
+        first, other = "moss.0", "step.0"
+        scene = "魔法之森"
+        catalog = {"locations": [{"id": scene, "name": scene}], "regions": []}
+        character = traveller()
+        character.update(combined(first, other))
+        book = character["world_state"]["waybook"]
+        book[first]["stall"]["stamp"] = 56
+        character["status"]["current_scene"] = "雾雨魔法店"
+        visitor = market.guest(book, first)
+        for start, normal, shortcut in [(7.5, True, False), (8, True, True), (11.5, False, True), (12, False, False)]:
+            character["time"].update(current_day=5, current_hour=start)
+            before = deepcopy(character)
+            with patch.object(market, "schedule_snapshot", side_effect=AssertionError("second copy")), \
+                    patch.object(travel_atlas, "schedule_snapshot", wraps=travel_atlas.schedule_snapshot) as tables:
+                place = travel_atlas.travel_atlas(character, catalog)["locations"][0]
+            self.assertEqual(tables.call_count, 1)
+            for option, free, ref in [(place, normal, None), (place["shortcut"], shortcut, first)]:
+                fare = preview_travel(character, scene, waymark=ref)
+                self.assertEqual(fare["fatigue"], option["fatigue"])
+                self.assertEqual(fare.get("market_lift"), option.get("market_lift"))
+                self.assertEqual("market_lift" in option, free)
+            self.assertEqual(before, character)
+        character["time"]["current_hour"] = 8
+        character["relationship_boundaries"] = {visitor: {"cooldown_until_hour": 109}}
+        place = travel_atlas.travel_atlas(character, catalog)["locations"][0]
+        self.assertNotIn("market_lift", place)
+        self.assertNotIn("market_lift", place["shortcut"])

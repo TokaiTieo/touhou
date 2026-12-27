@@ -14,6 +14,10 @@ def duties(character):
         book = ledger.read(character)
     except ValueError:
         return {}
+    return assignments(book)
+
+
+def assignments(book):
     leaders = ledger.teams(book)
     return {ledger.route(ledger.KNOWN[ref], rec["pick"]).guest: (ref, book, leaders.get(ref))
             for ref, rec in book.items() if "first" in rec}

@@ -1121,7 +1121,7 @@ def travel_hours(origin: str, target: str) -> float:
     return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
 
 
-def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
+def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False, calendar=None):
     """Clock and direct travel effects, shared by the preview and actual trip."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
     same_region = travel_hours(origin, target) == 0.5
@@ -1137,7 +1137,7 @@ def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
     fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
     from backend.services.waymarks.market import pass_at
 
-    lift = pass_at(character, target) if fatigue_cost and not sheltered else ""
+    lift = pass_at(character, target, calendar=calendar) if fatigue_cost and not sheltered else ""
     if sheltered or lift:
         fatigue_cost = 0
     stop = rest_stop(character, target) if not sheltered and not lift else ""
@@ -1178,7 +1178,7 @@ def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False):
     }
 
 
-def preview_travel(character, target, *, marks=None, waymark=None):
+def preview_travel(character, target, *, marks=None, waymark=None, calendar=None):
     """Project direct arrival costs without running any world events or touching the save."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
     link = roads.find(character, waymark, origin, target) if waymark is not None else None
@@ -1190,7 +1190,7 @@ def preview_travel(character, target, *, marks=None, waymark=None):
                  "player_state": dict(character.get("player_state") or {}),
                  "status": dict(character.get("status") or {})}
     direct = _apply_travel_cost(projected, target, hours, scenery.places(character) if marks is None else marks,
-                                sheltered=bool(link and link["mode"] == "shade"))
+                                sheltered=bool(link and link["mode"] == "shade"), calendar=calendar)
     return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
             "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
             "arrival_hour": get_current_hour(projected),

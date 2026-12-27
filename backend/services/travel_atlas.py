@@ -15,7 +15,7 @@ from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
 from backend.services.turn_service import absolute_hour, get_current_day, get_current_hour
-from backend.services.waymarks import marks as scenery, travel as roads, visits
+from backend.services.waymarks import marks as scenery, travel as roads, market
 from backend.services.waymarks.presentation import summary as way_summary
 from backend.services.world_economy_service import preview_travel
 
@@ -35,17 +35,17 @@ def _roster(character, registry):
             yield name, record.get("location_name") or record.get("location_id") or ""
 
 
-def _schedule(character, roster, tables, day, hour, *, departing=False):
+def _schedule(character, roster, calendar, day, hour, *, departing=False):
     # Do not pretend an NPC deciding on a future surprise visit is a
     # guaranteed stationary destination for the player to travel to.
+    tables = calendar.tables
     projected = {**character, "time": {"current_day": day, "current_hour": hour}}
     if departing:
         projected["npc_runtime"] = forecast_runtime(character, absolute_hour(projected), tables)
         projected["status"] = {**(character.get("status") or {}), "current_scene": None}
-    shifts = visits.duties(character)
     cast = defaultdict(list)
     for name, home in roster:
-        scene, note = scheduled_location(name, hour, home, projected, tables=tables, shifts=shifts)
+        scene, note = scheduled_location(name, hour, home, projected, tables=tables, shifts=calendar.shifts)
         cast[None if departing and note == WALKING_TOGETHER else scene].append(name)
     return cast
 
@@ -82,7 +82,8 @@ def travel_atlas(character, catalog):
     roster = list(_roster(character, tables.registry))
     day, hour = get_current_day(character), get_current_hour(character)
     current = (character.get("status") or {}).get("current_scene") or "博丽神社"
-    present = _schedule(character, roster, tables, day, hour)
+    calendar = market.Calendar(character, tables)
+    present = _schedule(character, roster, calendar, day, hour)
     by_arrival = {(day, hour): present}
     activities = defaultdict(list)
     for option in life_content()["activities"]:
@@ -95,10 +96,10 @@ def travel_atlas(character, catalog):
     from_here = {(r["b"] if r["a"] == current else r["a"]): r for r in links if current in (r["a"], r["b"])}
 
     def forecast(scene, via=None):
-        estimate = preview_travel(character, scene, marks=marks, waymark=via)
+        estimate = preview_travel(character, scene, marks=marks, waymark=via, calendar=calendar)
         when = (estimate.get("arrival_day", day), estimate.get("arrival_hour", hour))
         if when not in by_arrival:
-            by_arrival[when] = _schedule(character, roster, tables, *when, departing=True)
+            by_arrival[when] = _schedule(character, roster, calendar, *when, departing=True)
         expected = by_arrival[when].get(scene, [])
         companions = by_arrival[when].get(None, [])
         appointments = [
