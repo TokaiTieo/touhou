@@ -6,15 +6,21 @@ import { appUi, closeAppModal, openAppModal } from './app-store.js';
 import { clock, enterTraveller } from './lantern-session.js';
 import { ChoicePoint } from './choice-point.js';
 import { WaymarkPrint } from './waymark-print.js';
+import { WaymarkParallel } from './waymark-parallel.js';
 
 const endpoint = '/ghost/waymarks/branches?character_id=';
 
 export const WaymarkReplay = defineComponent({
     name: 'WaymarkReplay',
-    components: { ChoicePoint, WaymarkPrint },
+    components: { ChoicePoint, WaymarkPrint, WaymarkParallel },
     props: { owner: String, page: Object, disabled: Boolean },
     emits: ['lock', 'refresh', 'back'],
     setup(props, { emit }) {
+        const paired = ref(false), launch = ref(null);
+        function closePair() {
+            paired.value = false;
+            nextTick(() => launch.value?.focus());
+        }
         const points = ref([]), selected = ref(''), name = ref(''), filter = ref('');
         const reading = ref(false), skipped = ref(0), error = ref(''), draft = ref(null), form = ref(null);
         const source = props.owner;
@@ -99,15 +105,17 @@ export const WaymarkReplay = defineComponent({
         }
         onMounted(read);
         onBeforeUnmount(() => { mounted = false; });
-        return { title, points, point, selected, visible, name, filter, reading, skipped, error, draft,
+        return { title, points, point, selected, visible, name, filter, reading, skipped, error, draft, paired, launch, closePair,
             frozen, form, read, prepare, go, clock, getSceneArtwork };
     },
     template: `
-        <article class="wm-replay" aria-label="从手动节点另走一程">
+        <WaymarkParallel v-if="paired" :page="page" :owner="owner" :title="title" :disabled="disabled"
+                @refresh="$emit('refresh')" @close="closePair"/>
+        <article v-else class="wm-replay" aria-label="从手动节点另走一程">
             <header>
                 <button class="lt-secondary" :disabled="disabled" @click="$emit('back')">‹ 返回</button>
                 <h2>另走一程</h2>
-                <button class="lt-secondary" :disabled="frozen" @click="read">刷新节点</button>
+                <button ref="launch" class="lt-secondary" :disabled="frozen" @click="paired=true">两程并读</button>
             </header>
             <p>从「{{ title }}」记下的某一刻另开一份存档。现在的路、朋友和故事仍留在原档里。</p>
             <p v-if="skipped" role="status">有 {{ skipped }} 个节点没能核对，已跳过。</p>
@@ -168,6 +176,7 @@ export const WaymarkReplay = defineComponent({
                 <ChoicePoint :owner="owner" :page="page" :disabled="disabled" :label="'分路 · ' + page.current" @saved="read"/>
             </section>
             <small>这里只显示本人最近 40 个手动节点，自动记录仍可在「时序分支快照」里查看。</small>
+            <button class="lt-secondary" :disabled="frozen" @click="read">刷新节点</button>
         </article>
     `
 });

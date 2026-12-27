@@ -6,6 +6,7 @@ arbitrary dialogue, custom NPCs, names, labels and branch metadata) never enter 
 
 from collections import defaultdict
 
+from backend.services.turn_service import get_current_day
 from backend.services.waymarks import folding, ledger, market, marks, relay, signposts, tables
 from backend.services.waymarks.sketches import SKETCHES
 from backend.services.waymarks.wares import GOODS
@@ -83,4 +84,4 @@ def compare(ours, theirs):
             leaves.append({"kind": kind, "changed": changed, "ours": a, "theirs": b})
         scenes.append({"scene": scene, "leaves": leaves})
     return {"revision": ours.get("state_revision", 0), "epoch": str(ours.get("timeline_epoch") or ""),
-            "scenes": scenes}
+            "other_day": get_current_day(theirs), "scenes": scenes}

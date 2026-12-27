@@ -62,6 +62,7 @@ class CompareJourneys(FairCase):
             self.assertEqual(result, self.query(original))
         self.assertTrue(before == files())
         self.assertEqual(result["revision"], self.read()["revision"])
+        self.assertEqual(result["other_day"], 1)
         leaves = result["scenes"][0]["leaves"]
         self.assertEqual([entry["kind"] for entry in leaves], ["风物", "指路"])
         for phrase in ("矢田寺成美", "露米娅"):

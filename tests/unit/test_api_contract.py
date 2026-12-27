@@ -153,6 +153,7 @@ class ApiContractParityTests(unittest.TestCase):
             ("GET", "/api/ghost/kites"),
             ("POST", "/api/ghost/kites"),
             ("GET", "/api/ghost/waymarks"),
+            ("GET", "/api/ghost/waymarks/parallel"),
             ("POST", "/api/ghost/waymarks"),
             ("GET", "/api/ghost/press/photo"),
             ("POST", "/api/ghost/press/photo"),
