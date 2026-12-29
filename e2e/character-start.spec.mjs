@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMoreTitleStories } from './traveller.mjs';
 
 for (const [entry, submit] of [
     ['.pr-trial', '新建记录，接下头条'],
@@ -25,6 +26,7 @@ for (const [entry, submit] of [
             await page.getByLabel('姓名', { exact: true }).fill(name);
             await page.getByLabel('身份', { exact: true }).fill('街头画师');
         } else {
+            if (entry !== '.wm-trial') await openMoreTitleStories(page);
             await page.locator(entry).click();
             await page.locator('[role="dialog"] form input').fill(name);
         }

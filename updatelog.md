@@ -12,6 +12,12 @@
 - 行旅图列出普通路与新路分别抵达时的日程、消耗及即将回来的朋友。修复无人时把外出者显示在家里的问题。长局减少了重复的角色匹配与日程计算。
 - Windows 版支持另存为。角色图保留完整导出内容，减少多余空白。短暂文件占用不再直接打断保存，持续占用时保留恢复记录。存档结构维持 V14，内容结构维持 V8。
 - **Stage 1（稳定性、校验门禁与可靠性加固）**　修复 `tests/unit/test_desktop_instances.py` 全部 3 处 Ruff `B023` 并扩展 `package.json` `check:ruff` 覆盖 `backend`、`evaluate_narrative.py`、`tests`、`build_identity.py` 与 `scripts`；将 `js/vue/download-png.js` 的 Blob URL 回收延迟提升至 `60000ms` 并注册 `pagehide` 卸载清理，同时在 `backend/desktop_launcher.py` 中对 `ALLOW_DOWNLOADS` 做防御性读写与恢复；修复 `backend/services/npc_schedule_service.py` 在实时场景下仅对日程管理的规范角色抑制静态兜底、保留绑定规范地点/父区域/自定义子地点的自定义角色；在 `backend/world_manager.py` 将 `_finish_file_change` 重试退避扩展至 `(0.02, 0.05, 0.1, 0.2, 0.35)`（共 `720ms`）并支持 `unlink` 路径的 `WinError 5` 重试；将「风物志」（`waymarks` 全部 20 处地点、63 条路线与 63 位 NPC、`GOODS`/`SKETCHES`/`LETTERS`/`IMPRESSIONS`/`DUETS`/`BOOKS`/`KETTLES`/`NIGHTS`）接入纯标准库 `content_validation_service.py` 跨表校验门禁。
+- **Stage 2（跨系统联动、缓存与诊断优化、离线入口信息架构重构与 E2E 分片/视觉基线）**
+  - **「风物志」×「挚爱 / 挚友」高羁绊加成与合摊好感联动**　将 `resolve_bond_bonuses` 接入 `backend/services/waymarks/tea.py`（茶席/分茶）与 `backend/services/waymarks/lodging.py`（借宿预览与整夜/中断结算）：「挚友」/ `>=88` 已确认高羁绊获 `1x` 加成，「挚爱」（`>=96`）获 `2x` 加成，预览与服务端结算 100% 一致并在 `waymark-tea.js` / `waymark-inn.js` 呈现简洁羁绊说明；`backend/services/waymarks/market.py:stamp` 为两位摊主各增加 `+1` 好感（`风物志 · 两地小集`），保留 `operation_id` 幂等重放安全与「挚爱」好感锁定不降。
+  - **分支重放缓存与账本时钟诊断**　在 `backend/services/waymarks/replay.py` 新增按 `(resolved_path, st_mtime_ns, st_size)` 索引的有界内存摘要缓存（返回深拷贝防泄漏，编辑/删除自动失效或逐出），避免重复请求 `GET /api/waymarks/branches` 重复解析整份快照与计算 SHA-256；在 `backend/services/waymarks/ledger.py` 区分「存档时钟早于风物志记录时间」与「记录字段损坏」，输出指向具体记录与字段的可操作诊断同时保持既有兼容契约。
+  - **前端双景笺优化与多世界适配**　`js/vue/waymark-postcard.js` 单次加载并解析 `waymark-prints.svg`（缓存公共 `<defs>` 与木版图元），仅序列化公共 `<defs>` + 目标木版节点生成精简独立 SVG，保持精确 `1600×960` 输出与隐私剥离；`js/vue/waymark-parallel.js` 改用当前会话 `worldId`（仅在缺失时回退 `'world_touhou'`）。
+  - **离线入口信息架构（「风物志」主视觉聚焦 +「更多离线手记」折叠抽屉）**　在标题页、游戏内顶栏 HUD 与行程手札中将「风物志」置顶为主推荐入口，其余离线玩法收纳于默认折叠的「更多离线手记」抽屉，完善 `aria-expanded` / `aria-controls` / `Escape` 焦点回收及昼夜模式 WCAG AA 对比度。
+  - **视觉 E2E 拆分、Linux 基线、E2E 分片与 4 项跨系统回归覆盖**　将 `e2e/visual.spec.mjs` 独立至 `npm run test:e2e:visual` 并补齐 `*-linux.png` 视觉基线（保留全部 `*-win32.png` 不动）；在 `package.json` 新增 `test:e2e:core`、`test:e2e:waymarks`、`test:e2e:visual` 分片脚本；新增 `tests/integration/test_river_stage2_cross_system.py` 与 `e2e/stage2-river-integration.spec.mjs`，完整覆盖 40 小时等候跨越异变倒计时归零、风物志 1x/2x 高羁绊与合摊好感、自定义 NPC 实时名册与延迟 PNG 回收/精简木版明信片链路。
 
 ## 2026-12-23
 

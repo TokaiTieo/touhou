@@ -4,6 +4,7 @@ from backend.services.character_fields_service import adjust_player_stat
 from backend.services.npc_schedule_service import AT_STALL, WAYMARK_VISIT, scheduled_location
 from backend.services.outings import rules as outings
 from backend.services.press.presentation import boundary
+from backend.services.relationship_service import resolve_bond_bonuses
 from backend.services.turn_service import absolute_hour, get_chapter_time_remaining
 from backend.services.waymarks import ledger, market, tables, visits
 from backend.services.waymarks.afterwords import LETTERS
@@ -73,6 +74,40 @@ def _cup(stats, key, name, fatigue, pollution=0):
             "pollution": saving("异变污染", pollution)}
 
 
+def _bond_cup_meta(character, guest, base_fatigue, base_pollution=0):
+    if not guest:
+        return base_fatigue, base_pollution, {}
+    bond = resolve_bond_bonuses(character, guest)
+    mult = int(bond.get("multiplier") or 0)
+    if mult <= 0:
+        return base_fatigue, base_pollution, {}
+    extra_fatigue = 4 * mult
+    extra_pollution = mult if base_pollution else 0
+    note = f"{guest}（{bond['stage']} · {mult}x 羁绊）：疲劳上限 +{extra_fatigue}"
+    if extra_pollution:
+        note += f"、污染上限 +{extra_pollution}"
+    return base_fatigue + extra_fatigue, base_pollution + extra_pollution, {
+        "bond_tier": bond["tier"],
+        "bond_multiplier": mult,
+        "bond_stage": bond["stage"],
+        "bond_note": note,
+    }
+
+
+def _bond_shared_meta(character, guest):
+    bond = resolve_bond_bonuses(character, guest)
+    mult = int(bond.get("multiplier") or 0)
+    cap = 6 + 3 * mult
+    if mult <= 0:
+        return cap, {}
+    return cap, {
+        "bond_tier": bond["tier"],
+        "bond_multiplier": mult,
+        "bond_stage": bond["stage"],
+        "bond_note": f"{guest}（{bond['stage']} · {mult}x 羁绊）：分茶疲劳上限 +{3 * mult}",
+    }
+
+
 def shift(character, book, ref, leader):
     if "visit" not in book[ref] or "table" in book[ref]:
         return None
@@ -88,6 +123,7 @@ def _friends(character, book, here):
     people = None
     teams = ledger.teams(book)
     now = absolute_hour(character)
+    stats = character.get("player_state") or {}
     for ref, rec in book.items():
         if "visit" not in rec or "table" in rec or rec["visit"] > now:
             continue
@@ -107,7 +143,15 @@ def _friends(character, book, here):
             partner = book[leader]["stall"]["partner"]
             if not market.together(character, [market.guest(book, k) for k in (leader, partner)], here):
                 continue
-        yield {"id": ref, "guest": guest, "options": [tables.seat(ref, rec, i) for i in (0, 1)]}
+        cap, bond_meta = _bond_shared_meta(character, guest)
+        entry = {
+            "id": ref,
+            "guest": guest,
+            "options": [tables.seat(ref, rec, i) for i in (0, 1)],
+            "together": _cup(stats, "", "", cap)["fatigue"],
+            **bond_meta,
+        }
+        yield entry
 
 
 def menu(character, book, landscape, here):
@@ -116,8 +160,11 @@ def menu(character, book, landscape, here):
     mark = landscape.get(here)
     cups = []
     for seat in tables.local(book, here):
-        cup = _cup(stats, seat["id"], seat["name"], seat["fatigue"], seat["pollution"])
-        cups.append({**cup, "guest": seat["guest"]})
+        fatigue_cap, pollution_cap, bond_meta = _bond_cup_meta(
+            character, seat["guest"], seat["fatigue"], seat["pollution"]
+        )
+        cup = _cup(stats, seat["id"], seat["name"], fatigue_cap, pollution_cap)
+        cups.append({**cup, "guest": seat["guest"], **bond_meta})
     if not cups and mark:
         cups.append(_cup(stats, mark.id, KETTLES[here][0], 12))
     guests = list(_friends(character, book, here))
@@ -155,6 +202,8 @@ def drink(character, tasks, book, landscape, here, key):
         raise ValueError((tea and tea["blocked"]) or "此处还不用开这壶茶。")
     host = f"在{cup['guest']}的茶席上" if cup.get("guest") else f"在{here}"
     detail = f"{host}喝了一碗{cup['name']}。{KETTLES[here][1]}"
+    if cup.get("bond_note"):
+        detail += f"（{cup['bond_note']}）"
     return detail, pour(character, tasks, here, cup)
 
 
@@ -168,8 +217,11 @@ def invite(character, book, here, ref, side):
         raise ValueError("等朋友在路口值守，或收下合印后两人都在摊前，再当面选好茶席。")
     seat = friend["options"][side]
     guest = seat["guest"]
+    cap, bond_meta = _bond_shared_meta(character, guest)
     updated = {**book[ref], "table": {"at": now, "side": side, "scene": here}}
     detail = (f"你在{here}给{guest}也斟了一杯。{guest}说：「{LETTERS[guest].offer}」"
               f"\n你们约好把「{seat['name']}」摆在{seat['scene']}。"
               f"从{seat['from']}沿「{seat['title']}」把茶箱送过去吧。")
-    return updated, detail, _cup(character.get("player_state") or {}, ref, "", 6)
+    if bond_meta.get("bond_note"):
+        detail += f"\n（{bond_meta['bond_note']}）"
+    return updated, detail, _cup(character.get("player_state") or {}, ref, "", cap)

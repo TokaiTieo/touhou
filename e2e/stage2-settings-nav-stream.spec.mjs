@@ -107,7 +107,7 @@ test('4-tab settings center supports presets, keyless Ollama diagnostics, keyboa
     expect(errors).toEqual([]);
 });
 
-test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 live upon keyless local setup, and respects Tab 3 override', async ({ page }) => {
+test('offline entry IA features 风物志 spotlight with collapsible 更多离线手记 drawer by default and respects Tab 3 override', async ({ page }) => {
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
 
@@ -147,17 +147,20 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
 
     await createAndEnterCharacter(page, 'E2E自适应手账');
 
-    // !ai_ready -> 5 offline entries flat, no 幻想乡手账 button
-    await expect(page.locator('.th-handbook-trigger')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '打开灯路', exact: true })).toBeVisible();
-    await expect(page.locator('.ow-open')).toBeVisible();
-    await expect(page.locator('.kt-open')).toBeVisible();
-    await page.locator('.th-side-tabs button').filter({ hasText: '地图' }).click();
-    await expect(page.locator('.sw-open')).toBeVisible();
-    await page.locator('.th-side-tabs button').filter({ hasText: '线索' }).click();
-    await expect(page.locator('.pr-open')).toBeVisible();
+    // Default IA (feature_waymarks_drawer_rest): 风物志 spotlight visible, remaining 5 folded inside 更多离线手记 drawer
+    const spotlight = page.locator('.th-waymarks-spotlight');
+    const trigger = page.locator('.th-handbook-trigger');
+    await expect(spotlight).toBeVisible();
+    await expect(spotlight).toContainText('风物志');
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toContainText('更多离线手记');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.pr-open')).toHaveCount(0);
+    await expect(page.locator('.sw-open')).toHaveCount(0);
+    await expect(page.locator('.ow-open')).toHaveCount(0);
+    await expect(page.locator('.kt-open')).toHaveCount(0);
 
-    // Configure keyless local Ollama in Settings Center -> folds live without page reload
+    // Configure keyless local Ollama in Settings Center -> readiness banner updates cleanly
     await page.route('**/api/ghost/test_ai_with_key', route => route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -203,13 +206,8 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
     await expect(readinessBanner).not.toContainText('API 密钥有效');
     await page.locator('.vue-settings-dialog').getByRole('button', { name: '关闭', exact: true }).click();
 
-    // Live fold into 幻想乡手账 without reload
-    const trigger = page.locator('.th-handbook-trigger');
+    await expect(spotlight).toBeVisible();
     await expect(trigger).toBeVisible();
-    await expect(page.locator('.pr-open')).toHaveCount(0);
-    await expect(page.locator('.sw-open')).toHaveCount(0);
-    await expect(page.locator('.ow-open')).toHaveCount(0);
-    await expect(page.locator('.kt-open')).toHaveCount(0);
 
     // Verify 采音帖 active badge reflects backend sound_summary() {count, total} contract
     await page.evaluate(async () => {
@@ -231,7 +229,7 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
     await expect(drawer).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
-    // Open 采音帖 and 明日勘误 in 1 click from 幻想乡手账
+    // Open 采音帖 and 明日勘误 in 1 click from 更多离线手记
     await trigger.click();
     await drawer.locator('[data-handbook-entry="soundwalk"]').click();
     await expect(page.getByRole('button', { name: '关闭采音帖' })).toBeVisible();
@@ -251,13 +249,14 @@ test('adaptive navigation stays flat when !ai_ready, folds into 幻想乡手账 
         await page.keyboard.press('Escape');
     }
 
-    // Tab 3 manual override: flat -> folded -> auto
+    // Tab 3 manual override: flat -> auto
     await page.getByRole('button', { name: '游戏设置', exact: true }).click();
     await page.getByRole('tab', { name: '界面与无障碍' }).click();
     await page.locator('#vueHandbookNavMode').selectOption('flat');
     expect(await page.evaluate(() => localStorage.getItem('touhou_handbook_nav_mode'))).toBe('flat');
     await page.locator('.vue-settings-dialog').getByRole('button', { name: '关闭', exact: true }).click();
     await expect(trigger).toHaveCount(0);
+    await page.locator('.th-side-tabs button').filter({ hasText: '线索' }).click();
     await expect(page.locator('.pr-open')).toBeVisible();
 
     await page.getByRole('button', { name: '游戏设置', exact: true }).click();

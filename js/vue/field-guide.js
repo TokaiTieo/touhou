@@ -1,4 +1,4 @@
-import { computed, defineComponent } from '../vendor/vue.esm-browser.prod.js';
+import { computed, defineComponent, ref } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
 import { appUi, openAppModal } from './app-store.js';
 import { clock, cost, unavailable } from './lantern-session.js';
@@ -19,7 +19,14 @@ export default defineComponent({
         const session = computed(() => state.currentSession);
         const groups = computed(() => fieldPlans(session.value, state.currentSceneNPCs.map(n => n.name), cost));
         const reason = computed(() => session.value.isDead ? '请先选择救护地点，休养后再出发。' : unavailable());
-        return { appUi, session, clock, books, groups, reason, openAppModal };
+        const moreBooksOpen = ref(false);
+        const moreBooksToggleRef = ref(null);
+        function closeMoreBooks() {
+            if (!moreBooksOpen.value) return;
+            moreBooksOpen.value = false;
+            moreBooksToggleRef.value?.focus();
+        }
+        return { appUi, session, clock, books, groups, reason, openAppModal, moreBooksOpen, moreBooksToggleRef, closeMoreBooks };
     },
     template: `
         <section class="th-local-guide" aria-label="我的行程">
@@ -42,13 +49,27 @@ export default defineComponent({
                 <span><strong>风物志</strong><small>{{ session.waymarks?.count ? session.waymarks.count + ' 处风物 · ' + session.waymarks.linked + ' 条新路' : '翻折古图，开一条你和她走过的路' }}</small></span>
                 <i aria-hidden="true">›</i>
             </button>
-            <nav class="th-guide-books" aria-label="故事与地图" v-if="session.activeDuel?.status !== 'active'">
-                <button v-for="[panel, mark, name, note] in books" :key="panel" type="button"
-                        :disabled="!!reason" :data-book="panel" @click="openAppModal(panel)">
-                    <i aria-hidden="true">{{ mark }}</i>
-                    <strong>{{ name }}</strong><span>{{ note }}</span>
+            <div v-if="session.activeDuel?.status !== 'active'" class="th-guide-more" @keydown.esc.stop="closeMoreBooks">
+                <button
+                    ref="moreBooksToggleRef"
+                    type="button"
+                    class="th-guide-more-toggle"
+                    :class="{ 'is-open': moreBooksOpen }"
+                    :aria-expanded="moreBooksOpen ? 'true' : 'false'"
+                    aria-controls="field-guide-more-books"
+                    @click="moreBooksOpen = !moreBooksOpen"
+                >
+                    <span><strong>更多离线手记</strong><small>明日勘误 · 同游手帖 · 借一盏明天 · 窗外有多远 · 纸鸢会 · 行旅绘卷</small></span>
+                    <i aria-hidden="true">{{ moreBooksOpen ? '▴' : '▾' }}</i>
                 </button>
-            </nav>
+                <nav v-if="moreBooksOpen" id="field-guide-more-books" class="th-guide-books" aria-label="更多离线手记">
+                    <button v-for="[panel, mark, name, note] in books" :key="panel" type="button"
+                            :disabled="!!reason" :data-book="panel" @click="openAppModal(panel)">
+                        <i aria-hidden="true">{{ mark }}</i>
+                        <strong>{{ name }}</strong><span>{{ note }}</span>
+                    </button>
+                </nav>
+            </div>
             <footer v-if="appUi.aiConfigured === false">
                 <p>这些故事都可以离线玩。想自由输入行动与台词时，再连接 AI。</p>
                 <button type="button" @click="openAppModal('settings')">AI 服务设置</button>

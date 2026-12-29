@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { openMoreTitleStories } from './traveller.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const paper = page => page.locator('.pr-paper[aria-busy="false"]');
@@ -25,6 +26,7 @@ async function start(page, name, preview = false) {
     });
     await page.goto('/');
     await expect(page.locator('.world-info-note')).toContainText('离线');
+    await openMoreTitleStories(page);
     await page.locator('.pr-trial').click();
     await page.getByLabel('你的署名').fill(name);
     await fits(page);

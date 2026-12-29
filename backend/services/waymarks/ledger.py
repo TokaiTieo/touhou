@@ -7,10 +7,21 @@ from backend.services.waymarks.marks import Mark, places
 from backend.services.waymarks.places import SITES
 
 DAMAGED = "风物志有一页对不上。请保留原档，核对时序或备份。"
+CLOCK_BEHIND = "存档时钟早于风物志已记录的时间。请保留原档，核对当前天数/时刻或备份。"
 KNOWN = {
     f"{key}.{i}": Mark(key, i, "往日风物")
     for key, site in SITES.items() for i in range(len(site.faces))
 }
+
+
+def _corrupt(ref: str, field: str, reason: str) -> ValueError:
+    return ValueError(f"{DAMAGED}（记录 {ref} 字段 {field} 损坏：{reason}）")
+
+
+def _clock_behind(ref: str, field: str, recorded: float, now: float) -> ValueError:
+    return ValueError(
+        f"{DAMAGED} {CLOCK_BEHIND}（记录 {ref} 字段 {field}={recorded:g} 晚于当前时钟 {now:g}）"
+    )
 
 
 def route(mark, pick):
@@ -52,35 +63,54 @@ def _meeting(item, start):
             and isinstance(item["scene"], str) and 0 < len(item["scene"].strip()) <= 128)
 
 
-def valid_record(ref, rec):
-    if (not isinstance(rec, dict) or not set(rec) <= {"pick", "at", "met", "link", "first", "visit", "stall", "table", "relay"}
-            or type(rec.get("pick")) is not int or rec["pick"] not in (0, 1) or not _hour(rec.get("at"))):
-        return False
+def _record_error(ref, rec):
+    allowed = {"pick", "at", "met", "link", "first", "visit", "stall", "table", "relay"}
+    if not isinstance(rec, dict):
+        return "record", "记录不是对象"
+    extra = sorted(set(rec) - allowed)
+    if extra:
+        return extra[0], "包含未知字段"
+    if type(rec.get("pick")) is not int or rec["pick"] not in (0, 1):
+        return "pick", "选项索引无效"
+    if not _hour(rec.get("at")):
+        return "at", "记录时间无效"
     if "visit" in rec and "first" not in rec:
-        return False
+        return "visit", "缺少首次抵达记录 first"
     if "met" not in rec:
-        return "link" not in rec and "first" not in rec
+        if "link" in rec:
+            return "link", "未见面便记录了折路"
+        if "first" in rec:
+            return "first", "未见面便记录了首次抵达"
+        return None
     if not _meeting(rec["met"], rec["at"]):
-        return False
+        return "met", "会面地点或时间无效"
     if "link" not in rec:
-        return "first" not in rec
+        if "first" in rec:
+            return "first", "未折路便记录了首次抵达"
+        return None
     link = rec["link"]
     if (not isinstance(link, dict) or set(link) != {"mode", "at"}
             or not isinstance(link["mode"], str) or link["mode"] not in MODES
             or not _hour(link["at"]) or link["at"] < rec["met"]["at"]):
-        return False
+        return "link", "折路方式或时间无效"
     if "first" not in rec:
-        return True
+        return None
     mark = KNOWN[ref]
     if (not _meeting(rec["first"], link["at"])
             or rec["first"]["scene"] not in (mark.scene, route(mark, rec["pick"]).destination)):
-        return False
+        return "first", "首次抵达地点或时间无效"
     if "visit" not in rec:
-        return True
+        return None
     visit = rec["visit"]
     hours = MODES[link["mode"]]
-    return (_hour(visit) and visit // 24 > rec["first"]["at"] // 24
-            and hours["start"] <= visit % 24 < hours["end"])
+    if not (_hour(visit) and visit // 24 > rec["first"]["at"] // 24
+            and hours["start"] <= visit % 24 < hours["end"]):
+        return "visit", "重逢时段或日期无效"
+    return None
+
+
+def valid_record(ref, rec):
+    return _record_error(ref, rec) is None
 
 
 def host(book, leader, day):
@@ -100,22 +130,23 @@ def teams(book):
             continue
         info = rec["stall"]
         if not isinstance(info, dict) or not set(info) <= {"partner", "at", "stamp"}:
-            raise ValueError(DAMAGED)
+            raise _corrupt(ref, "stall", "合摊结构或字段无效")
         partner = info.get("partner")
         if (not isinstance(partner, str) or partner not in book or KNOWN[ref].scene == KNOWN[partner].scene
-                or ref in leaders or partner in leaders or not _hour(info.get("at"))
-                or any("visit" not in book[k] or book[k]["visit"] > info["at"] for k in (ref, partner))):
-            raise ValueError(DAMAGED)
+                or ref in leaders or partner in leaders):
+            raise _corrupt(ref, "stall.partner", "搭档引用无效或重复配对")
+        if not _hour(info.get("at")) or any("visit" not in book[k] or book[k]["visit"] > info["at"] for k in (ref, partner)):
+            raise _corrupt(ref, "stall.at", "合摊时间早于双方重逢时间或格式无效")
         if "stamp" in info:
             stamp = info["stamp"]
             if not _hour(stamp):
-                raise ValueError(DAMAGED)
+                raise _corrupt(ref, "stall.stamp", "盖印时间无效")
             key = host(book, ref, int(stamp // 24) + 1)
             if not key:
-                raise ValueError(DAMAGED)
+                raise _corrupt(ref, "stall.stamp", "盖印日期早于首个开集日")
             hours = MODES[book[key]["link"]["mode"]]
             if not hours["start"] <= stamp % 24 < hours["end"]:
-                raise ValueError(DAMAGED)
+                raise _corrupt(ref, "stall.stamp", "盖印时刻不在摊位值守时段内")
         leaders[ref] = leaders[partner] = ref
     return leaders
 
@@ -128,13 +159,18 @@ def _tables(book, leaders, now):
             continue
         info = rec["table"]
         if ("visit" not in rec or not isinstance(info, dict) or not set(info) <= {"at", "scene", "side", "opened"}
-                or type(info.get("side")) is not int or info["side"] not in (0, 1)
-                or not _hour(info.get("at")) or not rec["visit"] <= info["at"] <= now):
-            raise ValueError(DAMAGED)
+                or type(info.get("side")) is not int or info["side"] not in (0, 1)):
+            raise _corrupt(ref, "table", "茶席结构或方位无效")
+        if not _hour(info.get("at")):
+            raise _corrupt(ref, "table.at", "分茶时间无效")
+        if info["at"] > now:
+            raise _clock_behind(ref, "table.at", info["at"], now)
+        if info["at"] < rec["visit"]:
+            raise _corrupt(ref, "table.at", "分茶时间早于重逢时间")
         at = info["at"]
         day = int(at // 24) + 1
         if day in days:
-            raise ValueError(DAMAGED)
+            raise _corrupt(ref, "table.at", "同一游戏日存在多笔分茶记录")
         days.add(day)
         leader = leaders.get(ref)
         venue = ref
@@ -143,14 +179,18 @@ def _tables(book, leaders, now):
             if stall["at"] <= at:
                 venue = host(book, leader, day)
                 if not venue or "stamp" not in stall or stall["stamp"] > at:
-                    raise ValueError(DAMAGED)
+                    raise _corrupt(ref, "table.at", "合摊后尚未盖印或不在开集日")
         shift = MODES[book[venue]["link"]["mode"]]
         if info.get("scene") != KNOWN[venue].scene or not shift["start"] <= at % 24 < shift["end"]:
-            raise ValueError(DAMAGED)
+            raise _corrupt(ref, "table.scene", "分茶地点或时刻与值守不符")
         if "opened" in info:
             earliest = round(at + 0.5 + MODES[rec["link"]["mode"]]["minutes"] / 60, 4)
-            if not _hour(info["opened"]) or not earliest <= info["opened"] <= now:
-                raise ValueError(DAMAGED)
+            if not _hour(info["opened"]):
+                raise _corrupt(ref, "table.opened", "茶席开张时间无效")
+            if info["opened"] > now:
+                raise _clock_behind(ref, "table.opened", info["opened"], now)
+            if info["opened"] < earliest:
+                raise _corrupt(ref, "table.opened", "茶席开张时间早于最早送达时间")
 
 
 def _relays(book, now):
@@ -161,28 +201,38 @@ def _relays(book, now):
     for ref, info in arrows.items():
         if (ref not in authors or not isinstance(info, dict)
                 or not set(info) <= {"pick", "at", "scene", "arrived"}
-                or type(info.get("pick")) is not int or info["pick"] not in (0, 1)
-                or not _meeting({"scene": info.get("scene"), "at": info.get("at")}, book[ref]["visit"])
-                or info["at"] > now):
-            raise ValueError(DAMAGED)
-        if "arrived" in info and (not _hour(info["arrived"]) or not info["at"] < info["arrived"] <= now):
-            raise ValueError(DAMAGED)
+                or type(info.get("pick")) is not int or info["pick"] not in (0, 1)):
+            raise _corrupt(ref, "relay", "顺风签结构或方向无效")
+        if not _meeting({"scene": info.get("scene"), "at": info.get("at")}, book[ref]["visit"]):
+            raise _corrupt(ref, "relay.at", "顺风签地点或立签时间无效")
+        if info["at"] > now:
+            raise _clock_behind(ref, "relay.at", info["at"], now)
+        if "arrived" in info:
+            if not _hour(info["arrived"]):
+                raise _corrupt(ref, "relay.arrived", "顺风签抵达时间无效")
+            if info["arrived"] > now:
+                raise _clock_behind(ref, "relay.arrived", info["arrived"], now)
+            if info["arrived"] <= info["at"]:
+                raise _corrupt(ref, "relay.arrived", "顺风签抵达时间不晚于立签时间")
 
 
 def read(character):
     world = character.get("world_state", {})
     if not isinstance(world, dict):
-        raise ValueError(DAMAGED)
+        raise _corrupt("world_state", "world_state", "不是有效对象")
     book = world.get("waybook", {})
     if not isinstance(book, dict) or len(book) > len(KNOWN):
-        raise ValueError(DAMAGED)
+        raise _corrupt("waybook", "waybook", "记录表类型无效或超出上限")
     seen = set()
     for ref, rec in book.items():
-        if ref not in KNOWN or not valid_record(ref, rec):
-            raise ValueError(DAMAGED)
+        if ref not in KNOWN:
+            raise _corrupt(str(ref), "ref", "未知风物编号")
+        err = _record_error(ref, rec)
+        if err is not None:
+            raise _corrupt(ref, err[0], err[1])
         guest = route(KNOWN[ref], rec["pick"]).guest
         if guest in seen:
-            raise ValueError(DAMAGED)
+            raise _corrupt(ref, "pick", f"托路人 {guest} 重复出现")
         seen.add(guest)
     now = absolute_hour(character)
     _tables(book, teams(book), now)

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockOfflineApiKey, openTravellerMap } from './traveller.mjs';
+import { mockOfflineApiKey, openMoreOfflinePanel, openTravellerMap } from './traveller.mjs';
 
 test.beforeEach(async ({ page }) => {
     await mockOfflineApiKey(page);
@@ -102,7 +102,7 @@ test('an interrupted invitation resumes from the save and the other answer opens
             await route.abort('failed');
         } else await route.continue();
     });
-    await btn(page, '同游手帖').click();
+    await openMoreOfflinePanel(page, 'outings');
     await page.locator('[data-person="博丽灵梦"]').click();
     await page.locator('[data-invite=coin]').click();
     await expect(page.locator('.ow-alert')).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('mobile journal', () => {
         const errors = [];
         page.on('pageerror', err => errors.push(err.message));
         await start(page, '远足', true);
-        await btn(page, '同游手帖').tap();
+        await openMoreOfflinePanel(page, 'outings', true);
         await expect(page.locator('[data-invite=coin]')).toBeEnabled();
         await shot(page, 'mobile');
         await page.locator('[data-person="雾雨魔理沙"]').tap();

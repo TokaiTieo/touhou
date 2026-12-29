@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTravellerMap } from './traveller.mjs';
+import { openMoreTitleStories, openTravellerMap } from './traveller.mjs';
 
 async function noKey(page) {
     await page.route('**/api/ghost/get_api_key', route => route.fulfill({
@@ -13,6 +13,9 @@ test('a keyless player can read the menu without a delayed settings takeover', a
     const checked = page.waitForResponse('**/api/ghost/get_api_key');
     await page.goto('/');
     await checked;
+    await expect(page.locator('.wm-spotlight')).toBeVisible();
+    await expect(page.locator('.lt-more-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await openMoreTitleStories(page);
     await expect(page.locator('.lt-trial')).toBeVisible();
     await page.clock.fastForward(2200);
     await expect(page.locator('#settingsTitle')).toHaveCount(0);
@@ -83,6 +86,7 @@ test('sound trial, lamp and song bookmarks share one life, survive exit and resu
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', req => { if (req.url().endsWith('/create_character')) creates.push(req.url()); });
     await page.goto('/');
+    await openMoreTitleStories(page);
     const trial = page.locator('.sw-trial');
     await expect(page.locator('.world-info-note')).toContainText('离线');
     await trial.scrollIntoViewIfNeeded();
@@ -119,12 +123,13 @@ test('sound trial, lamp and song bookmarks share one life, survive exit and resu
 test('small screens can start all four stories without horizontal scrolling', async ({ page }) => {
     await noKey(page);
     await page.goto('/');
+    await openMoreTitleStories(page);
     for (const width of [920, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 640 : 780 });
         await page.locator('.sw-trial').scrollIntoViewIfNeeded();
-        await expect(page.locator('.lt-stories button')).toHaveCount(4);
+        await expect(page.locator('.lt-stories .lt-ticket')).toHaveCount(4);
         await page.evaluate(() => document.fonts.ready);
-        expect(await page.locator('.lt-stories, .lt-stories button, .lt-stories span, .lt-stories strong, .lt-stories small').evaluateAll(
+        expect(await page.locator('.lt-stories, .lt-stories .lt-ticket, .lt-stories .lt-more-toggle, .lt-stories span, .lt-stories strong, .lt-stories small').evaluateAll(
             nodes => nodes.filter(n => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth + 1).map(n => n.outerHTML)
         )).toEqual([]);
         if (width === 390) await shot(page, 'narrow');
@@ -163,7 +168,8 @@ test('offline handbook and NPC actions are safe, and configuring AI re-enables t
     await page.locator('.th-helper-record').click();
     await expect(page.locator('.th-local-guide')).toBeVisible();
     await shot(page, 'guide-night');
-    await page.locator('.th-local-guide button').filter({ hasText: '窗外有多远' }).click();
+    await page.locator('.th-guide-more-toggle').click();
+    await page.locator('.th-local-guide [data-book="soundwalk"]').click();
     await expect(page.locator('[data-tone="1"]')).toBeEnabled();
     await page.getByRole('button', { name: '关闭采音帖' }).click();
     const field = page.locator('.th-composer-fields textarea').last();

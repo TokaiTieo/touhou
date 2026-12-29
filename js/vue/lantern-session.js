@@ -36,7 +36,7 @@ export function unavailable() {
 
 export const LanternEntry = defineComponent({
     name: 'LanternEntry',
-    props: { trial: Boolean, compact: Boolean, sound: Boolean },
+    props: { trial: Boolean, compact: Boolean, sound: Boolean, nearbyOnly: Boolean },
     setup(props) {
         const progress = computed(() => props.trial ? null : state.currentSession.lantern);
         const nearby = computed(() => progress.value?.letter_scenes?.includes(state.currentSession.currentScene)
@@ -50,14 +50,14 @@ export const LanternEntry = defineComponent({
         return { open, progress, reason, nearby };
     },
     template: `
-        <button v-if="compact" type="button" class="lt-shortcut" :disabled="!!reason"
+        <button v-if="compact && !nearbyOnly" type="button" class="lt-shortcut" :disabled="!!reason"
                 :title="reason || '借一盏明天 · 灯路'" aria-label="打开灯路" @click="open()">灯</button>
-        <button v-else-if="sound" type="button" class="lt-ticket sw-trial" @click="open()">
+        <button v-else-if="sound && !nearbyOnly" type="button" class="lt-ticket sw-trial" @click="open()">
             <img src="/static/ui/chime.svg" alt="">
             <span><strong>窗外有多远</strong><small>五音解谜 · 旅途合奏 · 可静音</small></span>
             <b>采音试玩 <i aria-hidden="true">›</i></b>
         </button>
-        <button v-else type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open()">
+        <button v-else-if="!nearbyOnly" type="button" class="lt-ticket" :class="{ 'lt-trial': trial }" :disabled="!!reason" @click="open()">
             <img src="/static/ui/lantern.svg" alt="">
             <span><strong>借一盏明天</strong>
                 <small v-if="reason">{{ reason }}</small>

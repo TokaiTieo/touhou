@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { mockOfflineApiKey, openTravellerMap } from './traveller.mjs';
+import { mockOfflineApiKey, openMoreOfflinePanel, openTravellerMap } from './traveller.mjs';
 
 test.beforeEach(async ({ page }) => {
     await mockOfflineApiKey(page);
@@ -107,7 +107,7 @@ test('a full five-district concert records one route, a real encounter and a rep
         if (req.method() === 'POST') kinds.push(new URL(req.url()).pathname);
     });
     await openTravellerMap(page, '捎一段路');
-    await page.locator('.sw-open').click();
+    await openMoreOfflinePanel(page, 'soundwalk');
     await expect(bell(page, 1)).toBeEnabled();
     await shot(page, 'opening');
     await edges(page);
@@ -132,7 +132,7 @@ test('a full five-district concert records one route, a real encounter and a rep
             await want(page, '查看去雾之湖的路');
             await shot(page, 'pending');
             await btn(page, '关闭采音帖').click();
-            await page.locator('.sw-open').click();
+            await openMoreOfflinePanel(page, 'soundwalk');
         }
         await go(page, target);
         await btn(page, '收下回声').click();
@@ -164,7 +164,7 @@ test('a full five-district concert records one route, a real encounter and a rep
     await expect(page.locator('.sw-take')).toHaveCount(5);
     await shot(page, 'book');
     await btn(page, '关闭采音帖').click();
-    await page.locator('.sw-open').click();
+    await openMoreOfflinePanel(page, 'soundwalk');
     await btn(page, '曲谱 5/5').click();
     await btn(page, '重听 · 第一双远行鞋 ›').click();
     await btn(page, '▷ 重听这次演出').click();
@@ -181,7 +181,7 @@ test.describe('pocket songbook', () => {
     test('muted play, visual assistance, release and a different destination', async ({ page }) => {
         await page.addInitScript(() => localStorage.setItem('touhou_audio_muted', 'true'));
         await openTravellerMap(page, '听见雨', true);
-        await page.locator('.sw-open').tap();
+        await openMoreOfflinePanel(page, 'soundwalk', true);
         await want(page, '窗外有多远');
         await shot(page, 'mobile');
         await btn(page, '看提示').tap();

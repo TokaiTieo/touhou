@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -67,9 +67,29 @@ async function waitForServer() {
     throw new Error('E2E server did not become healthy: ' + reason);
 }
 
+function resolvePlaywrightArgs(rawArgs) {
+    const out = [];
+    let includeVisual = false;
+    for (const arg of rawArgs) {
+        if (arg === '--group=waymarks' || arg === '--group=core') {
+            const specs = readdirSync(resolve(process.cwd(), 'e2e'))
+                .filter(name => name.endsWith('.spec.mjs') && name !== 'visual.spec.mjs')
+                .sort();
+            const picked = arg === '--group=waymarks'
+                ? specs.filter(name => name.startsWith('waymark'))
+                : specs.filter(name => !name.startsWith('waymark'));
+            for (const name of picked) out.push(`e2e/${name}`);
+            continue;
+        }
+        if (arg.includes('visual.spec.mjs')) includeVisual = true;
+        out.push(arg);
+    }
+    return { args: out, includeVisual };
+}
+
 function runPlaywright(port) {
     return new Promise((resolve, reject) => {
-        const extraArgs = process.argv.slice(2);
+        const { args: extraArgs, includeVisual } = resolvePlaywrightArgs(process.argv.slice(2));
         console.log(`Isolated E2E server on loopback port ${port}`);
         const child = spawn(
             process.execPath,
@@ -77,7 +97,12 @@ function runPlaywright(port) {
             {
                 cwd: process.cwd(),
                 stdio: 'inherit',
-                env: { ...testEnv, PWTEST_CACHE_DIR: playwrightCacheDir, TOUHOU_E2E_PORT: String(port) }
+                env: {
+                    ...testEnv,
+                    PWTEST_CACHE_DIR: playwrightCacheDir,
+                    TOUHOU_E2E_PORT: String(port),
+                    ...(includeVisual ? { TOUHOU_E2E_VISUAL: '1' } : {})
+                }
             }
         );
         const timer = setTimeout(() => {

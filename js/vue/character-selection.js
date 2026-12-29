@@ -194,12 +194,21 @@ export const CharacterSelection = defineComponent({
             return new Date(value).toLocaleString('zh-CN', { hour12: false });
         }
 
+        const moreStoriesOpen = ref(false);
+        const moreStoriesToggleRef = ref(null);
+        function closeMoreStories() {
+            if (!moreStoriesOpen.value) return;
+            moreStoriesOpen.value = false;
+            moreStoriesToggleRef.value?.focus();
+        }
+
         return {
             appUi,
             branchName,
             busyId,
             characters,
             closeConvertDialog,
+            closeMoreStories,
             closeSnapshots,
             confirmConvertToNPC,
             convertCharacter,
@@ -212,6 +221,8 @@ export const CharacterSelection = defineComponent({
             exportCharacter,
             formatSnapshotTime,
             importCharacter,
+            moreStoriesOpen,
+            moreStoriesToggleRef,
             openAppModal,
             openSnapshots,
             play,
@@ -240,19 +251,45 @@ export const CharacterSelection = defineComponent({
                 <span class="world-info-note">{{ appUi.offlineHint && !appUi.aiConfigured ? '离线游玩 · AI 叙事可选' : '十二章异变自由探索' }} · {{ characters.length }} 份记录</span>
             </div>
 
-            <div class="lt-stories" role="group" aria-label="离线故事 · 新建角色试玩">
-                <button type="button" class="lt-ticket pr-trial" @click="openAppModal('press', { trial: true })">
-                    <img src="/static/ui/press.svg" alt="">
-                    <span><strong>明日勘误</strong><small>十二章主线 · 取证推理 · 可离线</small></span>
-                    <b>主线开局 <i aria-hidden="true">›</i></b>
-                </button>
-                <button type="button" class="lt-ticket wm-trial" @click="openAppModal('waymarks', { trial:true })">
+            <div class="lt-stories lt-stories--featured" role="group" aria-label="离线故事 · 新建角色试玩">
+                <button type="button" class="lt-ticket wm-trial wm-spotlight" @click="openAppModal('waymarks', { trial:true })">
                     <img src="/static/ui/waymark.svg" alt="">
-                    <span><strong>风物志</strong><small>两条入林路 · 不同的相遇</small></span>
+                    <span>
+                        <em class="wm-spotlight-tag">主推 · 离线探索</em>
+                        <strong>风物志</strong>
+                        <small>两条入林路 · 二十景风物 · 不同的相遇与重逢</small>
+                    </span>
                     <b>探索开局 <i aria-hidden="true">›</i></b>
                 </button>
-                <LanternEntry trial />
-                <LanternEntry trial sound />
+                <div class="lt-more-drawer" @keydown.esc.stop="closeMoreStories">
+                    <button
+                        ref="moreStoriesToggleRef"
+                        type="button"
+                        class="lt-more-toggle"
+                        :class="{ 'is-open': moreStoriesOpen }"
+                        :aria-expanded="moreStoriesOpen ? 'true' : 'false'"
+                        aria-controls="title-more-offline-stories"
+                        @click="moreStoriesOpen = !moreStoriesOpen"
+                    >
+                        <span class="lt-more-toggle__copy">
+                            <strong>更多离线手记</strong>
+                            <small>明日勘误 · 借一盏明天 · 窗外有多远</small>
+                        </span>
+                        <span class="lt-more-toggle__meta">
+                            <em>3 册</em>
+                            <i aria-hidden="true">{{ moreStoriesOpen ? '▴' : '▾' }}</i>
+                        </span>
+                    </button>
+                    <div v-if="moreStoriesOpen" id="title-more-offline-stories" class="lt-more-panel">
+                        <button type="button" class="lt-ticket pr-trial" @click="openAppModal('press', { trial: true })">
+                            <img src="/static/ui/press.svg" alt="">
+                            <span><strong>明日勘误</strong><small>十二章主线 · 取证推理 · 可离线</small></span>
+                            <b>主线开局 <i aria-hidden="true">›</i></b>
+                        </button>
+                        <LanternEntry trial />
+                        <LanternEntry trial sound />
+                    </div>
+                </div>
             </div>
 
             <div v-if="!characters.length" class="empty-character-state">选一则故事，从博丽神社出发。也可以创建角色，自选出身与起点。</div>

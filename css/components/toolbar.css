@@ -170,6 +170,56 @@
     color: #b52f3d;
 }
 
+.th-toolbar-actions .th-waymarks-spotlight {
+    width: auto;
+    min-width: 0;
+    padding: 0 11px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 6px;
+    border: 1px solid #ad905b;
+    background-color: #154243;
+    background-image: linear-gradient(108deg, #12333b, #18514b);
+    color: #fff5d8;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.th-toolbar-actions .th-waymarks-spotlight:hover {
+    filter: brightness(1.1);
+    border-color: #e6c67e;
+    color: #fffaf0;
+}
+
+.th-toolbar-actions .th-waymarks-spotlight:focus-visible {
+    outline: 2px solid var(--shu, #c73a4d);
+    outline-offset: 2px;
+}
+
+.th-waymarks-spotlight__seal {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+    border: 1px solid #e6c67e99;
+    background: #0b222699;
+    color: #ffe7a6;
+    font-size: 0.72rem;
+    line-height: 1;
+}
+
+.th-waymarks-spotlight__badge {
+    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #ffe7a629;
+    color: #ffe7a6;
+    border: 1px solid #ffe7a666;
+}
+
 .th-handbook-wrap {
     position: relative;
 }
@@ -318,15 +368,20 @@
     white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 820px) {
+    .th-waymarks-spotlight__label,
+    .th-waymarks-spotlight__badge,
     .th-handbook-label {
         display: none;
     }
 
+    .th-toolbar-actions .th-waymarks-spotlight,
     .th-toolbar-actions .th-handbook-trigger {
         padding: 0 7px;
     }
+}
 
+@media (max-width: 640px) {
     .th-handbook-drawer {
         position: fixed;
         top: 56px;
@@ -337,6 +392,14 @@
 }
 
 @media (max-width: 400px) {
+    .th-toolbar { gap: 4px; }
+    .th-toolbar-actions { gap: 3px; }
+    .th-toolbar-actions button { width: 24px; height: 24px; font-size: 0.58rem; }
+    .th-toolbar-actions .th-waymarks-spotlight,
+    .th-toolbar-actions .th-handbook-trigger { position: relative; width: 24px; padding: 0; justify-content: center; gap: 0; }
+    .th-waymarks-spotlight__seal,
+    .th-handbook-seal { width: 18px; height: 18px; font-size: 0.66rem; border: none; background: transparent; }
+    .th-handbook-dot { position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; }
     .th-player-summary { flex-direction: column; align-items: start; gap: 1px; }
     .th-player-summary .th-player-seal { display: none; }
     .th-player-summary .th-player-copy, .th-player-summary .th-scene-name { max-width: 100%; }

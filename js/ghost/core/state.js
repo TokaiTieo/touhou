@@ -7,6 +7,7 @@ export const GhostState = reactive({
     // 当前会话
     currentSession: {
         characterId: null,
+        worldId: 'world_touhou',
         profile: null,
         currentScene: null,
         conversationHistory: [],

@@ -458,21 +458,27 @@ const GameToolbar = defineComponent({
         const handbookOpen = ref(false);
         const handbookWrapRef = ref(null);
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+        const waymarksSpotlight = computed(() => {
+            const ways = state.currentSession.waymarks;
+            const active = Boolean(ways?.fold || ways?.waiting?.length);
+            const badge = ways?.fold ? '可折图' : ways?.waiting?.length ? '待会面' : '';
+            return { active, badge };
+        });
         const handbookEntries = computed(() => {
-            const lanternActive = Boolean(state.currentSession.lantern);
+            const lantern = state.currentSession.lantern;
+            const lanternActive = Boolean(lantern);
+            const lanternBadge = lantern?.endings ? `结局 ${lantern.endings}/3` : (lanternActive ? '进行中' : '');
+            const lanternDesc = lantern?.chapter ? `${lantern.chapter} · ${lantern.scene || '灯路'}` : '寻线索 · 渡灯河';
             const sw = state.currentSession.soundwalk;
             const soundwalkFound = Number(sw?.count ?? (Array.isArray(sw?.found) ? sw.found.length : 0)) || 0;
             const outingActor = state.currentSession.outings?.actor;
             const outingWaiting = state.currentSession.outings?.waiting?.length || 0;
-            const ways = state.currentSession.waymarks;
             const duelActive = Boolean(state.currentSession.activeDuel);
             return [
                 { panel: 'press', mark: '报', label: '明日勘误', desc: '十二章异变取证与过刊', active: false, badge: '' },
-                { panel: 'lantern', mark: '灯', label: '灯路', desc: '寻线索 · 渡灯河', active: lanternActive, badge: lanternActive ? '进行中' : '' },
+                { panel: 'lantern', mark: '灯', label: '灯路', desc: lanternDesc, active: lanternActive, badge: lanternBadge },
                 { panel: 'soundwalk', mark: '音', label: '采音帖', desc: '五地采音与合奏', active: soundwalkFound > 0, badge: soundwalkFound > 0 ? `已采 ${soundwalkFound}/5` : '' },
                 { panel: 'outings', mark: '伴', label: '同游手帖', desc: '相邀同行与后话', active: Boolean(outingActor || outingWaiting), badge: outingActor ? '同行中' : (outingWaiting ? '待后话' : '') },
-                { panel: 'waymarks', mark: '路', label: '风物志', desc: '寻迹 · 铺路 · 两地小集',
-                    active: Boolean(ways?.fold || ways?.waiting.length), badge: ways?.fold ? '可折图' : ways?.waiting.length ? '待会面' : '' },
                 { panel: 'kites', mark: '决', label: '纸鸢会', desc: '三幕符卡对决与传线', active: duelActive, badge: duelActive ? '应战中' : '' }
             ];
         });
@@ -512,8 +518,8 @@ const GameToolbar = defineComponent({
 
         return {
             applySnapshot, audioState, closeNews, codexData, codexDialogRef, codexLoading, codexOpen, exitGame, exportFeedback,
-            gameUi, handbookActiveCount, handbookEntries, handbookFolded, handbookOpen, handbookWrapRef, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openCodex, openConsole, openHandbookEntry, openNews, openSnapshots,
-            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, onlyMarkers, markers, visibleSnapshots, snapshotsOpen, testAi
+            gameUi, handbookActiveCount, handbookEntries, handbookFolded, handbookOpen, handbookWrapRef, menuOpen, menuWrapRef, newsDialogRef, newsOpen, onToggleMute, openAppModal, openCodex, openConsole, openHandbookEntry, openNews, openSnapshots,
+            saveNamedSnapshot, snapshot, snapshotBusy, snapshotLabel, snapshotsDialogRef, onlyMarkers, markers, visibleSnapshots, snapshotsOpen, testAi, waymarksSpotlight
         };
     },
     template: `
@@ -534,6 +540,17 @@ const GameToolbar = defineComponent({
                 <strong>{{ snapshot.time }}</strong><span>{{ snapshot.energy }}</span><small>{{ snapshot.node }}</small>
             </div>
             <div class="th-toolbar-actions">
+                <button
+                    type="button"
+                    class="th-waymarks-spotlight"
+                    :class="{ 'has-active': waymarksSpotlight.active }"
+                    title="风物志 · 寻迹、铺路与两地小集"
+                    @click="openAppModal('waymarks')"
+                >
+                    <span class="th-waymarks-spotlight__seal" aria-hidden="true">路</span>
+                    <span class="th-waymarks-spotlight__label">风物志</span>
+                    <span v-if="waymarksSpotlight.badge" class="th-waymarks-spotlight__badge">{{ waymarksSpotlight.badge }}</span>
+                </button>
                 <LanternEntry v-if="!handbookFolded" compact />
                 <div v-else ref="handbookWrapRef" class="th-handbook-wrap">
                     <button
@@ -543,17 +560,17 @@ const GameToolbar = defineComponent({
                         :aria-expanded="handbookOpen ? 'true' : 'false'"
                         aria-haspopup="menu"
                         aria-controls="th-handbook-menu"
-                        title="幻想乡手账 · 五项离线探索入口"
+                        title="更多离线手记 · 幻想乡手账"
                         @click="handbookOpen = !handbookOpen"
                     >
-                        <span class="th-handbook-seal" aria-hidden="true">账</span>
-                        <span class="th-handbook-label">幻想乡手账</span>
+                        <span class="th-handbook-seal" aria-hidden="true">记</span>
+                        <span class="th-handbook-label">更多离线手记</span>
                         <span v-if="handbookActiveCount" class="th-handbook-dot" aria-hidden="true"></span>
                     </button>
-                    <div v-if="handbookOpen" id="th-handbook-menu" class="th-handbook-drawer" role="menu" aria-label="幻想乡手账">
+                    <div v-if="handbookOpen" id="th-handbook-menu" class="th-handbook-drawer" role="menu" aria-label="更多离线手记">
                         <header class="th-handbook-drawer__head">
-                            <strong>幻想乡手账</strong>
-                            <small>五项离线玩法 · 随时展开</small>
+                            <strong>更多离线手记</strong>
+                            <small>其余五项离线玩法 · 随时展开</small>
                         </header>
                         <button
                             v-for="item in handbookEntries"
@@ -863,7 +880,7 @@ const MapPanel = defineComponent({
                     <span>采音帖</span><small>五音解谜 · 无需密钥</small>
                 </button>
             </div>
-            <button v-if="!handbookFolded" class="wm-list-entry" type="button" @click="openAppModal('waymarks')">
+            <button class="wm-list-entry" type="button" @click="openAppModal('waymarks')">
                 <img src="/static/ui/waymark.svg" alt=""/><span><strong>风物志</strong>
                     <small>{{ ways?.local?.title || (ways?.count ? ways.count + ' 处风物 · ' + ways.linked + ' 条新路' : '从不同方向来，走出不一样的路') }}</small>
                 </span><i aria-hidden="true">›</i>
@@ -1629,8 +1646,8 @@ export const GameScreen = defineComponent({
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button v-if="!handbookFolded" type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
                         <button v-if="!handbookFolded" type="button" class="kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
-                    </header><LanternEntry v-if="!handbookFolded" /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
-                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="!handbookFolded && session.lantern && gameUi.sidebarTab === 'map'" /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
+                    </header><LanternEntry v-if="!handbookFolded" /><LanternEntry v-else-if="session.lantern" nearby-only /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="!handbookFolded && session.lantern && gameUi.sidebarTab === 'map'" /><LanternEntry v-else-if="session.lantern && gameUi.sidebarTab === 'map'" nearby-only /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">
                         <header><span>勢</span><div><strong>异变与状态</strong><small>{{ anomaly.stage }}</small></div></header>

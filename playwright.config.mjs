@@ -28,6 +28,7 @@ const systemChromium = !useMsEdge
 
 export default defineConfig({
     testDir: './e2e',
+    testIgnore: process.env.TOUHOU_E2E_VISUAL === '1' ? [] : ['**/visual.spec.mjs'],
     outputDir: './test-results/playwright-artifacts',
     // Keep single-test limits separate from the serial 12-chapter campaign,
     // photo and travel playthroughs sharing one isolated backend.

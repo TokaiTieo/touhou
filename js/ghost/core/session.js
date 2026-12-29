@@ -77,6 +77,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
         
         state.updateSession({
             characterId: result.character_id,
+            worldId: result.world_id || 'world_touhou',
             saveRevision: result.state_revision,
             timelineEpoch: result.timeline_epoch,
             profile: result.profile,

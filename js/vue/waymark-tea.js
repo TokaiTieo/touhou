@@ -40,8 +40,8 @@ export const WaymarkTea = defineComponent({
         const stops = computed(() => tables.value.filter(t => t.opened));
         const filtered = computed(() => stops.value.filter(t =>
             [t.guest, t.title, t.scene, t.name].some(x => x.includes(query.value.trim()))));
-        const ask = (cup, shared) => {
-            choice.value = {cup, shared};
+        const ask = (cup, shared, friend = null) => {
+            choice.value = {cup, shared, friend};
             nextTick(() => {
                 check.value?.scrollIntoView({block:'nearest'});
                 check.value?.focus({preventScroll:true});
@@ -72,12 +72,14 @@ export const WaymarkTea = defineComponent({
                         <template v-if="choice.shared">
                             <small>{{ choice.cup.title }}　·　每位朋友只能选一处</small>
                             <h3>与{{ choice.cup.guest }}分茶，约在{{ choice.cup.scene }}开席</h3>
-                            <p>先歇半小时，{{ tea.together ? '疲劳 −' + tea.together : '无需恢复' }}。还要从{{ choice.cup.from }}走{{ choice.cup.title }}去{{ choice.cup.scene }}，亲自把茶送到。</p>
+                            <p>先歇半小时，{{ (choice.friend?.together ?? tea.together) ? '疲劳 −' + (choice.friend?.together ?? tea.together) : '无需恢复' }}。还要从{{ choice.cup.from }}走{{ choice.cup.title }}去{{ choice.cup.scene }}，亲自把茶送到。</p>
+                            <p v-if="choice.friend?.bond_note" class="wm-bond-note">{{ choice.friend.bond_note }}</p>
                             <p>开张后可在{{ choice.cup.scene }}喝{{ choice.cup.name }}，每次最多减 {{ choice.cup.fatigue }} 点疲劳{{ choice.cup.pollution ? '和 ' + choice.cup.pollution + ' 点污染' : '' }}。每天仍限一壶。</p>
                         </template>
                         <template v-else>
                             <small>{{ page.current }}　·　{{ choice.cup.name }}</small>
                             <h3>今天独饮，{{ serving(choice.cup) }}</h3>
+                            <p v-if="choice.cup.bond_note" class="wm-bond-note">{{ choice.cup.bond_note }}</p>
                             <p>会用掉今天的茶。还想请朋友，可以等明天再开壶。</p>
                         </template>
                         <p class="wm-time-note">歇到第 {{ tea.day }} 天 {{ clock(tea.hour) }}，按开壶日期算。
@@ -93,7 +95,8 @@ export const WaymarkTea = defineComponent({
                     <template v-else>
                         <div class="wm-tea-row" v-for="cup in tea.cups" :key="cup.id">
                             <div><small>{{ cup.guest ? cup.guest + '的茶席' : '本地茶点' }} · 半小时</small>
-                                <h3>{{ cup.name }}</h3></div>
+                                <h3>{{ cup.name }}</h3>
+                                <small v-if="cup.bond_note" class="wm-bond-note">{{ cup.bond_note }}</small></div>
                             <strong>{{ serving(cup) }}</strong>
                             <button class="lt-secondary" :disabled="disabled || !(cup.fatigue || cup.pollution)"
                                 data-move="solo" @click="ask(cup,false)">独饮</button>
@@ -101,12 +104,13 @@ export const WaymarkTea = defineComponent({
                         <section v-for="f in company" :key="f.id" :data-friend="f.id" class="wm-friend">
                             <header>
                                 <InkPortrait :name="f.guest"/>
-                                <div><small>分茶 · 半小时{{ tea.together ? ' · 疲劳 −' + tea.together : '' }}</small>
-                                    <h3>请{{ f.guest }}坐坐</h3></div>
+                                <div><small>分茶 · 半小时{{ (f.together ?? tea.together) ? ' · 疲劳 −' + (f.together ?? tea.together) : '' }}</small>
+                                    <h3>请{{ f.guest }}坐坐</h3>
+                                    <small v-if="f.bond_note" class="wm-bond-note">{{ f.bond_note }}</small></div>
                             </header>
                             <p>选一头摆茶席。沿{{ f.options[0].title }}把茶箱送到后，每天都能去歇脚。</p>
                             <div class="wm-twocups">
-                                <button v-for="t in f.options" :key="t.side" :data-side="t.side" :disabled="disabled" @click="ask(t,true)">
+                                <button v-for="t in f.options" :key="t.side" :data-side="t.side" :disabled="disabled" @click="ask(t,true,f)">
                                     <img :src="getSceneArtwork(t.scene)" alt=""/>
                                     <small>{{ t.name }}　›</small><b>{{ t.scene }}</b><span class="wm-rates"><i>每壶上限</i><b>疲劳 −{{ t.fatigue }}</b><b v-if="t.pollution">污染 −{{ t.pollution }}</b></span>
                                 </button>

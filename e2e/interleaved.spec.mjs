@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockOfflineApiKey, openTravellerMap } from './traveller.mjs';
+import { mockOfflineApiKey, openMoreOfflinePanel, openTravellerMap } from './traveller.mjs';
 
 test.beforeEach(async ({ page }) => {
     await mockOfflineApiKey(page);
@@ -40,7 +40,7 @@ test('score conflict reloads location, elapsed time and the other trip without p
     await openTravellerMap(page, '迟来的回声');
     const draft = page.locator('.th-composer textarea').first();
     await draft.fill('等风停再走。');
-    await page.locator('.sw-open').click();
+    await openMoreOfflinePanel(page, 'soundwalk');
     for (const key of '132') await page.locator('[data-tone="' + key + '"]').click();
     const trip = await externalTrip(page, '魔法之森');
     await page.locator('[data-voice=skate]').click();
@@ -60,7 +60,7 @@ test('score conflict reloads location, elapsed time and the other trip without p
 
 test('a lost lamp reply followed by a separate trip restores both lines exactly once', async ({ page }) => {
     await openTravellerMap(page, '过期的票根');
-    await btn(page, '打开灯路').click();
+    await openMoreOfflinePanel(page, 'lantern');
     const ids = [];
     let entry;
     await page.route('**/api/ghost/lantern', async route => {
@@ -106,7 +106,7 @@ test('a single trip can carry three threads, a new drawing and two genuine meeti
         await expect(page.locator('.at-note[role=status]')).toContainText('抵达' + scene);
     };
     await openTravellerMap(page, '一程三遇');
-    await page.locator('.sw-open').click();
+    await openMoreOfflinePanel(page, 'soundwalk');
     for (const key of '132') await page.locator('[data-tone="' + key + '"]').click();
     await page.locator('[data-voice=skate]').click();
     await expect(page.locator('.sw-side')).toContainText('查看去雾之湖的路');
@@ -117,7 +117,7 @@ test('a single trip can carry three threads, a new drawing and two genuine meeti
     await page.locator('[data-invite=coin]').click();
     await expect(page.locator('[data-walk=route]')).toBeEnabled();
     await closeWalk();
-    await btn(page, '打开灯路').click();
+    await openMoreOfflinePanel(page, 'lantern');
     await page.locator('[data-choice=paper]').click();
     await expect(page.locator('[data-spot=ticket]')).toBeEnabled();
     await closeLamp();
@@ -194,7 +194,7 @@ test('an existing traveller can share a destination with the press and recover a
     await openTravellerMap(page, name);
     const side = title => page.locator('.th-side-tabs button').filter({ hasText: title }).click();
     await side('线索');
-    await page.locator('.pr-open').click();
+    await openMoreOfflinePanel(page, 'press');
     await page.locator('[data-lead="0"]').click();
     await expect(btn(page, '当面采访')).toBeEnabled();
     const first = await externalTrip(page, '人间之里');
@@ -205,7 +205,7 @@ test('an existing traveller can share a destination with the press and recover a
     await btn(page, '关闭明日勘误').click();
     await checkSave(page, '人间之里', [first]);
     await expect(page.locator('.ow-cue')).toContainText('继续勘误');
-    await btn(page, '打开灯路').click();
+    await openMoreOfflinePanel(page, 'lantern');
     await page.locator('[data-choice=return]').click({ timeout: 5000 });
     await page.locator('[data-choice=paper]').click();
     await expect(page.locator('[data-spot=ticket]')).toBeEnabled();
@@ -224,7 +224,7 @@ test('an existing traveller can share a destination with the press and recover a
     await btn(page, '关闭明日勘误').click();
     const back = await externalTrip(page, '博丽神社');
     await side('线索');
-    await page.locator('.pr-open').click();
+    await openMoreOfflinePanel(page, 'press');
     await expect(page.locator('.pr-paper[aria-busy="false"]')).toContainText('已取证');
     await checkSave(page, '博丽神社', [back]);
     // Crossing the 25% threshold changes the roster. Do not assume the
@@ -275,7 +275,7 @@ test('an existing traveller can share a destination with the press and recover a
     await page.reload();
     await expect(page.locator('.th-composer')).toBeVisible();
     await checkFeast();
-    await btn(page, '打开灯路').click();
+    await openMoreOfflinePanel(page, 'lantern');
     await page.locator('[data-choice=return]').click({ timeout: 5000 });
     await expect(page.locator('[data-spot=ticket]')).toBeEnabled();
     expect(calls).toEqual(['follow', 'interview', 'inspect', 'interview', 'prove', 'issue']);

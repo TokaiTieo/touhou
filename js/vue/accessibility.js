@@ -62,7 +62,7 @@ export const accessibilityState = reactive({
 export function isHandbookNavFolded(aiConfigured) {
     if (accessibilityState.handbookNavMode === 'folded') return true;
     if (accessibilityState.handbookNavMode === 'flat') return false;
-    return aiConfigured === true;
+    return true;
 }
 
 export const ttsVoices = reactive({ list: [] });

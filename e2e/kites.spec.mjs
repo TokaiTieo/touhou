@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreOfflinePanel, openMoreTitleStories } from './traveller.mjs';
 
 const panel = page => page.locator('.kt-scroll[aria-busy="false"]');
 const move = (page, id) => panel(page).locator('[data-kite-move="' + id + '"]');
@@ -25,6 +26,7 @@ async function start(page, name) {
     }));
     await page.goto('/');
     await expect(page.locator('.world-info-note')).toContainText('离线');
+    await openMoreTitleStories(page);
     await page.locator('.lt-trial').click();
     await page.getByLabel('你在灯上留下的名字').fill(name);
     await button(page, '新建记录，提灯出发').click();
@@ -112,7 +114,7 @@ test('real counters, page reload mid-duel, exactly one finale after loss and a p
     await page.reload();
     await expect(page.locator('.th-player-copy strong')).toHaveText(name, { timeout: 10000 });
     await expectBattleLog(page);
-    await page.locator('.kt-open').click();
+    await openMoreOfflinePanel(page, 'kites');
     await expect(panel(page)).toContainText('已获战前预判');
     expect(failures).toEqual([]);
 });

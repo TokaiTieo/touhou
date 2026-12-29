@@ -14,6 +14,44 @@
 .wm-list-entry strong { display:block; font:700 1.08rem/1.4 var(--font-display); }
 .wm-list-entry small { display:block; font:normal .78rem/1.5 var(--font-body); color:#d1e9de; }
 .wm-list-entry i { font-style:normal; color:#f0c780; }
+.wm-bond-note {
+    display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px;
+    font-size:.78rem; font-weight:600; line-height:1.4;
+    background:#8e2c1e1a; color:#7d2116; border:1px solid #8e2c1e45;
+}
+[data-theme="dark"] .wm-bond-note {
+    background:#f4c27f26; color:#ffe3b0; border-color:#f4c27f66;
+}
+.touhou-high-contrast .wm-bond-note {
+    background:#000; color:#fff; border-color:#fff;
+}
+.th-guide-more { display:grid; gap:10px; }
+.th-guide-more-toggle {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    width:100%; min-height:46px; padding:10px 14px; text-align:left;
+    border-radius:6px; border:1px solid var(--line, rgba(90, 68, 52, 0.28));
+    background:var(--panel, #fbf7ef); color:var(--ink, #2c241c); cursor:pointer;
+}
+.th-guide-more-toggle:hover, .th-guide-more-toggle.is-open {
+    border-color:var(--shu, #b83344);
+}
+.th-guide-more-toggle:focus-visible {
+    outline:2px solid var(--shu, #b83344); outline-offset:2px;
+}
+.th-guide-more-toggle span { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.th-guide-more-toggle strong { font:700 .98rem/1.35 var(--font-display); color:var(--ink, #2c241c); }
+.th-guide-more-toggle small { font-size:.8rem; color:var(--ink-soft, #5f5043); }
+.th-guide-more-toggle i { font-style:normal; color:var(--shu, #b83344); flex:none; }
+[data-theme="dark"] .th-guide-more-toggle {
+    background:#1b2330; border-color:#3b4b61; color:#f4ecde;
+}
+[data-theme="dark"] .th-guide-more-toggle strong { color:#faf3e4; }
+[data-theme="dark"] .th-guide-more-toggle small { color:#c7d2de; }
+[data-theme="dark"] .th-guide-more-toggle i { color:#f6c88a; }
+.touhou-high-contrast .th-guide-more-toggle { background:#000; color:#fff; border:2px solid #fff; }
+.touhou-high-contrast .th-guide-more-toggle strong,
+.touhou-high-contrast .th-guide-more-toggle small,
+.touhou-high-contrast .th-guide-more-toggle i { color:#fff; }
 /* The stitched roadside notebook. Chapter pages share the game's paper, ink and reading size. */
 .wm-backdrop { --wm-night:#122e35; --wm-thread:#d7b575; }
 .wm-shell { width:min(1120px,96vw); height:min(818px,94dvh); color:var(--lt-ink); }

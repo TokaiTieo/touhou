@@ -46,7 +46,8 @@ export const WaymarkParallel = defineComponent({
             reading.value = true;
             focusTitle();
             try {
-                const selection = await listCharacters('world_touhou');
+                const worldId = state.currentSession?.worldId || appUi.world?.id || 'world_touhou';
+                const selection = await listCharacters(worldId);
                 if (!active()) return;
                 names.value = selection.characters.map((item, i) => ({
                     id:item.character_id, name:item.profile?.name || '未命名', pending:item.pending_save,

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockOfflineApiKey } from './traveller.mjs';
+import { mockOfflineApiKey, openMoreOfflinePanel, openMoreTitleStories } from './traveller.mjs';
 
 test.beforeEach(async ({ page }) => {
     await mockOfflineApiKey(page);
@@ -18,7 +18,7 @@ const spot = (page, id) => page.locator('[data-spot="' + id + '"]');
 const tile = (page, n) => page.locator('.lt-grid [data-square="' + n + '"]');
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 const open = async page => {
-    await btn(page, '打开灯路').click();
+    await openMoreOfflinePanel(page, 'lantern');
     await expect(page.locator('.lt-sheet[aria-busy=false]')).toBeVisible();
 };
 const close = async page => {
@@ -27,6 +27,7 @@ const close = async page => {
 };
 const start = async (page, name, capture = false) => {
     await page.goto('/');
+    await openMoreTitleStories(page);
     const ticket = page.locator('.lt-trial');
     await ticket.scrollIntoViewIfNeeded();
     if (capture) await page.screenshot({ path: 'test-results/visual/lantern-title.png', animations: 'disabled' });
@@ -38,7 +39,7 @@ const start = async (page, name, capture = false) => {
 };
 async function checkBoundaries(page) {
     const issues = await page.evaluate(async () => {
-        await new Promise(requestAnimationFrame);
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
         return (
         [...document.querySelectorAll('.lt-head, .lt-sheet, .lt-scene, .lt-leaf, .lt-ticket, .lt-album, .lt-album-leaf, .lt-grid, .lt-water, .lt-hunt button span')]
             .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
@@ -124,7 +125,9 @@ test('lantern story travels, resumes a gesture route, unlocks the letter and rem
     await expect(action(page, 'spark')).toBeEnabled();
     await expect(page.locator('.lt-rubric')).toContainText('第 2 回');
     await close(page);
-    await expect(page.locator('.th-side-panel .lt-ticket')).toContainText('结局 1/3');
+    await page.locator('.th-handbook-trigger').click();
+    await expect(page.locator('#th-handbook-menu [data-handbook-entry="lantern"]')).toContainText('结局 1/3');
+    await page.keyboard.press('Escape');
     const stats = await page.evaluate(async () => {
         const { state } = await import('/js/ghost/core/state.js');
         return {
@@ -191,7 +194,7 @@ test('the forest offers another witness and an accessible guided crossing on a s
     await open(page);
     await expect(page.locator('.lt-leaf h2')).toHaveText('一盏灯的休息日');
     await close(page);
-    await expect(btn(page, '打开灯路')).toBeFocused();
+    await expect(page.locator('.th-handbook-trigger')).toBeFocused();
 });
 
 test('an existing save survives a lost response and re-syncs when another window moves first', async ({ page }) => {
@@ -204,7 +207,7 @@ test('an existing save survives a lost response and re-syncs when another window
     });
     await page.reload();
     await page.locator('.character-card').filter({ hasText: '持灯归客' }).getByRole('button', { name: '继续异变' }).click();
-    await page.locator('.th-side-panel .lt-ticket').click();
+    await openMoreOfflinePanel(page, 'lantern');
     const commands = [];
     await page.route('**/api/ghost/lantern', async route => {
         const request = route.request();
@@ -239,7 +242,9 @@ test('an existing save survives a lost response and re-syncs when another window
     await expect(page.locator('.lt-album-leaf')).toContainText('半张船票');
     await page.keyboard.press('Escape');
     await close(page);
-    await expect(page.locator('.th-side-panel .lt-ticket')).toContainText('约定');
+    await page.locator('.th-handbook-trigger').click();
+    await expect(page.locator('#th-handbook-menu [data-handbook-entry="lantern"]')).toContainText('约定');
+    await page.keyboard.press('Escape');
     expect(await page.evaluate(() => sessionStorage.getItem('ghost_character_id'))).toBe(id);
 });
 

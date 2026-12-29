@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockOfflineApiKey } from './traveller.mjs';
+import { mockOfflineApiKey, openMoreTitleStories } from './traveller.mjs';
 import { account, book, button, chart, depart, enterBook, journey, snapshot, step, toBook } from './waymark.mjs';
 
 test.use({ actionTimeout:6500 });
@@ -75,6 +75,7 @@ test('returning the lantern changes one landscape and keeps only the impressions
     page.on('pageerror', err => errors.push(err.message));
     await mockOfflineApiKey(page);
     await page.goto('/');
+    await openMoreTitleStories(page);
     await page.locator('.lt-trial').click();
     await page.getByLabel('你在灯上留下的名字').fill('印过两回的湖');
     await button(page,'新建记录，提灯出发').click();

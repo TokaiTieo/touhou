@@ -944,18 +944,18 @@ export const SettingsDialog = defineComponent({
                         <section class="usage-diagnostics" aria-label="外观与手账布局">
                             <div class="usage-diagnostics__heading">
                                 <strong>主题与导航布局</strong>
-                                <span>{{ effectiveHandbookFolded ? '当前：幻想乡手账折叠' : '当前：5 项入口平铺' }}</span>
+                                <span>{{ effectiveHandbookFolded ? '当前：风物志主推 · 更多离线手记折叠' : '当前：全部离线入口平铺' }}</span>
                             </div>
                             <div class="settings-theme-row" role="group" aria-label="界面主题">
                                 <button type="button" class="settings-choice-btn" :class="{ active: currentTheme === 'light' }" @click="switchTheme('light')">昼 · 日间和纸</button>
                                 <button type="button" class="settings-choice-btn" :class="{ active: currentTheme === 'dark' }" @click="switchTheme('dark')">夜 · 夜间幽玄</button>
                             </div>
                             <label class="field-stack" for="vueHandbookNavMode">
-                                <span>「幻想乡手账」离线玩法导航密度</span>
+                                <span>「更多离线手记」离线玩法导航密度</span>
                                 <select id="vueHandbookNavMode" v-model="handbookNavMode" @change="saveAccessibility">
-                                    <option value="auto">自动适应（未配 AI 展开平铺，已就绪折叠为「幻想乡手账」）</option>
-                                    <option value="flat">始终平铺（在顶栏与侧栏展开全部 5 项离线入口）</option>
-                                    <option value="folded">始终折叠（收纳进顶栏「幻想乡手账」菜单）</option>
+                                    <option value="auto">默认推荐（主推「风物志」，其余收纳进「更多离线手记」）</option>
+                                    <option value="flat">始终平铺（在顶栏与侧栏展开全部离线入口）</option>
+                                    <option value="folded">始终折叠（除「风物志」外收纳进「更多离线手记」）</option>
                                 </select>
                             </label>
                         </section>

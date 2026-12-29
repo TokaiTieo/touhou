@@ -3,6 +3,7 @@
 from backend.services.life_simulation_service import record_experience
 from backend.services.npc_schedule_service import AT_STALL, schedule_snapshot, scheduled_location
 from backend.services.offline_memory_keepsakes import record_offline_memory
+from backend.services.relationship_service import apply_relationship_delta
 from backend.services.turn_service import absolute_hour
 from backend.services.waymarks import ledger, relay, visits
 from backend.services.waymarks.wares import GOODS
@@ -115,13 +116,14 @@ def stamp(character, book, key, here, now):
     names = "和".join(people)
     text = intro + "\n" + "\n".join(f"{name}「{line}」" for name, line in zip(speakers, lines, strict=True))
     identity = f"wayside:{key}:stamp"
-    record_experience(character, identity, "两地小集", people, here, text)
     for name in people:
+        apply_relationship_delta(character, name, 1, "风物志 · 两地小集")
         record_offline_memory(
             character, npc_name=name, source_event_id="offline:" + identity,
             summary=f"{names}在{here}合摊，旅人收下第一枚合印。{text}",
             subsystem="waymarks", tags=["风物志", "两地小集", here, one, two],
         )
+    record_experience(character, identity, "两地小集", people, here, text)
     return {**rec, "stall": {**info, "stamp": now}}, text
 
 

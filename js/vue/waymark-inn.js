@@ -14,8 +14,9 @@ export const BedOffer = defineComponent({
                 <p v-if="bed.blocked">{{ bed.blocked }}</p>
                 <template v-else>
                     <p>预计 {{ clock(bed.start % 24) }} 到 {{ clock(bed.end % 24) }} 睡一觉，疲劳 −{{ bed.fatigue }}。</p>
-                    <p>睡满 4 小时才{{ bed.fee ? '扣钱并' : '' }}恢复，每满 1 小时减 3 点疲劳。
+                    <p>睡满 4 小时才{{ bed.fee ? '扣钱并' : '' }}恢复，每满 1 小时减 {{ bed.rate || 3 }} 点疲劳。
                         <span v-if="bed.fee">现有 {{ bed.balance }} 铜钱。</span></p>
+                    <p v-if="bed.bond_note" class="wm-bond-note">{{ bed.bond_note }}</p>
                 </template>
             </div>
             <button v-if="!bed.blocked" class="lt-secondary" :disabled="disabled" :data-move="alone?'inn':'sleep'"
@@ -52,7 +53,8 @@ export const NightStay = defineComponent({
         <div v-else class="wm-bed">
             <div><strong>{{ plan.bed.guest ? plan.bed.guest + '在茶席旁留了铺盖' : '今晚可在' + page.current + '借宿' }}</strong>
                 <p v-if="plan.bed.blocked">{{ plan.bed.blocked }}</p>
-                <p v-else>住到 {{ clock(plan.hour) }} · 疲劳 −{{ plan.bed.fatigue }} · {{ plan.bed.fee ? plan.bed.fee+' 铜钱' : '免费' }}</p></div>
+                <p v-else>住到 {{ clock(plan.hour) }} · 疲劳 −{{ plan.bed.fatigue }} · {{ plan.bed.fee ? plan.bed.fee+' 铜钱' : '免费' }}</p>
+                <p v-if="!plan.bed.blocked && plan.bed.bond_note" class="wm-bond-note">{{ plan.bed.bond_note }}</p></div>
             <button v-if="!plan.bed.blocked" class="lt-secondary" :disabled="disabled" data-move="inn-plan" @click="expand">看看铺位 ›</button>
         </div>
     `

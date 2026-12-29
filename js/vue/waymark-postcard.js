@@ -15,19 +15,55 @@ async function image(src) {
     return img;
 }
 
+const WOODCUT_ID_RE = /^[a-z_]+\.[012]$/;
+let printsAtlasPromise = null;
+
+export function resetPrintsAtlasCache() {
+    printsAtlasPromise = null;
+}
+
+export async function loadPrintsAtlas() {
+    if (!printsAtlasPromise) {
+        printsAtlasPromise = (async () => {
+            const request = await fetch('/static/ui/waymark-prints.svg');
+            if (!request.ok) throw new Error('Missing woodcuts');
+            const doc = new DOMParser().parseFromString(await request.text(), 'image/svg+xml');
+            const defsBlocks = Array.from(doc.querySelectorAll('defs'));
+            if (!defsBlocks.length) throw new Error('Invalid woodcut atlas');
+            const serializer = new XMLSerializer();
+            const sharedParts = [];
+            const woodcuts = new Map();
+            for (const defs of defsBlocks) {
+                for (const child of Array.from(defs.children)) {
+                    const id = child.getAttribute('id') || '';
+                    const markup = serializer.serializeToString(child);
+                    if (WOODCUT_ID_RE.test(id)) {
+                        woodcuts.set(id, markup);
+                    } else {
+                        sharedParts.push(markup);
+                    }
+                }
+            }
+            return { sharedDefs: sharedParts.join(''), woodcuts };
+        })().catch(error => {
+            printsAtlasPromise = null;
+            throw error;
+        });
+    }
+    return printsAtlasPromise;
+}
+
+export function buildMinimalPrintSvg(atlas, id) {
+    if (!WOODCUT_ID_RE.test(id) || !atlas?.woodcuts?.has(id)) {
+        throw new Error('Unknown woodcut');
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="340" height="340"><defs>${atlas.sharedDefs}${atlas.woodcuts.get(id)}</defs><use href="#${id}"/></svg>`;
+}
+
 async function prints(ids) {
-    const request = await fetch('/static/ui/waymark-prints.svg');
-    if (!request.ok) throw new Error('Missing woodcuts');
-    const doc = new DOMParser().parseFromString(await request.text(), 'image/svg+xml');
-    const root = doc.documentElement;
-    root.setAttribute('width', '340');
-    root.setAttribute('height', '340');
-    const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
-    root.appendChild(use);
+    const atlas = await loadPrintsAtlas();
     return Promise.all(ids.map(id => {
-        if (!/^[a-z_]+\.[012]$/.test(id) || !doc.getElementById(id)) throw new Error('Unknown woodcut');
-        use.setAttribute('href', '#' + id);
-        const svg = new XMLSerializer().serializeToString(root);
+        const svg = buildMinimalPrintSvg(atlas, id);
         return image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     }));
 }

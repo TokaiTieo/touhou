@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTravellerMap } from './traveller.mjs';
+import { openMoreTitleStories, openTravellerMap } from './traveller.mjs';
 
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 const handbook = page => page.locator('.th-local-guide');
@@ -24,6 +24,10 @@ async function open(page) {
     await expect(page.locator('.th-send')).toContainText('我的行程');
     await page.locator('.th-send').click();
     await expect(handbook(page)).toBeVisible();
+    const more = handbook(page).locator('.th-guide-more-toggle');
+    if (await more.count() && (await more.getAttribute('aria-expanded')) !== 'true') {
+        await more.click();
+    }
     await expect(handbook(page).locator('[data-book]')).toHaveCount(6);
 }
 
@@ -115,6 +119,7 @@ test.describe('pocket guide', () => {
     test('no key, big type and one hand can reach a story from the bottom bar', async ({ page }) => {
         const errors = await offline(page);
         await page.goto('/');
+        await openMoreTitleStories(page, true);
         await page.locator('.lt-trial').tap();
         await btn(page, '新建记录，提灯出发').tap();
         await page.locator('[data-choice=paper]').tap();
@@ -176,6 +181,7 @@ test('narrow navigation stays above the story, clock and reading surface survive
     await page.setViewportSize({ width: 390, height: 844 });
     await offline(page);
     await page.goto('/');
+    await openMoreTitleStories(page);
     await page.locator('.lt-trial').click();
     await btn(page, '新建记录，提灯出发').click();
     await page.locator('[data-choice=paper]').click();

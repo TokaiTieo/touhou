@@ -1,6 +1,7 @@
 """Sleep during an existing wait, or until dawn. Interrupted stays bill only real rest."""
 
 from backend.services.character_fields_service import adjust_player_stat
+from backend.services.relationship_service import resolve_bond_bonuses
 from backend.services.waymarks import ledger, tables
 from backend.services.world_economy_service import adjust_currency
 from backend.utils.numbers import safe_float
@@ -45,8 +46,8 @@ def _coins(character):
     return safe_float((character.get("inventory_state") or {}).get("currency"), 0)
 
 
-def _relief(hours):
-    return int(round(hours, 4)) * 3
+def _relief(hours, multiplier=0):
+    return int(round(hours, 4)) * (3 + max(0, int(multiplier or 0)))
 
 
 def preview(character, here, now, until):
@@ -58,29 +59,51 @@ def preview(character, here, now, until):
     except ValueError:
         return None
     guest = next((t["guest"] for t in tables.local(book, here)), "")
+    bond = resolve_bond_bonuses(character, guest) if guest else None
+    mult = int(bond.get("multiplier") or 0) if bond else 0
+    rate = 3 + mult
     fee = 0 if guest or character.get("gm_mode") else FEE
     start, end = slot
     tired = safe_float((character.get("player_state") or {}).get("疲劳"), 0)
-    recovery = round(min(max(0, tired), _relief(end - start)), 2)
+    recovery = round(min(max(0, tired), _relief(end - start, mult)), 2)
     blocked = "" if recovery else "现在精神很好，不用借宿。"
     if fee and _coins(character) < fee:
         blocked = "铜钱不够，今晚先不借宿。"
-    return {"scene": here, "guest": guest, "fee": fee, "balance": _coins(character), "fatigue": recovery,
-            "start": start, "end": end, "blocked": blocked}
+    result = {
+        "scene": here,
+        "guest": guest,
+        "fee": fee,
+        "balance": _coins(character),
+        "fatigue": recovery,
+        "rate": rate,
+        "start": start,
+        "end": end,
+        "blocked": blocked,
+    }
+    if mult > 0 and bond:
+        result.update(
+            bond_tier=bond["tier"],
+            bond_multiplier=mult,
+            bond_stage=bond["stage"],
+            bond_note=f"{guest}（{bond['stage']} · {mult}x 羁绊）：每满 1 小时减 {rate} 点疲劳",
+        )
+    return result
 
 
 def checkout(character, bed, stop):
     hours = round(min(stop, bed["end"]) - bed["start"], 4)
     if hours < 4:
         return "没睡满四小时，没收铜钱，也没恢复疲劳。"
-    relief = min(bed["fatigue"], _relief(hours))
+    mult = int(bed.get("bond_multiplier") or 0)
+    relief = min(bed["fatigue"], _relief(hours, mult))
     actual = adjust_player_stat(character, "疲劳", -relief)
     if bed["fee"]:
         if _coins(character) < bed["fee"]:
             raise ValueError("借宿的铜钱不足。请核对行程。")
         adjust_currency(character, -bed["fee"])
     if bed["guest"]:
-        bill = bed["guest"] + "的茶席给你留了一铺，不收钱。"
+        bonus = f"（{bed['bond_stage']}羁绊 {mult}x 加成）" if mult > 0 and bed.get("bond_stage") else ""
+        bill = f"{bed['guest']}的茶席给你留了一铺{bonus}，不收钱。"
     else:
         bill = f"付了 {bed['fee']} 铜钱。" if bed["fee"] else "免收房钱。"
     return f"{NIGHTS[bed['scene']]}{bill}睡了{int(hours)}个整小时，疲劳 {actual:+g}。"

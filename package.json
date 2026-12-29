@@ -18,6 +18,9 @@
     "test:python": "python -m unittest discover -p \"test_*.py\" -v",
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:e2e:smoke": "node scripts/run-e2e.mjs e2e/app.spec.mjs e2e/title.spec.mjs e2e/recovery.spec.mjs e2e/theme.spec.mjs e2e/gameplay-loops.spec.mjs e2e/offline.spec.mjs e2e/atlas.spec.mjs e2e/kites.spec.mjs",
+    "test:e2e:core": "node scripts/run-e2e.mjs --group=core",
+    "test:e2e:waymarks": "node scripts/run-e2e.mjs --group=waymarks",
+    "test:e2e:visual": "node scripts/run-e2e.mjs e2e/visual.spec.mjs",
     "benchmark:saves": "python scripts/benchmark-long-saves.py",
     "test": "npm run check && npm run test:python && npm run test:e2e"
   },
