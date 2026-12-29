@@ -8,6 +8,12 @@
 - **Replay.** Keep earlier roads across editions, revisit the same place under different circumstances, and branch from a manual point. Compare two local saves at shared milestones. A double landscape is a plain PNG souvenir. A character export contains private story data.
 - **Travel and storage.** Show separate arrival forecasts for roads and shortcuts. Respect empty scenes when residents are elsewhere. Reduce repeated schedule and identity work on long saves. Handle brief Windows file locks and support the native Save As dialog. Save schema 14 and content schema 8 are unchanged.
 - The new offline playtests in `scripts/playtest-waymarks.py` and `scripts/playtest-seasons.py` cover separate route conditions and a continuous two-volume journey respectively.
+- **Stage 1 — Stabilization, Verification Gates & Reliability**:
+  - Fix the 3 Ruff `B023` loop-variable binding defects in `tests/unit/test_desktop_instances.py` and expand `package.json` `check:ruff` to cover `backend`, `evaluate_narrative.py`, `tests`, `build_identity.py`, and `scripts` with 0 warnings.
+  - Extend `js/vue/download-png.js` Blob URL revocation delay to `60000ms` with a `pagehide` unload cleanup listener so native Save-As dialogs never produce 0-byte exports, and read/restore `ALLOW_DOWNLOADS` defensively via `.get("ALLOW_DOWNLOADS", False)` in `backend/desktop_launcher.py`.
+  - Fix `backend/services/npc_schedule_service.py` (`place_scheduled_npcs`) so live scenes suppress static resident fallback only for schedule-managed canonical NPCs (and actively relocated custom NPCs), preserving unscheduled custom NPCs bound to canonical IDs, parent region IDs, or custom sub-location IDs.
+  - Harden Windows file-lock retries in `backend/world_manager.py` (`_finish_file_change`) with `(0.02, 0.05, 0.1, 0.2, 0.35)` backoff (`720ms` total) and `WinError 5` retry support for `os.unlink`, `Path.unlink`, and bound `journal.unlink` alongside `os.replace`.
+  - Integrate full stdlib-only `waymarks` static cross-table validation (20 sites, 63 routes/destinations, 63 NPCs, `GOODS`, `SKETCHES`, `LETTERS`, `IMPRESSIONS`, `DUETS`, `BOOKS`, and AST-extracted `tea.KETTLES` / `lodging.NIGHTS`) into `backend/services/content_validation_service.py`.
 
 ## v0.19.4 (2026-12-23)
 

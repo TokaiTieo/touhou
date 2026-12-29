@@ -666,8 +666,168 @@ def _validate_cross_tables(
             npc_names=npc_names,
             incident_items=incident_items,
             errors=errors,
+            project_root=project_root,
         )
     )
+
+    return counts
+
+
+def _validate_waymarks_tables(
+    *,
+    location_names: set,
+    npc_names: set,
+    incident_ids: set,
+    errors: List[str],
+    project_root: Path,
+    sites: Dict,
+    edition: Dict,
+    album: Dict,
+    trail: Dict,
+    approaches: Dict,
+    forks: Dict,
+    goods: Dict,
+    sketches: Dict,
+    letters: Dict,
+    impressions: Dict,
+    duets: Dict,
+    books: Dict,
+    kettles: Optional[Dict] = None,
+    nights: Optional[Dict] = None,
+) -> Dict[str, int]:
+    """Validate all Waymarks (「风物志」) static tables against canonical world registries."""
+    counts: Dict[str, int] = {}
+    counts["offline_waymarks_sites"] = len(sites)
+
+    site_scenes: set = set()
+    for site_key, site in sites.items():
+        if site.scene not in location_names:
+            errors.append(f"cross-table waymarks.places.SITES unknown location: {site_key} -> {site.scene}")
+        if site.scene in site_scenes:
+            errors.append(f"cross-table waymarks.places.SITES duplicate location: {site_key} -> {site.scene}")
+        site_scenes.add(site.scene)
+    for missing_loc in sorted(location_names - site_scenes):
+        errors.append(f"cross-table waymarks.places.SITES missing canonical location: {missing_loc}")
+
+    for inc_id in edition:
+        if inc_id not in incident_ids:
+            errors.append(f"cross-table waymarks.places.EDITION unknown incident: {inc_id}")
+    for missing_inc in sorted(incident_ids - set(edition)):
+        errors.append(f"cross-table waymarks.places.EDITION missing canonical incident: {missing_inc}")
+
+    for approach_key, origin_scenes in approaches.items():
+        if approach_key not in trail:
+            errors.append(f"cross-table waymarks.places.APPROACHES unknown trail key: {approach_key}")
+        target_scene = trail[approach_key].scene if approach_key in trail else None
+        for origin in origin_scenes:
+            if origin not in location_names:
+                errors.append(
+                    f"cross-table waymarks.places.APPROACHES unknown location: {approach_key} -> {origin}"
+                )
+            elif target_scene and origin == target_scene:
+                errors.append(
+                    f"cross-table waymarks.places.APPROACHES self-referencing origin: {approach_key} -> {origin}"
+                )
+    for missing_approach in sorted(set(trail) - set(approaches)):
+        errors.append(f"cross-table waymarks.places.APPROACHES missing trail key: {missing_approach}")
+
+    route_count = 0
+    route_guests: set = set()
+    for fork_key, fork in forks.items():
+        if fork_key not in sites:
+            errors.append(f"cross-table waymarks.forks.FORKS unknown site key: {fork_key}")
+        site_scene = sites[fork_key].scene if fork_key in sites else None
+        for road in fork.paths:
+            route_count += 1
+            if road.destination not in location_names:
+                errors.append(
+                    f"cross-table waymarks.forks.FORKS unknown destination: "
+                    f"{fork_key}/{road.guest} -> {road.destination}"
+                )
+            elif site_scene and road.destination == site_scene:
+                errors.append(
+                    f"cross-table waymarks.forks.FORKS self-loop destination: "
+                    f"{fork_key}/{road.guest} -> {road.destination}"
+                )
+            if npc_names and road.guest not in npc_names:
+                errors.append(f"cross-table waymarks.forks.FORKS unknown guest NPC: {fork_key} -> {road.guest}")
+            if road.guest in route_guests:
+                errors.append(f"cross-table waymarks.forks.FORKS duplicate guest NPC: {fork_key} -> {road.guest}")
+            route_guests.add(road.guest)
+    for missing_fork in sorted(set(sites) - set(forks)):
+        errors.append(f"cross-table waymarks.forks.FORKS missing site key: {missing_fork}")
+    counts["offline_waymarks_routes"] = route_count
+    counts["offline_waymarks_npcs"] = len(route_guests)
+
+    for label, table in (
+        ("waymarks.wares.GOODS", goods),
+        ("waymarks.sketches.SKETCHES", sketches),
+        ("waymarks.afterwords.LETTERS", letters),
+    ):
+        for npc_name in table:
+            if npc_names and npc_name not in npc_names:
+                errors.append(f"cross-table {label} unknown NPC: {npc_name}")
+            if npc_name not in route_guests:
+                errors.append(f"cross-table {label} orphan NPC not in FORKS: {npc_name}")
+        for missing_npc in sorted(route_guests - set(table)):
+            errors.append(f"cross-table {label} missing FORKS guest NPC: {missing_npc}")
+
+    for loc_name in impressions:
+        if loc_name not in location_names:
+            errors.append(f"cross-table waymarks.streets.IMPRESSIONS unknown location: {loc_name}")
+    for missing_loc in sorted(location_names - set(impressions)):
+        errors.append(f"cross-table waymarks.streets.IMPRESSIONS missing canonical location: {missing_loc}")
+
+    for pair in duets:
+        if not isinstance(pair, tuple) or len(pair) != 2:
+            errors.append(f"cross-table waymarks.streets.DUETS malformed pair: {pair!r}")
+            continue
+        for member in pair:
+            if npc_names and member not in npc_names:
+                errors.append(f"cross-table waymarks.streets.DUETS unknown NPC: {pair} -> {member}")
+            elif member not in route_guests:
+                errors.append(f"cross-table waymarks.streets.DUETS NPC not in FORKS: {pair} -> {member}")
+
+    for book_key in books:
+        if book_key not in album:
+            errors.append(f"cross-table waymarks.woodcuts.BOOKS unknown album key: {book_key}")
+    for missing_book in sorted(set(album) - set(books)):
+        errors.append(f"cross-table waymarks.woodcuts.BOOKS missing album key: {missing_book}")
+
+    waymarks_dir = project_root / "backend" / "services" / "waymarks"
+    if kettles is None:
+        tea_path = waymarks_dir / "tea.py"
+        if tea_path.is_file():
+            try:
+                kettles = _extract_python_literal_constants(tea_path, ("KETTLES",)).get("KETTLES")
+            except (OSError, SyntaxError, ValueError) as exc:
+                errors.append(f"cross-table waymarks.tea: unable to parse tea.py ({exc})")
+    if isinstance(kettles, dict):
+        counts["offline_waymarks_kettles"] = len(kettles)
+        for loc_name in kettles:
+            if loc_name not in location_names:
+                errors.append(f"cross-table waymarks.tea.KETTLES unknown location: {loc_name}")
+        for missing_loc in sorted(location_names - set(kettles)):
+            errors.append(f"cross-table waymarks.tea.KETTLES missing canonical location: {missing_loc}")
+    else:
+        errors.append("cross-table waymarks.tea.KETTLES missing or unreadable")
+
+    if nights is None:
+        lodging_path = waymarks_dir / "lodging.py"
+        if lodging_path.is_file():
+            try:
+                nights = _extract_python_literal_constants(lodging_path, ("NIGHTS",)).get("NIGHTS")
+            except (OSError, SyntaxError, ValueError) as exc:
+                errors.append(f"cross-table waymarks.lodging: unable to parse lodging.py ({exc})")
+    if isinstance(nights, dict):
+        counts["offline_waymarks_nights"] = len(nights)
+        for loc_name in nights:
+            if loc_name not in location_names:
+                errors.append(f"cross-table waymarks.lodging.NIGHTS unknown location: {loc_name}")
+        for missing_loc in sorted(location_names - set(nights)):
+            errors.append(f"cross-table waymarks.lodging.NIGHTS missing canonical location: {missing_loc}")
+    else:
+        errors.append("cross-table waymarks.lodging.NIGHTS missing or unreadable")
 
     return counts
 
@@ -678,9 +838,11 @@ def _validate_offline_subsystems(
     npc_names: set,
     incident_items: List[Dict],
     errors: List[str],
+    project_root: Optional[Path] = None,
 ) -> Dict[str, int]:
-    """Cross-validate all 5 offline story/activity subsystems using stdlib-only data modules."""
+    """Cross-validate all 6 offline story/activity subsystems using stdlib-only data modules."""
     counts: Dict[str, int] = {}
+    project_root = project_root or Path(__file__).resolve().parents[2]
     incident_by_id = {
         item["id"]: item
         for item in incident_items
@@ -872,6 +1034,42 @@ def _validate_offline_subsystems(
                     errors.append(
                         f"cross-table kites.INVITES unknown {branch_name} guest NPC: {opponent} -> {tail.guest}"
                     )
+
+    # 6. Waymarks (「风物志」)
+    try:
+        from backend.services.waymarks import (
+            afterwords as waymarks_afterwords,
+            forks as waymarks_forks,
+            places as waymarks_places,
+            sketches as waymarks_sketches,
+            streets as waymarks_streets,
+            wares as waymarks_wares,
+            woodcuts as waymarks_woodcuts,
+        )
+    except Exception as exc:
+        errors.append(f"cross-table waymarks: unable to load data modules ({exc})")
+    else:
+        counts.update(
+            _validate_waymarks_tables(
+                location_names=location_names,
+                npc_names=npc_names,
+                incident_ids=incident_ids,
+                errors=errors,
+                project_root=project_root,
+                sites=waymarks_places.SITES,
+                edition=waymarks_places.EDITION,
+                album=waymarks_places.ALBUM,
+                trail=waymarks_places.TRAIL,
+                approaches=waymarks_places.APPROACHES,
+                forks=waymarks_forks.FORKS,
+                goods=waymarks_wares.GOODS,
+                sketches=waymarks_sketches.SKETCHES,
+                letters=waymarks_afterwords.LETTERS,
+                impressions=waymarks_streets.IMPRESSIONS,
+                duets=waymarks_streets.DUETS,
+                books=waymarks_woodcuts.BOOKS,
+            )
+        )
 
     return counts
 

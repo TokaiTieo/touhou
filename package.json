@@ -12,7 +12,7 @@
     "check:python": "python -m compileall -q backend",
     "check:content": "python scripts/validate-content.py",
     "check": "npm run check:js && npm run check:css && npm run check:python && npm run check:content",
-    "check:ruff": "python -m ruff check backend evaluate_narrative.py",
+    "check:ruff": "python -m ruff check backend evaluate_narrative.py tests build_identity.py scripts",
     "test:narrative": "python evaluate_narrative.py",
     "quality": "npm run check && npm run check:ruff && npm run test:narrative && npm run test:python",
     "test:python": "python -m unittest discover -p \"test_*.py\" -v",

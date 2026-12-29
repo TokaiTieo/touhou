@@ -516,12 +516,18 @@ def run_desktop(app, host: str, preferred_port: int, data_dir: Path) -> None:
                 storage = None if _uses_default_profile(data_dir) else str(data_dir / "runtime" / "webview")
                 # pywebview otherwise silently cancels even user-requested blob exports.
                 # The Windows renderer asks for a destination and honours Cancel.
-                previous = webview.settings["ALLOW_DOWNLOADS"]
+                had_allow_downloads = "ALLOW_DOWNLOADS" in webview.settings
+                previous = webview.settings.get("ALLOW_DOWNLOADS", False)
                 webview.settings["ALLOW_DOWNLOADS"] = True
                 try:
                     webview.start(private_mode=False, storage_path=storage)
                 finally:
-                    webview.settings["ALLOW_DOWNLOADS"] = previous
+                    if had_allow_downloads:
+                        webview.settings["ALLOW_DOWNLOADS"] = previous
+                    elif hasattr(webview.settings, "pop"):
+                        webview.settings.pop("ALLOW_DOWNLOADS", None)
+                    else:
+                        webview.settings["ALLOW_DOWNLOADS"] = False
             except Exception:
                 logger.exception("Native WebView failed; falling back to the default browser")
                 window_holder["window"] = None

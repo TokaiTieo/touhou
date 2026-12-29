@@ -117,6 +117,60 @@ class NPCScheduleTests(unittest.TestCase):
         self.assertEqual(location, "博丽神社")
         self.assertIn("约定", note)
 
+    def test_custom_npcs_stay_visible_while_traveling_canonical_npcs_do_not_ghost(self):
+        canonical_away = {"id": "npc_sanae", "name": "东风谷早苗", "location_id": "loc_hakurei", "location_name": "博丽神社"}
+        custom_canonical_id = {"id": "npc_custom_shrine", "name": "神社扫帚精", "location_id": "loc_hakurei"}
+        custom_parent_region = {"id": "npc_custom_region", "name": "参道茶客", "location_id": "reg_hakurei_village"}
+        custom_sub_loc = {"id": "npc_custom_sub", "name": "后院猫灵", "location_id": "custom_shrine_cellar"}
+        character = {
+            "character_id": "live_custom_test",
+            "time": {"current_day": 1, "current_hour": 8},
+            "status": {"current_scene": "博丽神社"},
+            "custom_npcs": [custom_canonical_id, custom_parent_region, custom_sub_loc],
+        }
+        roster = [canonical_away, custom_canonical_id, custom_parent_region, custom_sub_loc]
+        placed = place_scheduled_npcs(
+            roster,
+            "博丽神社",
+            8,
+            static_matches=roster,
+            character=character,
+            scene_ids={"博丽神社", "loc_hakurei"},
+        )
+        names = [item["name"] for item in placed]
+        self.assertNotIn("东风谷早苗", names)
+        self.assertIn("神社扫帚精", names)
+        self.assertIn("参道茶客", names)
+        self.assertIn("后院猫灵", names)
+
+    def test_location_route_preserves_custom_npcs_by_id_parent_and_sublocation(self):
+        from backend.routes import location as location_routes
+
+        custom_canonical_id = {"id": "npc_c1", "name": "神社杂役", "location_id": "loc_hakurei"}
+        custom_parent_region = {"id": "npc_c2", "name": "山脚茶客", "location_id": "reg_hakurei_village"}
+        custom_sub_loc = {"id": "npc_c3", "name": "后院灯灵", "location_id": "custom_shrine_cellar"}
+        character = {
+            "character_id": "route_custom_test",
+            "time": {"current_day": 1, "current_hour": 11},
+            "status": {"current_scene": "博丽神社"},
+            "npc_runtime": {
+                "博丽灵梦": {"temporary_location": "人间之里", "until_hour": 14, "reason": "外出巡视"}
+            },
+            "custom_npcs": [custom_canonical_id, custom_parent_region, custom_sub_loc],
+        }
+        with patch("backend.world_manager.load_character", return_value=character):
+            shrine_names = {
+                item["name"] for item in location_routes.get_npcs_by_scene("博丽神社", character_id="route_custom_test")["npcs"]
+            }
+            sub_names = {
+                item["name"]
+                for item in location_routes.get_npcs_by_scene("custom_shrine_cellar", character_id="route_custom_test")["npcs"]
+            }
+        self.assertNotIn("博丽灵梦", shrine_names)
+        self.assertIn("神社杂役", shrine_names)
+        self.assertIn("山脚茶客", shrine_names)
+        self.assertIn("后院灯灵", sub_names)
+
 
 if __name__ == "__main__":
     unittest.main()

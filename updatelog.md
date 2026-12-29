@@ -11,6 +11,7 @@
 - 风物志里可从手动节点分路，也可选另一本记录并读。相同地点、相同步骤有了不同结果，就能印成双景笺。双景笺不带存档数据，导出角色图则包含私人剧情和任务。
 - 行旅图列出普通路与新路分别抵达时的日程、消耗及即将回来的朋友。修复无人时把外出者显示在家里的问题。长局减少了重复的角色匹配与日程计算。
 - Windows 版支持另存为。角色图保留完整导出内容，减少多余空白。短暂文件占用不再直接打断保存，持续占用时保留恢复记录。存档结构维持 V14，内容结构维持 V8。
+- **Stage 1（稳定性、校验门禁与可靠性加固）**　修复 `tests/unit/test_desktop_instances.py` 全部 3 处 Ruff `B023` 并扩展 `package.json` `check:ruff` 覆盖 `backend`、`evaluate_narrative.py`、`tests`、`build_identity.py` 与 `scripts`；将 `js/vue/download-png.js` 的 Blob URL 回收延迟提升至 `60000ms` 并注册 `pagehide` 卸载清理，同时在 `backend/desktop_launcher.py` 中对 `ALLOW_DOWNLOADS` 做防御性读写与恢复；修复 `backend/services/npc_schedule_service.py` 在实时场景下仅对日程管理的规范角色抑制静态兜底、保留绑定规范地点/父区域/自定义子地点的自定义角色；在 `backend/world_manager.py` 将 `_finish_file_change` 重试退避扩展至 `(0.02, 0.05, 0.1, 0.2, 0.35)`（共 `720ms`）并支持 `unlink` 路径的 `WinError 5` 重试；将「风物志」（`waymarks` 全部 20 处地点、63 条路线与 63 位 NPC、`GOODS`/`SKETCHES`/`LETTERS`/`IMPRESSIONS`/`DUETS`/`BOOKS`/`KETTLES`/`NIGHTS`）接入纯标准库 `content_validation_service.py` 跨表校验门禁。
 
 ## 2026-12-23
 

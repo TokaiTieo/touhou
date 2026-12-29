@@ -26,6 +26,89 @@ class ContentValidationTests(unittest.TestCase):
         self.assertEqual(result["counts"]["locations"], 20)
         self.assertGreaterEqual(result["counts"]["npcs"], 90)
         self.assertGreaterEqual(result["counts"]["world_info_entries"], 60)
+        self.assertEqual(result["counts"]["offline_waymarks_sites"], 20)
+        self.assertEqual(result["counts"]["offline_waymarks_routes"], 63)
+        self.assertEqual(result["counts"]["offline_waymarks_npcs"], 63)
+        self.assertEqual(result["counts"]["offline_waymarks_kettles"], 20)
+        self.assertEqual(result["counts"]["offline_waymarks_nights"], 20)
+
+    def test_broken_waymarks_location_and_npc_references_fail_validation(self):
+        from backend.services.content_validation_service import (
+            _extract_python_literal_constants,
+            _validate_waymarks_tables,
+        )
+        from backend.services.waymarks import (
+            afterwords,
+            forks,
+            places,
+            sketches,
+            streets,
+            wares,
+            woodcuts,
+        )
+
+        locations_doc = json.loads((self.world_root / "locations" / "location_base.json").read_text(encoding="utf-8-sig"))
+        npcs_doc = json.loads((self.world_root / "npcs" / "npc_index.json").read_text(encoding="utf-8-sig"))
+        incidents_doc = json.loads((self.world_root / "incidents.json").read_text(encoding="utf-8-sig"))
+        location_names = {item["name"] for item in locations_doc["locations"]}
+        npc_names = {item["name"] for item in npcs_doc["npcs"]}
+        incident_ids = {item["id"] for item in incidents_doc["incidents"]}
+        project_root = Path(__file__).resolve().parents[2]
+        kettles = dict(
+            _extract_python_literal_constants(
+                project_root / "backend" / "services" / "waymarks" / "tea.py", ("KETTLES",)
+            )["KETTLES"]
+        )
+        nights = dict(
+            _extract_python_literal_constants(
+                project_root / "backend" / "services" / "waymarks" / "lodging.py", ("NIGHTS",)
+            )["NIGHTS"]
+        )
+
+        broken_sites = dict(places.SITES)
+        first_site_key = next(iter(broken_sites))
+        broken_sites[first_site_key] = broken_sites[first_site_key]._replace(scene="不存在的雾桥")
+
+        broken_forks = dict(forks.FORKS)
+        first_fork = broken_forks[first_site_key]
+        broken_road = first_fork.paths[0]._replace(guest="虚构访客", destination="不存在的终点")
+        broken_forks[first_site_key] = first_fork._replace(paths=(broken_road, *first_fork.paths[1:]))
+
+        broken_goods = dict(wares.GOODS)
+        broken_goods["幽灵商贩"] = next(iter(wares.GOODS.values()))
+        broken_kettles = dict(kettles)
+        broken_kettles["不存在的茶棚"] = next(iter(kettles.values()))
+        broken_nights = dict(nights)
+        broken_nights["不存在的客栈"] = next(iter(nights.values()))
+
+        errors = []
+        _validate_waymarks_tables(
+            location_names=location_names,
+            npc_names=npc_names,
+            incident_ids=incident_ids,
+            errors=errors,
+            project_root=project_root,
+            sites=broken_sites,
+            edition=places.EDITION,
+            album=places.ALBUM,
+            trail=places.TRAIL,
+            approaches=places.APPROACHES,
+            forks=broken_forks,
+            goods=broken_goods,
+            sketches=sketches.SKETCHES,
+            letters=afterwords.LETTERS,
+            impressions=streets.IMPRESSIONS,
+            duets=streets.DUETS,
+            books=woodcuts.BOOKS,
+            kettles=broken_kettles,
+            nights=broken_nights,
+        )
+        self.assertTrue(any("waymarks.places.SITES unknown location" in err for err in errors), errors)
+        self.assertTrue(any("waymarks.forks.FORKS unknown destination" in err for err in errors), errors)
+        self.assertTrue(any("waymarks.forks.FORKS unknown guest NPC" in err for err in errors), errors)
+        self.assertTrue(any("waymarks.wares.GOODS unknown NPC" in err for err in errors), errors)
+        self.assertTrue(any("waymarks.tea.KETTLES unknown location" in err for err in errors), errors)
+        self.assertTrue(any("waymarks.lodging.NIGHTS unknown location" in err for err in errors), errors)
 
     def test_duplicate_and_broken_reference_are_reported(self):
         with tempfile.TemporaryDirectory() as temp_dir:

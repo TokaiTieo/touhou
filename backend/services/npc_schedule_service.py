@@ -234,6 +234,7 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
 
     shifts = visits.duties(character)
     scheduled = []
+    relocated_ids = set()
     for npc in npcs:
         if not available(npc):
             continue
@@ -244,17 +245,27 @@ def place_scheduled_npcs(npcs: list, scene_name: str, hour: float, static_matche
             if note:
                 item["schedule_status"] = note
             scheduled.append(item)
+        elif note:
+            relocated_ids.add(npc.get("id") or npc.get("name"))
 
-    residents = [] if character else normalize_npcs(static_matches or [], registry=tables.registry)
+    residents = normalize_npcs(static_matches or [], registry=tables.registry)
     residents = [npc for npc in residents if available(npc)]
-    placed = [dict(npc) for npc in residents if npc.get("name") not in tables.schedules]
-    placed_ids = {npc.get("id") or npc.get("name") for npc in placed}
+    placed = []
+    placed_ids = set()
     for item in scheduled:
         identity = item.get("id") or item.get("name")
         if identity not in placed_ids:
             placed_ids.add(identity)
             placed.append(item)
-    return placed or residents
+    for npc in residents:
+        if npc.get("name") in tables.schedules:
+            continue
+        identity = npc.get("id") or npc.get("name")
+        if identity in placed_ids or (character and identity in relocated_ids):
+            continue
+        placed_ids.add(identity)
+        placed.append(dict(npc))
+    return placed if character else (placed or residents)
 
 
 def meeting_conflict(character, name, now, ids, hours):

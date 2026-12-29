@@ -233,7 +233,7 @@ class PendingTripTests(TravellerAPICase):
 
         with patch.object(Path, "unlink", blocked), self.assertRaises(PermissionError):
             self.travel()
-        self.assertEqual(len(attempts), 5)
+        self.assertEqual(len(attempts), 6)
         self.assertEqual(set(attempts), {self.journal.read_bytes()})
         self.assert_recovered()
 

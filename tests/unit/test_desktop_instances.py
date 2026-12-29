@@ -38,18 +38,20 @@ class DesktopInstanceTests(unittest.TestCase):
         self.assertIsNone(desktop._acquire_single_instance(second))
         self.open.assert_called_once_with("http://127.0.0.1:8312")
 
+    @staticmethod
+    def _make_start_hook(active, viewer, fail):
+        def start(**kwargs):
+            active.append((dict(viewer.settings), kwargs))
+            if fail:
+                raise RuntimeError("renderer unavailable")
+        return start
+
     def test_exports_use_a_save_dialog_only_while_the_local_window_is_open(self):
         for fail in (False, True):
             with self.subTest(fail=fail):
                 viewer = mock.Mock(settings={"ALLOW_DOWNLOADS": False, "ALLOW_FILE_URLS": False})
                 active = []
-
-                def start(**kwargs):
-                    active.append((dict(viewer.settings), kwargs))
-                    if fail:
-                        raise RuntimeError("renderer unavailable")
-
-                viewer.start.side_effect = start
+                viewer.start.side_effect = self._make_start_hook(active, viewer, fail)
                 env = {"TOUHOU_SMOKE_TEST": "0", "TOUHOU_DISABLE_WATCHDOG": "1"}
                 with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, webview=viewer), \
                         mock.patch.object(desktop, "_wait_for_server", return_value=True), \
@@ -58,6 +60,147 @@ class DesktopInstanceTests(unittest.TestCase):
                 self.assertEqual(active, [({"ALLOW_DOWNLOADS": True, "ALLOW_FILE_URLS": False},
                                           {"private_mode": False, "storage_path": str(self.root / "runtime" / "webview")})])
                 self.assertEqual(viewer.settings, {"ALLOW_DOWNLOADS": False, "ALLOW_FILE_URLS": False})
+
+    def test_missing_allow_downloads_setting_is_handled_defensively(self):
+        class SettingsWithoutPop:
+            def __init__(self, initial):
+                self._data = dict(initial)
+
+            def __contains__(self, key):
+                return key in self._data
+
+            def get(self, key, default=None):
+                return self._data.get(key, default)
+
+            def __setitem__(self, key, value):
+                self._data[key] = value
+
+            def __iter__(self):
+                return iter(self._data)
+
+            def keys(self):
+                return self._data.keys()
+
+            def __getitem__(self, key):
+                return self._data[key]
+
+        for fail in (False, True):
+            with self.subTest(kind="dict", fail=fail):
+                viewer = mock.Mock(settings={"ALLOW_FILE_URLS": False})
+                active = []
+                viewer.start.side_effect = self._make_start_hook(active, viewer, fail)
+                env = {"TOUHOU_SMOKE_TEST": "0", "TOUHOU_DISABLE_WATCHDOG": "1"}
+                with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, webview=viewer), \
+                        mock.patch.object(desktop, "_wait_for_server", return_value=True), \
+                        mock.patch.object(desktop.uvicorn, "Server"), mock.patch.object(desktop, "logger"):
+                    desktop.run_desktop(mock.Mock(), "127.0.0.1", 0, self.root)
+                self.assertEqual(active[0][0], {"ALLOW_FILE_URLS": False, "ALLOW_DOWNLOADS": True})
+                self.assertEqual(viewer.settings, {"ALLOW_FILE_URLS": False})
+
+        with self.subTest(kind="mapping_without_pop"):
+            settings = SettingsWithoutPop({"ALLOW_FILE_URLS": False})
+            viewer = mock.Mock(settings=settings)
+            active = []
+            viewer.start.side_effect = self._make_start_hook(active, viewer, False)
+            env = {"TOUHOU_SMOKE_TEST": "0", "TOUHOU_DISABLE_WATCHDOG": "1"}
+            with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, webview=viewer), \
+                    mock.patch.object(desktop, "_wait_for_server", return_value=True), \
+                    mock.patch.object(desktop.uvicorn, "Server"), mock.patch.object(desktop, "logger"):
+                desktop.run_desktop(mock.Mock(), "127.0.0.1", 0, self.root)
+            self.assertEqual(active[0][0], {"ALLOW_FILE_URLS": False, "ALLOW_DOWNLOADS": True})
+            self.assertEqual(dict(settings), {"ALLOW_FILE_URLS": False, "ALLOW_DOWNLOADS": False})
+
+    def test_download_png_keeps_blob_url_60s_and_revokes_on_pagehide(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node runtime unavailable")
+        module_path = Path(__file__).resolve().parents[2] / "js" / "vue" / "download-png.js"
+        script = r"""
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+
+let nextUrl = 0;
+let nextTimer = 0;
+const created = [];
+const revoked = [];
+const clicked = [];
+const timers = new Map();
+const cleared = [];
+const listeners = new Map();
+
+globalThis.URL = {
+  createObjectURL(blob) {
+    const u = `blob:test-${++nextUrl}`;
+    created.push({ u, blob });
+    return u;
+  },
+  revokeObjectURL(u) {
+    revoked.push(u);
+  },
+};
+globalThis.document = {
+  createElement(tag) {
+    assert.equal(tag, 'a');
+    return {
+      href: '',
+      download: '',
+      click() {
+        clicked.push({ href: this.href, download: this.download });
+      },
+    };
+  },
+};
+globalThis.window = {
+  addEventListener(event, fn) {
+    const list = listeners.get(event) || [];
+    list.push(fn);
+    listeners.set(event, list);
+  },
+};
+globalThis.setTimeout = (fn, delay) => {
+  const id = ++nextTimer;
+  timers.set(id, { fn, delay });
+  return id;
+};
+globalThis.clearTimeout = (id) => {
+  cleared.push(id);
+  timers.delete(id);
+};
+
+const mod = await import(pathToFileURL(process.argv[1]).href);
+assert.equal(mod.PNG_REVOKE_DELAY_MS, 60000);
+
+mod.requestPng({ size: 10 }, 'a/b:c*d?');
+assert.equal(clicked.length, 1);
+assert.equal(clicked[0].download, 'a_b_c_d_.png');
+assert.equal(timers.size, 1);
+const [firstId, firstTimer] = [...timers.entries()][0];
+assert.equal(firstTimer.delay, 60000);
+assert.equal(revoked.length, 0);
+
+// Timer firing revokes cleanly.
+firstTimer.fn();
+assert.deepEqual(revoked, ['blob:test-1']);
+
+// A second export is revoked immediately on pagehide, clearing its pending timer.
+mod.requestPng({ size: 20 }, 'second');
+assert.equal((listeners.get('pagehide') || []).length, 1);
+const [secondId] = [...timers.keys()].filter((id) => id !== firstId);
+listeners.get('pagehide')[0]();
+assert.ok(cleared.includes(secondId));
+assert.deepEqual(revoked, ['blob:test-1', 'blob:test-2']);
+
+// Firing pagehide again does not double-revoke.
+listeners.get('pagehide')[0]();
+assert.deepEqual(revoked, ['blob:test-1', 'blob:test-2']);
+"""
+        proc = subprocess.run(
+            [node, "--input-type=module", "-e", script, str(module_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
     def test_shared_profile_opens_only_its_own_window(self):
         first = self.runtime("同游", 8422)

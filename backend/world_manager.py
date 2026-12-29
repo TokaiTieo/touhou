@@ -70,18 +70,31 @@ def character_write_lock(character_id: str, world_id: str = None):
         yield
 
 
+FILE_CHANGE_RETRY_DELAYS = (0.02, 0.05, 0.1, 0.2, 0.35)
+
+
+def _is_retryable_winerror_5(operation) -> bool:
+    return (
+        operation is os.replace
+        or operation is os.unlink
+        or operation is Path.unlink
+        or getattr(operation, "__func__", None) is Path.unlink
+        or getattr(operation, "__name__", None) == "unlink"
+    )
+
+
 def _finish_file_change(operation, *args, **kwargs):
     """Retry just the file operation, never the world changes, turn or snapshot.
 
-    On Windows an open reader can block unlink (32) or MoveFileEx (5).
+    On Windows an open reader or scanner can block unlink (32/5) or MoveFileEx (5).
     A persistent error must still reach the caller, leaving recovery intact.
     """
-    for delay in (0.01, 0.02, 0.04, 0.08):
+    for delay in FILE_CHANGE_RETRY_DELAYS:
         try:
             return operation(*args, **kwargs)
         except PermissionError as exc:
             code = getattr(exc, "winerror", None)
-            if code not in (32, 33) and not (code == 5 and operation is os.replace):
+            if code not in (32, 33) and not (code == 5 and _is_retryable_winerror_5(operation)):
                 raise
             time.sleep(delay)
     return operation(*args, **kwargs)
