@@ -22,4 +22,8 @@ for (const file of ['css/app.css', 'css/vue-game.css']) {
 }
 const messages = postcss.parse(readFileSync('css/components/messages.css', 'utf8'));
 messages.walkRules('.th-message.is-system .th-message-body', rule => rule.walkDecls('border-radius', decl => assert.equal(decl.value, '8px')));
+const bundle = postcss.parse(readFileSync('css/vue-game.bundle.css', 'utf8'));
+bundle.walkAtRules('import', rule => {
+    assert.fail(`Bundled CSS must not retain @import directives: ${rule.params}`);
+});
 console.log(`CSS parsed and component ownership checked: ${files('css').length} files`);

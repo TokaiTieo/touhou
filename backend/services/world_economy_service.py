@@ -7,8 +7,14 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from backend.services.inventory_rules import has_free_slot, slot_limit
-from backend.services.outings.rules import rest_stop
-from backend.services.waymarks import marks as scenery, relay, tables, travel as roads
+from backend.services.travel_modifiers import (
+    DEFAULT_TRAVEL_PIPELINE,
+    TravelArrivalContext,
+    TravelCostContext,
+    TravelModifierPipeline,
+    TravelQuoteContext,
+    resolve_travel_marks,
+)
 from backend.services.character_fields_service import adjust_player_stat, sync_derived_player_status
 from backend.services.progression_service import ensure_inventory_state
 from backend.services.item_effects import definition as item_definition, equipment_effects, EFFECT_LABELS
@@ -1121,90 +1127,80 @@ def travel_hours(origin: str, target: str) -> float:
     return 0.5 if REGION_GROUPS.get(origin) and REGION_GROUPS.get(origin) == REGION_GROUPS.get(target) else 1.0
 
 
-def _apply_travel_cost(character, target, time_cost, marks, *, sheltered=False, calendar=None):
+def _apply_travel_cost(
+    character, target, time_cost, marks, *,
+    sheltered=False, calendar=None, link=None, relay_arrow=None,
+    pipeline=None, metadata=None, preview_out=None,
+):
     """Clock and direct travel effects, shared by the preview and actual trip."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
     same_region = travel_hours(origin, target) == 0.5
-
     new_day, new_hour = _advance_character_time(character, time_cost)
 
     state = character.setdefault("player_state", {})
     survival = safe_float(state.get("生存熟练度"), 0.0)
     equip = equipment_effects(character)["effects"]
     weather_info = get_season_and_weather(character)
-    weather_fatigue_mod = int(weather_info.get("travel_fatigue_mod", 0) or 0)
-    base_fatigue = (2 if same_region else 4) + weather_fatigue_mod
-    fatigue_cost = 0 if character.get("gm_mode") else max(0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0)))
-    from backend.services.waymarks.market import pass_at
+    base_fatigue = (2 if same_region else 4) + int(weather_info.get("travel_fatigue_mod", 0) or 0)
+    fatigue_cost = 0 if character.get("gm_mode") else max(
+        0, round(max(0, base_fatigue) * (1 - min(0.5, survival / 200.0))) - int(equip.get("travel_reduction", 0))
+    )
 
-    lift = pass_at(character, target, calendar=calendar) if fatigue_cost and not sheltered else ""
-    if sheltered or lift:
-        fatigue_cost = 0
-    stop = rest_stop(character, target) if not sheltered and not lift else ""
-    if stop:
-        fatigue_cost = max(0, fatigue_cost - 1)
-    help_at = scenery.way_help(marks, origin, target) if fatigue_cost else ""
-    if help_at:
-        # Only claim savings the player can actually see, including the fatigue cap.
-        room = max(0, 100 - safe_float(state.get("疲劳"), 0))
-        saved = round(min(room, fatigue_cost) - min(room, fatigue_cost - 1), 2)
-        fatigue_cost -= 1
-        if not saved:
-            help_at = ""
-    fatigue_delta = _add_player_stat(character, "疲劳", fatigue_cost, 100) if fatigue_cost else 0
+    cost_ctx = TravelCostContext(
+        character=character, origin=origin, target=target, time_cost=time_cost, marks=marks,
+        period=time_period_for_hour(new_hour), is_full_moon=is_full_moon_day(new_day),
+        season_weather=weather_info, high_danger=target in HIGH_DANGER_SCENES,
+        fatigue_cost=fatigue_cost, sheltered=sheltered, calendar=calendar,
+        link=link, relay=relay_arrow, metadata=dict(metadata or {}),
+    )
+    (pipeline or DEFAULT_TRAVEL_PIPELINE).run_cost(cost_ctx)
 
-    period = time_period_for_hour(new_hour)
-    full_moon = is_full_moon_day(new_day)
-    danger_note = ""
-    pollution_delta = 0.0
-    if sheltered and period == "night" and target in HIGH_DANGER_SCENES:
-        danger_note = "沿途有遮荫的结界，走夜路没有沾上污染。"
-    elif period == "night" and target in HIGH_DANGER_SCENES and not character.get("gm_mode"):
-        if safe_float(state.get("结界共鸣"), 35.0) < 60:
-            pollution_delta = _add_player_stat(character, "异变污染", 2, 100)
-            danger_note = f"夜色深沉，{target}一带妖气翻涌，异变污染微增。"
-        else:
-            danger_note = f"夜色深沉，{target}一带妖气翻涌，但你的结界共鸣护住了心神。"
-    elif full_moon and period == "night":
-        danger_note = "今夜恰逢满月，月华洒落林间，妖怪与灵气格外活跃。"
-
+    fatigue_delta = _add_player_stat(character, "疲劳", cost_ctx.fatigue_cost, 100) if cost_ctx.fatigue_cost else 0
+    pollution_delta = _add_player_stat(character, "异变污染", cost_ctx.pollution_cost, 100) if cost_ctx.pollution_cost else 0.0
+    if preview_out is not None:
+        preview_out.update(cost_ctx.preview_keys)
     return {
-        "fatigue_delta": fatigue_delta, "pollution_delta": pollution_delta,
-        **({"rest_stop": stop} if stop else {}),
-        **({"market_lift": lift} if lift else {}),
-        **({"way_help": help_at, "way_saved": saved} if help_at else {}),
-        "period": period, "is_full_moon": full_moon, "season_weather": weather_info,
-        "danger_note": danger_note,
+        "fatigue_delta": fatigue_delta, "pollution_delta": pollution_delta, **cost_ctx.impact,
+        "period": cost_ctx.period, "is_full_moon": cost_ctx.is_full_moon,
+        "season_weather": cost_ctx.season_weather, "danger_note": cost_ctx.danger_note,
     }
 
 
-def _travel_time(character, origin, target, link, calendar=None):
+def _travel_time(character, origin, target, link, calendar=None, *, waymark=None, pipeline=None):
     """A one-way sign applies to the ordinary route only, also after a reprint."""
-    if link:
-        return link["minutes"] / 60, None
-    hours = travel_hours(origin, target) if target else 0
-    arrow = relay.between(character, origin, target, calendar) if hours else None
-    return (hours - arrow["minutes"] / 60 if arrow else hours), arrow
+    base_hours = travel_hours(origin, target) if target else 0.0
+    ctx = TravelQuoteContext(
+        character=character, origin=origin, target=target,
+        base_hours=base_hours, hours=base_hours, waymark=waymark, calendar=calendar, link=link,
+    )
+    return (pipeline or DEFAULT_TRAVEL_PIPELINE).run_quote(ctx)
 
 
-def preview_travel(character, target, *, marks=None, waymark=None, calendar=None):
+def preview_travel(character, target, *, marks=None, waymark=None, calendar=None, pipeline=None):
     """Project direct arrival costs without running any world events or touching the save."""
     origin = (character.get("status") or {}).get("current_scene") or "博丽神社"
-    link = roads.find(character, waymark, origin, target) if waymark is not None else None
-    hours, arrow = _travel_time(character, origin, target, link, calendar)
-    if not hours:
+    quote = _travel_time(character, origin, target, None, calendar, waymark=waymark, pipeline=pipeline)
+    if not quote.hours:
         return {"minutes": 0, "fatigue": 0, "pollution": 0}
     # Only the clock, player stats and derived status are mutable here.
-    projected = {**character, "time": dict(character.get("time") or {}),
-                 "player_state": dict(character.get("player_state") or {}),
-                 "status": dict(character.get("status") or {})}
-    direct = _apply_travel_cost(projected, target, hours, scenery.places(character) if marks is None else marks,
-                                sheltered=bool(link and link["mode"] == "shade"), calendar=calendar)
-    return {"minutes": round(hours * 60), "fatigue": direct["fatigue_delta"],
-            "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
-            "arrival_hour": get_current_hour(projected),
-            **({"relay": arrow} if arrow else {}),
-            **{k: direct[k] for k in ("rest_stop", "way_help", "way_saved", "market_lift") if k in direct}}
+    projected = {
+        **character, "time": dict(character.get("time") or {}),
+        "player_state": dict(character.get("player_state") or {}),
+        "status": dict(character.get("status") or {}),
+    }
+    preview_keys = set()
+    direct = _apply_travel_cost(
+        projected, target, quote.hours, resolve_travel_marks(character, marks),
+        sheltered=quote.sheltered, calendar=calendar, link=quote.link,
+        relay_arrow=quote.relay, pipeline=pipeline, metadata=quote.metadata, preview_out=preview_keys,
+    )
+    return {
+        "minutes": round(quote.hours * 60), "fatigue": direct["fatigue_delta"],
+        "pollution": direct["pollution_delta"], "arrival_day": get_current_day(projected),
+        "arrival_hour": get_current_hour(projected),
+        **({"relay": quote.relay} if quote.relay else {}),
+        **{k: direct[k] for k in sorted(preview_keys) if k in direct},
+    }
 
 
 def _advance_arrival_calendar(character, scene):
@@ -1264,6 +1260,8 @@ def perform_travel(
     tasks_data: Optional[Dict] = None,
     retreat_duel: bool = True,
     waymark: str | None = None,
+    *,
+    pipeline: Optional[TravelModifierPipeline] = None,
 ) -> Dict[str, Any]:
     """Non-blocking Gensokyo travel with duel disengage, time/fatigue cost, and world/incident sync."""
     target = str(target_scene or "").strip()
@@ -1273,7 +1271,8 @@ def perform_travel(
     if status.get("is_dead"):
         raise ValueError("角色当前处于昏迷/死亡状态，请先执行救护休养或回溯历史后再行旅")
     origin = str(status.get("current_scene") or "博丽神社")
-    link = roads.find(character, waymark, origin, target) if waymark is not None else None
+    active_pipeline = pipeline or DEFAULT_TRAVEL_PIPELINE
+    quote = _travel_time(character, origin, target, None, waymark=waymark, pipeline=active_pipeline)
     if origin == target:
         hour = get_current_hour(character, default=8.0)
         day = get_current_day(character, default=1)
@@ -1295,16 +1294,20 @@ def perform_travel(
     active_duel = character.get("active_duel")
     retreat_note = ""
     if isinstance(active_duel, dict) and active_duel.get("status") == "active":
-        if link or not retreat_duel:
+        if quote.link or not retreat_duel:
             raise ValueError("当前正处于符卡对决中，请先结束对决或选择停战撤离后再移动")
         opponent = str(active_duel.get("opponent") or "对手")
         character["active_duel"] = None
         character["duel_preparation"] = None
         retreat_note = f"你主动撤离并脱离了与{opponent}的符卡对决。"
 
-    time_cost, arrow = _travel_time(character, origin, target, link)
-    marks = scenery.places(character)
-    impact = _apply_travel_cost(character, target, time_cost, marks, sheltered=bool(link and link["mode"] == "shade"))
+    time_cost = quote.hours
+    marks = resolve_travel_marks(character)
+    impact = _apply_travel_cost(
+        character, target, time_cost, marks,
+        sheltered=quote.sheltered, link=quote.link, relay_arrow=quote.relay,
+        pipeline=active_pipeline, metadata=quote.metadata,
+    )
     period = impact["period"]
     festival = active_festival_for_day(get_current_day(character))
 
@@ -1329,46 +1332,25 @@ def perform_travel(
 
     time_label = format_time_cost(time_cost)
     period_cn = {"morning": "清晨", "day": "白昼", "evening": "黄昏", "night": "深夜"}[period]
-    travel_note = f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）"
-    if impact.get("market_lift"):
-        travel_note += f"\n〔赶集车〕凭{impact['market_lift']}的合印搭了一程，没添旅途疲劳。"
-    if impact.get("rest_stop"):
-        travel_note += f"\n〔歇脚〕又见「{impact['rest_stop']}」。"
-    if festival and festival.get("scene") == target:
-        travel_note += f" · 今日恰逢「{festival['title']}」"
-    if link:
-        news = roads.arrive(character, waymark, target)
-        impact["via"] = link
-        travel_note += f"\n〔{link['label']}〕途经「{link['title']}」。"
-        if news:
-            travel_note += f"\n〔第一趟〕{news}"
-            impact["first_crossing"] = news
-        elif link.get("table") and not link["table"]["opened"]:
-            delivered = tables.deliver(character, waymark, target)
-            if delivered:
-                impact["tea_opened"] = delivered
-                travel_note += (f"\n〔茶席开张〕你替{delivered['guest']}在{target}摆好「{delivered['name']}」。"
-                                f"{delivered['outcome']}")
-    if arrow:
-        impact["relay"] = arrow
-        travel_note += f"\n〔顺风签〕{arrow['guest']}的箭头朝着{target}。这一程快了一刻钟。"
-        story = relay.arrive(character, arrow)
-        if story:
-            impact["relay_story"] = story
-            travel_note += "\n〔草图背面〕" + story
-    opened = None if link else scenery.discover(character, origin, target)
-    if opened:
-        travel_note += f"\n〔新风物〕{opened.view.title}。{opened.view.detail}"
-    elif target in marks:
-        place = marks[target]
-        travel_note += f"\n〔风物〕{place.view.title}。{place.view.detail}"
-    if impact.get("way_help"):
-        travel_note += f"\n〔顺路〕{impact['way_help']}替你省下 {impact['way_saved']:g} 点旅途疲劳。"
-    if retreat_note:
-        travel_note = f"{retreat_note}\n{travel_note}"
-
-    if met:
-        travel_note += "\n〔如约相见〕" + "、".join(met)
+    arrival_ctx = TravelArrivalContext(
+        character=character,
+        origin=origin,
+        target=target,
+        time_cost=time_cost,
+        waymark=waymark,
+        link=quote.link,
+        relay=quote.relay,
+        marks=marks,
+        impact=impact,
+        festival=festival,
+        metadata=dict(quote.metadata),
+    )
+    active_pipeline.run_arrival(arrival_ctx)
+    travel_note = arrival_ctx.render_note(
+        f"〔足迹〕行至{target}（耗时{time_label} · {period_cn}）",
+        retreat_note=retreat_note,
+        met=met,
+    )
     news_issue = ensure_aya_news_edition(character)
     return {
         "met": met,

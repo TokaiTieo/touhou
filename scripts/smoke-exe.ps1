@@ -87,7 +87,7 @@ PRIVATE_DEBUG=False
     if ($version.build_id -ne $expectedBuild.build_id -or $version.version -ne $expectedBuild.version) {
         throw "Packaged build identity does not match the current release inputs."
     }
-    foreach ($asset in @("js/vue/game-screen.js", "js/vue/virtual-history.js", "css/vue-game.css")) {
+    foreach ($asset in @("js/vue/game-screen.js", "js/vue/virtual-history.js", "css/vue-game.css", "css/vue-game.bundle.css")) {
         $assetPath = Join-Path $smokeRoot ([IO.Path]::GetFileName($asset))
         Invoke-WebRequest -Uri ($runtime.url + "/" + $asset) -OutFile $assetPath -UseBasicParsing -TimeoutSec 10
         if ((Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedBuild.files.$asset) {

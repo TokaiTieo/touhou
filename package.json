@@ -5,10 +5,11 @@
   "version": "0.20.0",
   "description": "Vue 3 frontend shell for TouHou - 东方异变录",
   "scripts": {
+    "build:css": "node scripts/build-css.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "vendor:vue": "node scripts/copy-vue-runtime.mjs",
     "check:js": "node scripts/check-js.mjs",
-    "check:css": "node scripts/check-css.mjs",
+    "check:css": "node scripts/check-css.mjs && node scripts/build-css.mjs --check",
     "check:python": "python -m compileall -q backend",
     "check:content": "python scripts/validate-content.py",
     "check": "npm run check:js && npm run check:css && npm run check:python && npm run check:content",

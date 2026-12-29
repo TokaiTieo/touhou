@@ -18,6 +18,9 @@
   - **前端双景笺优化与多世界适配**　`js/vue/waymark-postcard.js` 单次加载并解析 `waymark-prints.svg`（缓存公共 `<defs>` 与木版图元），仅序列化公共 `<defs>` + 目标木版节点生成精简独立 SVG，保持精确 `1600×960` 输出与隐私剥离；`js/vue/waymark-parallel.js` 改用当前会话 `worldId`（仅在缺失时回退 `'world_touhou'`）。
   - **离线入口信息架构（「风物志」主视觉聚焦 +「更多离线手记」折叠抽屉）**　在标题页、游戏内顶栏 HUD 与行程手札中将「风物志」置顶为主推荐入口，其余离线玩法收纳于默认折叠的「更多离线手记」抽屉，完善 `aria-expanded` / `aria-controls` / `Escape` 焦点回收及昼夜模式 WCAG AA 对比度。
   - **视觉 E2E 拆分、Linux 基线、E2E 分片与 4 项跨系统回归覆盖**　将 `e2e/visual.spec.mjs` 独立至 `npm run test:e2e:visual` 并补齐 `*-linux.png` 视觉基线（保留全部 `*-win32.png` 不动）；在 `package.json` 新增 `test:e2e:core`、`test:e2e:waymarks`、`test:e2e:visual` 分片脚本；新增 `tests/integration/test_river_stage2_cross_system.py` 与 `e2e/stage2-river-integration.spec.mjs`，完整覆盖 40 小时等候跨越异变倒计时归零、风物志 1x/2x 高羁绊与合摊好感、自定义 NPC 实时名册与延迟 PNG 回收/精简木版明信片链路。
+- **Phase 3A（轻量架构稳固：可组合行旅修正管线与零依赖 CSS 合并构建）**
+  - **可组合行旅修正管线（`backend/services/travel_modifiers.py`）**　将 `backend/services/world_economy_service.py` 中分散的「风物志」近路/遮荫结界、顺风签、两地小集合印、同游歇脚点、新风物发现、路牌顺路减疲、夜路污染与祭典横幅等行旅钩子抽离为按阶段（`quote`/`cost`/`arrive`）有序执行的 `TravelModifierPipeline`（零数值/文案/存档变更，为 Phase 3B 同行伙伴与异变路况修正器提供独立扩展点），并新增 `tests/unit/test_travel_modifiers.py`。
+  - **消除 26 次 CSS `@import` 瀑布流（`scripts/build-css.mjs`）**　新增零外部依赖的确定性 CSS 合并脚本，将 `css/vue-game.css` 及其全部 24 个 `css/components/*.css` 按原层叠顺序合并为单文件 `css/vue-game.bundle.css`（支持相对 `url(...)` 路径重写与循环导入检测），`index.html` 切换加载合并产物（页面加载仅 1 次主样式请求、0 次 `css/components/` 级联 `@import`），并将 `node scripts/build-css.mjs --check` 接入 `npm run check:css` 与 `npm run quality`；零像素视觉漂移（直接通过既有 Linux 视觉基线）并新增 `tests/unit/test_css_bundle.py` 与 `e2e/phase3a-css-bundle.spec.mjs`。
 
 ## 2026-12-23
 
