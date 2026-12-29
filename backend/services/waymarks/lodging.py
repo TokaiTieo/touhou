@@ -1,6 +1,8 @@
 """Sleep during an existing wait, or until dawn. Interrupted stays bill only real rest."""
 
 from backend.services.character_fields_service import adjust_player_stat
+from backend.services.companion_service import get_active_companion
+from backend.services.incident_waymark_bridge import regional_incident_atmosphere
 from backend.services.relationship_service import resolve_bond_bonuses
 from backend.services.waymarks import ledger, tables
 from backend.services.world_economy_service import adjust_currency
@@ -60,7 +62,11 @@ def preview(character, here, now, until):
         return None
     guest = next((t["guest"] for t in tables.local(book, here)), "")
     bond = resolve_bond_bonuses(character, guest) if guest else None
-    mult = int(bond.get("multiplier") or 0) if bond else 0
+    host_mult = int(bond.get("multiplier") or 0) if bond else 0
+    comp = get_active_companion(character)
+    comp_mult = int(comp.get("multiplier") or 0) if comp else 0
+    use_comp = comp_mult > 0 and comp_mult >= host_mult
+    mult = comp_mult if use_comp else host_mult
     rate = 3 + mult
     fee = 0 if guest or character.get("gm_mode") else FEE
     start, end = slot
@@ -80,13 +86,25 @@ def preview(character, here, now, until):
         "end": end,
         "blocked": blocked,
     }
-    if mult > 0 and bond:
+    if use_comp and comp:
+        result.update(
+            bond_tier=comp["tier"],
+            bond_multiplier=mult,
+            bond_stage=comp["stage"],
+            companion_name=comp["npc_name"],
+            bond_note=f"同行·{comp['npc_name']}（{comp['stage']} · {mult}x 羁绊）：每满 1 小时减 {rate} 点疲劳",
+        )
+    elif mult > 0 and bond:
         result.update(
             bond_tier=bond["tier"],
             bond_multiplier=mult,
             bond_stage=bond["stage"],
             bond_note=f"{guest}（{bond['stage']} · {mult}x 羁绊）：每满 1 小时减 {rate} 点疲劳",
         )
+    atmosphere = regional_incident_atmosphere(character, here)
+    if atmosphere:
+        result["incident_note"] = atmosphere["note"]
+        result["incident_status"] = atmosphere["status"]
     return result
 
 
@@ -106,4 +124,8 @@ def checkout(character, bed, stop):
         bill = f"{bed['guest']}的茶席给你留了一铺{bonus}，不收钱。"
     else:
         bill = f"付了 {bed['fee']} 铜钱。" if bed["fee"] else "免收房钱。"
-    return f"{NIGHTS[bed['scene']]}{bill}睡了{int(hours)}个整小时，疲劳 {actual:+g}。"
+    companion_line = ""
+    if bed.get("companion_name") and mult > 0:
+        companion_line = f"同行的{bed['companion_name']}（{bed.get('bond_stage', '')} · {mult}x 羁绊）在灯下替你守夜照料。"
+    incident_line = f"\n{bed['incident_note']}" if bed.get("incident_note") else ""
+    return f"{NIGHTS[bed['scene']]}{bill}{companion_line}睡了{int(hours)}个整小时，疲劳 {actual:+g}。{incident_line}"

@@ -17,6 +17,7 @@ export const BedOffer = defineComponent({
                     <p>睡满 4 小时才{{ bed.fee ? '扣钱并' : '' }}恢复，每满 1 小时减 {{ bed.rate || 3 }} 点疲劳。
                         <span v-if="bed.fee">现有 {{ bed.balance }} 铜钱。</span></p>
                     <p v-if="bed.bond_note" class="wm-bond-note">{{ bed.bond_note }}</p>
+                    <p v-if="bed.incident_note" class="wm-incident-note">{{ bed.incident_note }}</p>
                 </template>
             </div>
             <button v-if="!bed.blocked" class="lt-secondary" :disabled="disabled" :data-move="alone?'inn':'sleep'"

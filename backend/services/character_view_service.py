@@ -8,7 +8,7 @@ STATE_FIELDS = (
     "player_state", "resources", "reputation", "relationships_map", "relationship_progress", "relationship_boundaries",
     "incident_state", "campaign_state", "onboarding", "gm_mode", "unlocked_locations", "current_goals",
     "inventory_state", "skill_experience", "spellcard_mastery", "spellcard_loadout", "active_duel", "aya_news",
-    "usage_stats", "model_runtime",
+    "usage_stats", "model_runtime", "travel_companion",
 )
 
 
@@ -32,6 +32,7 @@ def story_summaries(character):
 
 
 def _derived_hud_fields(character):
+    from backend.services.companion_service import companion_summary
     from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
@@ -40,6 +41,7 @@ def _derived_hud_fields(character):
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(day),
         "local_activity": suggested_activity(character),
+        "active_companion": companion_summary(character),
         **story_summaries(character),
     }
 
@@ -68,7 +70,8 @@ def _receipt_character(value):
     # from that response would drop the journal and reset the chat index.
     if value.get("response_version") == 1 and "conversation_history" not in value:
         public = STATE_FIELDS + ("history_total", "response_version", "season_weather", "active_festival",
-                                 "local_activity", "lantern", "outings", "soundwalk", "press", "photo_calls", "kites", "waymarks")
+                                 "local_activity", "active_companion", "lantern", "outings", "soundwalk",
+                                 "press", "photo_calls", "kites", "waymarks")
         return {key: copy.deepcopy(value[key]) for key in public if key in value}
     return character_state(value)
 

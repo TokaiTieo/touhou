@@ -655,6 +655,7 @@ def load_character_endpoint(request: LoadCharacterRequest):
         save_character(request.character_id, character)
     
     from backend.services.character_view_service import story_summaries
+    from backend.services.companion_service import companion_summary
     from backend.services.life_simulation_service import active_festival_for_day, suggested_activity
     from backend.services.world_economy_service import get_season_and_weather
 
@@ -678,6 +679,7 @@ def load_character_endpoint(request: LoadCharacterRequest):
         "season_weather": get_season_and_weather(character),
         "active_festival": active_festival_for_day(current_day),
         "local_activity": suggested_activity(character),
+        "active_companion": companion_summary(character),
         **story_summaries(character),
         "incident_state": character.get("incident_state", {}),
         "player_state": character.get("player_state", {}),

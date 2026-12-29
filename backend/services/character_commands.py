@@ -72,7 +72,10 @@ async def execute_character_command(character_id, operation_id, payload, change,
         if isinstance(result.get("character"), dict) and result["character"].get("character_id") == character_id:
             # This receipt and the state below are committed atomically. A
             # stale write aborts both, so the response names the new revision.
-            result["character"]["state_revision"] = char_revision + 1
+            committed_revision = char_revision + 1
+            result["character"]["state_revision"] = committed_revision
+            if "state_revision" in result:
+                result["state_revision"] = committed_revision
         receipts = character.setdefault("command_receipts", [])
         receipts.append({"id": identity, "fingerprint": fingerprint, "result": result})
         character["command_receipts"] = receipts[-60:]

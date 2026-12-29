@@ -1,5 +1,7 @@
 """Small HUD hints and a separately loaded, spoiler-limited field journal."""
 
+from backend.services.companion_service import companion_summary
+from backend.services.incident_waymark_bridge import regional_incident_atmosphere
 from backend.services.press.presentation import boundary
 from backend.services.turn_service import get_current_day, get_current_hour
 from backend.services.waymarks import folding, ledger, market, marks, relay, signposts, tables, tea, visits, waiting, woodcuts
@@ -128,6 +130,8 @@ def view(character):
         "day": get_current_day(character), "hour": get_current_hour(character), "current": here,
         "begin": (character.get("profile") or {}).get("opening_story") == "waymarks" and not landscape and not book,
         "blocked": blocked(character), "rows": rows, "summary": compact,
+        "companion": companion_summary(character),
+        "incident_atmosphere": regional_incident_atmosphere(character, here),
         "album": woodcuts.pages(landscape, woodcuts.past(character, landscape, book)),
         "tea": tea.menu(character, book, landscape, here), "night": waiting.night(character, landscape, book, here),
         "markets": [market.show(character, book, r, here, people) for r in listings],

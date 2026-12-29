@@ -147,6 +147,15 @@ export const WaymarkDialog = defineComponent({
                         </section>
                         <p v-else-if="reason" class="wm-notice wm-warning" role="status">{{ reason }}</p>
                         <p v-else-if="note" class="wm-notice" role="status">{{ note }}</p>
+                        <section v-if="incidentLead" class="wm-incident-lead" role="status" data-waymark-incident-lead>
+                            <small>异变风声 · {{ incidentLead.incident_title }}</small>
+                            <strong>{{ incidentLead.clue_title }}</strong>
+                            <p>{{ incidentLead.notice }}</p>
+                            <button type="button" class="lt-secondary" :disabled="locked" @click="openPress">翻看《明日勘误》 ›</button>
+                        </section>
+                        <p v-if="page.incident_atmosphere?.note && tab !== 'replay'" class="wm-incident-note"
+                           :class="page.incident_atmosphere.status === 'resolved' ? 'is-resolved' : 'is-active'"
+                           data-waymark-incident-atmosphere>{{ page.incident_atmosphere.note }}</p>
                         <WaymarkReplay v-if="tab==='replay'" :owner="owner" :key="page.epoch + ':' + page.revision"
                                 :page="page" :disabled="locked" @lock="busy=$event" @refresh="load" @back="split"/>
                         <WaymarkMarket v-else-if="tab==='market'" :key="page.revision + ':' + fair" :fair="fair"

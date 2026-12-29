@@ -99,6 +99,7 @@ export async function loadAndEnterGhostMode(characterId, sceneId) {
             press: result.press || null,
             outings: result.outings || null,
             soundwalk: result.soundwalk || null,
+            activeCompanion: result.active_companion || null,
             ayaNews: Array.isArray(result.aya_news) ? result.aya_news : [],
             seasonWeather: result.season_weather || null,
             activeFestival: result.active_festival || null,

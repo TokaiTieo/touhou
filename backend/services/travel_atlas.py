@@ -6,11 +6,17 @@ appointments. Incidents and spontaneous encounters only advance on a trip.
 
 from collections import defaultdict
 
+from backend.services.companion_service import companion_summary
 from backend.services.kites.album import summary as kite_summary
 from backend.services.lantern.presentation import summary as lantern_summary
 from backend.services.outings.presentation import summary as walk_summary
 from backend.services.press.presentation import photo_calls, summary as press_summary
-from backend.services.npc_schedule_service import WALKING_TOGETHER, scheduled_location, schedule_snapshot
+from backend.services.npc_schedule_service import (
+    COMPANION_TRAVELING,
+    WALKING_TOGETHER,
+    scheduled_location,
+    schedule_snapshot,
+)
 from backend.services.npc_simulation_service import forecast_runtime
 from backend.services.relationship_dynamics_service import life_content
 from backend.services.soundwalk.presentation import summary as sound_summary
@@ -46,7 +52,12 @@ def _schedule(character, roster, calendar, day, hour, *, departing=False):
     cast = defaultdict(list)
     for name, home in roster:
         scene, note = scheduled_location(name, hour, home, projected, tables=tables, shifts=calendar.shifts)
-        cast[None if departing and note == WALKING_TOGETHER else scene].append(name)
+        if departing and note == WALKING_TOGETHER:
+            cast[None].append(name)
+        elif departing and note == COMPANION_TRAVELING:
+            cast["__companion__"].append(name)
+        else:
+            cast[scene].append(name)
     return cast
 
 
@@ -119,8 +130,11 @@ def travel_atlas(character, catalog):
         when = (estimate.get("arrival_day", day), estimate.get("arrival_hour", hour))
         if when not in by_arrival:
             by_arrival[when] = _schedule(character, roster, calendar, *when, departing=True)
-        expected = by_arrival[when].get(scene, [])
+        expected = list(by_arrival[when].get(scene, []))
         companions = by_arrival[when].get(None, [])
+        for partner in by_arrival[when].get("__companion__", []):
+            if partner not in expected:
+                expected.append(partner)
         appointments = [
             {**event, "late": event["remaining"] * 60 < estimate["minutes"]}
             for event in meetings.get(scene, [])
@@ -147,6 +161,7 @@ def travel_atlas(character, catalog):
     return {
         "current": current, "day": day, "hour": hour, "regions": catalog["regions"], "locations": places,
         "revision": character.get("state_revision", 0), "epoch": str(character.get("timeline_epoch") or ""),
+        "companion": companion_summary(character),
         "waymarks": way_summary(character, marks), "roads": links,
         "back_soon": _back_soon(places, by_arrival, current, day, hour),
         "kites": kite_summary(character),

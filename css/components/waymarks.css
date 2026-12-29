@@ -317,3 +317,32 @@
     .wm-tabs button { padding-inline:.48rem; }
     .wm-stages i { display:none; }
 }
+
+.wm-incident-note {
+    margin: 0 0 .85rem;
+    padding: .58rem .82rem;
+    border-radius: 6px;
+    border-left: 3px solid var(--lt-red, #ac2f1c);
+    background: color-mix(in srgb, var(--lt-light) 92%, var(--lt-red, #ac2f1c));
+    color: var(--lt-ink);
+    font-size: .86rem;
+    line-height: 1.55;
+}
+.wm-incident-note.is-resolved {
+    border-left-color: var(--lt-green);
+    background: color-mix(in srgb, var(--lt-light) 92%, var(--lt-green));
+}
+.wm-incident-lead {
+    display: grid;
+    gap: .36rem;
+    margin: 0 0 .95rem;
+    padding: .85rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--lt-crease);
+    border-left: 4px solid var(--lt-green);
+    background: var(--lt-light);
+}
+.wm-incident-lead small { color: var(--lt-green); font-weight: 700; font-size: .78rem; }
+.wm-incident-lead strong { font-size: 1rem; color: var(--lt-ink); }
+.wm-incident-lead p { margin: 0; font-size: .88rem; line-height: 1.6; color: var(--lt-dim); }
+.wm-incident-lead button { justify-self: start; margin-top: .2rem; }

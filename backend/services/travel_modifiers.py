@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from backend.services.companion_service import get_active_companion, record_companion_arrival
+from backend.services.incident_waymark_bridge import active_incident_for_scenes
 from backend.services.outings.rules import rest_stop
 from backend.services.waymarks import marks as scenery, relay, tables, travel as roads
 from backend.services.waymarks.market import pass_at
@@ -217,6 +219,40 @@ class NightHazardModifier(TravelModifier):
             ctx.danger_note = "今夜恰逢满月，月华洒落林间，妖怪与灵气格外活跃。"
 
 
+class IncidentTravelModifier(TravelModifier):
+    """Applies active unresolved/escalated regional incident route pressure and advisories."""
+
+    name = "incident_hazard"
+    cost_priority = 8
+    arrive_priority = 70
+
+    def on_cost(self, ctx: TravelCostContext) -> None:
+        hazard = active_incident_for_scenes(ctx.character, ctx.origin, ctx.target)
+        if not hazard:
+            return
+        ctx.impact["incident_hazard"] = dict(hazard)
+        ctx.preview_keys.add("incident_hazard")
+        added = safe_float(hazard.get("pollution_added"), 0.0)
+        if added > 0:
+            ctx.pollution_cost = round(ctx.pollution_cost + added, 2)
+            ctx.danger_note = (
+                f"{ctx.danger_note} {hazard['note']}".strip()
+                if ctx.danger_note
+                else str(hazard["note"])
+            )
+
+    def on_arrive(self, ctx: TravelArrivalContext) -> None:
+        hazard = ctx.impact.get("incident_hazard")
+        if not isinstance(hazard, dict):
+            return
+        if hazard.get("buffered_by"):
+            ctx.append_line(
+                f"〔异变余波〕「{hazard['title']}」波及此路，但{hazard['buffered_by']}替你缓解了异变侵扰。"
+            )
+        elif hazard.get("severity") in ("elevated", "severe"):
+            ctx.append_line(f"〔异变余波〕{hazard['note']}")
+
+
 class WaymarkShortcutModifier(TravelModifier):
     """Handles waymark shortcut routes, shade shelter, first crossings, and roadside tea tables."""
 
@@ -236,10 +272,24 @@ class WaymarkShortcutModifier(TravelModifier):
         if not ctx.sheltered:
             return
         ctx.fatigue_cost = 0
+        incident_hazard = ctx.impact.get("incident_hazard")
+        has_incident_pollution = (
+            isinstance(incident_hazard, dict)
+            and safe_float(incident_hazard.get("pollution_added"), 0.0) > 0
+        )
         if ctx.period == "night" and ctx.high_danger:
             ctx.pollution_cost = 0.0
             ctx.pollution_shielded = True
-            ctx.danger_note = "沿途有遮荫的结界，走夜路没有沾上污染。"
+            if has_incident_pollution:
+                incident_hazard["buffered_by"] = "荫下路遮荫结界"
+                ctx.danger_note = "沿途有遮荫的结界，走夜路与异变余波都没有沾上污染。"
+            else:
+                ctx.danger_note = "沿途有遮荫的结界，走夜路没有沾上污染。"
+        elif has_incident_pollution and ctx.pollution_cost > 0:
+            ctx.pollution_cost = 0.0
+            ctx.pollution_shielded = True
+            incident_hazard["buffered_by"] = "荫下路遮荫结界"
+            ctx.danger_note = "沿途有荫下路的遮荫结界，替你挡下了异变污染。"
 
     def on_arrive(self, ctx: TravelArrivalContext) -> None:
         if not ctx.link:
@@ -303,6 +353,16 @@ class WaymarkMarketLiftModifier(TravelModifier):
             ctx.fatigue_cost = 0
             ctx.impact["market_lift"] = lift
             ctx.preview_keys.add("market_lift")
+            incident_hazard = ctx.impact.get("incident_hazard")
+            if (
+                isinstance(incident_hazard, dict)
+                and safe_float(incident_hazard.get("pollution_added"), 0.0) > 0
+                and ctx.pollution_cost > 0
+            ):
+                saved = round(min(ctx.pollution_cost, 1.0), 2)
+                ctx.pollution_cost = round(max(0.0, ctx.pollution_cost - saved), 2)
+                incident_hazard["buffered_by"] = f"赶集车（{lift}）"
+                ctx.impact["market_pollution_saved"] = saved
 
     def on_arrive(self, ctx: TravelArrivalContext) -> None:
         lift = ctx.impact.get("market_lift")
@@ -388,11 +448,94 @@ class WaymarkWayHelpModifier(TravelModifier):
             )
 
 
+class CompanionTravelModifier(TravelModifier):
+    """Applies active 挚友(1x)/挚爱(2x) companion travel protection and arrival echoes."""
+
+    name = "companion_travel"
+    cost_priority = 45
+    arrive_priority = 65
+
+    def on_cost(self, ctx: TravelCostContext) -> None:
+        comp = get_active_companion(ctx.character)
+        if not comp:
+            return
+        mult = int(comp["multiplier"])
+        state = ctx.character.get("player_state") or {}
+
+        fat_room = max(0.0, 100.0 - safe_float(state.get("疲劳"), 0.0))
+        fat_cut = min(ctx.fatigue_cost, mult) if ctx.fatigue_cost > 0 else 0
+        fat_saved = (
+            round(min(fat_room, ctx.fatigue_cost) - min(fat_room, ctx.fatigue_cost - fat_cut), 2)
+            if fat_cut > 0
+            else 0.0
+        )
+        ctx.fatigue_cost = max(0, ctx.fatigue_cost - fat_cut)
+
+        pol_room = max(0.0, 100.0 - safe_float(state.get("异变污染"), 0.0))
+        pol_cut = min(ctx.pollution_cost, float(mult)) if ctx.pollution_cost > 0 else 0.0
+        pol_saved = (
+            round(min(pol_room, ctx.pollution_cost) - min(pol_room, ctx.pollution_cost - pol_cut), 2)
+            if pol_cut > 0
+            else 0.0
+        )
+        ctx.pollution_cost = round(max(0.0, ctx.pollution_cost - pol_cut), 2)
+
+        incident_hazard = ctx.impact.get("incident_hazard")
+        if (
+            pol_cut > 0
+            and isinstance(incident_hazard, dict)
+            and safe_float(incident_hazard.get("pollution_added"), 0.0) > 0
+        ):
+            existing_buf = str(incident_hazard.get("buffered_by") or "").strip()
+            comp_buf = f"同行的{comp['npc_name']}（{comp['stage']} {mult}x）"
+            incident_hazard["buffered_by"] = f"{existing_buf}与{comp_buf}" if existing_buf else comp_buf
+
+        if pol_cut > 0 and ctx.pollution_cost == 0.0:
+            ctx.pollution_shielded = True
+            ctx.danger_note = f"{comp['npc_name']}（{comp['stage']}）在身侧护持，替你挡下了沿途异变污染。"
+
+        note_parts = []
+        if fat_saved > 0:
+            note_parts.append(f"疲劳 −{fat_saved:g}")
+        if pol_saved > 0:
+            note_parts.append(f"污染 −{pol_saved:g}")
+        effect_label = "、".join(note_parts) if note_parts else "并肩同行护持"
+        ctx.impact["companion"] = {
+            "npc_name": comp["npc_name"],
+            "stage": comp["stage"],
+            "tier": comp["tier"],
+            "multiplier": mult,
+            "fatigue_saved": fat_saved,
+            "pollution_saved": pol_saved,
+            "note": f"{comp['npc_name']}（{comp['stage']} · {mult}x 同行）：{effect_label}",
+        }
+        ctx.preview_keys.add("companion")
+
+    def on_arrive(self, ctx: TravelArrivalContext) -> None:
+        arrival = record_companion_arrival(ctx.character, ctx.target, link=ctx.link)
+        if not arrival:
+            return
+        comp_impact = ctx.impact.get("companion") if isinstance(ctx.impact.get("companion"), dict) else {}
+        saved_parts = []
+        if safe_float(comp_impact.get("fatigue_saved"), 0.0) > 0:
+            saved_parts.append(f"省下 {comp_impact['fatigue_saved']:g} 点疲劳")
+        if safe_float(comp_impact.get("pollution_saved"), 0.0) > 0:
+            saved_parts.append(f"挡下 {comp_impact['pollution_saved']:g} 点污染")
+        suffix = "，" + "、".join(saved_parts) if saved_parts else ""
+        ctx.append_line(
+            f"〔结伴同行〕与{arrival['npc_name']}（{arrival['stage']}）并肩抵达{ctx.target}{suffix}。"
+        )
+        if arrival.get("beloved_echo"):
+            ctx.impact["beloved_echo"] = arrival["beloved_echo"]
+            ctx.append_line(f"〔挚爱回响〕{arrival['beloved_echo']}")
+
+
 def build_default_travel_pipeline() -> TravelModifierPipeline:
     """Construct the canonical ordered travel modifier pipeline."""
     return TravelModifierPipeline(
         (
             NightHazardModifier(),
+            IncidentTravelModifier(),
             WaymarkShortcutModifier(),
             WaymarkRelayModifier(),
             WaymarkMarketLiftModifier(),
@@ -400,6 +543,7 @@ def build_default_travel_pipeline() -> TravelModifierPipeline:
             FestivalBannerModifier(),
             WaymarkSceneryModifier(),
             WaymarkWayHelpModifier(),
+            CompanionTravelModifier(),
         )
     )
 

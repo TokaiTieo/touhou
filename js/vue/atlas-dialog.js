@@ -210,8 +210,10 @@ export const AtlasDialog = defineComponent({
                 const result = met.length ? '如约相见 · ' + met.join('、') : '抵达' + place.name + ' · 已记下足迹';
                 const delivered = response?.travel?.tea_opened;
                 const turn = response?.travel?.relay_story;
+                const belovedEcho = response?.travel?.beloved_echo;
                 notice.value = turn ? result + '。草图背面 · ' + turn :
                     delivered ? result + '。茶席开张 · ' + delivered.outcome :
+                    belovedEcho ? result + '。' + belovedEcho :
                     news ? result + '。第一趟 · ' + news : result;
             } catch (err) {
                 if (!active()) return;
@@ -418,6 +420,8 @@ export const AtlasDialog = defineComponent({
                             </p>
                             <p v-if="picked.together" class="at-note">{{ picked.together }}与你一同前往 · {{ picked.walk ? '抵达后听听她怎么说' : atlas.outings?.destination + '是约好的去处' }}</p>
                             <p v-else-if="!picked.here && atlas.outings?.actor" class="at-note">{{ picked.minutes > atlas.outings.remaining ? '途中会超过约定时间' : atlas.outings.actor + '抵达时另有安排' }}，届时无法同行。</p>
+                            <p v-if="!picked.here && picked.companion?.note" class="at-note at-companion-note" data-atlas-companion>{{ picked.companion.note }}</p>
+                            <p v-if="!picked.here && picked.incident_hazard?.note" class="at-note at-incident-note" data-atlas-incident>{{ picked.incident_hazard.note }}</p>
                             <p v-if="picked.guests.length" class="at-note">旧游还有后话 · {{ picked.guests.join('、') }}</p>
                             <p v-if="picked.sound" class="at-note">采音帖 · {{ atlas.soundwalk.returning ? '最初的乐句，回到这里开盒合奏' : '在这里收下一段回声' }}</p>
                             <p v-if="picked.voices.length" class="at-note">可问起回声 · {{ picked.voices.join('、') }}</p>

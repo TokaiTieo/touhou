@@ -58,17 +58,19 @@ class TravelModifierPipelineTests(unittest.TestCase):
             ["waymark_shortcut", "waymark_relay"],
         )
         self.assertEqual(
-            [m.name for m in pipeline.modifiers_for("cost")][:5],
+            [m.name for m in pipeline.modifiers_for("cost")][:7],
             [
                 "night_hazard",
+                "incident_hazard",
                 "waymark_shortcut",
                 "waymark_market_lift",
                 "outing_rest_stop",
                 "waymark_way_help",
+                "companion_travel",
             ],
         )
         self.assertEqual(
-            [m.name for m in pipeline.modifiers_for("arrive")][:7],
+            [m.name for m in pipeline.modifiers_for("arrive")][:9],
             [
                 "waymark_market_lift",
                 "outing_rest_stop",
@@ -77,6 +79,8 @@ class TravelModifierPipelineTests(unittest.TestCase):
                 "waymark_relay",
                 "waymark_scenery",
                 "waymark_way_help",
+                "companion_travel",
+                "incident_hazard",
             ],
         )
 

@@ -563,3 +563,46 @@ body:not(.light-theme) .th-side-scroll::after { opacity: 0.55; }
 .th-life-notice { padding: 10px; border-left: 2px solid var(--th-moss); border-radius: 6px; }
 .th-life-panel details { margin: 10px 0; }
 .th-life-panel summary { cursor: pointer; font-size: 0.8rem; }
+
+.th-companion-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--accent-line);
+    background: var(--panel);
+}
+.th-companion-info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.th-companion-tag {
+    display: inline-block;
+    width: fit-content;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--shu);
+    border: 1px solid var(--accent-line);
+}
+.th-companion-info strong { font-size: 0.86rem; }
+.th-companion-info small { font-size: 0.72rem; opacity: 0.82; line-height: 1.4; }
+.th-companion-dismiss {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.74rem;
+    cursor: pointer;
+}
+.th-companion-dismiss:hover:not(:disabled) { border-color: var(--shu); color: var(--shu); }
+.th-companion-dismiss:disabled { opacity: 0.45; cursor: default; }
+.th-companion-invite { white-space: nowrap; }

@@ -35,6 +35,7 @@ export const GhostState = reactive({
         press: null,
         outings: null,
         soundwalk: null,
+        activeCompanion: null,
         ayaNews: [],
         seasonWeather: null,
         activeFestival: null
@@ -97,6 +98,7 @@ export const GhostState = reactive({
             press: null,
             outings: null,
             soundwalk: null,
+            activeCompanion: null,
             ayaNews: [],
             seasonWeather: null,
             activeFestival: null
@@ -126,6 +128,7 @@ export const GhostState = reactive({
         if ('outings' in payload) this.currentSession.outings = payload.outings;
         if ('lantern' in payload) this.currentSession.lantern = payload.lantern;
         if ('local_activity' in payload) this.currentSession.localActivity = payload.local_activity;
+        if ('active_companion' in payload) this.currentSession.activeCompanion = payload.active_companion || null;
     },
 
     updateSession(data) {

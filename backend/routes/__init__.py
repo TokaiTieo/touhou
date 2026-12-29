@@ -16,6 +16,7 @@ from backend.routes.press import router as press_router
 from backend.routes.kites import router as kites_router
 from backend.routes.soundwalk import router as soundwalk_router
 from backend.routes.waymarks import router as waymarks_router
+from backend.routes.companion import router as companion_router
 
 
 def register_routes(app: FastAPI):
@@ -29,6 +30,7 @@ def register_routes(app: FastAPI):
     app.include_router(outings_router, prefix="/api/ghost", tags=["outings"])
     app.include_router(soundwalk_router, prefix="/api/ghost", tags=["soundwalk"])
     app.include_router(waymarks_router, prefix="/api/ghost", tags=["waymarks"])
+    app.include_router(companion_router, prefix="/api/ghost", tags=["companion"])
     app.include_router(character_router, prefix="/api/ghost", tags=["character"])
     app.include_router(location_router, prefix="/api/ghost", tags=["location"])
     app.include_router(system_router, prefix="/api", tags=["system"])
@@ -52,4 +54,5 @@ __all__ = [
     'kites_router',
     'soundwalk_router',
     'waymarks_router',
+    'companion_router',
 ]

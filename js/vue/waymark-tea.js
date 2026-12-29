@@ -67,6 +67,7 @@ export const WaymarkTea = defineComponent({
                 <img src="/static/ui/waymark-tea.svg" alt=""/>
             </header>
             <div class="wm-leaf">
+                <p v-if="tea?.incident_note" class="wm-incident-note">{{ tea.incident_note }}</p>
                 <template v-if="tea && !tea.blocked">
                     <section v-if="choice" ref="check" class="wm-confirm wm-serve" tabindex="-1" data-confirm="tea">
                         <template v-if="choice.shared">

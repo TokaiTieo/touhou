@@ -537,13 +537,31 @@ async def manage_custom_npcs(request: CustomNpcManageRequest):
             character["custom_npcs"] = customs
         if request.action == "delete":
             target_id = str(request.npc_id or "").strip()
-            before = len(customs)
+            removed = [
+                item for item in customs
+                if isinstance(item, dict) and (item.get("id") == target_id or item.get("name") == target_id)
+            ]
+            if not removed:
+                raise HTTPException(status_code=404, detail="未找到该自定义人物")
             character["custom_npcs"] = [
                 item for item in customs
                 if not (isinstance(item, dict) and (item.get("id") == target_id or item.get("name") == target_id))
             ]
-            if len(character["custom_npcs"]) == before:
-                raise HTTPException(status_code=404, detail="未找到该自定义人物")
+            from backend.services.npc_identity_service import canonical_npc_name
+
+            removed_names = {
+                canonical_npc_name(str(item.get("name") or "").strip())
+                for item in removed
+                if item.get("name")
+            }
+            comp = character.get("travel_companion")
+            if isinstance(comp, dict):
+                comp_name = canonical_npc_name(str(comp.get("npc_name") or "").strip())
+                if comp_name and comp_name in removed_names:
+                    from backend.services.companion_service import get_active_companion
+
+                    if get_active_companion(character) is None:
+                        character["travel_companion"] = None
             return {"status": "ok", "custom_npcs": character["custom_npcs"]}
 
         if request.action == "import":
@@ -644,13 +662,25 @@ def get_npcs_by_scene(scene_name: str, character_id: str = None):
                     logger.warning("Failed to process NPC at index %s: %s", idx, type(e).__name__)
             
             if character_id:
+                from backend.services.companion_service import companion_eligibility, get_active_companion
                 from backend.services.npc_schedule_service import place_scheduled_npcs
                 hour = (character or {}).get("time", {}).get("current_hour", 8)
                 npcs = place_scheduled_npcs(npcs_list, scene_name, hour, npcs, character, scene_ids=candidate_location_ids)
                 from backend.services.outings.presentation import NAMES
+                active_comp = get_active_companion(character)
+                active_comp_name = active_comp["npc_name"] if active_comp else ""
                 for person in npcs:
-                    if person.get("name") in NAMES:
+                    pname = person.get("name")
+                    if pname in NAMES:
                         person["can_walk"] = True
+                    if isinstance(character, dict) and pname:
+                        elig = companion_eligibility(character, pname)
+                        bond = elig.get("bond") or {}
+                        person["can_companion"] = bool(elig.get("eligible"))
+                        person["companion_tier"] = str(bond.get("tier") or "none")
+                        person["companion_multiplier"] = int(bond.get("multiplier") or 0)
+                        person["companion_stage"] = str(bond.get("stage") or "")
+                        person["is_active_companion"] = bool(active_comp_name and pname == active_comp_name)
             npcs.sort(key=lambda n: n.get("profile", {}).get("appearance_weight", 0), reverse=True)
             logger.debug("Matched %s NPCs for %s", len(npcs), scene_name)
         except json.JSONDecodeError:

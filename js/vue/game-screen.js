@@ -9,7 +9,7 @@ import {
 } from '../vendor/vue.esm-browser.prod.js';
 import { state } from '../ghost/core/state.js';
 import { resolveNpcAvatarUrl } from '../ghost/core/session.js';
-import { apiCall } from '../api.js';
+import { apiCall, manageTravelCompanion } from '../api.js';
 import VirtualHistory from './virtual-history.js';
 import HistorySearch from './history-search.js';
 import TurnRecovery from './turn-recovery.js';
@@ -29,7 +29,7 @@ import {
     scrollGameChatToBottom
 } from './game-ui.js';
 import { changeChapter } from './press-journal.js';
-import { refreshTasksPanel } from './game-controller.js';
+import { refreshNPCList, refreshTasksPanel } from './game-controller.js';
 import {
     openLocationDetail,
     openNPCCreationDialog,
@@ -907,8 +907,8 @@ const MapPanel = defineComponent({
 
 const NpcPanel = defineComponent({
     name: 'NpcPanel',
-    props: { npcs: Array },
-    emits: ['helper', 'detail', 'observe', 'talk', 'add'],
+    props: { npcs: Array, companionBusy: { type: Boolean, default: false } },
+    emits: ['helper', 'detail', 'observe', 'talk', 'add', 'invite-companion', 'dismiss-companion'],
     setup() {
         const invitation = actor => state.currentSession.photoCalls?.find(c => c.actor === actor);
         return { appUi, state, npcAccent, resolveNpcAvatarUrl, openAppModal, invitation };
@@ -918,6 +918,14 @@ const NpcPanel = defineComponent({
             <button type="button" class="th-helper-record" @click="$emit('helper')">
                 <span>札</span><span><strong>异变手札</strong><small>我的行程与游玩帮助</small></span><i>打开</i>
             </button>
+            <div v-if="state.currentSession.activeCompanion" class="th-companion-banner" data-companion-badge>
+                <div class="th-companion-info">
+                    <span class="th-companion-tag">{{ state.currentSession.activeCompanion.stage }}同行</span>
+                    <strong>{{ state.currentSession.activeCompanion.npc_name }}</strong>
+                    <small>{{ state.currentSession.activeCompanion.protection_summary }}</small>
+                </div>
+                <button type="button" class="th-companion-dismiss" data-companion-dismiss :disabled="companionBusy" @click="$emit('dismiss-companion')">暂别同行</button>
+            </div>
             <article v-for="npc in npcs" :key="npc.id" class="th-npc" :style="{ '--npc-accent': npcAccent(npc.name || npc.id) }">
                 <div class="th-npc-avatar">
                     <img v-if="resolveNpcAvatarUrl(npc)" :src="resolveNpcAvatarUrl(npc)" :alt="npc.name" @error="$event.target.style.display='none'">
@@ -928,6 +936,8 @@ const NpcPanel = defineComponent({
                     <button type="button" title="人物详情" @click="$emit('detail', npc)">详</button>
                     <button type="button" :title="appUi.aiConfigured === false ? '观察需要配置 AI' : '观察'" @click="$emit('observe', npc)">察</button>
                     <button type="button" class="primary" :title="appUi.aiConfigured === false ? '对话需要配置 AI' : '开始对话'" @click="$emit('talk', npc)">话</button>
+                    <button v-if="npc.can_companion && !npc.is_active_companion" type="button" class="ow-ask th-companion-invite"
+                            :data-companion-invite="npc.name" :disabled="companionBusy" @click="$emit('invite-companion', npc)">邀请同行</button>
                     <button v-if="state.currentSession.outings?.waiting.includes(npc.name)" type="button" class="ow-ask"
                             @click="openAppModal('outings', { guest: npc.name })">后话</button>
                     <button v-else-if="npc.can_walk && !state.currentSession.outings?.actor" type="button" class="ow-ask"
@@ -1530,9 +1540,44 @@ export const GameScreen = defineComponent({
         }
 
         const handbookFolded = computed(() => isHandbookNavFolded(appUi.aiConfigured));
+        const companionBusy = ref(false);
+
+        async function handleCompanion(action, npc = null) {
+            const cid = state.currentSession.characterId;
+            if (!cid || companionBusy.value) return;
+            companionBusy.value = true;
+            try {
+                const plan = Number.isInteger(state.currentSession.saveRevision) && state.currentSession.timelineEpoch
+                    ? { revision: state.currentSession.saveRevision, epoch: state.currentSession.timelineEpoch }
+                    : null;
+                const data = await manageTravelCompanion(cid, action, npc?.name || '', plan);
+                if (state.currentSession.characterId !== cid) return;
+                if (data?.character) state.syncSceneActions(data.character);
+                state.currentSession.activeCompanion = data?.active_companion || null;
+                if (data?.entry?.content && !(data.entry.id && state.chatHistory.some(line => line.messageId === data.entry.id))) {
+                    state.addChatMessage({
+                        role: 'system',
+                        speaker: data.entry.speaker || '系统',
+                        messageId: data.entry.id || null,
+                        content: data.entry.content,
+                        timestamp: Date.now(),
+                        isDead: false
+                    });
+                    scrollGameChatToBottom();
+                }
+                await refreshNPCList();
+                playSfx('page');
+                if (data?.note) showToast(data.note, 2600);
+            } catch (err) {
+                showToast(err?.message || '同行状态更新失败，请稍后重试', 2600, 'error');
+                await refreshNPCList();
+            } finally {
+                companionBusy.value = false;
+            }
+        }
 
         return {
-            appUi, handbookFolded, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, allyAssistCount, allyAssistLimit, allyAssistRemaining, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, duelAssistBusy, earlier, earlierLoading, eligibleAlly, eligibleAllyUltimate, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
+            appUi, handbookFolded, companionBusy, handleCompanion, openAppModal, showGuide, mobileClock, routeCue, actionRef, activeDuel, activeTasks, addNpc, allyAssistCount, allyAssistLimit, allyAssistRemaining, ambiance, anomaly, chatRef, closePalette, completedTasks, continueDialogue, defeatBusy, describeArrival, duelAssistBusy, earlier, earlierLoading, eligibleAlly, eligibleAllyUltimate, executePaletteItem, hasEarlier, investigateEvent, loadoutExpanded, lowSpiritOverdraft, onChatScroll, onPaletteKeydown,
             deleteMessage, deleteTask, endDialogue, gameUi, helper, incidentBusy, journal, keydown, locationDetail,
             dismissOnboarding, locations, messages, npcAction, npcs, onboarding, onboardingPrimary,
             paletteDialogRef, paletteIndex, paletteInputRef, paletteItems, paletteQuery,
@@ -1646,7 +1691,7 @@ export const GameScreen = defineComponent({
                     <section v-show="gameUi.sidebarTab === 'life'" class="th-side-panel"><header><span>日</span><div><strong>幻想乡日常</strong><small>{{ session.currentScene }}</small></div></header><LifePanel /></section>
                     <section v-show="gameUi.sidebarTab === 'encounter'" class="th-side-panel"><header><span>遇</span><div><strong>当前遭遇</strong><small>{{ session.currentScene }}</small></div><button v-if="!handbookFolded" type="button" class="ow-open" @click="openAppModal('outings')">同游手帖</button>
                         <button v-if="!handbookFolded" type="button" class="kt-open" @click="openAppModal('kites')">{{ activeDuel ? '应战' : '纸鸢会' }}</button>
-                    </header><LanternEntry v-if="!handbookFolded" /><LanternEntry v-else-if="session.lantern" nearby-only /><NpcPanel :npcs="npcs" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" /></section>
+                    </header><LanternEntry v-if="!handbookFolded" /><LanternEntry v-else-if="session.lantern" nearby-only /><NpcPanel :npcs="npcs" :companion-busy="companionBusy" @helper="helper" @detail="npcAction('detail', $event)" @observe="npcAction('observe', $event)" @talk="npcAction('talk', $event)" @add="addNpc" @invite-companion="handleCompanion('invite', $event)" @dismiss-companion="handleCompanion('dismiss')" /></section>
                     <section v-show="gameUi.sidebarTab === 'map'" class="th-side-panel"><header><span>図</span><div><strong>幻想乡绘卷</strong><small>点击即刻动身 · 轻耗时无弹窗</small></div></header><LanternEntry v-if="!handbookFolded && session.lantern && gameUi.sidebarTab === 'map'" /><LanternEntry v-else-if="session.lantern && gameUi.sidebarTab === 'map'" nearby-only /><MapPanel :regions="locations" :scene="session.currentScene" :is-night="ambiance.isNight" @travel="travel" @detail="locationDetail" /></section>
                     <section v-show="gameUi.sidebarTab === 'tasks'" class="th-side-panel"><header><span>録</span><div><strong>开放线索板</strong><small>记录，而非通行条件</small></div></header><TaskPanel :active="activeTasks" :completed="completedTasks" :incident="session.incidentState" :current-scene="session.currentScene" :busy="incidentBusy" @delete="deleteTask" @banquet="triggerIncidentAction('banquet')" @next-incident="triggerIncidentAction('start_next')" @ng-plus="triggerIncidentAction('start_ng_plus', { hard_mode: $event })" @peace-mode="triggerIncidentAction('enter_peace_mode')" /></section>
                     <section v-show="gameUi.sidebarTab === 'status'" class="th-side-panel">

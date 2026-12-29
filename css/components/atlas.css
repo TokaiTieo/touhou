@@ -324,3 +324,12 @@
 }
 .at-wait button:hover { border-color: currentColor; }
 @media (pointer: coarse) { .at-shell .at-wait button { min-height: 42px; } }
+
+.at-companion-note {
+    border-left: 3px solid var(--lt-green);
+    padding-left: 9px;
+}
+.at-incident-note {
+    border-left: 3px solid var(--lt-red, #ac2f1c);
+    padding-left: 9px;
+}

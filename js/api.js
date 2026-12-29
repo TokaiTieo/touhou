@@ -920,6 +920,20 @@ async function travelToLocation(characterId, targetScene, plan, waymark) {
     });
 }
 
+async function manageTravelCompanion(characterId, action, npcName = '', plan = null) {
+    const body = {
+        character_id: characterId,
+        action,
+        operation_id: safeRandomUUID()
+    };
+    if (npcName) body.npc_name = npcName;
+    if (plan) body.plan = plan;
+    return apiCall('/ghost/companion', {
+        method: 'POST',
+        body
+    });
+}
+
 async function getWorldServices(characterId) {
     return apiCall(`/ghost/world_services?character_id=${encodeURIComponent(characterId)}`);
 }
@@ -1030,6 +1044,7 @@ export {
     apiCall,
     downloadAuthenticatedFile,
     travelToLocation,
+    manageTravelCompanion,
     getWorldServices,
     performWorldServiceAction,
     performIncidentCommand,

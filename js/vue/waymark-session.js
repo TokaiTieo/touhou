@@ -36,7 +36,7 @@ export function useWaymarks() {
     const createTraveller = trial.value && travellerForm('waymarks');
     const focus = ref(request.seek || '');
     const dialog = ref(null), scroll = ref(null), page = ref(null);
-    const busy = ref(false), error = ref(''), pending = ref(null), note = ref('');
+    const busy = ref(false), error = ref(''), pending = ref(null), note = ref(''), incidentLead = ref(null);
     const key = ref(''), tab = ref(''), fair = ref(''), drawer = ref(false);
     const current = computed(() => page.value?.rows.find(r => r.id === key.value));
     const reason = computed(() => unavailable() || page.value?.blocked || '');
@@ -64,6 +64,7 @@ export function useWaymarks() {
         drawer.value = false;
         tab.value = panel;
         note.value = error.value = '';
+        incidentLead.value = null;
         playSfx('page');
         top();
     }
@@ -114,6 +115,7 @@ export function useWaymarks() {
         busy.value = true;
         drawer.value = false;
         error.value = note.value = '';
+        incidentLead.value = null;
         try {
             const data = await apiCall(endpoint, { method: 'POST', body });
             if (!active()) return;
@@ -121,6 +123,7 @@ export function useWaymarks() {
             await applyStoryTurn(data);
             if (!active()) return;
             page.value = data.page;
+            incidentLead.value = data.receipt?.incident_lead || null;
             if (body.command === 'pair' || body.command === 'stamp') {
                 tab.value = 'market';
                 fair.value = body.key;
@@ -167,6 +170,9 @@ export function useWaymarks() {
     const toPaper = request.paper && (() => {
         if (!locked.value && active()) openAppModal('press', request.paper);
     });
-    return { owner, name, trial, dialog, scroll, page, busy, error, pending, note, key, tab, fair, drawer, toPaper,
+    function openPress() {
+        if (!locked.value && active()) openAppModal('press');
+    }
+    return { owner, name, trial, dialog, scroll, page, busy, error, pending, note, incidentLead, key, tab, fair, drawer, toPaper, openPress,
         current, reason, locked, close, select, map, load, send, act, focus };
 }

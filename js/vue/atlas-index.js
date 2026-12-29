@@ -46,7 +46,7 @@ export function atlasIndex(data) {
             // Never borrow a passenger, stop or reduction from a different arrival time.
             const via = place.shortcut;
             normal.alternate = {
-                ...common, discovery: false, together: '', rest_stop: '', way_help: '', way_saved: 0, market_lift: '', relay: null,
+                ...common, discovery: false, together: '', rest_stop: '', way_help: '', way_saved: 0, market_lift: '', relay: null, companion: null, incident_hazard: null,
                 ...via, via: via.link.id, ...markStops(data, place, via, roads)
             };
         }

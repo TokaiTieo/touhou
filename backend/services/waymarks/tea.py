@@ -1,6 +1,8 @@
 """One pot per traveller and game day. The first pour pays for the whole pot."""
 
 from backend.services.character_fields_service import adjust_player_stat
+from backend.services.companion_service import get_active_companion
+from backend.services.incident_waymark_bridge import regional_incident_atmosphere
 from backend.services.npc_schedule_service import AT_STALL, WAYMARK_VISIT, scheduled_location
 from backend.services.outings import rules as outings
 from backend.services.press.presentation import boundary
@@ -74,24 +76,42 @@ def _cup(stats, key, name, fatigue, pollution=0):
             "pollution": saving("异变污染", pollution)}
 
 
-def _bond_cup_meta(character, guest, base_fatigue, base_pollution=0):
-    if not guest:
+def _bond_cup_meta(character, guest, base_fatigue, base_pollution=0, *, companion=None):
+    host_bond = resolve_bond_bonuses(character, guest) if guest else None
+    host_mult = int(host_bond.get("multiplier") or 0) if host_bond else 0
+    comp_mult = int(companion.get("multiplier") or 0) if isinstance(companion, dict) else 0
+
+    use_companion = comp_mult > 0 and comp_mult >= host_mult
+    if use_companion:
+        eff_name = companion["npc_name"]
+        eff_tier = companion["tier"]
+        eff_stage = companion["stage"]
+        mult = comp_mult
+        prefix = f"同行·{eff_name}（{eff_stage} · {mult}x 羁绊）"
+    elif host_mult > 0 and host_bond:
+        eff_name = guest
+        eff_tier = host_bond["tier"]
+        eff_stage = host_bond["stage"]
+        mult = host_mult
+        prefix = f"{eff_name}（{eff_stage} · {mult}x 羁绊）"
+    else:
         return base_fatigue, base_pollution, {}
-    bond = resolve_bond_bonuses(character, guest)
-    mult = int(bond.get("multiplier") or 0)
-    if mult <= 0:
-        return base_fatigue, base_pollution, {}
+
     extra_fatigue = 4 * mult
     extra_pollution = mult if base_pollution else 0
-    note = f"{guest}（{bond['stage']} · {mult}x 羁绊）：疲劳上限 +{extra_fatigue}"
+    note = f"{prefix}：疲劳上限 +{extra_fatigue}"
     if extra_pollution:
         note += f"、污染上限 +{extra_pollution}"
-    return base_fatigue + extra_fatigue, base_pollution + extra_pollution, {
-        "bond_tier": bond["tier"],
+    meta = {
+        "bond_tier": eff_tier,
         "bond_multiplier": mult,
-        "bond_stage": bond["stage"],
+        "bond_stage": eff_stage,
         "bond_note": note,
     }
+    if isinstance(companion, dict):
+        meta["companion_name"] = companion["npc_name"]
+        meta["companion_stage"] = companion["stage"]
+    return base_fatigue + extra_fatigue, base_pollution + extra_pollution, meta
 
 
 def _bond_shared_meta(character, guest):
@@ -158,24 +178,41 @@ def menu(character, book, landscape, here):
     stats = character.get("player_state") or {}
     now = absolute_hour(character)
     mark = landscape.get(here)
+    comp = get_active_companion(character)
+    atmosphere = regional_incident_atmosphere(character, here)
     cups = []
     for seat in tables.local(book, here):
         fatigue_cap, pollution_cap, bond_meta = _bond_cup_meta(
-            character, seat["guest"], seat["fatigue"], seat["pollution"]
+            character, seat["guest"], seat["fatigue"], seat["pollution"], companion=comp
         )
         cup = _cup(stats, seat["id"], seat["name"], fatigue_cap, pollution_cap)
         cups.append({**cup, "guest": seat["guest"], **bond_meta})
     if not cups and mark:
-        cups.append(_cup(stats, mark.id, KETTLES[here][0], 12))
+        fatigue_cap, pollution_cap, bond_meta = _bond_cup_meta(
+            character, "", 12, 0, companion=comp
+        )
+        cups.append({**_cup(stats, mark.id, KETTLES[here][0], fatigue_cap, pollution_cap), **bond_meta})
     guests = list(_friends(character, book, here))
     if not cups and not guests:
         return None
     remaining = None
     if (character.get("time") or {}).get("anomaly_state") != "waiting":
         remaining = get_chapter_time_remaining(character)
-    return {"cups": cups, "blocked": _limit(character, book, now), "remaining": remaining, "friends": guests,
-            "together": _cup(stats, "", "", 6)["fatigue"],
-            "day": int((now + 0.5) // 24) + 1, "hour": round((now + 0.5) % 24, 4)}
+    payload = {
+        "cups": cups, "blocked": _limit(character, book, now), "remaining": remaining, "friends": guests,
+        "together": _cup(stats, "", "", 6)["fatigue"],
+        "day": int((now + 0.5) // 24) + 1, "hour": round((now + 0.5) % 24, 4),
+    }
+    if atmosphere:
+        payload["incident_note"] = atmosphere["note"]
+        payload["incident_status"] = atmosphere["status"]
+    if comp:
+        payload["companion"] = {
+            "npc_name": comp["npc_name"],
+            "stage": comp["stage"],
+            "multiplier": comp["multiplier"],
+        }
+    return payload
 
 
 def pour(character, tasks, here, cup):
@@ -201,9 +238,15 @@ def drink(character, tasks, book, landscape, here, key):
     if not cup or tea["blocked"] or not (cup["fatigue"] or cup["pollution"]):
         raise ValueError((tea and tea["blocked"]) or "此处还不用开这壶茶。")
     host = f"在{cup['guest']}的茶席上" if cup.get("guest") else f"在{here}"
-    detail = f"{host}喝了一碗{cup['name']}。{KETTLES[here][1]}"
+    comp_name = cup.get("companion_name")
+    if comp_name:
+        detail = f"{host}与同行的{comp_name}并肩喝了一碗{cup['name']}。{KETTLES[here][1]}"
+    else:
+        detail = f"{host}喝了一碗{cup['name']}。{KETTLES[here][1]}"
     if cup.get("bond_note"):
         detail += f"（{cup['bond_note']}）"
+    if tea.get("incident_note"):
+        detail += f"\n{tea['incident_note']}"
     return detail, pour(character, tasks, here, cup)
 
 

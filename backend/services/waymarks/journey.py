@@ -3,6 +3,7 @@
 from datetime import datetime
 from uuid import uuid4
 
+from backend.services.incident_waymark_bridge import try_surface_waymark_incident_lead
 from backend.services.life_simulation_service import record_experience
 from backend.services.offline_memory_keepsakes import record_offline_memory
 from backend.services.press.presentation import boundary
@@ -158,10 +159,53 @@ def settle(character, *, revision, epoch, key, command, pick=None, folds=None, u
 
     if updated is not None:
         character.setdefault("world_state", {})["waybook"] = {**book, key: updated}
+
+    incident_lead = None
+    if command == "visit":
+        milestone_label = "双面路牌立碑与路口重逢" if "双面路牌" in detail else "路口重逢"
+        incident_lead = try_surface_waymark_incident_lead(
+            character, scene=here, command=command, milestone_label=milestone_label, ref=key,
+        )
+    elif command == "stamp":
+        partner_ref = (updated or {}).get("stall", {}).get("partner")
+        partner_scene = ledger.KNOWN[partner_ref].scene if partner_ref in ledger.KNOWN else ""
+        incident_lead = try_surface_waymark_incident_lead(
+            character, scene=here, command=command, milestone_label="两地小集收印",
+            ref=key, extra_scenes=(partner_scene,) if partner_scene else (),
+        )
+    elif command == "share":
+        road_for_share = ledger.route(mark, old["pick"])
+        incident_lead = try_surface_waymark_incident_lead(
+            character, scene=here, command=command, milestone_label="路口分茶",
+            ref=key, extra_scenes=(road_for_share.destination,),
+        )
+    elif command == "join":
+        road_for_join = ledger.route(mark, old["pick"])
+        incident_lead = try_surface_waymark_incident_lead(
+            character, scene=mark.scene, command=command, milestone_label=f"铺通「{road_for_join.title}」",
+            ref=key, extra_scenes=(road_for_join.destination, here),
+        )
+    elif command == "tea":
+        incident_lead = try_surface_waymark_incident_lead(
+            character,
+            scene=here,
+            command=command,
+            milestone_label="茶席歇脚" if "茶席上" in detail else "沿途饮茶",
+            ref=key,
+        )
+
+    if incident_lead:
+        detail += f"\n〔异变风声〕{incident_lead['notice']}"
+        lead_summary = f"发现异变线索「{incident_lead['clue_title']}」"
+        note = f"{note} · {lead_summary}" if note else lead_summary
+
     entry = {
         "message_id": uuid4().hex, "role": "system", "speaker": "系统", "scene": here,
         "content": f"〔风物 · {here if command in ('tea', 'inn', 'sleep') else mark.scene}〕{detail}" + ("\n" + note if note else ""),
         "timestamp": datetime.now().isoformat(), "is_dead": False,
     }
     character.setdefault("conversation_history", []).append(entry)
-    return {"revision": revision + 1, "entry": entry, "note": note, "command": command, "key": key}
+    result = {"revision": revision + 1, "entry": entry, "note": note, "command": command, "key": key}
+    if incident_lead:
+        result["incident_lead"] = incident_lead
+    return result

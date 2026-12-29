@@ -6,6 +6,7 @@ from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple, Optional, Tuple
+from backend.services.companion_service import is_active_companion
 from backend.services.npc_identity_service import normalize_npcs, npc_aliases, npc_registry
 from backend.services.turn_service import absolute_hour as _absolute_hour
 from backend.services.outings.rules import follows
@@ -27,6 +28,7 @@ FALLBACK_SCHEDULES = {
 TRAVELLING_TO_MEET = "正在赴约"
 MEETING_IN_PROGRESS = "刚刚如约相见"
 WALKING_TOGETHER = "与你同行"
+COMPANION_TRAVELING = "结伴同行"
 WAYMARK_VISIT = "正在照看路口"
 AT_STALL = "正在合摊"
 
@@ -170,6 +172,8 @@ def scheduled_location(name: str, hour: float, default_location: str, character:
             # Existing commitments win. A forecast without a fixed destination
             # keeps the companion apart from the roster of stationary guests.
             return (character.get("status") or {}).get("current_scene") or "", WALKING_TOGETHER
+        if is_active_companion(character, name):
+            return (character.get("status") or {}).get("current_scene") or "", COMPANION_TRAVELING
         post, shared = visits.post(character, name, now, shifts)
         if post:
             return post, AT_STALL if shared else WAYMARK_VISIT
